@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pixel Live (Luvit WebSockets)</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px;
+      gap: 12px;
+    }
+    header {
+      width: 100%;
+      max-width: 720px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    h1 { margin: 0; font-size: 1.05rem; letter-spacing: 0.03em; }
+    .meta { display: flex; gap: 12px; align-items: center; font-size: 0.9rem; }
+    .badge {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #0b2942;
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .workspace {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .stage {
+      position: relative;
+      background: #020617;
+      border: 2px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      touch-action: none;
+    }
+    canvas {
+      display: block;
+      width: 512px;
+      height: 512px;
+      image-rendering: pixelated;
+      cursor: crosshair;
+    }
+    .cursors {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .cursor-tag {
+      position: absolute;
+      transform: translate(6px, 6px);
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid var(--accent);
+      color: var(--text);
+      font-size: 11px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      white-space: nowrap;
+    }
+    .panel {
+      width: 180px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .panel h2 {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .palette {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .swatch {
+      width: 100%;
+      aspect-ratio: 1;
+      border: 2px solid transparent;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .swatch.active {
+      border-color: #ffffff;
+      box-shadow: 0 0 0 2px var(--accent);
+    }
+    button.action {
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button.action:hover { border-color: var(--accent); }
+    footer {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>PIXEL LIVE (Luvit WS)</h1>
+    <div class="meta">
+      <span id="client-id">Connecting...</span>
+      <span id="online-badge" class="badge">0 online</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <div class="stage">
+      <canvas id="board" width="64" height="64"></canvas>
+      <div id="cursors" class="cursors"></div>
+    </div>
+    <aside class="panel">
+      <h2>Palette</h2>
+      <div id="palette" class="palette"></div>
+      <button id="clear-btn" class="action" type="button">Clear Board</button>
+    </aside>
+  </main>
+
+  <footer id="status">Status: Connecting...</footer>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
