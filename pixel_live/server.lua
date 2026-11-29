@@ -453,6 +453,24 @@ local function is_main_script()
     return type(script) == "string" and script:match("server%.lua$") ~= nil
 end
 
+--- Log the ready URL, or log the bind error and exit with
+--- EXIT_LISTEN_FAILED. Luvit runs the listen callback even when bind fails
+--- (e.g. EADDRINUSE) and emits no "error" event; address() then returns
+--- nil, err.
+local function report_listen_result(server, options, log)
+    local addr, bind_err = server:address()
+    if not addr then
+        log:error(string.format(
+            "listen on %s:%d failed: %s; pick another --port",
+            options.host,
+            options.port,
+            tostring(bind_err)
+        ))
+        os.exit(EXIT_LISTEN_FAILED)
+    end
+    log:info(string.format("ready=http://%s:%d/", options.host, addr.port))
+end
+
 local function main()
     local options, err = M.parse_options(get_cli_args(), os.getenv("PORT"))
     if not options then
@@ -484,8 +502,7 @@ local function main()
         tostring(options.verbose)
     ))
     server:listen(options.port, options.host, function()
-        local addr = server:address()
-        log:info(string.format("ready=http://%s:%d/", options.host, addr.port))
+        report_listen_result(server, options, log)
     end)
 end
 
