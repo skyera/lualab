@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pomodoro Live</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: system-ui, -apple-system, sans-serif;
+    }
+    .card {
+      width: min(380px, 92vw);
+      padding: 28px 24px;
+      border-radius: 16px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      text-align: center;
+    }
+    h1 {
+      margin: 0 0 16px;
+      font-size: 1rem;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
+      text-transform: uppercase;
+    }
+    .clock {
+      font-size: 4rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      margin: 8px 0 20px;
+    }
+    .bar-track {
+      height: 10px;
+      border-radius: 999px;
+      background: #0f172a;
+      overflow: hidden;
+      margin-bottom: 24px;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 100%;
+      background: #38bdf8;
+      transition: width 0.3s ease;
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin-bottom: 18px;
+    }
+    button {
+      padding: 10px 18px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { border-color: #38bdf8; }
+    .meta { font-size: 0.85rem; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Pomodoro Live</h1>
+    <div id="clock" class="clock">25:00</div>
+    <div class="bar-track">
+      <div id="bar" class="bar-fill"></div>
+    </div>
+    <div class="controls">
+      <button id="start-btn" type="button">Start</button>
+      <button id="pause-btn" type="button">Pause</button>
+      <button id="reset-btn" type="button">Reset</button>
+    </div>
+    <p id="status" class="meta">Connecting...</p>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
