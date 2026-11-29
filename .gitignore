@@ -29,3 +29,5 @@ test_yt_downloads/
 .devin/
 notes_app/notes.json
 notes_app/uploads/
+ssh_term/servers.json
+ssh_term/servers.json.tmp

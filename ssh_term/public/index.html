@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SSH Term (Luvit)</title>
+  <link rel="stylesheet" href="/vendor/xterm.css">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      display: flex;
+      background: #0f172a;
+      color: #e2e8f0;
+      font-family: system-ui, -apple-system, sans-serif;
+      font-size: 14px;
+      overflow: hidden;
+    }
+    aside {
+      width: 260px;
+      flex: none;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 14px;
+      background: #1e293b;
+      border-right: 1px solid #334155;
+      overflow-y: auto;
+    }
+    h1 {
+      margin: 0;
+      font-size: 0.8rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #94a3b8;
+    }
+    #server-list { list-style: none; margin: 0; padding: 0; }
+    #server-list li {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+    #server-list li:hover { background: #334155; }
+    #server-list li.active { background: #0b2942; }
+    .server-text { flex: 1; min-width: 0; }
+    .server-name { font-weight: 600; }
+    .server-target {
+      color: #94a3b8;
+      font-size: 0.8rem;
+      font-family: ui-monospace, monospace;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .delete-btn {
+      visibility: hidden;
+      border: 0;
+      background: none;
+      color: #f87171;
+      cursor: pointer;
+      font-size: 1rem;
+    }
+    #server-list li:hover .delete-btn { visibility: visible; }
+    .empty { color: #64748b; padding: 8px 10px; }
+    form {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      padding: 10px;
+      border: 1px solid #334155;
+      border-radius: 8px;
+    }
+    form input {
+      width: 100%;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    form .wide { grid-column: span 2; }
+    form button {
+      padding: 7px;
+      border: 0;
+      border-radius: 6px;
+      background: #2563eb;
+      color: white;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    #form-status { grid-column: span 2; min-height: 1.2em; font-size: 0.8rem; }
+    #form-status.error { color: #f87171; }
+    main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+    #tab-bar {
+      display: flex;
+      gap: 2px;
+      padding: 6px 6px 0;
+      background: #1e293b;
+      border-bottom: 1px solid #334155;
+      overflow-x: auto;
+      min-height: 36px;
+    }
+    .tab {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: 6px 6px 0 0;
+      background: #334155;
+      color: #cbd5e1;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .tab.active { background: #000; color: #fff; }
+    .tab.ended .tab-title { color: #64748b; text-decoration: line-through; }
+    .tab-close {
+      border: 0;
+      background: none;
+      color: inherit;
+      cursor: pointer;
+      padding: 0 2px;
+    }
+    #terminals { flex: 1; position: relative; background: #000; }
+    .terminal-pane {
+      position: absolute;
+      inset: 0;
+      padding: 6px;
+      display: none;
+    }
+    .terminal-pane.active { display: block; }
+    #placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #475569;
+    }
+  </style>
+</head>
+<body>
+  <aside>
+    <h1>Servers</h1>
+    <ul id="server-list"></ul>
+    <form id="add-form" autocomplete="off">
+      <input class="wide" name="name" placeholder="name (optional)">
+      <input name="user" placeholder="user">
+      <input name="port" placeholder="port" value="22" inputmode="numeric">
+      <input class="wide" name="host" placeholder="host or IP" required>
+      <button class="wide" type="submit">Add server</button>
+      <div id="form-status" role="status"></div>
+    </form>
+  </aside>
+  <main>
+    <div id="tab-bar"></div>
+    <div id="terminals">
+      <div id="placeholder">Click a server to open an SSH terminal</div>
+    </div>
+  </main>
+  <script src="/vendor/xterm.js"></script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
