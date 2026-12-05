@@ -51,7 +51,7 @@ and choose the method that fits what changed:
 
 *   **Test-Driven Development (Red → Green → Refactor)**: For logic changes, bug fixes, and new features, write a failing test *first* and run it to confirm it fails for the expected reason (Red), write the minimal implementation to make it pass (Green), then refactor for clarity while keeping all tests passing. (Docs/config-only changes are exempt.)
 *   **Pre-Implementation Strategy**: Identify test commands, scripts, or reproduction steps *before* writing code.
-*   **Automated Tests**: Run the narrowest relevant test first, then the full suite (`--test`, unit tests, integration tests). Add new test cases covering the change and edge cases.
+*   **Automated Tests**: Run the narrowest relevant test first (the changed app's or module's own suites), and the full suite only when the "Full Regression Run" rule below requires it. Add new test cases covering the change and edge cases.
 *   **Keep Tests Simple & Readable**: Structure tests as small, flat, single-purpose functions — one behavior per function. Extract repetitive setup into tiny helpers, prefer `assert()` / `error()` over custom test boilerplate, and use OS-assigned ephemeral ports (port `0`) instead of hardcoded ports in network tests.
 *   **Live Verification**: Execute the actual command or utility in the environment to confirm the fix works in practice.
 *   **Edge Cases & Regressions**: Test boundary inputs, invalid parameters, error handling, and ensure existing behavior is preserved.
@@ -66,13 +66,19 @@ and choose the method that fits what changed:
     Not verified: Windows console path (no Windows host available)
     ```
 
-*   **Full Regression Run**: `make check` runs every Lua suite (`run_all_tests.lua`) and the self-contained Python PTY/deploy/server suites, continues after failures, and exits non-zero if any failed (about 2 minutes). Run it before shipping changes to shared modules such as `termkit.lua` or `deploy.lua`.
+*   **Full Regression Run**: `make check` runs every Lua suite (`run_all_tests.lua`) and the self-contained Python PTY/deploy/server suites, continues after failures, and exits non-zero if any failed (about 2 minutes). Run it only when a change can affect other apps:
+    *   a shared module used by more than one app (`termkit.lua`, `deploy.lua`, `json.lua`, `pixel_live/logger.lua`, ...);
+    *   the test infrastructure: `Makefile`, `lint_changed.sh`, or the runner logic of `run_all_tests.lua` (adding one suite entry only needs `luajit run_all_tests.lua`);
+    *   a change that spans several apps, or when unsure what depends on the changed file (`grep -rn 'require.*<module>'`).
+
+    A change confined to one app or its own folder (e.g. `sysmon_live/`) needs only that app's suites plus a live run. Say in the `Verified:` block that `make check` was skipped and why.
 *   **Pre-Ship Checklist**: Before every commit, run each gate that applies and report it in the `Verified:` block:
     1. `git diff --check` (always).
     2. The 80-column diff check from "Source Line Length" (any source file changed).
     3. `make lint` (any `.lua` file added or modified; see "Static Analysis (luacheck)").
-    4. The narrowest relevant test, then `make check` (code changed; always for shared modules).
+    4. The narrowest relevant test (code changed), plus `make check` when "Full Regression Run" requires it.
     5. Docs or config only: steps 1–2 suffice; say that `make check` was not run and why.
+    6. Do not rerun passing suites or the whole suite repeatedly. If a suite fails intermittently, rerun only that suite and report it as flaky with its name.
 *   **TUI Render & Viewport Coverage**: Never leave UI/modal rendering functions uncalled in tests. Test suites must execute all view and modal renderers directly (or via headless harness) across boundary conditions (empty data, long strings, special characters, and terminal size boundaries) to catch format-string mismatches (`bad argument to 'format'`) and clipping bugs before release.
 *   **Keystroke Simulation Testing**: Never test text input using only pre-composed strings. Test interactive input loops by feeding actual token sequences emitted by the key reader (including symbolic tokens like `"SPACE"`, `"BACKSPACE"`, `"ENTER"`, `"ESC"`).
 *   **Subprocess & External Command Validation**: Any feature invoking shell commands or external tools must be verified end-to-end to ensure standard output/error is visible to the user and terminal state (raw mode, screen buffer) transitions correctly.
@@ -337,7 +343,7 @@ Luacheck enforces the scoping and clean-code rules above mechanically: leaked or
     *   **Solution**: State the proposed fix and how it works.
     *   **Recommendation**: Say which option you recommend and why, with alternatives only when they change the decision.
     *   **Code changes**: Show before and after for each change, one block per file.
-    *   **Test plan**: List the exact commands and expected results that will prove the fix, including failure paths and the full-suite run.
+    *   **Test plan**: List the exact commands and expected results that will prove the fix, including failure paths and, when "Full Regression Run" requires it, `make check`.
     *   **Ask for approval**: End by asking the user to approve ("do it", "lgtm", or "ship"), then stop and wait.
     *   **On approval**: Implement, verify, commit, and push that one issue without further prompts (one commit per issue; mention `#N` only in the chat report, not in the commit message, since numbers are session-local). Finish with the `Verified:` block and `#N shipped as <short sha>`.
 *   **"guide me"**: Teaching mode. The user types the code themselves to learn and master it; the agent MUST NOT edit, create, commit, or push files for that task.
