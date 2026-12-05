@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sysmon Live</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpolyline points='1,11 5,7 8,10 15,3' fill='none' stroke='%2338bdf8' stroke-width='2'/%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --line: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --cpu: #38bdf8;
+      --mem: #a78bfa;
+      --rx: #34d399;
+      --tx: #fbbf24;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --crit: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: 20px; }
+    .meta { color: var(--muted); }
+    .status { margin-left: auto; color: var(--muted); }
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      margin-right: 6px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.live { background: var(--ok); }
+    .dot.down { background: var(--crit); }
+    #banner {
+      display: none;
+      margin-bottom: 16px;
+      padding: 10px 14px;
+      border: 1px solid var(--crit);
+      border-radius: 8px;
+      color: var(--crit);
+    }
+    #banner.show { display: block; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--card);
+    }
+    .card h2 {
+      margin: 0 0 8px;
+      color: var(--muted);
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    .big { font-size: 28px; font-variant-numeric: tabular-nums; }
+    .sub { color: var(--muted); font-variant-numeric: tabular-nums; }
+    canvas { display: block; width: 100%; height: 64px; margin-top: 8px; }
+    .legend span { margin-right: 12px; }
+    .rx { color: var(--rx); }
+    .tx { color: var(--tx); }
+    .disk { margin-top: 10px; }
+    .disk-label {
+      display: flex;
+      justify-content: space-between;
+      font-variant-numeric: tabular-nums;
+    }
+    .bar {
+      height: 8px;
+      margin-top: 4px;
+      border-radius: 4px;
+      background: var(--line);
+      overflow: hidden;
+    }
+    .bar > div { height: 100%; }
+    .bar > .ok { background: var(--ok); }
+    .bar > .warn { background: var(--warn); }
+    .bar > .crit { background: var(--crit); }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Sysmon Live</h1>
+    <span class="meta" id="host">host: --</span>
+    <span class="meta" id="uptime">uptime: --</span>
+    <span class="status"><span class="dot" id="dot"></span><span
+      id="status">connecting...</span></span>
+  </header>
+  <div id="banner" role="alert"></div>
+  <main class="grid">
+    <section class="card">
+      <h2>CPU</h2>
+      <div class="big" id="cpu-value">--</div>
+      <div class="sub" id="cpu-detail">load -- -- --</div>
+      <canvas id="cpu-chart"></canvas>
+    </section>
+    <section class="card">
+      <h2>Memory</h2>
+      <div class="big" id="mem-value">--</div>
+      <div class="sub" id="mem-detail">-- of --</div>
+      <canvas id="mem-chart"></canvas>
+    </section>
+    <section class="card">
+      <h2>Network</h2>
+      <div class="legend sub">
+        <span class="rx" id="rx-value">&darr; n/a</span>
+        <span class="tx" id="tx-value">&uarr; n/a</span>
+      </div>
+      <canvas id="net-chart"></canvas>
+    </section>
+    <section class="card">
+      <h2>Disks</h2>
+      <div id="disks"><div class="sub">waiting for data...</div></div>
+    </section>
+  </main>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

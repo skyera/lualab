@@ -57,6 +57,10 @@ local test_suites = {
     { file = "test_luadbg_tui.lua", description = "luadbg --tui rendering" },
     { file = "test_oop_todo.lua", description = "oop_todo index lookup" },
     { file = "test_lua_highlight.lua", description = "Lua syntax spans" },
+    {
+        file = "sysmon_live/test_probe.lua",
+        description = "sysmon_live probe parsers and sampler",
+    },
 }
 
 local luajit_bin = "luajit"
