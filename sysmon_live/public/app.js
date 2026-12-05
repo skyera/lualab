@@ -6,14 +6,18 @@ import {
   formatPercent,
   formatRate,
   formatUptime,
+  formatUsage,
   usageLevel,
 } from "./format.js";
+import { renderDetails, renderSummary } from "./facts_view.js";
 
 const HISTORY_LIMIT = 60;
 const PERCENT = 100;
 const LINE_WIDTH = 2;
+const MILLISECONDS_PER_SECOND = 1000;
 
 const series = { cpu: [], mem: [], rx: [], tx: [] };
+const view = { snapshot: null, factRows: [], factsRequest: null };
 
 function byId(id) {
   return document.getElementById(id);
@@ -108,7 +112,7 @@ function formatLoad(load) {
   return "load " + load.map((value) => value.toFixed(2)).join(" ");
 }
 
-function renderSummary(snapshot) {
+function renderHeaderAndCards(snapshot) {
   const mem = snapshot.mem || {};
   const net = snapshot.net || {};
   setText("host", "host: " + snapshot.host);
@@ -119,6 +123,7 @@ function renderSummary(snapshot) {
   setText("mem-value", formatPercent(memoryPercent(snapshot.mem)));
   setText("mem-detail",
     formatBytes(mem.used) + " of " + formatBytes(mem.total));
+  setText("swap-detail", "swap " + formatUsage(mem.swap_used, mem.swap_total));
   setText("rx-value", "↓ " + formatRate(net.rx_rate));
   setText("tx-value", "↑ " + formatRate(net.tx_rate));
 }
@@ -156,8 +161,10 @@ function renderDisks(disks) {
 }
 
 function renderSnapshot(snapshot) {
-  renderSummary(snapshot);
+  view.snapshot = snapshot;
+  renderHeaderAndCards(snapshot);
   renderDisks(snapshot.disks);
+  renderSummary(view.factRows, snapshot);
 }
 
 // ---------------------------------------------------------------------------
@@ -173,6 +180,44 @@ function showBanner(message) {
   const banner = byId("banner");
   banner.textContent = message;
   banner.classList.toggle("show", message !== "");
+}
+
+// ---------------------------------------------------------------------------
+// System facts
+// ---------------------------------------------------------------------------
+
+async function fetchFacts(refresh, signal) {
+  const url = refresh ? "/api/facts?refresh=1" : "/api/facts";
+  const res = await fetch(url, { signal });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error("HTTP " + res.status + " " + detail);
+  }
+  return res.json();
+}
+
+function applyFacts(facts) {
+  view.factRows = facts.summary || [];
+  renderSummary(view.factRows, view.snapshot);
+  renderDetails(facts.tabs || [], facts.details_error);
+  const collected = new Date(facts.collected_at * MILLISECONDS_PER_SECOND);
+  setText("facts-time", "collected " + collected.toLocaleTimeString());
+  setText("facts-error", "");
+}
+
+async function loadFacts(refresh) {
+  if (view.factsRequest) {
+    view.factsRequest.abort();
+  }
+  const request = new AbortController();
+  view.factsRequest = request;
+  try {
+    applyFacts(await fetchFacts(refresh, request.signal));
+  } catch (err) {
+    if (err.name !== "AbortError") {
+      setText("facts-error", "System facts unavailable: " + err.message);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -214,4 +259,6 @@ function connectEvents() {
 }
 
 window.addEventListener("resize", drawCharts);
+byId("facts-refresh").addEventListener("click", () => loadFacts(true));
+loadFacts(false);
 connectEvents();

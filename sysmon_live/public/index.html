@@ -98,6 +98,63 @@
     .bar > .ok { background: var(--ok); }
     .bar > .warn { background: var(--warn); }
     .bar > .crit { background: var(--crit); }
+    .wide { grid-column: 1 / -1; }
+    .card-head {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+    .card-head h2 { margin-right: auto; }
+    button {
+      padding: 4px 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text);
+      cursor: pointer;
+    }
+    button:hover { border-color: var(--cpu); }
+    #summary {
+      columns: 2 420px;
+      column-gap: 32px;
+    }
+    .fact-row {
+      display: flex;
+      gap: 12px;
+      padding: 2px 0;
+      break-inside: avoid;
+    }
+    .fact-label {
+      flex: 0 0 84px;
+      color: var(--cpu);
+      font-weight: 600;
+    }
+    .fact-value { overflow-wrap: anywhere; }
+    .fact-value.live { font-variant-numeric: tabular-nums; }
+    #facts-error { color: var(--crit); }
+    #details { margin-top: 16px; }
+    #details > summary,
+    .hw-tab > summary {
+      cursor: pointer;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .hw-tab { margin: 8px 0 0 12px; }
+    .hw-group h3 {
+      margin: 10px 0 4px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+    .hw-group table { border-collapse: collapse; }
+    .hw-group th {
+      padding: 1px 16px 1px 0;
+      color: var(--muted);
+      font-weight: normal;
+      text-align: left;
+      vertical-align: top;
+      white-space: pre;
+    }
+    .hw-group td { padding: 1px 0; overflow-wrap: anywhere; }
   </style>
 </head>
 <body>
@@ -110,6 +167,15 @@
   </header>
   <div id="banner" role="alert"></div>
   <main class="grid">
+    <section class="card wide">
+      <div class="card-head">
+        <h2>System</h2>
+        <span class="sub" id="facts-time"></span>
+        <button id="facts-refresh" type="button">&#x21bb; Refresh</button>
+      </div>
+      <div id="facts-error" role="alert"></div>
+      <div id="summary"><div class="sub">loading system facts...</div></div>
+    </section>
     <section class="card">
       <h2>CPU</h2>
       <div class="big" id="cpu-value">--</div>
@@ -120,6 +186,7 @@
       <h2>Memory</h2>
       <div class="big" id="mem-value">--</div>
       <div class="sub" id="mem-detail">-- of --</div>
+      <div class="sub" id="swap-detail">swap --</div>
       <canvas id="mem-chart"></canvas>
     </section>
     <section class="card">
@@ -135,6 +202,10 @@
       <div id="disks"><div class="sub">waiting for data...</div></div>
     </section>
   </main>
+  <details class="card" id="details">
+    <summary>Hardware details</summary>
+    <div id="details-body"><div class="sub">loading...</div></div>
+  </details>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

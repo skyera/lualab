@@ -45,12 +45,30 @@ local function snapshot(cpu)
     return { host = "test-host", cpu = cpu, cores = 2, disks = {} }
 end
 
-local function new_state(results, history_size)
+--- Facts collector stub that counts its calls and returns `result`, or
+--- raises `fail_message` when given.
+local function fake_facts(fail_message)
+    local calls = { count = 0 }
+    local collect = function()
+        calls.count = calls.count + 1
+        if fail_message then
+            error(fail_message)
+        end
+        return {
+            summary = { { label = "OS", value = "TestOS " .. calls.count } },
+            tabs = {},
+        }
+    end
+    return collect, calls
+end
+
+local function new_state(results, history_size, collect_facts)
     local log, lines = quiet_logger()
     local server, state = server_mod.create_server({
         sampler = fake_sampler(results),
         logger = log,
         history_size = history_size,
+        collect_facts = collect_facts or fake_facts(),
     })
     return server, state, lines
 end
@@ -101,6 +119,14 @@ local function test_parse_options_rejects_bad_values()
     end
     local _, env_err = server_mod.parse_options({}, "nope")
     assert(contains(env_err, "PORT env"), env_err)
+end
+
+local function test_is_loopback_host()
+    assert(server_mod.is_loopback_host("127.0.0.1"))
+    assert(server_mod.is_loopback_host("localhost"))
+    assert(server_mod.is_loopback_host("::1"))
+    assert(not server_mod.is_loopback_host("0.0.0.0"))
+    assert(not server_mod.is_loopback_host("192.168.1.44"))
 end
 
 local function test_format_sse_event_named_and_default()
@@ -159,8 +185,8 @@ local function guard(done, fn)
     end
 end
 
-local function with_server(results, done, on_ready)
-    local server, state = new_state(results)
+local function with_server(results, done, on_ready, collect_facts)
+    local server, state = new_state(results, nil, collect_facts)
     server:listen(0, LOOPBACK, guard(done, function()
         local port = assert(server:address()).port
         on_ready(port, state, function(ok, err)
@@ -313,6 +339,53 @@ local function test_health_reports_counts(done)
     end)
 end
 
+--- GET `request_path` and call `check(status_line, body)` once the whole
+--- body has arrived (Connection: close ends the response).
+local function fetch(port, request_path, finish, check)
+    raw_request(port, get_request(request_path), finish, function(text)
+        local length = tonumber(text:match("[Cc]ontent%-[Ll]ength: (%d+)"))
+        local body = body_of(text)
+        if not length or not body or #body < length then
+            return false
+        end
+        check(text:match("^[^\r\n]+"), body)
+        return true
+    end)
+end
+
+local function test_facts_cached_until_refresh(done)
+    local collect, calls = fake_facts()
+    with_server({ { snapshot(1) } }, done, function(port, _, finish)
+        fetch(port, "/api/facts", finish, function(status, body)
+            assert(status:find("200"), status)
+            assert(json.parse(body).summary[1].value == "TestOS 1", body)
+            fetch(port, "/api/facts", finish, function(_, body2)
+                assert(json.parse(body2).summary[1].value == "TestOS 1")
+                fetch(port, "/api/facts?refresh=1", finish,
+                    function(_, body3)
+                        local value = json.parse(body3).summary[1].value
+                        assert(value == "TestOS 2", body3)
+                        assert(calls.count == 2, calls.count)
+                        finish(true)
+                    end)
+            end)
+        end)
+    end, collect)
+end
+
+local function test_facts_failure_returns_500(done)
+    local collect = fake_facts("dmi read exploded")
+    with_server({ { snapshot(1) } }, done, function(port, state, finish)
+        fetch(port, "/api/facts", finish, function(status, body)
+            assert(status:find("500"), status)
+            local message = json.parse(body).error
+            assert(contains(message, "dmi read exploded"), body)
+            assert(state.metrics.facts_errors == 1)
+            finish(true)
+        end)
+    end, collect)
+end
+
 -- =============================================================================
 -- Runner
 -- =============================================================================
@@ -323,6 +396,7 @@ local SYNC_TESTS = {
     { "parse_options env port", test_parse_options_env_port },
     { "parse_options rejects bad values",
         test_parse_options_rejects_bad_values },
+    { "is_loopback_host", test_is_loopback_host },
     { "format_sse_event named and default",
         test_format_sse_event_named_and_default },
     { "sample_once bounds history", test_sample_once_bounds_history },
@@ -342,6 +416,8 @@ local ASYNC_TESTS = {
     { "events stream reports sample error",
         test_events_stream_reports_sample_error },
     { "health reports counts", test_health_reports_counts },
+    { "facts cached until refresh", test_facts_cached_until_refresh },
+    { "facts failure returns 500", test_facts_failure_returns_500 },
 }
 
 local failures = 0

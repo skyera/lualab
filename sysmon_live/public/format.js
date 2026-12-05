@@ -8,6 +8,7 @@ const SECONDS_PER_HOUR = 3600;
 const SECONDS_PER_DAY = 86400;
 const WARN_PERCENT = 70;
 const CRIT_PERCENT = 90;
+const PERCENT = 100;
 
 function isMissing(value) {
   return value === undefined || value === null;
@@ -83,4 +84,19 @@ export function appendSample(series, value, limit) {
   while (series.length > limit) {
     series.shift();
   }
+}
+
+/**
+ * Format usage as "1.0 GB / 4.0 GB (25%)"; "disabled" when the total is 0
+ * (e.g. no swap) and "n/a" when unknown.
+ */
+export function formatUsage(used, total) {
+  if (isMissing(used) || isMissing(total)) {
+    return "n/a";
+  }
+  if (total === 0) {
+    return "disabled";
+  }
+  const percent = formatPercent((used / total) * PERCENT);
+  return formatBytes(used) + " / " + formatBytes(total) + " (" + percent + ")";
 }

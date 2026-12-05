@@ -61,6 +61,10 @@ local test_suites = {
         file = "sysmon_live/test_probe.lua",
         description = "sysmon_live probe parsers and sampler",
     },
+    {
+        file = "sysmon_live/test_facts.lua",
+        description = "sysmon_live fastfetch-style system facts",
+    },
 }
 
 local luajit_bin = "luajit"

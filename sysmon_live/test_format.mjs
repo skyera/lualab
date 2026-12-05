@@ -8,6 +8,7 @@ import {
   formatPercent,
   formatRate,
   formatUptime,
+  formatUsage,
   usageLevel,
 } from "./public/format.js";
 
@@ -52,4 +53,13 @@ test("appendSample keeps the newest values within the limit", () => {
   assert.deepEqual(series, [2, 3]);
   appendSample(series, undefined, 2);
   assert.deepEqual(series, [3, null]);
+});
+
+test("formatUsage shows used, total, and percent", () => {
+  assert.equal(formatUsage(1024 ** 3, 4 * 1024 ** 3), "1.0 GB / 4.0 GB (25%)");
+});
+
+test("formatUsage handles zero and missing totals", () => {
+  assert.equal(formatUsage(0, 0), "disabled");
+  assert.equal(formatUsage(undefined, undefined), "n/a");
 });

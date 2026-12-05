@@ -105,18 +105,31 @@ function M.count_cpus(text)
     return count
 end
 
---- Parse /proc/meminfo. Returns { used, total } in bytes, where used is
---- total minus MemAvailable, or nil, err when either field is missing.
+local function meminfo_kib(text, key)
+    return tonumber(text:match(key .. ":%s*(%d+)"))
+end
+
+--- Parse /proc/meminfo. Returns { used, total, swap_used, swap_total } in
+--- bytes, where used is total minus MemAvailable; the swap fields are nil
+--- when the kernel reports no SwapTotal/SwapFree. Returns nil, err when
+--- MemTotal or MemAvailable is missing.
 function M.parse_meminfo(text)
-    local total_kib = tonumber(text:match("MemTotal:%s*(%d+)"))
-    local available_kib = tonumber(text:match("MemAvailable:%s*(%d+)"))
+    local total_kib = meminfo_kib(text, "MemTotal")
+    local available_kib = meminfo_kib(text, "MemAvailable")
     if not total_kib or not available_kib then
         return nil, "parse /proc/meminfo: missing MemTotal or MemAvailable"
     end
-    return {
+    local mem = {
         used = (total_kib - available_kib) * KIB,
         total = total_kib * KIB,
     }
+    local swap_total_kib = meminfo_kib(text, "SwapTotal")
+    local swap_free_kib = meminfo_kib(text, "SwapFree")
+    if swap_total_kib and swap_free_kib then
+        mem.swap_total = swap_total_kib * KIB
+        mem.swap_used = (swap_total_kib - swap_free_kib) * KIB
+    end
+    return mem
 end
 
 --- Sum received and transmitted bytes of every interface except loopback.

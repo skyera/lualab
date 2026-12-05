@@ -24,6 +24,8 @@ local PROC_MEMINFO = table.concat({
     "MemFree:          900000 kB",
     "MemAvailable:   12000000 kB",
     "Buffers:         1782156 kB",
+    "SwapTotal:       4000000 kB",
+    "SwapFree:        3000000 kB",
 }, "\n")
 
 local PROC_NET_DEV = table.concat({
@@ -86,6 +88,18 @@ local function test_parse_meminfo_converts_kib_to_bytes()
     local mem = assert(probe.parse_meminfo(PROC_MEMINFO))
     assert(mem.total == 16000000 * KIB)
     assert(mem.used == (16000000 - 12000000) * KIB)
+end
+
+local function test_parse_meminfo_reads_swap()
+    local mem = assert(probe.parse_meminfo(PROC_MEMINFO))
+    assert(mem.swap_total == 4000000 * KIB)
+    assert(mem.swap_used == 1000000 * KIB)
+end
+
+local function test_parse_meminfo_swap_optional()
+    local mem = assert(probe.parse_meminfo(
+        "MemTotal: 10 kB\nMemAvailable: 5 kB\n"))
+    assert(mem.swap_total == nil and mem.swap_used == nil)
 end
 
 local function test_parse_meminfo_rejects_missing_fields()
@@ -314,6 +328,8 @@ local TESTS = {
         test_count_cpus_counts_numbered_lines },
     { "parse_meminfo converts KiB to bytes",
         test_parse_meminfo_converts_kib_to_bytes },
+    { "parse_meminfo reads swap", test_parse_meminfo_reads_swap },
+    { "parse_meminfo swap optional", test_parse_meminfo_swap_optional },
     { "parse_meminfo rejects missing fields",
         test_parse_meminfo_rejects_missing_fields },
     { "parse_net_dev sums non-loopback", test_parse_net_dev_sums_non_loopback },

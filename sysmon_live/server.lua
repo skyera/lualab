@@ -19,6 +19,7 @@ local url = require("url")
 local uv = require("uv")
 
 local logger_mod = require("../pixel_live/logger")
+local facts = require("./facts")
 local probe = require("./probe")
 
 -- =============================================================================
@@ -36,6 +37,7 @@ local MIN_INTERVAL_MS = 250
 local MAX_INTERVAL_MS = 60000
 local DEFAULT_HISTORY_SIZE = 60
 local NANOSECONDS_PER_SECOND = 1e9
+local NANOSECONDS_PER_MILLISECOND = 1e6
 
 local EXIT_STARTUP_FAILED = 1
 local EXIT_USAGE = 2
@@ -67,6 +69,8 @@ local STATIC_ROUTES = {
     ["/index.html"] = { file = "index.html", mime = HTML_MIME },
     ["/app.js"] = { file = "app.js", mime = JS_MIME },
     ["/format.js"] = { file = "format.js", mime = JS_MIME },
+    ["/summary.js"] = { file = "summary.js", mime = JS_MIME },
+    ["/facts_view.js"] = { file = "facts_view.js", mime = JS_MIME },
 }
 
 local M = {}
@@ -323,29 +327,86 @@ local function build_health(state)
     return {
         samples = state.metrics.samples,
         sample_errors = state.metrics.sample_errors,
+        facts_errors = state.metrics.facts_errors,
         clients = state.metrics.clients,
         last_error = state.last_error,
         uptime_s = os.time() - state.started_at,
     }
 end
 
+--- Run the facts collector, which may return nil, err or raise.
+--- Returns the facts table, or nil, err.
+local function run_facts_collector(state)
+    local ok, result, err = pcall(state.collect_facts)
+    if not ok then
+        return nil, tostring(result)
+    end
+    if not result then
+        return nil, tostring(err or "facts collector returned nothing")
+    end
+    return result
+end
+
+--- Return cached facts, collecting them first when none are cached or
+--- `refresh` is set. Failures are logged and counted; returns nil, err.
+function M.load_facts(state, refresh)
+    if state.facts and not refresh then
+        return state.facts
+    end
+    local result, err = run_facts_collector(state)
+    if not result then
+        state.metrics.facts_errors = state.metrics.facts_errors + 1
+        state.log:error("collect facts: " .. err)
+        return nil, err
+    end
+    state.facts = result
+    return result
+end
+
+local function send_facts(state, res, query)
+    local refresh = (query or ""):find("refresh=1") ~= nil
+    local result, err = M.load_facts(state, refresh)
+    if not result then
+        send_json(res, 500, { error = "collect facts: " .. err })
+        return
+    end
+    send_json(res, 200, result)
+end
+
+local function send_snapshot(state, res)
+    if not state.latest then
+        send_json(res, 503, { error = "no sample yet" })
+        return
+    end
+    send_json(res, 200, state.latest)
+end
+
+-- GET handlers by path: handler(state, req, res, query_string).
+local API_ROUTES = {
+    ["/events"] = function(state, req, res)
+        handle_events(state, req, res)
+    end,
+    ["/api/snapshot"] = function(state, _, res)
+        send_snapshot(state, res)
+    end,
+    ["/api/health"] = function(state, _, res)
+        send_json(res, 200, build_health(state))
+    end,
+    ["/api/facts"] = function(state, _, res, query)
+        send_facts(state, res, query)
+    end,
+}
+
 local function route_request(state, req, res)
-    local pathname = url.parse(req.url).pathname or "/"
+    local parsed = url.parse(req.url)
+    local pathname = parsed.pathname or "/"
     state.log:debug("event=http method=" .. req.method .. " path=" .. pathname)
     if req.method ~= "GET" then
         send_response(res, 405, TEXT_MIME, "Method Not Allowed")
         return
     end
-    if pathname == "/events" then
-        handle_events(state, req, res)
-    elseif pathname == "/api/snapshot" then
-        if not state.latest then
-            send_json(res, 503, { error = "no sample yet" })
-            return
-        end
-        send_json(res, 200, state.latest)
-    elseif pathname == "/api/health" then
-        send_json(res, 200, build_health(state))
+    if API_ROUTES[pathname] then
+        API_ROUTES[pathname](state, req, res, parsed.query)
     elseif STATIC_ROUTES[pathname] then
         serve_static(res, STATIC_ROUTES[pathname], state.log)
     else
@@ -353,8 +414,13 @@ local function route_request(state, req, res)
     end
 end
 
+local function missing_facts_collector()
+    return nil, "no facts collector configured"
+end
+
 --- Create the HTTP server without listening or sampling.
 --- `options.sampler` needs a sample() method (probe.new_sampler);
+--- `options.collect_facts()` returns the /api/facts table or nil, err;
 --- `options.logger` and `options.history_size` are optional.
 --- Returns the server and its state table.
 function M.create_server(options)
@@ -362,6 +428,8 @@ function M.create_server(options)
         "create_server: options.sampler required")
     local state = {
         sampler = options.sampler,
+        collect_facts = options.collect_facts or missing_facts_collector,
+        facts = nil,
         log = options.logger or logger_mod.new({ verbose = false }),
         history_size = options.history_size or DEFAULT_HISTORY_SIZE,
         history = {},
@@ -369,7 +437,12 @@ function M.create_server(options)
         latest = nil,
         last_error = nil,
         started_at = os.time(),
-        metrics = { samples = 0, sample_errors = 0, clients = 0 },
+        metrics = {
+            samples = 0,
+            sample_errors = 0,
+            facts_errors = 0,
+            clients = 0,
+        },
     }
     local server = http.createServer(function(req, res)
         route_request(state, req, res)
@@ -431,6 +504,77 @@ local function build_platform_sampler()
     })
 end
 
+--- Return true when `host` only accepts connections from this machine.
+function M.is_loopback_host(host)
+    return host == "localhost" or host == "::1"
+        or host:match("^127%.") ~= nil
+end
+
+--- Load hwinfo_tui (Linux only). Returns the module, or nil, err.
+local function load_hwinfo()
+    if ffi.os ~= "Linux" then
+        return nil, "hwinfo_tui supports Linux only"
+    end
+    -- hwinfo_tui finds termkit via arg[0], which under Luvit is this
+    -- server script, so put the repo folder on the module search path.
+    package.path = path.join(BASE_DIR, "..") .. "/?.lua;" .. package.path
+    local ok, module_or_err = pcall(require, "../hwinfo_tui")
+    if not ok then
+        return nil, "load hwinfo_tui: " .. tostring(module_or_err)
+    end
+    return module_or_err
+end
+
+-- fs.readFileSync returns nil, err for a missing file; keep only the data.
+local function read_file_or_nil(file_path)
+    return (fs.readFileSync(file_path))
+end
+
+-- fs.readdirSync raises on a missing directory instead of returning nil.
+local function list_dir_or_nil(dir_path)
+    local ok, entries = pcall(fs.readdirSync, dir_path)
+    if ok and type(entries) == "table" then
+        return entries
+    end
+    return nil
+end
+
+--- Build the /api/facts collector. MAC addresses are masked unless the
+--- server listens on loopback only.
+local function build_facts_collector(options, log)
+    local hwinfo, hwinfo_err = load_hwinfo()
+    if not hwinfo then
+        log:warn("hardware details unavailable (summary still served): "
+            .. hwinfo_err)
+    end
+    local redact = not M.is_loopback_host(options.host)
+    if redact then
+        log:info("non-loopback host: masking MAC addresses in /api/facts")
+    end
+    return function()
+        return facts.collect({
+            os_name = ffi.os,
+            hwinfo = hwinfo,
+            hwinfo_error = hwinfo_err,
+            getenv = os.getenv,
+            read_file = read_file_or_nil,
+            list_dir = list_dir_or_nil,
+            interfaces = uv.interface_addresses(),
+            redact = redact,
+        })
+    end
+end
+
+local function collect_startup_facts(state)
+    state.log:info("phase=collect_facts")
+    local started = uv.hrtime()
+    if M.load_facts(state, true) then
+        local elapsed_ms = (uv.hrtime() - started)
+            / NANOSECONDS_PER_MILLISECOND
+        state.log:info(string.format("facts ready in %.0f ms", elapsed_ms))
+    end
+end
+
 --- Log the ready URL, or log the bind error and exit. Luvit runs the
 --- listen callback even when bind fails (e.g. EADDRINUSE) and emits no
 --- "error" event; address() then returns nil, err.
@@ -482,7 +626,12 @@ local function main()
     if not sampler then
         fail_startup(log, "start sampler: " .. sampler_err)
     end
-    local server, state = M.create_server({ sampler = sampler, logger = log })
+    local server, state = M.create_server({
+        sampler = sampler,
+        logger = log,
+        collect_facts = build_facts_collector(options, log),
+    })
+    collect_startup_facts(state)
     start_sampling(state, options)
     log:info(string.format(
         "phase=listen host=%s port=%d interval_ms=%d verbose=%s",
