@@ -71,6 +71,7 @@ local STATIC_ROUTES = {
     ["/format.js"] = { file = "format.js", mime = JS_MIME },
     ["/summary.js"] = { file = "summary.js", mime = JS_MIME },
     ["/facts_view.js"] = { file = "facts_view.js", mime = JS_MIME },
+    ["/theme.js"] = { file = "theme.js", mime = JS_MIME },
 }
 
 local M = {}

@@ -10,6 +10,7 @@ import {
   usageLevel,
 } from "./format.js";
 import { renderDetails, renderSummary } from "./facts_view.js";
+import { THEME_STORAGE_KEY, nextTheme, resolveTheme } from "./theme.js";
 
 const HISTORY_LIMIT = 60;
 const PERCENT = 100;
@@ -183,6 +184,40 @@ function showBanner(message) {
 }
 
 // ---------------------------------------------------------------------------
+// Theme
+// ---------------------------------------------------------------------------
+
+function readSavedTheme() {
+  try {
+    return localStorage.getItem(THEME_STORAGE_KEY);
+  } catch (err) {
+    console.warn("Cannot read saved theme:", err);
+    return null;
+  }
+}
+
+function saveTheme(theme) {
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, theme);
+  } catch (err) {
+    console.warn("Cannot save theme:", err);
+  }
+}
+
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const label = theme === "dark" ? "\u2600 Light" : "\u{1F319} Dark";
+  setText("theme-toggle", label);
+  drawCharts();
+}
+
+function toggleTheme() {
+  const theme = nextTheme(document.documentElement.dataset.theme);
+  saveTheme(theme);
+  applyTheme(theme);
+}
+
+// ---------------------------------------------------------------------------
 // System facts
 // ---------------------------------------------------------------------------
 
@@ -258,7 +293,9 @@ function connectEvents() {
   };
 }
 
+applyTheme(resolveTheme(readSavedTheme()));
 window.addEventListener("resize", drawCharts);
+byId("theme-toggle").addEventListener("click", toggleTheme);
 byId("facts-refresh").addEventListener("click", () => loadFacts(true));
 loadFacts(false);
 connectEvents();

@@ -5,8 +5,35 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sysmon Live</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpolyline points='1,11 5,7 8,10 15,3' fill='none' stroke='%2338bdf8' stroke-width='2'/%3E%3C/svg%3E">
+  <script>
+    // Apply a saved dark choice before first paint so the page does not
+    // flash light. Key must match THEME_STORAGE_KEY in theme.js.
+    try {
+      if (localStorage.getItem("sysmon.theme") === "dark") {
+        document.documentElement.dataset.theme = "dark";
+      }
+    } catch (err) {
+      // Storage blocked (e.g. privacy mode): keep the light default.
+    }
+  </script>
   <style>
     :root {
+      color-scheme: light;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --line: #e2e8f0;
+      --text: #0f172a;
+      --muted: #64748b;
+      --cpu: #0284c7;
+      --mem: #7c3aed;
+      --rx: #059669;
+      --tx: #d97706;
+      --ok: #16a34a;
+      --warn: #d97706;
+      --crit: #dc2626;
+    }
+    :root[data-theme="dark"] {
+      color-scheme: dark;
       --bg: #0f172a;
       --card: #1e293b;
       --line: #334155;
@@ -164,6 +191,7 @@
     <span class="meta" id="uptime">uptime: --</span>
     <span class="status"><span class="dot" id="dot"></span><span
       id="status">connecting...</span></span>
+    <button id="theme-toggle" type="button">&#x1F319; Dark</button>
   </header>
   <div id="banner" role="alert"></div>
   <main class="grid">
