@@ -148,6 +148,8 @@ local APPS = {
         script = "luadbg.lua",
         desc = "Step Debugger for LuaJIT Scripts (CLI and --tui)",
         env_var = "LUADBG_LUAJIT",
+        -- Provided by the Luvit runtime; loaded only when run under luvit.
+        system_modules = { "path", "require", "uv" },
     },
 }
 

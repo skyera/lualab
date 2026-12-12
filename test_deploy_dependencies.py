@@ -121,6 +121,12 @@ class DeployDependencies(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue((self.target / "json.lua").is_file())
 
+    def test_luadbg_luvit_runtime_modules_are_not_missing(self):
+        result = self.deploy("--app", "luadbg", "--dir", str(self.target))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.target / "debugger.lua").is_file())
+        self.assertTrue((self.target / "luadbg_tui.lua").is_file())
+
     def test_windows_layout_includes_the_dependency_and_launcher(self):
         result = self.deploy("--app", "hwtui", "--os", "windows", "--dir", str(self.target))
         self.assertEqual(result.returncode, 0, result.stderr)
