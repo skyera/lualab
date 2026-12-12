@@ -3,17 +3,22 @@
 For any issue, feature request, review, or modification task, the agent MUST follow this workflow:
 
 1.  **Research & Think**: Analyze the request (including any review notes), explore the relevant parts of the codebase, and identify the root cause or optimal design for the change.
-2.  **Design & Plan**: Formulate a clear plan of action and verification strategy.
-    *   **Verification Strategy**: For every change, **ALWAYS consider and define how to verify/validate the change** (e.g., test suites, manual verification commands, edge-case checks) before writing code.
-    *   **UI / Command Mockup**: If the task involves a TUI, GUI, or command output, **ALWAYS show a visual mockup UI or sample output preview**.
-    *   **Recommendation**: Give clear, actionable recommendations with rationale.
-    *   **ALWAYS show the user the plan/design before making any code changes.**
-3.  **Approval Gate**: Wait for user approval before starting implementation (unless the user has indicated auto-approval).
+2.  **Design & Plan**: Formulate a plan of action, a verification strategy, a mockup when output or UI changes, and a recommendation (details in "Request & Issue Workflow"). **ALWAYS show the user the plan/design before making any code changes.**
+3.  **Approval Gate**: Wait for user approval before starting implementation (see "Approval Mode" in "Request & Issue Workflow").
 4.  **Implement**: Perform surgical and idiomatic changes to the codebase directly.
-5.  **Verify**: Validate the changes through testing, manual verification, or relevant shell commands to ensure the solution is correct and does not introduce regressions. Double check and verify every fix/solution thoroughly before concluding.
-6.  **Ship Directly**: Once verification passes, ship directly — create the atomic commit locally and push to the remote repository without waiting for intermediate confirmation.
+5.  **Verify**: Validate the changes through testing, manual verification, or relevant shell commands to ensure the solution is correct and does not introduce regressions.
+6.  **Ship Directly**: Once verification passes, commit and push as described in "Commit Workflow".
 
-Verification is the only path to finality. Do not assume success. Always double check and verify every fix or solution for correctness.
+## Change Completion Policy
+
+Any non-trivial code change must include verification.
+
+A task is not complete until:
+1. The requested change is implemented.
+2. Appropriate tests or validation are performed.
+3. Results of the verification are reported.
+
+Never mark a task as completed based only on implementation. When testing is possible, verify actual behavior before reporting success.
 
 ## Error Handling & Diagnostics
 
@@ -50,12 +55,10 @@ and choose the method that fits what changed:
 | Docs / config only     | Syntax or lint check; confirm the file is still parsed       |
 
 *   **Test-Driven Development (Red → Green → Refactor)**: For logic changes, bug fixes, and new features, write a failing test *first* and run it to confirm it fails for the expected reason (Red), write the minimal implementation to make it pass (Green), then refactor for clarity while keeping all tests passing. (Docs/config-only changes are exempt.)
-*   **Pre-Implementation Strategy**: Identify test commands, scripts, or reproduction steps *before* writing code.
 *   **Automated Tests**: Run the narrowest relevant test first (the changed app's or module's own suites), and the full suite only when the "Full Regression Run" rule below requires it. Add new test cases covering the change and edge cases.
 *   **Keep Tests Simple & Readable**: Structure tests as small, flat, single-purpose functions — one behavior per function. Extract repetitive setup into tiny helpers, prefer `assert()` / `error()` over custom test boilerplate, and use OS-assigned ephemeral ports (port `0`) instead of hardcoded ports in network tests.
 *   **Live Verification**: Execute the actual command or utility in the environment to confirm the fix works in practice.
 *   **Edge Cases & Regressions**: Test boundary inputs, invalid parameters, error handling, and ensure existing behavior is preserved.
-*   **Verification is Mandatory**: Never assume a fix works without running verification commands and inspecting output.
 *   **Report Evidence**: End each task with a `Verified:` block listing the real commands run and their results, taken from actual output (never assumed).
 *   **If Something Cannot Be Verified** (e.g. Windows-only code on Linux), state exactly what was not verified and why. Never describe it as passing.
 
@@ -102,7 +105,6 @@ When the user asks about an issue, problem, feature, or modification, the agent 
 7.  **Approval Mode**:
     *   If the user has indicated **"approve always"**, **"do it"**, **"auto approve"**, or explicitly asks to fix/implement directly: proceed immediately with implementation and verification without asking for confirmation.
     *   Otherwise: **WAIT for user approval before applying changes or starting implementation.**
-8.  **Ship After Verification**: Once changes are implemented and verified, **ship directly** (create the atomic commit locally and push to remote) without waiting for intermediate prompts.
 
 ## TUI Performance & Refresh Standards
 
