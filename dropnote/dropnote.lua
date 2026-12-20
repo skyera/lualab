@@ -21,6 +21,7 @@ local FORM_HTML = [[
             <textarea name="text" rows="8" cols="50"></textarea><br>
             <button type="submit">Drop Note</button>
         </form>
+        <p><a href="/list">All notes</a></p>
     </body>
 </html>
 ]]
@@ -35,6 +36,13 @@ local function url_decode(str)
     return str:gsub("%%(%x%x)", function(hex)
         return string.char(tonumber(hex, 16))
     end)
+end
+
+local function escape_html(str)
+    str = str:gsub("&", "&amp;")
+    str = str:gsub("<", "&lt;")
+    str = str:gsub(">", "&gt;")
+    return str
 end
 
 local function handle_create(req, res)
@@ -63,6 +71,41 @@ local function handle_create(req, res)
     end)
 end
 
+local function handle_list(res)
+    local ids = {}
+    for id in pairs(notes) do
+        table.insert(ids, tonumber(id))
+    end
+    table.sort(ids)
+
+    local lines = {
+        "<!doctype html>",
+        "<html><body>",
+        "<h3>dropnote list</h3>",
+        "<p><a href=\"/\">New note</a></p>",
+        "<ul>",
+    }
+
+    for _, num in ipairs(ids) do
+        local id = tostring(num)
+        local preview = notes[id]:gsub("%s+", " "):sub(1, 50)
+        local item = string.format(
+            "<li><a href=\"/n/%s\">#%s</a>: %s</li>",
+            id,
+            id,
+            escape_html(preview)
+        )
+        table.insert(lines, item)
+    end
+
+    if #ids == 0 then
+        table.insert(lines, "<li>No notes yet.</li>")
+    end
+
+    table.insert(lines, "</ul></body></html>")
+    send(res, 200, "text/html; charset=utf-8", table.concat(lines, "\n"))
+end
+
 local function handle(req, res)
     if req.method == "GET" and req.url == "/" then
         send(res, 200, "text/html; charset=utf-8", FORM_HTML)
@@ -81,6 +124,11 @@ local function handle(req, res)
             return
         end
         send(res, 200, "text/plain; charset=utf-8", content)
+        return
+    end
+
+    if req.method == "GET" and req.url == "/list" then
+        handle_list(res)
         return
     end
 
