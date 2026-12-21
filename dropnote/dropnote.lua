@@ -1,7 +1,9 @@
 local http = require("http")
+local fs = require("fs")
 
 local PORT = 8500
 local HOST = "127.0.0.1"
+local DATA_DIR = "notes"
 
 for _, arg in ipairs(args) do
     if arg == "--public" then
@@ -11,6 +13,41 @@ end
 
 local notes = {}
 local next_id = 1
+
+local function load_notes()
+    if not fs.existsSync(DATA_DIR) then
+        local ok, err = fs.mkdirSync(DATA_DIR)
+        if not ok then
+            error("failed to create " .. DATA_DIR .. ": " .. tostring(err))
+        end
+        return
+    end
+
+    local files = fs.readdirSync(DATA_DIR) or {}
+    for _, name in ipairs(files) do
+        local id = name:match("^(%d+)%.txt$")
+        if id then
+            local path = DATA_DIR .. "/" .. name
+            local content = fs.readFileSync(path)
+            if content then
+                notes[id] = content
+                local num = tonumber(id)
+                if num >= next_id then
+                    next_id = num + 1
+                end
+            end
+        end
+    end
+end
+
+local function save_note(id, text)
+    local path = DATA_DIR .. "/" .. id .. ".txt"
+    local ok, err = fs.writeFileSync(path, text)
+    if not ok then
+        return false, "failed to write " .. path .. ": " .. tostring(err)
+    end
+    return true
+end
 
 local FORM_HTML = [[
 <!doctype html>
@@ -62,6 +99,12 @@ local function handle_create(req, res)
         end
 
         local id = tostring(next_id)
+        local ok, err = save_note(id, text)
+        if not ok then
+            send(res, 500, "text/plain", err .. "\n")
+            return
+        end
+
         next_id = next_id + 1
         notes[id] = text
 
@@ -135,6 +178,7 @@ local function handle(req, res)
     send(res, 404, "text/plain", "Not found\n")
 end
 
+load_notes()
 local server = http.createServer(handle)
 server:listen(PORT, HOST)
 print(string.format("Listening on http://%s:%d", HOST, PORT))
