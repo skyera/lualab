@@ -18,14 +18,14 @@ export const SERIES = [
 ];
 
 function clearCanvas(ctx, width, height) {
-  ctx.fillStyle = "#0f1115";
+  ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, width, height);
 }
 
 function drawGrid(ctx, width, height) {
   const plotHeight = height - PAD.top - PAD.bottom;
-  ctx.strokeStyle = "#2a2f3a";
-  ctx.fillStyle = "#8b93a7";
+  ctx.strokeStyle = "#e3e6eb";
+  ctx.fillStyle = "#5c6370";
   ctx.lineWidth = 1;
   ctx.font = "10px sans-serif";
   ctx.textAlign = "right";
@@ -42,7 +42,7 @@ function drawGrid(ctx, width, height) {
 
 function drawXLabels(ctx, width, height, maxDistance) {
   const plotWidth = width - PAD.left - PAD.right;
-  ctx.fillStyle = "#8b93a7";
+  ctx.fillStyle = "#5c6370";
   ctx.textAlign = "center";
   ctx.font = "10px sans-serif";
   for (let i = 0; i <= 4; i++) {
@@ -95,7 +95,7 @@ export function renderPlot(canvas, profile, options) {
   drawGrid(ctx, canvas.width, canvas.height);
 
   if (!profile || profile.distance.length < 2) {
-    ctx.fillStyle = "#8b93a7";
+    ctx.fillStyle = "#5c6370";
     ctx.textAlign = "center";
     ctx.font = "12px sans-serif";
     ctx.fillText("Drag a line on an image to plot its profile.",
