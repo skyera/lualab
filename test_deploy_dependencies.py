@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import urllib.request
 
 ROOT = Path(__file__).resolve().parent
 LUAJIT = shutil.which(os.environ.get("LUALAB_LUAJIT", "luajit"))
@@ -215,6 +216,108 @@ class DeployDiscovery(unittest.TestCase):
         self.append_to_app('local a, b, c = require("ffi"), require("bit"), require("jit")')
         result = self.deploy()
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+@unittest.skipUnless(LUAJIT, "LuaJIT is required")
+class DeployLuvitApp(unittest.TestCase):
+    """gitglance runs under Luvit and keeps its folders when installed."""
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="deploy-luvit-")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.target = self.root / "install dir 中文"
+        self.app_dir = self.target / "gitglance_app"
+        self.elsewhere = self.root / "elsewhere"
+        self.elsewhere.mkdir()
+
+    def deploy(self, *args, source=ROOT):
+        return run([LUAJIT, str(source / "deploy.lua"), "--app", "gitglance",
+                    "--dir", str(self.target), *args], cwd=self.root)
+
+    def copy_source(self):
+        source = self.root / "source"
+        for name in ("deploy.lua", "lua_highlight.lua",
+                     "pixel_live/logger.lua"):
+            (source / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(ROOT / name, source / name)
+        shutil.copytree(ROOT / "gitglance", source / "gitglance")
+        return source
+
+    def test_installs_modules_and_every_page_file(self):
+        result = self.deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        public = ROOT / "gitglance" / "public"
+        expected = {"lua_highlight.lua", "pixel_live/logger.lua"}
+        expected |= {f"gitglance/public/{path.name}"
+                     for path in public.iterdir()}
+        expected |= {f"gitglance/{path.name}"
+                     for path in (ROOT / "gitglance").glob("*.lua")
+                     if not path.name.startswith("test_")}
+        installed = {path.relative_to(self.app_dir).as_posix()
+                     for path in self.app_dir.rglob("*") if path.is_file()}
+        self.assertEqual(installed, expected)
+        for name in expected:
+            self.assertEqual((self.app_dir / name).read_bytes(),
+                             (ROOT / name).read_bytes(), name)
+
+    @unittest.skipUnless(shutil.which("luvit") and os.name != "nt",
+                         "luvit on a POSIX system is required")
+    def test_installed_command_serves_pages_from_any_directory(self):
+        self.assertEqual(self.deploy().returncode, 0)
+        server = subprocess.Popen(
+            [str(self.target / "gitglance"), "--port", "0"],
+            cwd=self.elsewhere, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+        )
+        try:
+            output = ""
+            for line in server.stdout:
+                output += line
+                if "listening on" in line:
+                    break
+            self.assertIn("listening on", output)
+            url = output.rsplit("listening on ", 1)[1].strip()
+            for page in ("/", "/browse", "/changes", "/dom.js", "/api/repos"):
+                with urllib.request.urlopen(url + page, timeout=10) as reply:
+                    self.assertEqual(reply.status, 200, page)
+        finally:
+            server.terminate()
+            server.communicate(timeout=10)
+
+    @unittest.skipIf(os.name == "nt", "POSIX launcher")
+    def test_launcher_explains_a_missing_luvit(self):
+        self.assertEqual(self.deploy().returncode, 0)
+        env = dict(os.environ, GITGLANCE_LUVIT="/nonexistent/luvit")
+        result = run([str(self.target / "gitglance")], cwd=self.elsewhere,
+                     env=env)
+        self.assertEqual(result.returncode, 127)
+        self.assertIn("luvit not found", result.stderr)
+        self.assertIn("GITGLANCE_LUVIT", result.stderr)
+
+    def test_missing_files_fail_before_writing(self):
+        for lost in ("pixel_live/logger.lua", "gitglance/public/dom.js"):
+            source = self.copy_source()
+            (source / lost).unlink()
+            result = self.deploy(source=source)
+            self.assertEqual(result.returncode, 1, lost)
+            self.assertIn(lost, result.stderr)
+            self.assertFalse(self.target.exists(), "nothing may be written")
+            shutil.rmtree(source)
+
+    def test_check_writes_nothing(self):
+        result = self.deploy("--check")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("gitglance_app", result.stdout)
+        self.assertFalse(self.target.exists())
+
+    def test_windows_launcher_uses_luvit(self):
+        result = self.deploy("--os", "windows")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        launcher = (self.target / "gitglance.cmd").read_text()
+        self.assertIn(r"gitglance_app\gitglance\server.lua", launcher)
+        self.assertIn("GITGLANCE_LUVIT", launcher)
+        self.assertNotIn("luajit", launcher.lower())
 
 
 if __name__ == "__main__":

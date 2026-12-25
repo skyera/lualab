@@ -35,7 +35,9 @@ local bit = require("bit")
 -- Registry fields: id, name, script, desc, env_var, aliases (extra launcher names) and
 -- deps (extra files the script loads WITHOUT a literal require, e.g. via dofile or a
 -- computed name) and system_modules (required modules installed system-wide, so no file
--- is expected). Modules loaded with require("name") or pcall(require, "name") are
+-- is expected). A Luvit app sets runtime = "luvit" and folder: its files keep their
+-- relative paths inside <target>/<folder>, because its modules load each other with
+-- require("./name") and require("../folder/name"). Modules loaded with require("name") or pcall(require, "name") are
 -- discovered automatically from the script's source (see discover_dependencies).
 local APPS = {
     pix = {
@@ -151,13 +153,37 @@ local APPS = {
         -- Provided by the Luvit runtime; loaded only when run under luvit.
         system_modules = { "path", "require", "uv" },
     },
+    gitglance = {
+        id = "gitglance",
+        name = "gitglance",
+        script = "gitglance/server.lua",
+        desc = "Git Repository Overview & Source Browser Web Server",
+        env_var = "GITGLANCE_LUVIT",
+        runtime = "luvit",
+        folder = "gitglance_app",
+        deps = {
+            "gitglance/public/app.js",
+            "gitglance/public/browse.html",
+            "gitglance/public/browse.js",
+            "gitglance/public/changes.html",
+            "gitglance/public/changes.js",
+            "gitglance/public/dom.js",
+            "gitglance/public/index.html",
+            "gitglance/public/login.html",
+            "gitglance/public/style.css",
+        },
+        system_modules = {
+            "fs", "http", "json", "openssl", "path", "querystring", "url",
+            "uv",
+        },
+    },
 }
 
 -- Deployment order for `--app all`.
 local APP_ORDER = {
     "pix", "lumina", "yt", "weblite", "luatop", "hwtui", "codefind", "codefind_web",
     "landrop", "ytweb", "pixweb", "logexplorer", "mdview", "binscope",
-    "luadbg",
+    "luadbg", "gitglance",
 }
 
 --- Find an app by its id or one of its launcher aliases; nil when unknown.
@@ -677,7 +703,47 @@ end
 -- =========================================================================
 -- 3. Launcher templates
 -- =========================================================================
+--- Build the launcher of a Luvit app. Luvit must be on PATH, or named by
+--- the app's env_var.
+local function posix_luvit_launcher(app, script_path)
+    return table.concat({
+        "#!/bin/sh",
+        "# " .. app.name .. " - " .. app.desc .. " (installed by deploy.lua)",
+        'LUVIT="${' .. app.env_var .. ':-luvit}"',
+        'if ! command -v "$LUVIT" >/dev/null 2>&1; then',
+        '    echo "' .. app.name .. ": luvit not found - install it from"
+            .. " https://luvit.io or set " .. app.env_var
+            .. '=/path/to/luvit" >&2',
+        "    exit 127",
+        "fi",
+        'exec "$LUVIT" "' .. script_path .. '" "$@"',
+        "",
+    }, "\n")
+end
+
+local function windows_luvit_launcher(app)
+    local script = (app.folder .. "/" .. app.script):gsub("/", "\\")
+    return table.concat({
+        "@echo off",
+        "chcp 65001 >nul 2>nul",
+        "rem " .. app.name .. " - " .. app.desc .. " (installed by deploy.lua)",
+        'set "LUVIT=%' .. app.env_var .. '%"',
+        'if not defined LUVIT set "LUVIT=luvit"',
+        'where "%LUVIT%" >nul 2>nul',
+        "if errorlevel 1 if not exist \"%LUVIT%\" (",
+        "    echo " .. app.name .. ": luvit not found - set " .. app.env_var
+            .. " to the luvit executable 1>&2",
+        "    exit /b 127",
+        ")",
+        '"%LUVIT%" "%~dps0' .. script .. '" %*',
+        "",
+    }, "\r\n")
+end
+
 local function posix_launcher(app, luajit_path, script_path)
+    if app.runtime == "luvit" then
+        return posix_luvit_launcher(app, script_path)
+    end
     return table.concat({
         "#!/bin/sh",
         "# " .. app.name .. " - " .. app.desc .. " (installed by deploy.lua)",
@@ -700,6 +766,9 @@ end
 -- launcher directory) because luajit.exe opens its script via the ANSI API and cannot open
 -- paths with characters outside the system code page; the short path is plain ASCII.
 local function windows_cmd_launcher(app, luajit_path)
+    if app.runtime == "luvit" then
+        return windows_luvit_launcher(app)
+    end
     return table.concat({
         "@echo off",
         "chcp 65001 >nul 2>nul",
@@ -805,6 +874,68 @@ local function discover_dependencies(app, source_dir)
     return ordered, missing
 end
 
+--- Resolve a relative module name such as "../pixel_live/logger", required
+--- by `file`, to a path relative to deploy.lua.
+local function resolve_relative_module(file, name)
+    local segments = {}
+    local joined = (file:match("^(.*/)") or "") .. name .. ".lua"
+    for segment in joined:gmatch("[^/]+") do
+        if segment == ".." and #segments > 0 then
+            table.remove(segments)
+        elseif segment ~= "." then
+            segments[#segments + 1] = segment
+        end
+    end
+    return table.concat(segments, "/")
+end
+
+--- Like discover_dependencies, for an app that runs under Luvit. Paths are
+--- relative to deploy.lua. A plain require("name") must be one of the app's
+--- system_modules: Luvit has its own json, unlike the json.lua found here.
+local function discover_luvit_files(app, source_dir)
+    local system_modules = {}
+    for _, name in ipairs(app.system_modules) do
+        system_modules[name] = true
+    end
+    local found, ordered, missing = { [app.script] = true }, {}, {}
+    local pending = { app.script }
+
+    local function add(file, required_by)
+        if found[file] then
+            return
+        end
+        found[file] = true
+        if not file_exists(source_dir .. SEP .. file) then
+            missing[#missing + 1] =
+                string.format("%s (required by %s)", file, required_by)
+            return
+        end
+        ordered[#ordered + 1] = file
+        if file:match("%.lua$") then
+            pending[#pending + 1] = file
+        end
+    end
+
+    for _, file in ipairs(app.deps) do
+        add(file, "the app registry")
+    end
+    while #pending > 0 do
+        local file = table.remove(pending)
+        local source = read_file(source_dir .. SEP .. file) or ""
+        local code = strip_non_code(source)
+        for name in code:gmatch("require%s*%(?%s*[\"'](%.[^\"']+)[\"']") do
+            add(resolve_relative_module(file, name), file)
+        end
+        for _, name in ipairs((required_modules(source))) do
+            if not system_modules[name] and not BUILTIN_MODULES[name] then
+                missing[#missing + 1] =
+                    string.format("%s (required by %s)", name, file)
+            end
+        end
+    end
+    return ordered, missing
+end
+
 -- =========================================================================
 -- 4. Deploy
 -- =========================================================================
@@ -831,10 +962,18 @@ local available_apps = {}
 local skipped_apps = {}
 for _, app in ipairs(apps_to_deploy) do
     app.source_path = script_dir .. SEP .. app.script
-    app.installed_lua = target_dir .. SEP .. app.script
+    app.install_dir = target_dir
+    if app.folder then
+        app.install_dir = target_dir .. SEP .. app.folder
+    end
+    app.installed_lua = app.install_dir .. SEP .. app.script
     if file_exists(app.source_path) then
         local missing
-        app.dependencies, missing = discover_dependencies(app, script_dir)
+        local discover = discover_dependencies
+        if app.runtime == "luvit" then
+            discover = discover_luvit_files
+        end
+        app.dependencies, missing = discover(app, script_dir)
         if #missing > 0 then
             io.stderr:write(string.format("deploy: %s cannot be installed - missing module(s): %s\n",
                 app.name, table.concat(missing, ", ")))
@@ -876,7 +1015,7 @@ if opts.check then
             existing and (format_size(existing) .. " -> " .. format_size(file_size(app.source_path))) or format_size(file_size(app.source_path))))
         for _, dep in ipairs(app.dependencies) do
             print(string.format("  [check] would copy      %s (dependency)",
-                display_path(target_dir .. SEP .. dep)))
+                display_path(app.install_dir .. SEP .. dep)))
         end
         print(string.format("  [check] would write     %s", display_path(target_dir .. SEP .. app.name)))
         if target_is_windows then
@@ -921,9 +1060,20 @@ local function write_or_exit(path, data)
     end
 end
 
+--- Create the folder that will hold `path`, or abort the deploy.
+local function ensure_parent_or_exit(path)
+    local parent = path:match("^(.*)[/\\][^/\\]+$")
+    local ok, err = ensure_dir(parent)
+    if not ok then
+        io.stderr:write(string.format("deploy: cannot create %s: %s\n",
+            display_path(parent), tostring(err)))
+        os.exit(1)
+    end
+end
+
 local written = 0
 local deployed_names = {}
-local installed_deps = {} -- dependency file names already copied during this run
+local installed_deps = {} -- dependency paths already copied during this run
 
 for _, app in ipairs(apps_to_deploy) do
     table.insert(deployed_names, app.name)
@@ -935,6 +1085,7 @@ for _, app in ipairs(apps_to_deploy) do
     print(string.format("[%s] %s", app.name, app.desc))
 
     -- 1. Copy lua script
+    ensure_parent_or_exit(app.installed_lua)
     local ok, copy_result = copy_file(app.source_path, app.installed_lua)
     if not ok then
         io.stderr:write("deploy: failed to install " .. app.script .. ": " .. tostring(copy_result) .. "\n")
@@ -959,8 +1110,9 @@ for _, app in ipairs(apps_to_deploy) do
     -- so a re-run refreshes stale copies. A missing or unwritable dependency is fatal
     -- because the installed app would fail at startup.
     for _, dep in ipairs(app.dependencies) do
-        if not installed_deps[dep] then
-            local dep_dst = target_dir .. SEP .. dep
+        local dep_dst = app.install_dir .. SEP .. dep
+        if not installed_deps[dep_dst] then
+            ensure_parent_or_exit(dep_dst)
             local copied, err = copy_file(script_dir .. SEP .. dep, dep_dst)
             if not copied then
                 io.stderr:write(string.format("deploy: failed to install dependency %s for %s: %s\n",
@@ -968,7 +1120,7 @@ for _, app in ipairs(apps_to_deploy) do
                 io.stderr:write("  Ensure " .. dep .. " is in the same directory as deploy.lua.\n")
                 os.exit(1)
             end
-            installed_deps[dep] = true
+            installed_deps[dep_dst] = true
             written = written + 1
             print(string.format("  [ok] copied  %s -> %s (dependency)", dep, display_path(dep_dst)))
         end
