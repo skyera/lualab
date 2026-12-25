@@ -246,8 +246,8 @@ class LineWrapper:
             self.split_semicolons, self.split_block, self.split_clause,
             self.split_fields, self.split_logic, self.split_concat,
             self.split_comparison, self.split_method_chain,
-            self.split_values, self.split_group, self.split_list,
-            self.split_arithmetic, self.split_assignment,
+            self.split_values, self.split_open_function, self.split_group,
+            self.split_list, self.split_arithmetic, self.split_assignment,
         ):
             rows = split(statement, indent)
             if rows:
@@ -400,6 +400,23 @@ class LineWrapper:
         if not all(self.fits(part, indent + INDENT) for part in parts):
             return None
         return self.pack_at(statement, indent, cuts)
+
+    def split_open_function(self, statement, indent):
+        """Split the parameters of `x = function(...)`, body on later lines."""
+        tokens = statement.tokens
+        starts = [index for index in statement.find({"function"})
+                  if index not in statement.closer_of]
+        if not starts or tokens[starts[0] - 1].code != "=":
+            return None
+        start = starts[0] + 1
+        stop = statement.closer_of.get(start)
+        if stop != len(tokens) - 1 or stop == start + 1:
+            return None
+        return (
+            self.wrap(tokens[:start + 1], indent)
+            + self.wrap_items(tokens[start + 1:stop], indent + INDENT, "(")
+            + [(indent, ")")]
+        )
 
     def split_group(self, statement, indent):
         """Move the contents of the longest bracket pair to own rows."""

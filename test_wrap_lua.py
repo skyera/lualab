@@ -87,6 +87,12 @@ class WrapCode(unittest.TestCase):
             wrap(f"return {LONG}({LONG}) ~= {LONG}({LONG})"),
             [f"return {LONG}({LONG})", f"    ~= {LONG}({LONG})"])
 
+    def test_assigned_function_keeps_its_header_above_the_body(self):
+        self.assertEqual(
+            wrap(f"draw = function({LONG}, {LONG}, {LONG})", "    a()", "end"),
+            ["draw = function(", f"    {LONG},", f"    {LONG},",
+             f"    {LONG}", ")", "    a()", "end"])
+
     def test_several_values_split_between_values(self):
         self.assertEqual(
             wrap(f"a, b, c = tonumber({LONG}), tonumber({LONG}), os.time()"),
