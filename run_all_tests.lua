@@ -261,6 +261,10 @@ local test_suites = {
         description = "Dictionary background workers"
     },
     {
+        file = "defectscope/test_inspect.lua",
+        description = "Defectscope image diff and defect detection"
+    },
+    {
         file = "dropnote/test_dropnote.lua",
         description = "dropnote note storage"
     },
