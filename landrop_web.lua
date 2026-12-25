@@ -158,6 +158,10 @@ else
 end
 
 local C = ffi.C
+-- ffi.C in luvit.exe has no C runtime functions, unlike in luajit.exe.
+local crt = is_windows and ffi.load("msvcrt") or C
+-- Windows keeps htons, inet_addr and inet_ntoa in ws2_32, outside ffi.C.
+local net = is_windows and ws2 or C
 
 local AF_INET      = 2
 local SOCK_STREAM  = 1
@@ -188,7 +192,7 @@ end
 
 local function make_dir(path)
     if is_windows then
-        C._mkdir(path)
+        crt._mkdir(path)
     else
         C.mkdir(path, 493) -- 0755
     end
@@ -206,8 +210,8 @@ local function get_local_lan_ip()
 
     local dest = ffi.new("struct sockaddr_in")
     dest.sin_family = AF_INET
-    dest.sin_port = C.htons(80)
-    dest.sin_addr.s_addr = C.inet_addr("8.8.8.8")
+    dest.sin_port = net.htons(80)
+    dest.sin_addr.s_addr = net.inet_addr("8.8.8.8")
 
     local ok
     if is_windows then
@@ -229,7 +233,7 @@ local function get_local_lan_ip()
             get_ok = (C.getsockname(s, local_addr, len) == 0)
         end
         if get_ok then
-            local str = C.inet_ntoa(local_addr.sin_addr)
+            local str = net.inet_ntoa(local_addr.sin_addr)
             if str ~= nil then
                 ip = ffi.string(str)
             end
@@ -515,8 +519,7 @@ function Storage:delete_file(filename)
     local safe = sanitize_filename(filename)
     if not safe then return false, "Invalid filename" end
     local full_path = self.dir .. "/" .. safe
-    local ok = (C.remove(full_path) == 0)
-    return ok
+    return os.remove(full_path)
 end
 
 --------------------------------------------------------------------------------
@@ -1694,8 +1697,9 @@ local function run_server(host, port, storage_dir, serve)
 
     local bind_addr = ffi.new("struct sockaddr_in")
     bind_addr.sin_family = AF_INET
-    bind_addr.sin_port = C.htons(port)
-    bind_addr.sin_addr.s_addr = (host == "0.0.0.0") and 0 or C.inet_addr(host)
+    bind_addr.sin_port = net.htons(port)
+    bind_addr.sin_addr.s_addr = (host == "0.0.0.0") and 0
+        or net.inet_addr(host)
 
     local bind_res
     if is_windows then

@@ -281,6 +281,10 @@ local test_suites = {
         description = "FFI ImageJ-style image analysis"
     },
     {
+        file = "tests/test_windows_luvit_symbols.lua",
+        description = "Web apps with luvit.exe's limited ffi.C"
+    },
+    {
         file = "tests/test_landrop_web.lua",
         description = "LAN Drop web server"
     },

@@ -1114,7 +1114,7 @@ local function resolve_path(p)
     local buf = ffi.new("char[4096]")
     if is_windows then
         local ok, res = pcall(function()
-            return ffi.string(ffi.C._fullpath(buf, p, 4096))
+            return ffi.string(msvcrt._fullpath(buf, p, 4096))
         end)
         if ok and res then return res end
     else

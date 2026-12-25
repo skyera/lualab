@@ -284,6 +284,8 @@ else
 end
 
 local C = ffi.C
+-- ffi.C in luvit.exe has no C runtime functions, unlike in luajit.exe.
+local crt = is_windows and ffi.load("msvcrt") or C
 
 local AF_INET      = 2
 local SOCK_STREAM  = 1
@@ -2135,7 +2137,7 @@ end
 -- status.
 local function run_server(port, context, serve)
     if is_windows then
-        C._mkdir(context.download_dir)
+        crt._mkdir(context.download_dir)
     else
         C.mkdir(context.download_dir, 511)
     end
