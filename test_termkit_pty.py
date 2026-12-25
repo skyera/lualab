@@ -81,13 +81,18 @@ def check(name, cond, detail=""):
     if cond:
         print("  \033[32m✔\033[0m " + name)
     else:
-        print("  \033[31m✘\033[0m " + name + (" :: " + detail if detail else ""))
+        print(
+            "  \033[31m✘\033[0m " + name + (" :: " + detail if detail else "")
+        )
         FAILURES.append(name)
 
 
 class Session:
     def __init__(self, mouse=False, rows=24, cols=80, busy=False):
-        code = DRIVER % (HERE, "true" if busy else "false", "true" if mouse else "false")
+        code = (
+            DRIVER
+            % (HERE, "true" if busy else "false", "true" if mouse else "false")
+        )
         self.pid, self.fd = pty.fork()
         if self.pid == 0:
             os.environ["TERM"] = "xterm"
@@ -95,7 +100,9 @@ class Session:
         import fcntl
         import struct
         import termios
-        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+        fcntl.ioctl(
+            self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0)
+        )
 
     def read(self, seconds):
         out = b""
@@ -156,7 +163,10 @@ def test_suspend_resume():
     check("suspend() shows the cursor and re-enables wrap", "\x1b[?25h" in out)
     check("resume() returns to raw mode", "STATE:resumed:raw" in out)
     check("resume() hides the cursor again", "\x1b[?25l" in out)
-    check("suspend/resume never leaves the alternate screen", "\x1b[?1049l" not in out)
+    check(
+        "suspend/resume never leaves the alternate screen",
+        "\x1b[?1049l" not in out
+    )
     s.send("q")
     s.finish()
 
@@ -165,28 +175,45 @@ def test_input():
     print("\n▶ Key input and mouse")
     s = Session(mouse=True)
     out = s.read(0.8)
-    check("mouse reporting is enabled on request", "\x1b[?1000h" in out and "\x1b[?1006h" in out)
+    check(
+        "mouse reporting is enabled on request",
+        "\x1b[?1000h" in out and "\x1b[?1006h" in out
+    )
     s.send("abc")
     out = s.read(0.6)
     keys = re.findall(r"KEY:(\S+)", out)
-    check("a burst written at once yields every key in order", keys == ["a", "b", "c"], str(keys))
+    check(
+        "a burst written at once yields every key in order",
+        keys == ["a", "b", "c"], str(keys)
+    )
     s.send("\x1b[A\x1b[B \r\x7f")
     out = s.read(0.6)
     keys = re.findall(r"KEY:(\S+)", out)
-    check("arrows and control keys are named", keys == ["UP", "DOWN", "SPACE", "ENTER", "BACKSPACE"],
+    check(
+        "arrows and control keys are named",
+        keys == ["UP", "DOWN", "SPACE", "ENTER", "BACKSPACE"],
           str(keys))
     s.send("é中")
     out = s.read(0.6)
-    check("multi-byte characters arrive whole", re.findall(r"KEY:(\S+)", out) == ["é", "中"], out)
+    check(
+        "multi-byte characters arrive whole",
+        re.findall(r"KEY:(\S+)", out) == ["é", "中"], out
+    )
     s.send("\x1b[<0;10;5M\x1b[<64;3;4M")
     out = s.read(0.6)
-    check("mouse events are decoded", re.findall(r"KEY:(\S+)", out) == ["mouse-0", "mouse-64"], out)
+    check(
+        "mouse events are decoded",
+        re.findall(r"KEY:(\S+)", out) == ["mouse-0", "mouse-64"], out
+    )
     s.send("z")
     out = s.read(0.5)
     check("size() reports the pty size", "SIZE:80x24" in out, out)
     s.send("q")
     out = s.read(0.8)
-    check("leave() disables mouse reporting", "\x1b[?1006l" in out and "\x1b[?1000l" in out)
+    check(
+        "leave() disables mouse reporting",
+        "\x1b[?1006l" in out and "\x1b[?1000l" in out
+    )
     s.finish()
 
 
@@ -199,13 +226,18 @@ def test_signals():
         os.kill(s.pid, sig)
         out = s.read(0.8)
         check(name + " restores screen, cursor and mouse",
-              "\x1b[?1049l" in out and "\x1b[?25h" in out and "\x1b[?1000l" in out)
+              "\x1b[?1049l" in out and "\x1b[?25h" in out
+              and "\x1b[?1000l" in out)
         code = s.finish()
-        check(name + " exits with 128+signal", code == 128 + int(sig), str(code))
+        check(
+            name + " exits with 128+signal", code == 128 + int(sig), str(code)
+        )
 
 
 def test_signals_while_busy():
-    print("\n▶ Signals delivered while the program is busy (not waiting in poll)")
+    print(
+        "\n▶ Signals delivered while the program is busy (not waiting in poll)"
+    )
     import random
     rng = random.Random(7)
     failures = []
@@ -215,7 +247,9 @@ def test_signals_while_busy():
         os.kill(s.pid, signal.SIGTERM)
         out = s.read(0.8)
         code = s.finish()
-        restored = "\x1b[?1049l" in out and "\x1b[?25h" in out and "\x1b[?1000l" in out
+        restored = (
+            "\x1b[?1049l" in out and "\x1b[?25h" in out and "\x1b[?1000l" in out
+        )
         if not restored or code != 143:
             failures.append((attempt, restored, code))
     check("12 random-timing SIGTERMs all restore the terminal and exit 143",
@@ -240,11 +274,14 @@ def test_signal_mask_is_not_leaked_to_subprocesses():
           child.group(0) if child else out[-200:])
     resumed = re.search(r"SIGBLK:resumed:([0-9a-f]+)", out)
     check("resume() blocks the signals again",
-          resumed is not None and (int(resumed.group(1), 16) & 0x4007) == 0x4007,
+          resumed is not None
+          and (int(resumed.group(1), 16) & 0x4007) == 0x4007,
           resumed.group(0) if resumed else "no SIGBLK line")
     os.kill(s.pid, signal.SIGTERM)
     out = s.read(0.8)
-    check("SIGTERM after resume still restores the terminal", "\x1b[?1049l" in out)
+    check(
+        "SIGTERM after resume still restores the terminal", "\x1b[?1049l" in out
+    )
     check("and exits 143", s.finish() == 143)
 
 

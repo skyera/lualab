@@ -4,10 +4,12 @@ LUAJIT_DIR = LuaJIT
 LUAJIT_INC = $(LUAJIT_DIR)/src
 LUAJIT_LIB = $(LUAJIT_DIR)/src/libluajit.a
 
-CXXFLAGS = -Wall -O2 -std=c++11 -ILuaBridge/Source/LuaBridge -ILuaBridge/Source -I$(LUAJIT_INC)
+CXXFLAGS = -Wall -O2 -std=c++11 -ILuaBridge/Source/LuaBridge \
+    -ILuaBridge/Source -I$(LUAJIT_INC)
 
 # Files to compile
-SRC = embed_luabridge_demo.cpp embed_custom_userdata.cpp embed_stack_api.cpp embed_repl_simple.cpp
+SRC = embed_luabridge_demo.cpp embed_custom_userdata.cpp \
+    embed_stack_api.cpp embed_repl_simple.cpp
 
 # Output binaries
 BIN1 = demo_luabridge
@@ -37,8 +39,9 @@ test: $(LUAJIT_LIB)
 	luajit test_lan_dashboard.lua
 	-$(LUAJIT_DIR)/src/luajit test_ffi_suite.lua
 
-# Self-contained Python suites (terminal/PTY, deploy, local servers). The browser/Node UI
-# tests (*.js, test_mdview_browser.py) need extra tooling and are not included.
+# Self-contained Python suites (terminal/PTY, deploy, local servers). The
+# browser/Node UI tests (*.js, test_mdview_browser.py) need extra tooling and
+# are not included.
 LUAJIT ?= luajit
 PY_SUITES = test_hwinfo_tui_pty.py test_termkit_pty.py test_luatop_pty.py \
     test_deploy_dependencies.py test_deploy_mdview.py test_battery_pty.py \
@@ -47,8 +50,9 @@ PY_SUITES = test_hwinfo_tui_pty.py test_termkit_pty.py test_luatop_pty.py \
     test_luadbg_tui_pty.py test_cutline_server.py test_wrap_lua.py \
     gitglance/test_server.py
 
-# Run every Lua suite (run_all_tests.lua) and every Python suite; keep going after a
-# failure and exit non-zero if anything failed. Uses `luajit` from PATH (LUAJIT=... to override).
+# Run every Lua suite (run_all_tests.lua) and every Python suite; keep
+# going after a failure and exit non-zero if anything failed. Uses `luajit` from
+# PATH (LUAJIT=... to override).
 check:
 	@failed=""; \
 	$(LUAJIT) run_all_tests.lua || failed="$$failed run_all_tests.lua"; \

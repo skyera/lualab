@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """PTY smoke tests for luatop.lua after moving to the shared termkit module:
-startup, mouse reporting, key dispatch, resize, clean quit and signal cleanup."""
+startup, mouse reporting, key dispatch, resize, clean quit and signal
+cleanup."""
 
 import fcntl
 import os
@@ -23,7 +24,9 @@ def check(name, cond, detail=""):
     if cond:
         print("  \033[32m✔\033[0m " + name)
     else:
-        print("  \033[31m✘\033[0m " + name + (" :: " + detail if detail else ""))
+        print(
+            "  \033[31m✘\033[0m " + name + (" :: " + detail if detail else "")
+        )
         FAILURES.append(name)
 
 
@@ -37,7 +40,9 @@ class Session:
         self.resize(rows, cols, notify=False)
 
     def resize(self, rows, cols, notify=True):
-        fcntl.ioctl(self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
+        fcntl.ioctl(
+            self.fd, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0)
+        )
         if notify:
             os.kill(self.pid, signal.SIGWINCH)
 
@@ -77,11 +82,17 @@ def test_startup_and_quit():
     out = s.read(2.5)
     check("enters the alternate screen with wrap off and cursor hidden",
           "\x1b[?1049h" in out and "\x1b[?7l" in out and "\x1b[?25l" in out)
-    check("mouse reporting is enabled", "\x1b[?1000h" in out and "\x1b[?1006h" in out)
+    check(
+        "mouse reporting is enabled",
+        "\x1b[?1000h" in out and "\x1b[?1006h" in out
+    )
     check("draws the dashboard", "luatop" in out.lower() or "CPU" in out)
     s.send("\x1b[B\x1b[B\x1b[A")
     out = s.read(0.8)
-    check("arrow-key burst is processed without crashing", "error" not in out.lower())
+    check(
+        "arrow-key burst is processed without crashing",
+        "error" not in out.lower()
+    )
     s.send("\x1b[<64;20;10M")
     out = s.read(0.6)
     check("mouse wheel event is accepted", "error" not in out.lower())
@@ -99,7 +110,10 @@ def test_resize_and_signals():
     s.read(2.0)
     s.resize(40, 130)
     out = s.read(1.5)
-    check("resize does not crash", "error" not in out.lower() and "\x1b[?1049l" not in out)
+    check(
+        "resize does not crash",
+        "error" not in out.lower() and "\x1b[?1049l" not in out
+    )
     os.kill(s.pid, signal.SIGTERM)
     out = s.read(1.0)
     check("SIGTERM restores the terminal",
@@ -108,7 +122,8 @@ def test_resize_and_signals():
 
 
 def run_with_piped_input(keys, timeout=10):
-    """Runs luatop with `keys` on a pipe that then closes; None means it hung."""
+    """Runs luatop with `keys` on a pipe that then closes; None means it
+    hung."""
     try:
         result = subprocess.run(["luajit", SCRIPT], input=keys, cwd=HERE,
                                 capture_output=True, timeout=timeout)
@@ -180,7 +195,9 @@ def test_runtime_error_restores_terminal():
     print("\n▶ luatop runtime error inside the main loop")
     s = Session(argv=["luajit", "-e", CRASH_DRIVER])
     out = s.read(2.5)
-    check("the dashboard had entered the alternate screen", "\x1b[?1049h" in out)
+    check(
+        "the dashboard had entered the alternate screen", "\x1b[?1049h" in out
+    )
     check("error restores screen, cursor, wrap and mouse",
           "\x1b[?1049l" in out and "\x1b[?25h" in out and "\x1b[?7h" in out
           and "\x1b[?1000l" in out)
@@ -199,7 +216,8 @@ def test_modals_on_short_terminals():
         ("help", "?", 18, 80, "Close Help Dialog"),
         ("help", "?", 10, 80, "Close Help Dialog"),
         ("inspector", "i", 12, 80, "Close Inspector"),
-        # From the main view "k" moves the selection up, so go via the inspector.
+        # From the main view "k" moves the selection up, so go via the
+        # inspector.
         ("signal picker", "ik", 9, 80, "[Esc] Cancel"),
         ("renice", "R", 8, 60, "[Esc] Cancel"),
         ("diagnostic runner", ":", 9, 80, "Diagnostic Runner"),
@@ -264,7 +282,8 @@ def test_keypress_redraws_without_new_telemetry():
     allowed = int(elapsed) + 2
     check("running: 30 keypresses do not add telemetry reads",
           1 <= gathers <= allowed and gathers < len(burst),
-          "gathered %d times in %.1f s (allowed %d)" % (gathers, elapsed, allowed))
+          "gathered %d times in %.1f s (allowed %d)"
+          % (gathers, elapsed, allowed))
     check("running run exits with status 0", status == 0)
 
     gathers, out, status, _ = count_gathers(" ", "/zzqqxxnomatch")

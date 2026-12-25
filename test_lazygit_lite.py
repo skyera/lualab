@@ -1,4 +1,5 @@
-"""Regression checks for Git operations, terminal rendering, and actual key dispatch."""
+"""Regression checks for Git operations, terminal rendering, and actual key
+dispatch."""
 import json
 import os
 from pathlib import Path
@@ -69,10 +70,13 @@ class LazyGitLiteTests(unittest.TestCase):
     def lua(self, code, cwd=None, mock=False):
         preamble = "arg[0] = " + json.dumps(str(APP), ensure_ascii=False) + "\n"
         result = subprocess.run(
-            [LUAJIT, "-"], input=(preamble + SOURCE + (MOCK if mock else "") + code).encode(),
+            [LUAJIT, "-"],
+            input=(preamble + SOURCE + (MOCK if mock else "") + code).encode(),
             cwd=cwd or ROOT, capture_output=True, timeout=30,
         )
-        self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+        self.assertEqual(
+            result.returncode, 0, result.stderr.decode(errors="replace")
+        )
         return result.stdout
 
     def git(self, directory, *args):
@@ -80,7 +84,9 @@ class LazyGitLiteTests(unittest.TestCase):
             ["git", "-c", "core.autocrlf=false", *args], cwd=directory,
             capture_output=True, timeout=30,
         )
-        self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+        self.assertEqual(
+            result.returncode, 0, result.stderr.decode(errors="replace")
+        )
         return result.stdout
 
     def test_discard_requires_confirmation(self):
@@ -210,16 +216,22 @@ assert(token == "中" and rest == "x")
         import termios
 
         for shutdown in ("keys", "signal"):
-            with self.subTest(shutdown=shutdown), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(
+                shutdown=shutdown
+            ), tempfile.TemporaryDirectory() as directory:
                 self.git(directory, "init", "-q")
                 master, slave = pty.openpty()
                 original = termios.tcgetattr(slave)
                 child = subprocess.Popen([LUAJIT, str(APP)], cwd=directory,
-                                         stdin=slave, stdout=slave, stderr=slave)
+                                         stdin=slave, stdout=slave,
+                                         stderr=slave)
                 output = b""
                 try:
                     deadline = time.monotonic() + 15
-                    while b"LAZYGIT-LITE" not in output and time.monotonic() < deadline:
+                    while (
+                        b"LAZYGIT-LITE" not in output
+                        and time.monotonic() < deadline
+                    ):
                         if select.select([master], [], [], 0.1)[0]:
                             output += os.read(master, 65536)
                     self.assertIn(b"LAZYGIT-LITE", output)
@@ -253,7 +265,10 @@ assert(token == "中" and rest == "x")
             self.git(directory, "init", "-q")
             self.git(directory, "config", "user.name", "Test")
             self.git(directory, "config", "user.email", "test@example.invalid")
-            names = ["space name.txt", "a & echo INJECTED.txt", "-dash.txt", "[ab]*.txt", "中文.txt", "%PATH%!test.txt"]
+            names = [
+                "space name.txt", "a & echo INJECTED.txt", "-dash.txt",
+                "[ab]*.txt", "中文.txt", "%PATH%!test.txt"
+            ]
             if os.name == "nt":
                 names.remove("[ab]*.txt")
                 names.append("[ab].txt")
@@ -261,7 +276,11 @@ assert(token == "中" and rest == "x")
                 names.append('quote\'"$.txt')
             for name in names:
                 Path(directory, name).write_text("original\n", encoding="utf-8")
-            lua_names = "{ " + ", ".join(json.dumps(n, ensure_ascii=False) for n in names) + " }"
+            lua_names = (
+                "{ "
+                + ", ".join(json.dumps(n, ensure_ascii=False) for n in names)
+                + " }"
+            )
             self.lua("local names = " + lua_names + r'''
 assert(#get_git_commits() == 0)
 local files = get_git_status()
@@ -307,18 +326,23 @@ assert(#output > 8192)
     def test_live_pipeline_and_non_repository(self):
         with tempfile.TemporaryDirectory(prefix="lazygit live ") as directory:
             self.git(directory, "init", "-q")
-            result = subprocess.run([LUAJIT, str(APP)], input=b"cmessage with spaces\x1bq",
-                                    cwd=directory, capture_output=True, timeout=30)
+            result = subprocess.run(
+                [LUAJIT, str(APP)], input=b"cmessage with spaces\x1bq",
+                                    cwd=directory, capture_output=True,
+                                    timeout=30)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn(b"Exited lazygit-lite", result.stdout)
         with tempfile.TemporaryDirectory() as directory:
-            result = subprocess.run([LUAJIT, str(APP)], input=b"q", cwd=directory,
+            result = subprocess.run(
+                [LUAJIT, str(APP)], input=b"q", cwd=directory,
                                     capture_output=True, timeout=30)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(b"not a git repository", result.stderr.lower())
 
     def test_live_discard_cancel_confirm_and_stage(self):
-        with tempfile.TemporaryDirectory(prefix="lazygit actions ") as directory:
+        with tempfile.TemporaryDirectory(
+            prefix="lazygit actions "
+        ) as directory:
             self.git(directory, "init", "-q")
             self.git(directory, "config", "user.name", "Test")
             self.git(directory, "config", "user.email", "test@example.invalid")
@@ -328,7 +352,8 @@ assert(#output > 8192)
             self.git(directory, "commit", "-qm", "initial")
 
             def run(keys):
-                result = subprocess.run([LUAJIT, str(APP)], input=keys, cwd=directory,
+                result = subprocess.run(
+                    [LUAJIT, str(APP)], input=keys, cwd=directory,
                                         capture_output=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 return result.stdout
@@ -345,12 +370,20 @@ assert(#output > 8192)
             self.assertFalse(self.git(directory, "diff", "--cached"))
 
     def test_bytecode_has_only_known_globals(self):
-        allowed = {"arg", "assert", "debug", "dofile", "error", "io", "ipairs", "math", "os",
-                   "pairs", "print", "require", "string", "table", "tonumber", "tostring", "xpcall"}
+        allowed = {
+            "arg", "assert", "debug", "dofile", "error", "io", "ipairs", "math",
+            "os",
+                   "pairs", "print", "require", "string", "table", "tonumber",
+                   "tostring", "xpcall"}
         for name in ("lazygit_lite.lua", "lazygit_process.lua"):
-            result = subprocess.run([LUAJIT, "-bl", str(ROOT / name)], capture_output=True, timeout=30)
+            result = subprocess.run(
+                [LUAJIT, "-bl", str(ROOT / name)], capture_output=True,
+                timeout=30
+            )
             self.assertEqual(result.returncode, 0, result.stderr)
-            globals_found = set(re.findall(rb'GGET[^\n]*; "([^"\r\n]+)"', result.stdout))
+            globals_found = set(
+                re.findall(rb'GGET[^\n]*; "([^"\r\n]+)"', result.stdout)
+            )
             self.assertFalse({n.decode() for n in globals_found} - allowed)
 
 

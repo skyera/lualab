@@ -32,7 +32,8 @@ class Session:
         self.output = b""
         self.resize(81, 12)
         self.process = subprocess.Popen(
-            [LUAJIT, str(SCRIPT), "--no-images"] + ([str(path)] if path is not None else []),
+            [LUAJIT, str(SCRIPT), "--no-images"]
+            + ([str(path)] if path is not None else []),
             stdin=self.slave, stdout=self.slave, stderr=self.slave,
             start_new_session=True,
             env=dict(os.environ, NO_COLOR="1", TERM="xterm-256color"),
@@ -40,7 +41,10 @@ class Session:
         )
 
     def resize(self, columns, rows):
-        fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
+        fcntl.ioctl(
+            self.slave, termios.TIOCSWINSZ,
+            struct.pack("HHHH", rows, columns, 0, 0)
+        )
 
     def read(self, duration=0.3):
         deadline = time.monotonic() + duration
@@ -63,13 +67,17 @@ class Session:
             if self.process.poll() is not None:
                 break
         if marker not in self.output:
-            raise AssertionError(f"Missing {marker!r}; last output: {self.output[-1500:]!r}")
+            raise AssertionError(
+                f"Missing {marker!r}; last output: {self.output[-1500:]!r}"
+            )
 
     def rows(self):
         rows = {}
         # NO_COLOR leaves only application-owned cursor and synchronized-update
         # escapes. Reconstruct rows to catch stale text after modal transitions.
-        for match in re.finditer(rb"\x1b\[(\d+);1H([^\x1b]*)\x1b\[K", self.output):
+        for match in re.finditer(
+            rb"\x1b\[(\d+);1H([^\x1b]*)\x1b\[K", self.output
+        ):
             rows[int(match[1])] = match[2].decode("utf-8")
         return rows
 
@@ -163,9 +171,13 @@ class MarkdownPager(unittest.TestCase):
     def browser_session(self, directory_argument=False):
         root = Path(self.temp.name)
         (root / "nested").mkdir()
-        (root / "alpha.md").write_text("# Alpha\n\n" + "alpha body\n\n" * 40, encoding="utf-8")
+        (root / "alpha.md").write_text(
+            "# Alpha\n\n" + "alpha body\n\n" * 40, encoding="utf-8"
+        )
         (root / "beta.md").write_text("# Beta\n\nshort\n", encoding="utf-8")
-        (root / "nested" / "中文.md").write_text("# Nested Unicode\n", encoding="utf-8")
+        (root / "nested" / "中文.md").write_text(
+            "# Nested Unicode\n", encoding="utf-8"
+        )
         (root / ".hidden.md").write_text("hidden", encoding="utf-8")
         (root / "loop").symlink_to(root, target_is_directory=True)
         session = Session(root if directory_argument else None, cwd=root)

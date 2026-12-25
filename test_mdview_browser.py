@@ -20,15 +20,23 @@ class MarkdownBrowser(unittest.TestCase):
         self.root = Path(self.temp.name) / "docs with spaces 中文"
         self.root.mkdir()
         (self.root / "nested").mkdir()
-        (self.root / "README.md").write_text("# Read me\n\nhello\n", encoding="utf-8")
-        (self.root / "中文.markdown").write_text("# Unicode document\n", encoding="utf-8")
+        (self.root / "README.md").write_text(
+            "# Read me\n\nhello\n", encoding="utf-8"
+        )
+        (self.root / "中文.markdown").write_text(
+            "# Unicode document\n", encoding="utf-8"
+        )
         (self.root / ".hidden.md").write_text("hidden", encoding="utf-8")
         (self.root / "other.txt").write_text("other", encoding="utf-8")
 
     def run_viewer(self, *arguments, cwd=None):
         return subprocess.run(
-            [LUAJIT, str(SCRIPT), "--no-color", "--no-images", *map(str, arguments)],
-            cwd=cwd or self.root, capture_output=True, text=True, encoding="utf-8", timeout=10,
+            [
+                LUAJIT, str(SCRIPT), "--no-color", "--no-images",
+                *map(str, arguments)
+            ],
+            cwd=cwd or self.root, capture_output=True, text=True,
+            encoding="utf-8", timeout=10,
         )
 
     def test_current_directory_and_explicit_directory_snapshots(self):
@@ -46,7 +54,9 @@ class MarkdownBrowser(unittest.TestCase):
             self.assertEqual(result.stderr, "")
 
     def test_direct_unicode_file_keeps_document_view(self):
-        result = self.run_viewer("--snapshot", "80x10", self.root / "中文.markdown")
+        result = self.run_viewer(
+            "--snapshot", "80x10", self.root / "中文.markdown"
+        )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("Unicode document", result.stdout)
         self.assertNotIn("Files [active]", result.stdout)
@@ -64,7 +74,10 @@ class MarkdownBrowser(unittest.TestCase):
         self.assertIn("--snapshot", result.stderr)
         self.assertEqual(result.stdout, "")
 
-    @unittest.skipIf(os.name == "nt", "Creating Windows links may require elevated privileges")
+    @unittest.skipIf(
+        os.name == "nt",
+        "Creating Windows links may require elevated privileges"
+    )
     def test_directory_links_and_special_files_are_omitted(self):
         (self.root / "loop").symlink_to(self.root, target_is_directory=True)
         (self.root / "alias.md").symlink_to(self.root / "README.md")

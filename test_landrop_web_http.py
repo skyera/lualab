@@ -24,11 +24,15 @@ def main():
         clients = []
 
         def request(method, path, body=None):
-            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=3)
+            connection = http.client.HTTPConnection(
+                "127.0.0.1", port, timeout=3
+            )
             try:
                 connection.request(method, path, body)
                 response = connection.getresponse()
-                return response.status, dict(response.getheaders()), response.read()
+                return response.status, dict(
+                    response.getheaders()
+                ), response.read()
             finally:
                 connection.close()
 
@@ -60,11 +64,21 @@ def main():
                 raise AssertionError("Server did not start")
 
             for value in [123, True, {}, [], None]:
-                assert request("POST", "/api/clipboard", json.dumps({"text": value}))[0] == 400
+                assert (
+                    request(
+                        "POST", "/api/clipboard", json.dumps({"text": value})
+                    )[0]
+                    == 400
+                )
                 assert request("GET", "/api/status")[0] == 200
             for body in ['{"text":', '[]', '{}', 'plain text']:
                 assert request("POST", "/api/clipboard", body)[0] == 400
-            assert request("POST", "/api/clipboard", json.dumps({"text": "hello"}))[0] == 200
+            assert (
+                request(
+                    "POST", "/api/clipboard", json.dumps({"text": "hello"})
+                )[0]
+                == 200
+            )
             print("ok - invalid clipboard requests return 400 and preserve service")
 
             idle = connect()
@@ -88,13 +102,33 @@ def main():
             assert Path(directory, "extra.txt").read_bytes() == b"A"
             for header in [b"Content-Length: nope", b"Content-Length: -1",
                            b"Content-Length: 1\r\nContent-Length: 2",
-                           b"Transfer-Encoding: chunked", b"Content-Length: 1073741825"]:
-                assert raw(b"POST /api/upload?name=bad.txt HTTP/1.1\r\n" + header + b"\r\n\r\n")[0] == 400
-            assert raw(b"POST /api/clipboard HTTP/1.1\r\nContent-Length: 1048577\r\n\r\n")[0] == 400
-            assert raw(b"POST /api/upload?name=bad.txt HTTP/1.1\r\n\r\n")[0] == 400
+                           b"Transfer-Encoding: chunked",
+                           b"Content-Length: 1073741825"]:
+                assert (
+                    raw(
+                        b"POST /api/upload?name=bad.txt HTTP/1.1\r\n" + header
+                        + b"\r\n\r\n"
+                    )[0]
+                    == 400
+                )
+            assert (
+                raw(
+                    b"POST /api/clipboard HTTP/1.1\r\n"
+                    b"Content-Length: 1048577\r\n\r\n"
+                )[0]
+                == 400
+            )
+            assert (
+                raw(b"POST /api/upload?name=bad.txt HTTP/1.1\r\n\r\n")[0] == 400
+            )
             assert raw(b"\r\n\r\n")[0] == 400
             assert raw(b"INVALID\r\n\r\n")[0] == 400
-            assert raw(b"GET / HTTP/1.1\r\nX-Large: " + b"a" * 17000 + b"\r\n\r\n")[0] == 400
+            assert (
+                raw(
+                    b"GET / HTTP/1.1\r\nX-Large: " + b"a" * 17000 + b"\r\n\r\n"
+                )[0]
+                == 400
+            )
             print("ok - exact body lengths, case-insensitive headers, limits, and unsupported framing")
 
             original = Path(directory, "original.txt")
@@ -105,13 +139,21 @@ def main():
             failed = Path(directory, "destination")
             failed.mkdir()
             (failed / "child").write_text("preserved")
-            assert request("POST", "/api/upload?name=destination", b"replacement")[0] == 500
+            assert (
+                request(
+                    "POST", "/api/upload?name=destination", b"replacement"
+                )[0]
+                == 500
+            )
             assert (failed / "child").read_text() == "preserved"
             assert not list(Path(directory).glob(".tmp_*"))
             print("ok - interrupted uploads and real rename failures preserve destinations")
 
             active = b"<script>alert(1)</script>"
-            assert request("POST", "/api/upload?name=active.html", active)[0] == 200
+            assert (
+                request("POST", "/api/upload?name=active.html", active)[0]
+                == 200
+            )
             status, headers, body = request("GET", "/view/active.html")
             assert status == 200 and body == active
             assert headers["Content-Security-Policy"] == "sandbox"
@@ -119,11 +161,16 @@ def main():
             print("ok - active file previews are sandboxed")
 
             payload = bytes(range(256)) * 16384
-            assert request("POST", "/api/upload?name=large.bin", payload)[0] == 200
-            # A slow reader exercises pending/partial sends while status remains available.
+            assert (
+                request("POST", "/api/upload?name=large.bin", payload)[0] == 200
+            )
+            # A slow reader exercises pending/partial sends while status remains
+            # available.
             reader = connect()
             reader.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
-            reader.sendall(b"GET /download/large.bin HTTP/1.1\r\nHost: localhost\r\n\r\n")
+            reader.sendall(
+                b"GET /download/large.bin HTTP/1.1\r\nHost: localhost\r\n\r\n"
+            )
             time.sleep(0.1)
             assert request("GET", "/api/status")[0] == 200
             reader.close()
@@ -131,7 +178,8 @@ def main():
             print("ok - slow downloads do not block clients and full downloads match byte-for-byte")
 
             abandoned = connect()
-            abandoned.sendall(b"POST /api/upload?name=abandoned.txt HTTP/1.1\r\n"
+            abandoned.sendall(
+                b"POST /api/upload?name=abandoned.txt HTTP/1.1\r\n"
                               b"Content-Length: 10\r\n\r\na")
             deadline = time.monotonic() + 18
             idle.settimeout(0.2)

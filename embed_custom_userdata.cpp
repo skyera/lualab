@@ -253,7 +253,9 @@ int main(int argc, char** argv) {
 
     {
         // C read lua table
-        char code[] = "foo1 = { foo_number=1, bar_number=2, foo_string=\"foo\", bar_string=\"bar\"}";
+        char code[] =
+            "foo1 = { foo_number=1, bar_number=2, "
+            "foo_string=\"foo\", bar_string=\"bar\"}";
         
         luaL_dostring(L, code);
         lua_getglobal(L, "foo1");

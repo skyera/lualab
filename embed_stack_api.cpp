@@ -105,7 +105,9 @@ int main(int argc, char** argv) {
         lua_setglobal(L, "attack");
         lua_setglobal(L, "class");
 
-        char code[] = "print('class ' .. class .. ' attack ' .. attack .. ' defense ' .. defense)";
+        char code[] =
+            "print('class ' .. class .. ' attack ' .. attack .."
+            " ' defense ' .. defense)";
         int result = luaL_dostring(L, code);
         if (result != 0) {
             const char* error = lua_tostring(L, -1);

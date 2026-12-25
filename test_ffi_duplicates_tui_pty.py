@@ -39,12 +39,17 @@ class Session:
         )
 
     def resize(self, cols, rows):
-        fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
+        fcntl.ioctl(
+            self.slave, termios.TIOCSWINSZ,
+            struct.pack('HHHH', rows, cols, 0, 0)
+        )
 
     def read(self, duration=0.15):
         deadline = time.monotonic() + duration
         while time.monotonic() < deadline:
-            if select.select([self.master], [], [], max(0, deadline - time.monotonic()))[0]:
+            if select.select(
+                [self.master], [], [], max(0, deadline - time.monotonic())
+            )[0]:
                 try:
                     data = os.read(self.master, 65536)
                 except OSError as error:
@@ -63,7 +68,9 @@ class Session:
             if self.process.poll() is not None:
                 break
         if text not in self.output:
-            raise AssertionError(f'TUI did not display {text!r}: {self.output[-1500:]!r}')
+            raise AssertionError(
+                f'TUI did not display {text!r}: {self.output[-1500:]!r}'
+            )
 
     def send(self, keys):
         os.write(self.master, keys)

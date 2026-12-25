@@ -23,7 +23,9 @@ def check(name, cond, detail=""):
     if cond:
         print("  \033[32m✔\033[0m " + name)
     else:
-        print("  \033[31m✘\033[0m " + name + (" :: " + detail if detail else ""))
+        print(
+            "  \033[31m✘\033[0m " + name + (" :: " + detail if detail else "")
+        )
         FAILURES.append(name)
 
 
@@ -141,7 +143,9 @@ def test_auto_refresh_and_history(root):
     write(root, "/sys/class/hwmon/hwmon0/temp1_input", "55000\n")
     out = s.read(3.5)
     check("auto-refresh picks up the new value", "55.0 °C" in out)
-    check("sparkline with min/max appears", "min 40.0 max 55.0" in out, out[-300:])
+    check(
+        "sparkline with min/max appears", "min 40.0 max 55.0" in out, out[-300:]
+    )
     s.send("3")
     write(root, "/proc/meminfo",
           "MemTotal: 16384000 kB\nMemAvailable: 4096000 kB\n")
@@ -151,7 +155,9 @@ def test_auto_refresh_and_history(root):
     s.read(2.5)
     s.send("7")
     out = s.read(0.8)
-    check("sensors history kept while on another tab", "min 40.0 max 70.0" in out)
+    check(
+        "sensors history kept while on another tab", "min 40.0 max 70.0" in out
+    )
     s.send("q")
     s.finish()
 
@@ -164,7 +170,10 @@ def test_export(root):
     s.send("e")
     out = s.read(0.8)
     path = os.path.join(cwd, "hwinfo_snapshot.json")
-    check("status line reports the saved file", "Saved" in out and "hwinfo_snapshot.json" in out)
+    check(
+        "status line reports the saved file",
+        "Saved" in out and "hwinfo_snapshot.json" in out
+    )
     check("file exists with expected content",
           os.path.exists(path) and "PTY Test CPU" in open(path).read())
     s.send("q")
@@ -181,7 +190,9 @@ def test_export(root):
         out = s.read(0.8)
         check("write failure is shown in the view", "cannot write" in out)
         s.send("q")
-        check("app keeps running after failed export and exits 0", s.finish() == 0)
+        check(
+            "app keeps running after failed export and exits 0", s.finish() == 0
+        )
     os.chmod(ro, 0o755)
     shutil.rmtree(ro, ignore_errors=True)
     shutil.rmtree(cwd, ignore_errors=True)
@@ -197,7 +208,10 @@ def test_signals(root):
         check(name + " restores the terminal",
               "\x1b[?1049l" in out and "\x1b[?25h" in out)
         code = s.finish()
-        check(name + " exit status is 128+signal", code == 128 + int(sig), str(code))
+        check(
+            name + " exit status is 128+signal", code == 128 + int(sig),
+            str(code)
+        )
 
 
 def main():
