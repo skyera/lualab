@@ -240,6 +240,9 @@ local function main()
         if not data then
             return reply({ error = 'File not found.' }, 404)
         end
+        if file[1]:match('%.html$') then
+            data = require('runtime_label').fill(data)
+        end
         return data, 200, file[2]
     end
 

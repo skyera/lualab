@@ -33,6 +33,8 @@ if script_dir and script_dir ~= "" then
         .. package.path
 end
 
+local runtime_label = require("runtime_label")
+
 local json
 local has_json, json_mod = pcall(require, "json")
 if has_json
@@ -1481,6 +1483,12 @@ local function get_index_html(lan_ip, port, default_dir)
       color: #fff;
     }
     .drop-overlay.active { display: flex; }
+    .runtime-label {
+      margin: 16px 0;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
   </style>
 </head>
 <body>
@@ -1579,6 +1587,7 @@ local function get_index_html(lan_ip, port, default_dir)
 
   <div id="toast"></div>
 
+  <p class="runtime-label">]===] .. runtime_label.text .. [===[</p>
   <script>
     const serverUrl = window.location.origin;
     let currentDir = '';

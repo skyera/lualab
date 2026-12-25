@@ -11,6 +11,7 @@ local json = require("json")
 local path = require("path")
 local url = require("url")
 
+local runtime_label = require("../runtime_label")
 local board_mod = require("./board")
 local logger_mod = require("./logger")
 local ws = require("./ws")
@@ -139,6 +140,9 @@ local function serve_static(res, route, log)
             log:error("read static " .. file_path .. ": " .. tostring(err))
             send_response(res, 500, "text/plain; charset=utf-8", "Read error")
             return
+        end
+        if route.file:match("%.html$") then
+            data = runtime_label.fill(data)
         end
         send_response(res, 200, route.mime, data)
     end)

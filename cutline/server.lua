@@ -14,6 +14,8 @@ local querystring = require("querystring")
 local ffi = require("ffi")
 local uv = require("uv")
 
+local runtime_label = require("../runtime_label")
+
 -- =============================================================================
 -- Constants
 -- =============================================================================
@@ -490,6 +492,9 @@ local function serve_static_file(res, filename, content_type)
             )
             send_text(res, 500, msg)
             return
+        end
+        if content_type == MIME_HTML then
+            content = runtime_label.fill(content)
         end
         res.statusCode = 200
         res:setHeader("Content-Type", content_type)

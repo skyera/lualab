@@ -313,7 +313,7 @@ class DeployLuvitApp(unittest.TestCase):
 
     def copy_source(self):
         source = self.root / "source"
-        for name in ("deploy.lua", "lua_highlight.lua",
+        for name in ("deploy.lua", "lua_highlight.lua", "runtime_label.lua",
                      "pixel_live/logger.lua"):
             (source / name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(ROOT / name, source / name)
@@ -324,7 +324,8 @@ class DeployLuvitApp(unittest.TestCase):
         result = self.deploy()
         self.assertEqual(result.returncode, 0, result.stderr)
         public = ROOT / "gitglance" / "public"
-        expected = {"lua_highlight.lua", "pixel_live/logger.lua"}
+        expected = {"lua_highlight.lua", "runtime_label.lua",
+                    "pixel_live/logger.lua"}
         expected |= {f"gitglance/public/{path.name}"
                      for path in public.iterdir()}
         expected |= {f"gitglance/{path.name}"
@@ -436,6 +437,7 @@ class DeployLuaweb(unittest.TestCase):
         installed = {path.relative_to(self.app_dir).as_posix()
                      for path in self.app_dir.rglob("*") if path.is_file()}
         expected = {"luvit_web.lua", "luvit_serve.lua", "json.lua",
+                    "runtime_label.lua",
                     "codefind.lua", "lan_scan_job.lua", "download_dict.lua",
                     "dictionary_web/schema.sql"}
         for folder in ("dictionary_web", "wiki_web"):

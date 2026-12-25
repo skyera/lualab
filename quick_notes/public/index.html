@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Quick Notes (Luvit)</title>
+  <title>Quick Notes</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -109,12 +109,23 @@
     .note-time { font-size: 0.78rem; opacity: 0.7; }
     .empty { color: #94a3b8; text-align: center; padding: 24px; }
     footer { font-size: 0.85rem; color: #94a3b8; }
+    .status-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 4px 16px;
+    }
+    .runtime-label {
+      margin: 0;
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
   </style>
 </head>
 <body>
   <div class="app">
     <header>
-      <h1>QUICK NOTES (Luvit)</h1>
+      <h1>QUICK NOTES</h1>
       <span id="count" class="badge">0 notes</span>
     </header>
 
@@ -131,7 +142,10 @@
     </form>
 
     <section id="notes-grid" class="grid"></section>
-    <footer id="status">Status: Loading notes...</footer>
+    <div class="status-row">
+      <footer id="status">Status: Loading notes...</footer>
+      <p class="runtime-label">Powered by {{runtime}}</p>
+    </div>
   </div>
   <script type="module" src="/app.js"></script>
 </body>

@@ -140,6 +140,11 @@
       justify-content: center;
       color: #475569;
     }
+    .runtime-label {
+      margin: auto 0 0;
+      font-size: 0.8rem;
+      color: #94a3b8;
+    }
   </style>
 </head>
 <body>
@@ -154,6 +159,7 @@
       <button class="wide" type="submit">Add server</button>
       <div id="form-status" role="status"></div>
     </form>
+    <p class="runtime-label">Powered by {{runtime}}</p>
   </aside>
   <main>
     <div id="tab-bar"></div>

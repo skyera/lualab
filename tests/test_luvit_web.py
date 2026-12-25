@@ -136,6 +136,12 @@ class Server:
 def comparable(response, port):
     status, headers, body = response
     headers.pop("Date", None)
+
+    # Pages name the runtime that serves them, which also changes their length.
+    luvit_length = len(body)
+    body = body.replace(b"Powered by Luvit", b"Powered by LuaJIT")
+    if headers.get("Content-Length") == str(luvit_length):
+        headers["Content-Length"] = str(len(body))
     return status, headers, body.replace(str(port).encode(), b"PORT")
 
 

@@ -1,5 +1,6 @@
 local net = require("net")
 local http = require("http")
+local runtime_label = require("./runtime_label")
 
 local TCP_PORT = 4000
 local HTTP_PORT = 8100
@@ -36,6 +37,12 @@ local HTML = [[<!doctype html>
     form { display: flex; gap: 6px; margin-top: 8px; }
     #name { width: 110px; }
     #msg { flex: 1; }
+    .runtime-label {
+      margin: 16px 0 0;
+      text-align: center;
+      font-size: 0.8rem;
+      color: #777;
+    }
   </style>
 </head>
 <body>
@@ -45,6 +52,7 @@ local HTML = [[<!doctype html>
     <input id="msg" placeholder="Say something..." autocomplete="off" autofocus>
     <button>Send</button>
   </form>
+  <p class="runtime-label">]] .. runtime_label.text .. [[</p>
   <script>
     const log = document.getElementById("log");
     const es = new EventSource("/events");

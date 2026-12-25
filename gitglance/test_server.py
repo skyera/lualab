@@ -578,6 +578,8 @@ def test_login_protects_everything(env, repo):
         check(server.request("/style.css")[0] == 200, "stylesheet is open")
         check('type="password"' in server.request("/login")[1],
               "login page has a password field")
+        check("Powered by Luvit" in server.request("/login")[1],
+              "login page names the runtime")
 
 
 def test_log_in_browse_and_log_out(env, repo):

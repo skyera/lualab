@@ -367,9 +367,12 @@ function M.run(root)
         end
         if method == 'GET' then
             if STATIC[path] then
-                return assert(
-                    read(root .. '/wiki_web/static/' .. STATIC[path][1])
-                ), 200, STATIC[path][2]
+                local file, content_type = STATIC[path][1], STATIC[path][2]
+                local data = assert(read(root .. '/wiki_web/static/' .. file))
+                if file:match('%.html$') then
+                    data = require('runtime_label').fill(data)
+                end
+                return data, 200, content_type
             end
             if path == '/api/state' then
                 return reply(notebook:state(params.q, params.fresh == '1'))

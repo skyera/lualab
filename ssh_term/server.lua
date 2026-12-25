@@ -22,6 +22,7 @@ local json = require("json")
 local path = require("path")
 local url = require("url")
 
+local runtime_label = require("../runtime_label")
 local logger_mod = require("../pixel_live/logger")
 local ws = require("../pixel_live/ws")
 local pty = require("./pty")
@@ -162,6 +163,9 @@ local function serve_static(res, route, log)
             log:error("read static " .. file_path .. ": " .. tostring(err))
             send_response(res, 500, MIME_TEXT, "Read error: " .. route.file)
             return
+        end
+        if route.file:match("%.html$") then
+            data = runtime_label.fill(data)
         end
         send_response(res, 200, route.mime, data)
     end)

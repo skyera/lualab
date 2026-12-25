@@ -21,6 +21,7 @@ end
 
 local json = require("json")
 local codefind = require("codefind")
+local runtime_label = require("runtime_label")
 
 local Database = codefind.Database
 local Indexer  = codefind.Indexer
@@ -931,7 +932,8 @@ local function render_web_app(meta)
   <div style="display:flex; align-items:center; gap:12px;">
     <span onclick="openHelpModal()" style="cursor:pointer; color:var(--accent); font-weight:600;">⌨ Shortcuts &amp; Help [?]</span>
     <span>&middot;</span>
-    <span>Accessible on LAN &middot; Pure LuaJIT FFI &middot; SQLite FTS5</span>
+    <span>Accessible on LAN &middot; ]] .. runtime_label.text
+    .. [[ &middot; SQLite FTS5</span>
   </div>
 </footer>
 

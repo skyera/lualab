@@ -18,6 +18,7 @@ local timer = require("timer")
 local url = require("url")
 local uv = require("uv")
 
+local runtime_label = require("../runtime_label")
 local logger_mod = require("../pixel_live/logger")
 local facts = require("./facts")
 local probe = require("./probe")
@@ -225,6 +226,9 @@ local function serve_static(res, route, log)
             log:error("read static " .. file_path .. ": " .. tostring(err))
             send_response(res, 500, TEXT_MIME, "Read error")
             return
+        end
+        if route.file:match("%.html$") then
+            data = runtime_label.fill(data)
         end
         send_response(res, 200, route.mime, data)
     end)

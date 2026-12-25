@@ -266,6 +266,13 @@
     .series-g { color: var(--series-g); }
     .series-b { color: var(--series-b); }
     .auto-y { color: var(--amber); }
+    .runtime-label {
+      margin: 0;
+      padding: 4px 0;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
@@ -391,6 +398,7 @@
       </div>
     </section>
   </main>
+  <p class="runtime-label">Powered by {{runtime}}</p>
 
   <script type="module" src="/app.js"></script>
 </body>

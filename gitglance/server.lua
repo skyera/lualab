@@ -15,6 +15,7 @@ local querystring = require("querystring")
 local url = require("url")
 local uv = require("uv")
 
+local runtime_label = require("../runtime_label")
 local logger_mod = require("../pixel_live/logger")
 local auth_mod = require("./auth")
 local browser_mod = require("./browser")
@@ -215,6 +216,9 @@ local function serve_static(res, route, log)
             send_text(res, 500, "Cannot read " .. route.file)
             return
         end
+        if route.file:match("%.html$") then
+            data = runtime_label.fill(data)
+        end
         send_response(res, 200, route.mime, data)
     end)
 end
@@ -364,7 +368,7 @@ local function serve_login_page(res, status, message, log)
             send_text(res, 500, "Cannot read " .. LOGIN_PAGE)
             return
         end
-        local body = page:gsub("{{message}}", message)
+        local body = runtime_label.fill(page):gsub("{{message}}", message)
         send_response(res, status, "text/html; charset=utf-8", body)
     end)
 end

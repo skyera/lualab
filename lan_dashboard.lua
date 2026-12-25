@@ -1273,6 +1273,7 @@ local STATE = {
 }
 local inventory_module = require("lan_inventory")
 local scan_job_module = require("lan_scan_job")
+local runtime_label = require("runtime_label")
 local INVENTORY = inventory_module.new(
     os.getenv("LAN_INVENTORY_FILE") or "lan_inventory.json"
 )
@@ -1929,6 +1930,12 @@ local DASHBOARD_HTML = [[<!DOCTYPE html>
 
         .spinner { animation: rotate 1s linear infinite; }
         @keyframes rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        .runtime-label {
+          margin: 16px 0 0;
+          text-align: center;
+          font-size: 0.8rem;
+          color: var(--text-dim);
+        }
     </style>
 </head>
 <body>
@@ -2094,6 +2101,7 @@ local DASHBOARD_HTML = [[<!DOCTYPE html>
         </div>
     </div>
 
+    <p class="runtime-label">Powered by {{runtime}}</p>
     <script>
         let devices = [];
         let events = [];
@@ -3051,7 +3059,7 @@ local function handle_dashboard_request(server, request)
     local status_code = 200
 
     if path == "/" then
-        resp_body = DASHBOARD_HTML
+        resp_body = runtime_label.fill(DASHBOARD_HTML)
         content_type = "text/html; charset=utf-8"
     elseif path == "/api/events" and method == "GET" then
         resp_body = to_json(

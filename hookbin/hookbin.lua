@@ -1,5 +1,6 @@
 local http = require("http")
 local json = require("json")
+local runtime_label = require("../runtime_label")
 
 local DEFAULT_PORT = 8105
 local DEFAULT_HOST = "127.0.0.1"
@@ -116,6 +117,7 @@ local STYLES = [[
   th { width: 28%; color: #888; }
   .empty { color: #888; padding: 1.5rem 0; }
   h2 { font-size: 1rem; margin: 1.25rem 0 0.25rem; }
+  .runtime-label { text-align: center; font-size: 0.8rem; color: #888; }
 </style>
 ]]
 
@@ -239,6 +241,7 @@ local function page_html(title, body, nav_extra)
         "<nav>" .. (nav_extra or "") .. "</nav>",
         "</header>",
         body,
+        "<p class=\"runtime-label\">" .. runtime_label.text .. "</p>",
         "</body>",
         "</html>",
     }, "\n")

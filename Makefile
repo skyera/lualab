@@ -51,7 +51,8 @@ PY_SUITES = \
     tests/test_luadbg_tui_pty.py tests/test_cutline_server.py \
     tests/test_wrap_lua.py gitglance/test_server.py \
     tests/test_mdview_browser.py tests/test_luvit_web.py \
-    tests/test_web_shell_safety.py wiki_web/tests/test_linux_http.py
+    tests/test_web_shell_safety.py tests/test_runtime_label.py \
+    wiki_web/tests/test_linux_http.py
 
 SHELL_SUITES = tests/test_battery_cli.sh
 

@@ -9,6 +9,8 @@ local path = require("path")
 local timer = require("timer")
 local url = require("url")
 
+local runtime_label = require("../runtime_label")
+
 local HOST = "127.0.0.1"
 local PUBLIC_HOST = "0.0.0.0"
 local PORT = 8111
@@ -104,6 +106,9 @@ local function serve_static(res, route)
         if err then
             send_response(res, 404, "text/plain; charset=utf-8", "Not Found")
             return
+        end
+        if route.file:match("%.html$") then
+            data = runtime_label.fill(data)
         end
         send_response(res, 200, route.mime, data)
     end)

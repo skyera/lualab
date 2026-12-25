@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pixel Live (Luvit WebSockets)</title>
+  <title>Pixel Live</title>
   <style>
     :root {
       --bg: #0f172a;
@@ -132,11 +132,24 @@
       font-size: 0.85rem;
       color: var(--muted);
     }
+    .status-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 4px 16px;
+      width: 100%;
+      max-width: 720px;
+    }
+    .runtime-label {
+      margin: 0;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
   <header>
-    <h1>PIXEL LIVE (Luvit WS)</h1>
+    <h1>PIXEL LIVE</h1>
     <div class="meta">
       <span id="client-id">Connecting...</span>
       <span id="online-badge" class="badge">0 online</span>
@@ -155,7 +168,10 @@
     </aside>
   </main>
 
-  <footer id="status">Status: Connecting...</footer>
+  <div class="status-row">
+    <footer id="status">Status: Connecting...</footer>
+    <p class="runtime-label">Powered by {{runtime}}</p>
+  </div>
   <script type="module" src="/app.js"></script>
 </body>
 </html>

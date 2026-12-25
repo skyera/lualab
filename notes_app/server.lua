@@ -2,6 +2,7 @@ local json = require("json")
 local http = require("http")
 local fs = require("fs")
 local path = require("path")
+local runtime_label = require("../runtime_label")
 local NotesStore = require("./notes_store")
 local net_util = require("./net_util")
 
@@ -68,6 +69,9 @@ local function serve_file(res, filename, content_type)
                 res, 500, "text/plain; charset=utf-8", tostring(err)
             )
             return
+        end
+        if filename:match("%.html$") then
+            content = runtime_label.fill(content)
         end
         send_response(res, 200, content_type, content)
     end)

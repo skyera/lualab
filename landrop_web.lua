@@ -23,6 +23,7 @@ if script_dir and #script_dir > 0 then
 end
 
 local json = require("json")
+local runtime_label = require("runtime_label")
 
 local LANDROP_VERSION = "0.1.0"
 local is_windows = (ffi.os == "Windows")
@@ -864,6 +865,12 @@ local function get_index_html(lan_ip, port)
       z-index: 1000;
     }
     #toast.show { opacity: 1; transform: translateY(0); }
+    .runtime-label {
+      margin: 16px 0 0;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
   </style>
 </head>
 <body>
@@ -979,6 +986,7 @@ local function get_index_html(lan_ip, port)
 
   <div id="toast"></div>
 
+  <p class="runtime-label">]] .. runtime_label.text .. [[</p>
   <script>
     const serverUrl = 'http://]] .. lan_ip .. ":" .. port .. [[';
 
