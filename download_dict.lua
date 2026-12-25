@@ -29,9 +29,13 @@ function M.run(argv)
     if windows_process then return windows_process.run(argv) end
     local parts = {}
     for _, value in ipairs(argv) do parts[#parts + 1] = M.quote(value) end
-    local status = os.execute(table.concat(parts, ' '))
-    if status ~= 0 then
-        error(argv[1] .. ' failed (status ' .. tostring(status) .. ').')
+    -- LuaJIT returns the exit status; Luvit's build returns true on success or
+    -- nil, reason, code.
+    local status, _, code = os.execute(table.concat(parts, ' '))
+    if status ~= 0 and status ~= true then
+        error(
+            argv[1] .. ' failed (status ' .. tostring(code or status) .. ').'
+        )
     end
 end
 

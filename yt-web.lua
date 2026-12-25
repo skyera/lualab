@@ -295,7 +295,9 @@ local INVALID_SOCK = is_windows and ffi.cast("SOCKET", -1) or -1
 local function cmd_exists(cmd)
     local check_cmd = is_windows and ("where " .. cmd .. " >nul 2>nul")
         or ("which " .. cmd .. " >/dev/null 2>&1")
-    return os.execute(check_cmd) == 0
+    local status = os.execute(check_cmd)
+    -- LuaJIT returns the exit status; Luvit's build returns true.
+    return status == 0 or status == true
 end
 
 local HAS_YTDLP  = cmd_exists("yt-dlp")

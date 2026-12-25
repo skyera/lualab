@@ -254,6 +254,29 @@ class ServerTests(unittest.TestCase):
                 self.assertEqual(len(results), 1)
                 self.assertNotIn("Request failed", server.read_log())
 
+    def test_yt_finds_the_same_tools(self):
+        with Server("yt", "luajit") as ffi, Server("yt") as luvit:
+            expected = json.loads(ffi.request("GET", "/api/status")[2])
+            actual = json.loads(luvit.request("GET", "/api/status")[2])
+            for tool in ("has_ytdlp", "has_ffmpeg"):
+                self.assertEqual(actual[tool], expected[tool], tool)
+
+    def test_dictionary_import_commands_report_status(self):
+        script = (
+            'package.path = ARG .. "/?.lua;" .. package.path\n'
+            'local run = _G.require("download_dict").run\n'
+            'run({ "true" })\n'
+            'print(pcall(run, { "sh", "-c", "exit 3" }))\n'
+        ).replace("ARG", json.dumps(str(ROOT)))
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "run.lua")
+            path.write_text(script)
+            result = subprocess.run(
+                ["luvit", str(path)], capture_output=True, text=True, timeout=10
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("sh failed (status 3)", result.stdout)
+
     def test_lan_scan_worker_starts_outside_the_repository(self):
         with Server("lan") as server:
             _, _, body = server.request("GET", "/api/scan")
