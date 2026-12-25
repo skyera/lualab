@@ -6,6 +6,9 @@ local lua_highlight = dofile("lua_highlight.lua")
 package.preload["../lua_highlight"] = function()
     return lua_highlight
 end
+package.preload["./highlight"] = function()
+    return dofile("gitglance/highlight.lua")
+end
 local browser = dofile("gitglance/browser.lua")
 
 local COMMIT = string.rep("c", 40)

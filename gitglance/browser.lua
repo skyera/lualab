@@ -6,7 +6,7 @@
 -- the repository stay out of reach.
 -- =============================================================================
 
-local lua_highlight = require("../lua_highlight")
+local highlight = require("./highlight")
 
 local MAX_FILE_BYTES = 1024 * 1024
 -- Highlighting blocks the event loop, so long files stay plain.
@@ -115,19 +115,6 @@ end
 -- File Contents
 -- =============================================================================
 
---- Turn highlighter spans into compact { kind, text } pairs per line.
-local function highlight_lua(lines)
-    local result = {}
-    for index, spans in ipairs(lua_highlight.highlight_lines(lines)) do
-        local pairs_in_line = {}
-        for span_index, span in ipairs(spans) do
-            pairs_in_line[span_index] = { span.kind, span.text }
-        end
-        result[index] = pairs_in_line
-    end
-    return result
-end
-
 local function describe_file(entry, content)
     local file = { size = entry.size }
     if entry.kind == "link" then
@@ -136,8 +123,9 @@ local function describe_file(entry, content)
         file.notice = "Binary file, not shown."
     else
         file.lines = M.split_lines(content)
-        if entry.name:match("%.lua$") and #content <= MAX_HIGHLIGHT_BYTES then
-            file.lines = highlight_lua(file.lines)
+        if #content <= MAX_HIGHLIGHT_BYTES then
+            file.lines = highlight.highlight(entry.name, file.lines)
+                or file.lines
         end
     end
     return file
