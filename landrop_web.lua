@@ -3,8 +3,10 @@
 -- landrop_web.lua
 -- Fast, Zero-Dependency LAN File Drop & Cross-Device Clipboard Web Service
 -- Written in Pure LuaJIT FFI (POSIX sockets on Linux/macOS, Winsock on Windows)
--- Bounded, nonblocking HTTP clients; checked atomic uploads and safe DOM rendering.
--- Limits: 64 clients, 16 KiB headers, 1 GiB uploads, 1 MiB clipboard/request bodies.
+-- Bounded, nonblocking HTTP clients; checked atomic uploads and safe DOM
+-- rendering.
+-- Limits: 64 clients, 16 KiB headers, 1 GiB uploads, 1 MiB clipboard/request
+-- bodies.
 -- Connections expire after 15 seconds idle or 300 seconds total.
 --------------------------------------------------------------------------------
 
@@ -15,7 +17,8 @@ local bit = require("bit")
 local script_source = debug.getinfo(1, "S").source:gsub("^@", "")
 local script_dir = script_source:match("^(.*)[/\\][^/\\]*$")
 if script_dir and #script_dir > 0 then
-    package.path = script_dir .. "/?.lua;" .. script_dir .. "/?/init.lua;" .. package.path
+    package.path = script_dir .. "/?.lua;" .. script_dir .. "/?/init.lua;"
+        .. package.path
     package.cpath = script_dir .. "/?.so;" .. package.cpath
 end
 
@@ -159,7 +162,9 @@ local MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
 local MAX_BODY_BYTES = 1024 * 1024
 local IDLE_TIMEOUT = 15
 local REQUEST_TIMEOUT = 300
-local process_id = is_windows and tonumber(ffi.load("kernel32").GetCurrentProcessId()) or C.getpid()
+local process_id = is_windows
+    and tonumber(ffi.load("kernel32").GetCurrentProcessId())
+    or C.getpid()
 local temp_sequence = 0
 local INVALID_SOCK = is_windows and ffi.cast("SOCKET", -1) or -1
 
@@ -183,7 +188,8 @@ end
 -- 2. Local LAN IP Auto-Detection
 --------------------------------------------------------------------------------
 local function get_local_lan_ip()
-    local s = is_windows and ws2.socket(AF_INET, SOCK_DGRAM, 0) or C.socket(AF_INET, SOCK_DGRAM, 0)
+    local s = is_windows and ws2.socket(AF_INET, SOCK_DGRAM, 0)
+        or C.socket(AF_INET, SOCK_DGRAM, 0)
     if s == INVALID_SOCK or s < 0 then
         return "127.0.0.1"
     end
@@ -203,7 +209,9 @@ local function get_local_lan_ip()
     local ip = "127.0.0.1"
     if ok then
         local local_addr = ffi.new("struct sockaddr_in")
-        local len = ffi.new(is_windows and "int[1]" or "unsigned int[1]", ffi.sizeof(local_addr))
+        local len = ffi.new(
+            is_windows and "int[1]" or "unsigned int[1]", ffi.sizeof(local_addr)
+        )
         local get_ok
         if is_windows then
             get_ok = (ws2.getsockname(s, local_addr, len) == 0)
@@ -282,7 +290,10 @@ local function sanitize_filename(name)
     name = name:gsub("[\r\n%z]", "")
     name = name:gsub(".*[/\\]", "")
     -- Block directory traversal attempts
-    if name == ".." or name == "." or name:find("^%.%./") or name:find("/%.%./") then
+    if name == ".."
+        or name == "."
+        or name:find("^%.%./")
+        or name:find("/%.%./") then
         return nil
     end
     -- Limit length
@@ -328,10 +339,38 @@ function Storage:list_files()
                     total_bytes = total_bytes + sz
                     local ext = fname:match("%.([%w_]+)$") or ""
                     ext = ext:lower()
-                    local is_img = (ext == "png" or ext == "jpg" or ext == "jpeg" or ext == "gif" or ext == "webp" or ext == "svg")
-                    local is_vid = (ext == "mp4" or ext == "webm" or ext == "mkv" or ext == "mov")
-                    local is_aud = (ext == "mp3" or ext == "wav" or ext == "ogg" or ext == "m4a" or ext == "flac")
-                    local is_txt = (ext == "txt" or ext == "md" or ext == "lua" or ext == "py" or ext == "json" or ext == "sh" or ext == "html" or ext == "css" or ext == "js")
+                    local is_img = (
+                        ext == "png"
+                            or ext == "jpg"
+                            or ext == "jpeg"
+                            or ext == "gif"
+                            or ext == "webp"
+                            or ext == "svg"
+                    )
+                    local is_vid = (
+                        ext == "mp4"
+                            or ext == "webm"
+                            or ext == "mkv"
+                            or ext == "mov"
+                    )
+                    local is_aud = (
+                        ext == "mp3"
+                            or ext == "wav"
+                            or ext == "ogg"
+                            or ext == "m4a"
+                            or ext == "flac"
+                    )
+                    local is_txt = (
+                        ext == "txt"
+                            or ext == "md"
+                            or ext == "lua"
+                            or ext == "py"
+                            or ext == "json"
+                            or ext == "sh"
+                            or ext == "html"
+                            or ext == "css"
+                            or ext == "js"
+                    )
                     table.insert(files, {
                         name = fname,
                         size = sz,
@@ -358,14 +397,17 @@ function Storage:disk_usage()
         local total_num  = ffi.new("uint64_t[1]")
         local total_free = ffi.new("uint64_t[1]")
         local kernel32 = ffi.load("kernel32")
-        if kernel32.GetDiskFreeSpaceExA(self.dir, free_avail, total_num, total_free) ~= 0 then
+        if kernel32.GetDiskFreeSpaceExA(
+            self.dir, free_avail, total_num, total_free
+        ) ~= 0 then
             free_b = tonumber(free_avail[0])
             total_b = tonumber(total_num[0])
         end
     else
         local buf = ffi.new("struct statvfs")
         if C.statvfs(self.dir, buf) == 0 then
-            local bsize = tonumber(buf.f_frsize) > 0 and tonumber(buf.f_frsize) or tonumber(buf.f_bsize)
+            local bsize = tonumber(buf.f_frsize) > 0 and tonumber(buf.f_frsize)
+                or tonumber(buf.f_bsize)
             free_b = tonumber(buf.f_bavail) * bsize
             total_b = tonumber(buf.f_blocks) * bsize
         end
@@ -398,7 +440,9 @@ function Storage:save_file_stream(filename)
     local safe = sanitize_filename(filename)
     if not safe then return nil, "Invalid filename" end
     temp_sequence = temp_sequence + 1
-    local tmp_name = string.format(".tmp_%d_%d_%d", process_id, os.time(), temp_sequence)
+    local tmp_name = string.format(
+        ".tmp_%d_%d_%d", process_id, os.time(), temp_sequence
+    )
     local tmp_path = self.dir .. "/" .. tmp_name
     local f, err = io.open(tmp_path, "wb")
     if not f then return nil, err or "Failed to open temporary file" end
@@ -430,7 +474,8 @@ function Storage:save_file_stream(filename)
             end
             local ok, rename_err
             if is_windows then
-                ok = ffi.load("kernel32").MoveFileExA(tmp_path, final_path, 1) ~= 0
+                ok = ffi.load("kernel32").MoveFileExA(tmp_path, final_path, 1)
+                    ~= 0
                 rename_err = "Could not replace destination"
             else
                 ok, rename_err = os.rename(tmp_path, final_path)
@@ -478,7 +523,9 @@ function ClipboardStore.new()
 end
 
 function ClipboardStore:set_text(text, source)
-    if type(text) ~= "string" or #text == 0 or #text > MAX_BODY_BYTES then return false end
+    if type(text) ~= "string" or #text == 0 or #text > MAX_BODY_BYTES then
+        return false
+    end
     local now = os.time()
     local item = {
         id = now .. "_" .. math.random(1000, 9999),
@@ -1334,7 +1381,8 @@ local function run_server(host, port, storage_dir)
     local clips = ClipboardStore.new()
     local lan_ip = get_local_lan_ip()
 
-    local listen_sock = is_windows and ws2.socket(AF_INET, SOCK_STREAM, 0) or C.socket(AF_INET, SOCK_STREAM, 0)
+    local listen_sock = is_windows and ws2.socket(AF_INET, SOCK_STREAM, 0)
+        or C.socket(AF_INET, SOCK_STREAM, 0)
     if listen_sock == INVALID_SOCK or listen_sock < 0 then
         io.stderr:write("Failed to create listening socket\n")
         return false
@@ -1342,9 +1390,13 @@ local function run_server(host, port, storage_dir)
 
     local optval = ffi.new("int[1]", 1)
     if is_windows then
-        ws2.setsockopt(listen_sock, SOL_SOCKET, SO_REUSEADDR, optval, ffi.sizeof(optval))
+        ws2.setsockopt(
+            listen_sock, SOL_SOCKET, SO_REUSEADDR, optval, ffi.sizeof(optval)
+        )
     else
-        C.setsockopt(listen_sock, SOL_SOCKET, SO_REUSEADDR, optval, ffi.sizeof(optval))
+        C.setsockopt(
+            listen_sock, SOL_SOCKET, SO_REUSEADDR, optval, ffi.sizeof(optval)
+        )
     end
 
     local bind_addr = ffi.new("struct sockaddr_in")
@@ -1364,7 +1416,8 @@ local function run_server(host, port, storage_dir)
         return false
     end
 
-    local listen_res = is_windows and ws2.listen(listen_sock, 128) or C.listen(listen_sock, 128)
+    local listen_res = is_windows and ws2.listen(listen_sock, 128)
+        or C.listen(listen_sock, 128)
     if listen_res ~= 0 then
         io.stderr:write("Failed to listen on socket\n")
         close_socket(listen_sock)
@@ -1388,11 +1441,14 @@ local function run_server(host, port, storage_dir)
 
     local function nonblocking(sock)
         if is_windows then
-            return ws2.ioctlsocket(sock, -2147195266, ffi.new("unsigned long[1]", 1)) == 0
+            return ws2.ioctlsocket(
+                sock, -2147195266, ffi.new("unsigned long[1]", 1)
+            ) == 0
         end
         local flags = C.fcntl(sock, 3)
         local nonblock = ffi.os == "OSX" and 4 or 2048
-        return flags >= 0 and C.fcntl(sock, 4, ffi.new("int", bit.bor(flags, nonblock))) == 0
+        return flags >= 0
+            and C.fcntl(sock, 4, ffi.new("int", bit.bor(flags, nonblock))) == 0
     end
 
     local function socket_io(sock, data, count, writing)
@@ -1400,15 +1456,21 @@ local function run_server(host, port, storage_dir)
             coroutine.yield(writing and POLLOUT or POLLIN)
             local n
             if is_windows then
-                n = writing and ws2.send(sock, data, count, 0) or ws2.recv(sock, data, count, 0)
+                n = writing and ws2.send(sock, data, count, 0)
+                    or ws2.recv(sock, data, count, 0)
             else
                 local flags = ffi.os == "Linux" and 0x4000 or 0
-                n = writing and C.send(sock, data, count, flags) or C.recv(sock, data, count, 0)
+                n = writing and C.send(sock, data, count, flags)
+                    or C.recv(sock, data, count, 0)
             end
             n = tonumber(n)
             if n >= 0 then return n end
             local err = is_windows and ws2.WSAGetLastError() or ffi.errno()
-            if err ~= 11 and err ~= 35 and err ~= 4 and err ~= 10035 and err ~= 10004 then
+            if err ~= 11
+                and err ~= 35
+                and err ~= 4
+                and err ~= 10035
+                and err ~= 10004 then
                 return -1
             end
         end
@@ -1424,9 +1486,17 @@ local function run_server(host, port, storage_dir)
         end
     end
 
-    local function send_response(client_sock, status_code, content_type, body, extra_headers)
-        local status_text = (status_code == 200 and "OK") or (status_code == 404 and "Not Found") or (status_code == 400 and "Bad Request") or "Server Error"
-        local header = string.format("HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n", status_code, status_text, content_type, #body)
+    local function send_response(
+        client_sock, status_code, content_type, body, extra_headers
+    )
+        local status_text = (status_code == 200 and "OK")
+            or (status_code == 404 and "Not Found")
+            or (status_code == 400 and "Bad Request")
+            or "Server Error"
+        local header = string.format(
+            "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n",
+            status_code, status_text, content_type, #body
+        )
         if extra_headers then
             for k, v in pairs(extra_headers) do
                 header = header .. k .. ": " .. v .. "\r\n"
@@ -1449,7 +1519,10 @@ local function run_server(host, port, storage_dir)
             header_end = req_raw:find("\r\n\r\n", 1, true)
             if (header_end and header_end + 3 > MAX_HEADER_BYTES)
                 or (not header_end and #req_raw > MAX_HEADER_BYTES) then
-                send_response(client_sock, 400, "application/json", json.encode({ ok = false, error = "Headers too large" }))
+                send_response(
+                    client_sock, 400, "application/json",
+                    json.encode({ ok = false, error = "Headers too large" })
+                )
                 return
             end
         end
@@ -1458,9 +1531,14 @@ local function run_server(host, port, storage_dir)
             local header_part = req_raw:sub(1, header_end - 1)
             local body_so_far = req_raw:sub(header_end + 4)
             local request_line = header_part:match("^[^\r\n]+") or ""
-            local method, path = request_line:match("^(%u+) ([^%s]+) HTTP/1%.[01]$")
+            local method, path = request_line:match(
+                "^(%u+) ([^%s]+) HTTP/1%.[01]$"
+            )
             if not method then
-                send_response(client_sock, 400, "application/json", json.encode({ ok = false, error = "Invalid request line" }))
+                send_response(
+                    client_sock, 400, "application/json",
+                    json.encode({ ok = false, error = "Invalid request line" })
+                )
                 return
             end
             local url_path, query_str = path:match("^([^?]+)%??(.*)")
@@ -1474,7 +1552,9 @@ local function run_server(host, port, storage_dir)
                 if key then
                     key = key:lower()
                     headers[key] = value
-                    if key == "content-length" then table.insert(lengths, value) end
+                    if key == "content-length" then
+                        table.insert(lengths, value)
+                    end
                 end
             end
             local content_length = #lengths == 1 and tonumber(lengths[1]) or 0
@@ -1482,11 +1562,29 @@ local function run_server(host, port, storage_dir)
             local limit = upload and MAX_UPLOAD_BYTES or MAX_BODY_BYTES
             if #lengths > 1 or (#lengths == 1 and not lengths[1]:match("^%d+$"))
                 or headers["transfer-encoding"] or content_length > limit
-                or ((upload or (url_path == "/api/clipboard" and method == "POST")) and #lengths == 0) then
-                send_response(client_sock, 400, "application/json", json.encode({ ok = false, error = "Invalid request framing or body size" }))
+                or (
+                    (
+                        upload
+                            or (
+                                url_path == "/api/clipboard"
+                                    and method == "POST"
+                            )
+                    )
+                        and #lengths == 0
+                ) then
+                send_response(
+                    client_sock, 400, "application/json",
+                    json.encode(
+                        {
+                            ok = false,
+                            error = "Invalid request framing or body size"
+                        }
+                    )
+                )
                 return
             end
-            -- This connection handles exactly one request; discard any pipelined bytes.
+            -- This connection handles exactly one request; discard any
+            -- pipelined bytes.
             body_so_far = body_so_far:sub(1, content_length)
             local needed = content_length - #body_so_far
             if headers.expect and headers.expect:lower() == "100-continue" then
@@ -1497,7 +1595,9 @@ local function run_server(host, port, storage_dir)
             if url_path == "/api/upload" and method == "POST" then
                 local name = query_str:match("name=([^&]+)")
                 if name then
-                    name = name:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+                    name = name:gsub("%%(%x%x)", function(hex)
+                        return string.char(tonumber(hex, 16))
+                    end)
                 end
                 if not name or #name == 0 then
                     name = "upload_" .. os.time() .. ".bin"
@@ -1505,11 +1605,19 @@ local function run_server(host, port, storage_dir)
                 local stream, s_err = storage:save_file_stream(name)
                 if not stream then
                     local status = sanitize_filename(name) and 500 or 400
-                    send_response(client_sock, status, "application/json", json.encode({ ok = false, error = s_err or "Save failed" }))
+                    send_response(
+                        client_sock, status, "application/json",
+                        json.encode(
+                            { ok = false, error = s_err or "Save failed" }
+                        )
+                    )
                 else
                     state.stream = stream
                     if #body_so_far > 0 and not stream:write(body_so_far) then
-                        send_response(client_sock, 500, "application/json", json.encode({ ok = false, error = "Write failed" }))
+                        send_response(
+                            client_sock, 500, "application/json",
+                            json.encode({ ok = false, error = "Write failed" })
+                        )
                         return
                     end
                     while needed > 0 do
@@ -1517,7 +1625,12 @@ local function run_server(host, port, storage_dir)
                         local n = socket_io(client_sock, buf, to_read, false)
                         if not n or n <= 0 then break end
                         if not stream:write(ffi.string(buf, n)) then
-                            send_response(client_sock, 500, "application/json", json.encode({ ok = false, error = "Write failed" }))
+                            send_response(
+                                client_sock, 500, "application/json",
+                                json.encode(
+                                    { ok = false, error = "Write failed" }
+                                )
+                            )
                             return
                         end
                         needed = needed - n
@@ -1526,13 +1639,26 @@ local function run_server(host, port, storage_dir)
                         local ok_fin, res_name = stream:finish()
                         state.stream = nil
                         if ok_fin then
-                            send_response(client_sock, 200, "application/json", json.encode({ ok = true, file = res_name }))
+                            send_response(
+                                client_sock, 200, "application/json",
+                                json.encode({ ok = true, file = res_name })
+                            )
                         else
-                            send_response(client_sock, 500, "application/json", json.encode({ ok = false, error = "Save failed" }))
+                            send_response(
+                                client_sock, 500, "application/json",
+                                json.encode(
+                                    { ok = false, error = "Save failed" }
+                                )
+                            )
                         end
                     else
                         stream:abort()
-                        send_response(client_sock, 400, "application/json", json.encode({ ok = false, error = "Incomplete upload" }))
+                        send_response(
+                            client_sock, 400, "application/json",
+                            json.encode(
+                                { ok = false, error = "Incomplete upload" }
+                            )
+                        )
                     end
                 end
             else
@@ -1546,14 +1672,21 @@ local function run_server(host, port, storage_dir)
                     needed = needed - n
                 end
                 if needed > 0 then
-                    send_response(client_sock, 400, "application/json", json.encode({ ok = false, error = "Incomplete body" }))
+                    send_response(
+                        client_sock, 400, "application/json",
+                        json.encode({ ok = false, error = "Incomplete body" })
+                    )
                     return
                 end
                 local full_body = table.concat(chunks)
 
                 -- Route handling
                 if url_path == "/" or url_path == "/index.html" then
-                    send_response(client_sock, 200, "text/html; charset=utf-8", get_index_html(lan_ip, port))
+                    send_response(
+                        client_sock, 200,
+                        "text/html; charset=utf-8",
+                        get_index_html(lan_ip, port)
+                    )
                 elseif url_path == "/api/status" then
                     local files, total_bytes, total_fmt = storage:list_files()
                     local disk = storage:disk_usage()
@@ -1571,65 +1704,127 @@ local function run_server(host, port, storage_dir)
                         disk_used_percent = disk.disk_used_percent,
                         version = LANDROP_VERSION,
                     }
-                    send_response(client_sock, 200, "application/json", json.encode(resp))
+                    send_response(
+                        client_sock, 200, "application/json", json.encode(resp)
+                    )
                 elseif url_path == "/api/files" then
                     local files = storage:list_files()
-                    send_response(client_sock, 200, "application/json", json.encode(files))
+                    send_response(
+                        client_sock, 200, "application/json", json.encode(files)
+                    )
                 elseif url_path:find("^/download/") then
                     local req_file = url_path:sub(11)
-                    req_file = req_file:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+                    req_file = req_file:gsub("%%(%x%x)", function(hex)
+                        return string.char(tonumber(hex, 16))
+                    end)
                     local content, safe_name = storage:read_file(req_file)
                     if content then
                         local headers = {
-                            ["Content-Disposition"] = 'attachment; filename="' .. safe_name:gsub('["\\]', '_') .. '"'
+                            ["Content-Disposition"] = 'attachment; filename="'
+                                .. safe_name:gsub('["\\]', '_') .. '"'
                         }
-                        send_response(client_sock, 200, get_mime_type(safe_name), content, headers)
+                        send_response(
+                            client_sock, 200, get_mime_type(safe_name), content,
+                            headers
+                        )
                     else
-                        send_response(client_sock, 404, "application/json", json.encode({ ok = false, error = "File not found" }))
+                        send_response(
+                            client_sock, 404, "application/json",
+                            json.encode(
+                                { ok = false, error = "File not found" }
+                            )
+                        )
                     end
                 elseif url_path:find("^/view/") then
                     local req_file = url_path:sub(7)
-                    req_file = req_file:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+                    req_file = req_file:gsub("%%(%x%x)", function(hex)
+                        return string.char(tonumber(hex, 16))
+                    end)
                     local content, safe_name = storage:read_file(req_file)
                     if content then
-                        send_response(client_sock, 200, get_mime_type(safe_name), content, {
+                        send_response(
+                            client_sock, 200, get_mime_type(safe_name), content,
+                            {
                             ["Content-Security-Policy"] = "sandbox",
                             ["X-Content-Type-Options"] = "nosniff",
                         })
                     else
-                        send_response(client_sock, 404, "application/json", json.encode({ ok = false, error = "File not found" }))
+                        send_response(
+                            client_sock, 404, "application/json",
+                            json.encode(
+                                { ok = false, error = "File not found" }
+                            )
+                        )
                     end
                 elseif url_path == "/api/delete" and method == "POST" then
                     local name = query_str:match("name=([^&]+)")
                     if name then
-                        name = name:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+                        name = name:gsub("%%(%x%x)", function(hex)
+                            return string.char(tonumber(hex, 16))
+                        end)
                     end
                     if name and storage:delete_file(name) then
-                        send_response(client_sock, 200, "application/json", json.encode({ ok = true }))
+                        send_response(
+                            client_sock, 200, "application/json",
+                            json.encode({ ok = true })
+                        )
                     else
-                        send_response(client_sock, 400, "application/json", json.encode({ ok = false, error = "Could not delete file" }))
+                        send_response(
+                            client_sock, 400, "application/json",
+                            json.encode(
+                                { ok = false, error = "Could not delete file" }
+                            )
+                        )
                     end
                 elseif url_path == "/api/clipboard" then
                     if method == "GET" then
-                        send_response(client_sock, 200, "application/json", json.encode(clips:get_data()))
+                        send_response(
+                            client_sock, 200, "application/json",
+                            json.encode(clips:get_data())
+                        )
                     elseif method == "POST" then
                         local ok_json, payload = pcall(json.decode, full_body)
-                        if not ok_json or type(payload) ~= "table" or type(payload.text) ~= "string" then
-                            send_response(client_sock, 400, "application/json", json.encode({ ok = false, error = "Expected JSON with string text" }))
+                        if not ok_json
+                            or type(payload) ~= "table"
+                            or type(payload.text) ~= "string" then
+                            send_response(
+                                client_sock, 400, "application/json",
+                                json.encode(
+                                    {
+                                        ok = false,
+                                        error = "Expected JSON with string text"
+                                    }
+                                )
+                            )
                             return
                         end
                         local ok, item = clips:set_text(payload.text)
                         if ok then
-                            send_response(client_sock, 200, "application/json", json.encode({ ok = true, item = item }))
+                            send_response(
+                                client_sock, 200, "application/json",
+                                json.encode({ ok = true, item = item })
+                            )
                         else
-                            send_response(client_sock, 400, "application/json", json.encode({ ok = false, error = "Empty text" }))
+                            send_response(
+                                client_sock, 400, "application/json",
+                                json.encode(
+                                    { ok = false, error = "Empty text" }
+                                )
+                            )
                         end
                     end
-                elseif url_path == "/api/clipboard/clear" and method == "POST" then
+                elseif url_path == "/api/clipboard/clear"
+                    and method == "POST" then
                     clips:clear()
-                    send_response(client_sock, 200, "application/json", json.encode({ ok = true }))
+                    send_response(
+                        client_sock, 200, "application/json",
+                        json.encode({ ok = true })
+                    )
                 else
-                    send_response(client_sock, 404, "application/json", json.encode({ error = "Not Found" }))
+                    send_response(
+                        client_sock, 404, "application/json",
+                        json.encode({ error = "Not Found" })
+                    )
                 end
             end
         end
@@ -1639,7 +1834,9 @@ local function run_server(host, port, storage_dir)
     local clients = {}
     while true do
         local count = #clients
-        local descriptors = ffi.new(is_windows and "LandropPollFD[?]" or "struct pollfd[?]", count + 1)
+        local descriptors = ffi.new(
+            is_windows and "LandropPollFD[?]" or "struct pollfd[?]", count + 1
+        )
         descriptors[0].fd = listen_sock
         descriptors[0].events = POLLIN
         for i, state in ipairs(clients) do
@@ -1654,13 +1851,18 @@ local function run_server(host, port, storage_dir)
         local now = os.time()
         for i = count, 1, -1 do
             local state = clients[i]
-            local expired = now - state.last >= IDLE_TIMEOUT or now - state.started >= REQUEST_TIMEOUT
+            local expired = now - state.last >= IDLE_TIMEOUT
+                or now - state.started >= REQUEST_TIMEOUT
             local done = expired
             if not expired and descriptors[i].revents ~= 0 then
                 local ok, event = coroutine.resume(state.thread)
                 state.last = now
                 done = not ok or coroutine.status(state.thread) == "dead"
-                if not ok then io.stderr:write("Request failed: " .. tostring(event) .. "\n") end
+                if not ok then
+                    io.stderr:write(
+                        "Request failed: " .. tostring(event) .. "\n"
+                    )
+                end
                 state.event = event
             end
             if done then
@@ -1671,14 +1873,26 @@ local function run_server(host, port, storage_dir)
         end
         if descriptors[0].revents ~= 0 then
             local client_addr = ffi.new("struct sockaddr_in")
-            local addr_len = ffi.new(is_windows and "int[1]" or "unsigned int[1]", ffi.sizeof(client_addr))
-            local sock = is_windows and ws2.accept(listen_sock, client_addr, addr_len)
+            local addr_len = ffi.new(
+                is_windows and "int[1]" or "unsigned int[1]",
+                ffi.sizeof(client_addr)
+            )
+            local sock = is_windows
+                and ws2.accept(listen_sock, client_addr, addr_len)
                 or C.accept(listen_sock, client_addr, addr_len)
             if sock ~= INVALID_SOCK and sock >= 0 then
-                if #clients >= MAX_CLIENTS or not nonblocking(sock) then close_socket(sock)
+                if #clients >= MAX_CLIENTS or not nonblocking(sock) then
+                    close_socket(sock)
                 else
-                    local state = { sock = sock, started = now, last = now, event = POLLIN }
-                    state.thread = coroutine.create(function() handle_client(state) end)
+                    local state = {
+                        sock = sock,
+                        started = now,
+                        last = now,
+                        event = POLLIN
+                    }
+                    state.thread = coroutine.create(function()
+                        handle_client(state)
+                    end)
                     local ok, event = coroutine.resume(state.thread)
                     if ok and coroutine.status(state.thread) ~= "dead" then
                         state.event = event

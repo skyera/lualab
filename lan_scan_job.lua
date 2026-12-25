@@ -69,34 +69,43 @@ local function read_update(path)
     return nil
 end
 
--- Windows argv quoting: backslashes are doubled only before quotes or the final quote.
+-- Windows argv quoting: backslashes are doubled only before quotes or the final
+-- quote.
 local function quote_windows(argument)
-    return '"' .. argument:gsub('(\\*)"', '%1%1\\"'):gsub('(\\+)$', '%1%1') .. '"'
+    return '"' .. argument:gsub('(\\*)"', '%1%1\\"'):gsub('(\\+)$', '%1%1')
+        .. '"'
 end
 
 local function launch(arguments)
     if windows then
         local parts = {}
-        for _, argument in ipairs(arguments) do parts[#parts + 1] = quote_windows(argument) end
+        for _, argument in ipairs(arguments) do
+            parts[#parts + 1] = quote_windows(argument)
+        end
         local command = table.concat(parts, " ")
         local buffer = ffi.new("char[?]", #command + 1, command)
         local startup = ffi.new("LAN_STARTUPINFOA")
         startup.cb = ffi.sizeof(startup)
         local process = ffi.new("LAN_PROCESS_INFORMATION")
-        if kernel.CreateProcessA(nil, buffer, nil, nil, 0, 0, nil, nil, startup, process) == 0 then
+        if kernel.CreateProcessA(
+            nil, buffer, nil, nil, 0, 0, nil, nil, startup, process
+        ) == 0 then
             return nil, "Could not launch scan worker"
         end
         kernel.CloseHandle(process.thread)
         return {handle = process.process}
     end
     local argv = ffi.new("char *[?]", #arguments + 1)
-    for i, argument in ipairs(arguments) do argv[i - 1] = ffi.cast("char *", argument) end
+    for i, argument in ipairs(arguments) do
+        argv[i - 1] = ffi.cast("char *", argument)
+    end
     local parent = ffi.C.getpid()
     local pid = ffi.C.fork()
     if pid < 0 then return nil, "Could not fork scan worker" end
     if pid == 0 then
         if ffi.os == "Linux" then
-            ffi.C.prctl(1, 9, 0, 0, 0) -- Kill the worker if its server disappears.
+            -- Kill the worker if its server disappears.
+            ffi.C.prctl(1, 9, 0, 0, 0)
             if ffi.C.getppid() ~= parent then ffi.C._exit(1) end
         end
         ffi.C.execvp(arguments[1], argv)
@@ -117,7 +126,8 @@ local function poll_process(process)
     local status = ffi.new("int[1]")
     local pid = ffi.C.waitpid(process.pid, status, 1) -- WNOHANG
     if pid == 0 then return false end
-    if pid < 0 and ffi.errno() == 4 then return false end -- EINTR: retry without losing the worker.
+    -- EINTR: retry without losing the worker.
+    if pid < 0 and ffi.errno() == 4 then return false end
     if pid < 0 then return true, -1 end
     local raw = tonumber(status[0])
     return true, raw % 128 == 0 and math.floor(raw / 256) or -1
@@ -125,7 +135,9 @@ end
 
 local function terminate(process)
     if windows then
-        if kernel.TerminateProcess(process.handle, 1) == 0 then return nil, "Could not stop scan worker" end
+        if kernel.TerminateProcess(process.handle, 1) == 0 then
+            return nil, "Could not stop scan worker"
+        end
     elseif ffi.C.kill(process.pid, 9) ~= 0 then
         return nil, "Could not stop scan worker"
     end
@@ -133,11 +145,21 @@ local function terminate(process)
 end
 
 local function new(options)
-    local manager = {status = {id = 0, state = "idle", phase = "idle", completed = 0, total = 0}}
+    local manager = {
+        status = {
+            id = 0,
+            state = "idle",
+            phase = "idle",
+            completed = 0,
+            total = 0
+        }
+    }
     local active
 
     local function cleanup()
-        for _, suffix in ipairs({"", ".tmp", ".progress", ".progress.tmp", ".result", ".result.tmp"}) do
+        for _, suffix in ipairs(
+            {"", ".tmp", ".progress", ".progress.tmp", ".result", ".result.tmp"}
+        ) do
             os.remove(active.path .. suffix)
         end
         active = nil
@@ -149,21 +171,29 @@ local function new(options)
         local path = os.tmpname()
         local input = input_override or options.input()
         local ok, err = write_update(path, input)
-        self.status = {id = self.status.id + 1, state = "running", phase = "starting", completed = 0,
+        self.status = {
+            id = self.status.id + 1,
+            state = "running",
+            phase = "starting",
+            completed = 0,
             total = type(input.ports) == "table" and #input.ports or 0,
-            started_at = os.time(), target_ip = input.ip, device_id = input.device_id}
+            started_at = os.time(), target_ip = input.ip,
+            device_id = input.device_id}
         if not ok then
             os.remove(path)
             self.status.state, self.status.error = "failed", tostring(err)
             return nil, self.status
         end
         local arguments = {}
-        for _, argument in ipairs(options.command) do arguments[#arguments + 1] = argument end
+        for _, argument in ipairs(options.command) do
+            arguments[#arguments + 1] = argument
+        end
         arguments[#arguments + 1] = path
         local process, launch_error = launch(arguments)
         if not process then
             os.remove(path)
-            self.status.state, self.status.error = "failed", tostring(launch_error)
+            self.status.state, self.status.error = "failed",
+                tostring(launch_error)
             return nil, self.status
         end
         active = {process = process, path = path}
@@ -175,7 +205,8 @@ local function new(options)
         local progress = read_update(active.path .. ".progress")
         if progress and self.status.state == "running" then
             self.status.phase = progress.phase
-            self.status.completed, self.status.total = progress.completed, progress.total
+            self.status.completed, self.status.total = progress.completed,
+                progress.total
             self.status.current_ip = progress.current_ip
         end
         local done, exit_code = poll_process(active.process)
@@ -184,14 +215,19 @@ local function new(options)
         if self.status.state ~= "cancelling" then
             local result = read_update(active.path .. ".result")
             if exit_code == 0 and result and type(result.devices) == "table" and
-               type(result.subnet) == "string" and type(result.finished_at) == "number" then
+               type(result.subnet) == "string"
+                   and type(result.finished_at) == "number" then
                 local ok, err = pcall(options.complete, result)
                 self.status.state = ok and "completed" or "failed"
                 self.status.error = not ok and tostring(err) or result.error
                 self.status.completed = self.status.total
             else
                 self.status.state = "failed"
-                self.status.error = result and result.error or ("Scan worker exited without results (code " .. exit_code .. ")")
+                self.status.error = result and result.error
+                    or (
+                        "Scan worker exited without results (code " .. exit_code
+                            .. ")"
+                    )
             end
         else
             self.status.state = "cancelled"
@@ -220,7 +256,8 @@ local function new(options)
 end
 
 local function executable()
-    -- LuaJIT keeps its executable at the lowest negative argv index, even with flags.
+    -- LuaJIT keeps its executable at the lowest negative argv index, even with
+    -- flags.
     local index = -1
     for key in pairs(arg or {}) do
         if type(key) == "number" and key < index then index = key end

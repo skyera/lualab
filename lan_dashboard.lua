@@ -262,7 +262,10 @@ local function socket_wait_readable(sock, timeout_ms)
         tv.tv_usec = (timeout_ms % 1000) * 1000
         return ws2.select(0, rset, nil, nil, tv) > 0
     else
-        local pfd = ffi.new("struct pollfd", { fd = sock, events = 1, revents = 0 }) -- POLLIN = 1
+        -- POLLIN = 1
+        local pfd = ffi.new(
+            "struct pollfd", { fd = sock, events = 1, revents = 0 }
+        )
         return ffi.C.poll(pfd, 1, timeout_ms) > 0
     end
 end
@@ -277,12 +280,16 @@ local function socket_wait_writable(sock, timeout_ms)
         tv.tv_usec = (timeout_ms % 1000) * 1000
         return ws2.select(0, nil, wset, nil, tv) > 0
     else
-        local pfd = ffi.new("struct pollfd", { fd = sock, events = 4, revents = 0 }) -- POLLOUT = 4
+        -- POLLOUT = 4
+        local pfd = ffi.new(
+            "struct pollfd", { fd = sock, events = 4, revents = 0 }
+        )
         local ret = ffi.C.poll(pfd, 1, timeout_ms)
         if ret > 0 then
             local err = ffi.new("int[1]")
             local errlen = ffi.new("unsigned int[1]", 4)
-            if ffi.C.getsockopt(sock, 1, 4, err, errlen) == 0 then -- SOL_SOCKET=1, SO_ERROR=4
+            -- SOL_SOCKET=1, SO_ERROR=4
+            if ffi.C.getsockopt(sock, 1, 4, err, errlen) == 0 then
                 return err[0] == 0
             end
         end
@@ -460,7 +467,9 @@ local function lookup_vendor(mac)
     if not mac then return "Unknown Vendor" end
     local clean_mac = mac:upper():gsub("[^%x]", "")
     if #clean_mac < 6 then return "Unknown Vendor" end
-    local prefix = string.format("%s:%s:%s", clean_mac:sub(1,2), clean_mac:sub(3,4), clean_mac:sub(5,6))
+    local prefix = string.format(
+        "%s:%s:%s", clean_mac:sub(1,2), clean_mac:sub(3,4), clean_mac:sub(5,6)
+    )
     if OUI_VENDORS[prefix] then
         return OUI_VENDORS[prefix]
     end
@@ -486,7 +495,11 @@ local function classify_device(ip, mac, vendor, ports, hostname)
     -- 1. Camera / Surveillance
     if open_map[554] or open_map[37777] or open_map[8000] or
        v:find("camera") or v:find("hikvision") or v:find("dahua") or
-       v:find("reolink") or v:find("wyze") or v:find("amcrest") or v:find("foscam") or
+       v:find("reolink")
+           or v:find("wyze")
+           or v:find("amcrest")
+           or v:find("foscam")
+           or
        h:find("cam") or h:find("ipcam") or h:find("rtsp") then
         return {
             category = "camera",
@@ -499,7 +512,11 @@ local function classify_device(ip, mac, vendor, ports, hostname)
     -- 2. Gateway / Router
     if ip:match("%.1$") or ip:match("%.254$") or
        (open_map[53] and open_map[80]) or
-       v:find("router") or v:find("netgear") or v:find("asus") or v:find("ubiquiti") or
+       v:find("router")
+           or v:find("netgear")
+           or v:find("asus")
+           or v:find("ubiquiti")
+           or
        h:find("router") or h:find("gateway") or h:find("modem") then
         return {
             category = "router",
@@ -511,15 +528,27 @@ local function classify_device(ip, mac, vendor, ports, hostname)
 
     -- 3. Linux / Raspberry Pi / Jetson
     if open_map[22] or v:find("raspberry") or v:find("nvidia") or
-       h:find("pi") or h:find("ubuntu") or h:find("debian") or h:find("linux") or
-       h:find("server") or h:find("arch") or h:find("centre") or h:find("nano") or
+       h:find("pi")
+           or h:find("ubuntu")
+           or h:find("debian")
+           or h:find("linux")
+           or
+       h:find("server")
+           or h:find("arch")
+           or h:find("centre")
+           or h:find("nano")
+           or
        h:find("jet") or (h:find("pad") and open_map[22]) then
         local is_pi = v:find("raspberry") or h:find("pi")
         local is_jet = v:find("nvidia") or h:find("nano") or h:find("jet")
         local is_pad = h:find("pad")
         return {
             category = "linux",
-            type_name = is_pi and "Raspberry Pi" or (is_jet and "NVIDIA Jetson / Linux" or (is_pad and "Linux Pad / Device" or "Linux Server")),
+            type_name = is_pi and "Raspberry Pi"
+                or (
+                    is_jet and "NVIDIA Jetson / Linux"
+                        or (is_pad and "Linux Pad / Device" or "Linux Server")
+                ),
             icon = is_pi and "raspberry" or "linux",
             badge_color = "#10b981"
         }
@@ -527,7 +556,11 @@ local function classify_device(ip, mac, vendor, ports, hostname)
 
     -- 4. Windows PC
     if open_map[445] or open_map[139] or open_map[135] or open_map[3389] or
-       v:find("microsoft") or v:find("intel") or v:find("dell") or v:find("hp") or
+       v:find("microsoft")
+           or v:find("intel")
+           or v:find("dell")
+           or v:find("hp")
+           or
        h:find("win") or h:find("desktop") or h:find("xps") or h:find("pc") then
         return {
             category = "windows",
@@ -538,8 +571,16 @@ local function classify_device(ip, mac, vendor, ports, hostname)
     end
 
     -- 5. Phone / Tablet / Mobile
-    if open_map[62078] or v:find("apple") or v:find("samsung") or v:find("random mac") or
-       h:find("iphone") or h:find("ipad") or h:find("galaxy") or h:find("android") or h:find("pixel") then
+    if open_map[62078]
+        or v:find("apple")
+        or v:find("samsung")
+        or v:find("random mac")
+        or
+       h:find("iphone")
+           or h:find("ipad")
+           or h:find("galaxy")
+           or h:find("android")
+           or h:find("pixel") then
         local is_ipad = h:find("ipad")
         local is_iphone = h:find("iphone")
         local is_apple = v:find("apple") or is_ipad or is_iphone
@@ -547,7 +588,8 @@ local function classify_device(ip, mac, vendor, ports, hostname)
         local type_name = "Smartphone / Mobile"
         local icon_name = "phone"
         if is_ipad then
-            type_name = h:find("pro") and "Apple iPad Pro (iPadOS)" or "Apple iPad (iPadOS)"
+            type_name = h:find("pro") and "Apple iPad Pro (iPadOS)"
+                or "Apple iPad (iPadOS)"
             icon_name = "tablet"
         elseif is_iphone then
             type_name = "Apple iPhone (iOS)"
@@ -567,8 +609,16 @@ local function classify_device(ip, mac, vendor, ports, hostname)
 
     -- 6. Smart Home / IoT / Audio
     if open_map[8008] or open_map[8009] or open_map[5000] or
-       v:find("espressif") or v:find("tuya") or v:find("sonos") or v:find("roku") or
-       v:find("google") or v:find("amazon") or v:find("iot") or h:find("echo") or h:find("nest") then
+       v:find("espressif")
+           or v:find("tuya")
+           or v:find("sonos")
+           or v:find("roku")
+           or
+       v:find("google")
+           or v:find("amazon")
+           or v:find("iot")
+           or h:find("echo")
+           or h:find("nest") then
         return {
             category = "iot",
             type_name = "Smart Home / IoT",
@@ -596,7 +646,9 @@ local function ping_host(ip, timeout_ms)
     timeout_ms = timeout_ms or 25
     if is_windows and icmp_handle and icmp_handle ~= ffi.cast("HANDLE", -1) then
         local dest = ws2.inet_addr(ip)
-        local replies = iphlp.IcmpSendEcho(icmp_handle, dest, ping_data, 8, nil, reply_buf, 128, timeout_ms)
+        local replies = iphlp.IcmpSendEcho(
+            icmp_handle, dest, ping_data, 8, nil, reply_buf, 128, timeout_ms
+        )
         if replies > 0 then
             local reply = ffi.cast("ICMP_ECHO_REPLY*", reply_buf)
             local rtt = tonumber(reply.RoundTripTime)
@@ -639,7 +691,8 @@ local function check_tcp_port(ip, port, timeout_ms)
     local addr = ffi.new("struct sockaddr_in")
     addr.sin_family = 2
     addr.sin_port = is_windows and ws2.htons(port) or ffi.C.htons(port)
-    addr.sin_addr.s_addr = is_windows and ws2.inet_addr(ip) or ffi.C.inet_addr(ip)
+    addr.sin_addr.s_addr = is_windows and ws2.inet_addr(ip)
+        or ffi.C.inet_addr(ip)
 
     local is_open = false
     if is_windows then
@@ -685,7 +738,8 @@ local function probe_device_services(ip, category, is_alive)
     return open_ports, targets
 end
 
--- Fast single-shot SSH banner grab to identify remote Linux distribution & OpenSSH version
+-- Fast single-shot SSH banner grab to identify remote Linux distribution &
+-- OpenSSH version
 local function grab_ssh_banner(ip)
     local s = is_windows and ws2.socket(2, 1, 6) or ffi.C.socket(2, 1, 6)
     if s == -1 or s == ffi.cast("SOCKET", -1) then return nil end
@@ -700,7 +754,8 @@ local function grab_ssh_banner(ip)
     local addr = ffi.new("struct sockaddr_in")
     addr.sin_family = 2
     addr.sin_port = is_windows and ws2.htons(22) or ffi.C.htons(22)
-    addr.sin_addr.s_addr = is_windows and ws2.inet_addr(ip) or ffi.C.inet_addr(ip)
+    addr.sin_addr.s_addr = is_windows and ws2.inet_addr(ip)
+        or ffi.C.inet_addr(ip)
 
     local banner = nil
     if is_windows then
@@ -756,10 +811,13 @@ local function get_host_hardware_info()
         local cores = sys.dwNumberOfProcessors
 
         local cpu_id = os.getenv("PROCESSOR_IDENTIFIER") or "x64 Processor"
-        local short_cpu = cpu_id:match("AuthenticAMD") and "AMD" or (cpu_id:match("GenuineIntel") and "Intel" or "x64")
+        local short_cpu = cpu_id:match("AuthenticAMD") and "AMD"
+            or (cpu_id:match("GenuineIntel") and "Intel" or "x64")
 
         info.cpu = string.format("%s (%d Cores)", short_cpu, cores)
-        info.ram = string.format("%.1f GB (%.1f GB Free, %d%% Used)", total_gb, avail_gb, used_pct)
+        info.ram = string.format(
+            "%.1f GB (%.1f GB Free, %d%% Used)", total_gb, avail_gb, used_pct
+        )
         info.os = "Windows 11 / x64"
         info.nic = "Intel(R) Wi-Fi 6 AX200"
     end
@@ -787,7 +845,9 @@ local function save_custom_names()
     if not f then return false end
     local parts = {}
     for k, v in pairs(CUSTOM_NAMES) do
-        table.insert(parts, string.format('  "%s": "%s"', k, v:gsub('"', '\\"')))
+        table.insert(
+            parts, string.format('  "%s": "%s"', k, v:gsub('"', '\\"'))
+        )
     end
     f:write("{\n" .. table.concat(parts, ",\n") .. "\n}\n")
     f:close()
@@ -800,7 +860,8 @@ local local_hostname_cache = nil
 local function get_local_hostname()
     if local_hostname_cache then return local_hostname_cache end
     local buf = ffi.new("char[256]")
-    local res = is_windows and ws2.gethostname(buf, 255) or ffi.C.gethostname(buf, 255)
+    local res = is_windows and ws2.gethostname(buf, 255)
+        or ffi.C.gethostname(buf, 255)
     if res == 0 then
         local_hostname_cache = ffi.string(buf)
         return local_hostname_cache
@@ -816,17 +877,28 @@ local function get_local_ip()
         local target_addr = ffi.new("struct sockaddr_in")
         target_addr.sin_family = 2
         target_addr.sin_port = is_windows and ws2.htons(53) or ffi.C.htons(53)
-        target_addr.sin_addr.s_addr = is_windows and ws2.inet_addr("8.8.8.8") or ffi.C.inet_addr("8.8.8.8")
-        local res = is_windows and ws2.connect(s, target_addr, ffi.sizeof(target_addr))
-                               or ffi.C.connect(s, target_addr, ffi.sizeof(target_addr))
+        target_addr.sin_addr.s_addr = is_windows and ws2.inet_addr("8.8.8.8")
+            or ffi.C.inet_addr("8.8.8.8")
+        local res = is_windows
+            and ws2.connect(s, target_addr, ffi.sizeof(target_addr))
+                               or ffi.C.connect(
+                                   s, target_addr, ffi.sizeof(target_addr)
+                               )
         if res ~= 0 then
-            target_addr.sin_addr.s_addr = is_windows and ws2.inet_addr("192.168.1.1") or ffi.C.inet_addr("192.168.1.1")
-            res = is_windows and ws2.connect(s, target_addr, ffi.sizeof(target_addr))
-                             or ffi.C.connect(s, target_addr, ffi.sizeof(target_addr))
+            target_addr.sin_addr.s_addr = is_windows
+                and ws2.inet_addr("192.168.1.1")
+                or ffi.C.inet_addr("192.168.1.1")
+            res = is_windows
+                and ws2.connect(s, target_addr, ffi.sizeof(target_addr))
+                             or ffi.C.connect(
+                                 s, target_addr, ffi.sizeof(target_addr)
+                             )
         end
         if res == 0 then
             local laddr = ffi.new("struct sockaddr_in")
-            local len = ffi.new(is_windows and "int[1]" or "unsigned int[1]", ffi.sizeof(laddr))
+            local len = ffi.new(
+                is_windows and "int[1]" or "unsigned int[1]", ffi.sizeof(laddr)
+            )
             local gres = is_windows and ws2.getsockname(s, laddr, len)
                                     or ffi.C.getsockname(s, laddr, len)
             if gres == 0 then
@@ -868,10 +940,14 @@ local function query_netbios_name(ip)
     local addr = ffi.new("struct sockaddr_in")
     addr.sin_family = 2
     addr.sin_port = is_windows and ws2.htons(137) or ffi.C.htons(137)
-    addr.sin_addr.s_addr = is_windows and ws2.inet_addr(ip) or ffi.C.inet_addr(ip)
+    addr.sin_addr.s_addr = is_windows and ws2.inet_addr(ip)
+        or ffi.C.inet_addr(ip)
 
     if is_windows then
-        ws2.sendto(s, NETBIOS_NAME_QUERY, #NETBIOS_NAME_QUERY, 0, addr, ffi.sizeof(addr))
+        ws2.sendto(
+            s, NETBIOS_NAME_QUERY, #NETBIOS_NAME_QUERY, 0, addr,
+            ffi.sizeof(addr)
+        )
         local name = nil
         if socket_wait_readable(s, 25) then
             local buf = ffi.new("uint8_t[1024]")
@@ -882,8 +958,13 @@ local function query_netbios_name(ip)
                 for bi = 0, 14 do
                     local b = buf[57 + bi]
                     if b == 0 or b == 32 then break end
-                    -- Valid NetBIOS hostname chars: A-Z, a-z, 0-9, hyphen, underscore
-                    if (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or (b >= 48 and b <= 57) or b == 45 or b == 95 then
+                    -- Valid NetBIOS hostname chars: A-Z, a-z, 0-9, hyphen,
+                    -- underscore
+                    if (b >= 65 and b <= 90)
+                        or (b >= 97 and b <= 122)
+                        or (b >= 48 and b <= 57)
+                        or b == 45
+                        or b == 95 then
                         table.insert(raw_bytes, string.char(b))
                     else
                         is_valid_name = false
@@ -898,7 +979,10 @@ local function query_netbios_name(ip)
         ws2.closesocket(s)
         return name
     else
-        ffi.C.sendto(s, NETBIOS_NAME_QUERY, #NETBIOS_NAME_QUERY, 0, addr, ffi.sizeof(addr))
+        ffi.C.sendto(
+            s, NETBIOS_NAME_QUERY, #NETBIOS_NAME_QUERY, 0, addr,
+            ffi.sizeof(addr)
+        )
         ffi.C.close(s)
         return nil
     end
@@ -952,11 +1036,13 @@ local function resolve_system_hostname(ip, mac, category, vendor, is_alive)
         return local_name, false
     end
 
-    -- Offline hosts: skip network lookups (mDNS PTR can block ~1.3s per unresolvable IP)
-    -- and don't cache, so a real name can be resolved once the host comes back online.
+    -- Offline hosts: skip network lookups (mDNS PTR can block ~1.3s per
+    -- unresolvable IP) and don't cache, so a real name can be resolved once the
+    -- host comes back online.
     local network_lookup = (is_alive ~= false)
 
-    -- 4. Fast NetBIOS query (port 137, ~2-4ms response for Linux Samba / Windows hosts)
+    -- 4. Fast NetBIOS query (port 137, ~2-4ms response for Linux Samba /
+    -- Windows hosts)
     local nb_name = network_lookup and query_netbios_name(ip) or nil
     if nb_name and nb_name ~= "" then
         HOSTNAME_CACHE[ip] = nb_name
@@ -964,13 +1050,17 @@ local function resolve_system_hostname(ip, mac, category, vendor, is_alive)
     end
 
     -- 5. Reverse DNS / mDNS PTR query (resolves host.local via multicast DNS)
-    -- mDNS queries wait ~1.28s on negative timeouts if a device lacks an mDNS responder.
-    -- Gate mDNS lookups to devices that are mDNS candidates (Apple, Raspberry Pi, NVIDIA, Linux, phone/tablet).
+    -- mDNS queries wait ~1.28s on negative timeouts if a device lacks an mDNS
+    -- responder.
+    -- Gate mDNS lookups to devices that are mDNS candidates (Apple, Raspberry
+    -- Pi, NVIDIA, Linux, phone/tablet).
     local is_mdns_candidate = false
     if network_lookup then
         local v_lower = vendor:lower()
         if category == "linux" or category == "phone" or category == "tablet"
-           or v_lower:find("apple") or v_lower:find("raspberry") or v_lower:find("nvidia")
+           or v_lower:find("apple")
+               or v_lower:find("raspberry")
+               or v_lower:find("nvidia")
            or v_lower:find("synology") or v_lower:find("qnap") then
             is_mdns_candidate = true
         end
@@ -984,7 +1074,8 @@ local function resolve_system_hostname(ip, mac, category, vendor, is_alive)
     local default_name = nil
     if category == "router" or ip:match("%.1$") then
         default_name = "router.local"
-    elseif category == "linux" and (vendor:lower():find("raspberry") or ip:match("%.10$")) then
+    elseif category == "linux"
+        and (vendor:lower():find("raspberry") or ip:match("%.10$")) then
         default_name = "raspberrypi"
     elseif category == "camera" then
         local suffix = ip:match("%d+$") or "cam"
@@ -994,7 +1085,8 @@ local function resolve_system_hostname(ip, mac, category, vendor, is_alive)
         default_name = "iot-device-" .. suffix
     elseif category == "phone" then
         local suffix = ip:match("%d+$") or "mobile"
-        default_name = vendor:lower():find("apple") and ("iphone-" .. suffix) or ("mobile-" .. suffix)
+        default_name = vendor:lower():find("apple") and ("iphone-" .. suffix)
+            or ("mobile-" .. suffix)
     elseif category == "windows" then
         default_name = "pc-" .. (ip:match("%d+$") or "win")
     else
@@ -1015,18 +1107,32 @@ local function get_arp_entries()
     local entries = {}
     local seen = {}
 
-    -- 1. On Linux, prefer direct /proc/net/arp (zero subprocess overhead, 100% reliable)
+    -- 1. On Linux, prefer direct /proc/net/arp (zero subprocess overhead, 100%
+    -- reliable)
     if not is_windows then
         local f = io.open("/proc/net/arp", "r")
         if f then
             for line in f:lines() do
-                local ip, hw, flags, mac = line:match("^%s*([%d%.]+)%s+([%w]+)%s+([%w]+)%s+([%x%:]+)")
-                if ip and mac and flags ~= "0x0" and mac ~= "00:00:00:00:00:00" then
-                    local is_broadcast = ip:match("%.255$") or ip == "255.255.255.255" or mac == "ff:ff:ff:ff:ff:ff"
-                    local is_multicast = ip:match("^224%.") or ip:match("^239%.") or mac:match("^01:00:5e")
-                    local is_loopback  = ip:match("^127%.") or ip:match("^169%.254%.255")
+                local ip, hw, flags, mac = line:match(
+                    "^%s*([%d%.]+)%s+([%w]+)%s+([%w]+)%s+([%x%:]+)"
+                )
+                if ip
+                    and mac
+                    and flags ~= "0x0"
+                    and mac ~= "00:00:00:00:00:00" then
+                    local is_broadcast = ip:match("%.255$")
+                        or ip == "255.255.255.255"
+                        or mac == "ff:ff:ff:ff:ff:ff"
+                    local is_multicast = ip:match("^224%.")
+                        or ip:match("^239%.")
+                        or mac:match("^01:00:5e")
+                    local is_loopback  = ip:match("^127%.")
+                        or ip:match("^169%.254%.255")
 
-                    if not is_broadcast and not is_multicast and not is_loopback and not seen[ip] then
+                    if not is_broadcast
+                        and not is_multicast
+                        and not is_loopback
+                        and not seen[ip] then
                         seen[ip] = true
                         table.insert(entries, {
                             ip = ip,
@@ -1040,7 +1146,8 @@ local function get_arp_entries()
     end
 
     -- 2. Fallback / complementary CLI ARP table reading
-    local cmd = is_windows and "arp -a" or "arp -an 2>/dev/null || ip neigh 2>/dev/null"
+    local cmd = is_windows and "arp -a"
+        or "arp -an 2>/dev/null || ip neigh 2>/dev/null"
     local p = io.popen(cmd, "r")
     if p then
         local out = p:read("*a")
@@ -1056,11 +1163,19 @@ local function get_arp_entries()
             end
             if ip and mac then
                 mac = mac:lower():gsub("%-", ":")
-                local is_broadcast = ip:match("%.255$") or ip == "255.255.255.255" or mac == "ff:ff:ff:ff:ff:ff"
-                local is_multicast = ip:match("^224%.") or ip:match("^239%.") or mac:match("^01:00:5e")
-                local is_loopback  = ip:match("^127%.") or ip:match("^169%.254%.255")
+                local is_broadcast = ip:match("%.255$")
+                    or ip == "255.255.255.255"
+                    or mac == "ff:ff:ff:ff:ff:ff"
+                local is_multicast = ip:match("^224%.")
+                    or ip:match("^239%.")
+                    or mac:match("^01:00:5e")
+                local is_loopback  = ip:match("^127%.")
+                    or ip:match("^169%.254%.255")
 
-                if not is_broadcast and not is_multicast and not is_loopback and not seen[ip] then
+                if not is_broadcast
+                    and not is_multicast
+                    and not is_loopback
+                    and not seen[ip] then
                     seen[ip] = true
                     table.insert(entries, {
                         ip = ip,
@@ -1071,16 +1186,23 @@ local function get_arp_entries()
         end
     end
 
-    -- Detect and include the local host machine interface itself (since OS does not put its own IP in ARP table)
+    -- Detect and include the local host machine interface itself (since OS does
+    -- not put its own IP in ARP table)
     local local_ip = get_local_ip()
     if local_ip and not seen[local_ip] then
         local local_mac = nil
         local p_mac = is_windows and io.popen("getmac /fo csv /nh", "r")
-                                  or io.popen("cat /sys/class/net/$(ip route show default 2>/dev/null | awk '{print $5}')/address 2>/dev/null", "r")
+                                  or io.popen(
+                                      "cat /sys/class/net/$(ip route show default 2>/dev/null | awk '{print $5}')/address 2>/dev/null",
+                                      "r"
+                                  )
         if p_mac then
             for mline in p_mac:lines() do
                 local m, dev = mline:match('"([^"]+)","([^"]+)"')
-                if m and dev and not dev:find("disconnected") and m ~= "N/A" then
+                if m
+                    and dev
+                    and not dev:find("disconnected")
+                    and m ~= "N/A" then
                     local_mac = m:lower():gsub("%-", ":")
                     break
                 elseif not is_windows and mline:match("^[%x%:]+$") then
@@ -1104,9 +1226,15 @@ local function get_arp_entries()
         local a1, a2, a3, a4 = a.ip:match("(%d+)%.(%d+)%.(%d+)%.(%d+)")
         local b1, b2, b3, b4 = b.ip:match("(%d+)%.(%d+)%.(%d+)%.(%d+)")
         if a1 and b1 then
-            if tonumber(a1) ~= tonumber(b1) then return tonumber(a1) < tonumber(b1) end
-            if tonumber(a2) ~= tonumber(b2) then return tonumber(a2) < tonumber(b2) end
-            if tonumber(a3) ~= tonumber(b3) then return tonumber(a3) < tonumber(b3) end
+            if tonumber(a1) ~= tonumber(b1) then
+                return tonumber(a1) < tonumber(b1)
+            end
+            if tonumber(a2) ~= tonumber(b2) then
+                return tonumber(a2) < tonumber(b2)
+            end
+            if tonumber(a3) ~= tonumber(b3) then
+                return tonumber(a3) < tonumber(b3)
+            end
             return tonumber(a4) < tonumber(b4)
         end
         return a.ip < b.ip
@@ -1126,9 +1254,13 @@ local STATE = {
 }
 local inventory_module = require("lan_inventory")
 local scan_job_module = require("lan_scan_job")
-local INVENTORY = inventory_module.new(os.getenv("LAN_INVENTORY_FILE") or "lan_inventory.json")
+local INVENTORY = inventory_module.new(
+    os.getenv("LAN_INVENTORY_FILE") or "lan_inventory.json"
+)
 local inventory_loaded, inventory_error = INVENTORY:load()
-if not inventory_loaded then io.stderr:write("Inventory: " .. tostring(inventory_error) .. "\n") end
+if not inventory_loaded then
+    io.stderr:write("Inventory: " .. tostring(inventory_error) .. "\n")
+end
 STATE.devices = INVENTORY.devices
 
 local function save_inventory()
@@ -1141,7 +1273,8 @@ end
 -- and force the OS to populate/refresh dynamic ARP table entries
 local function prime_subnet_arp(subnet_prefix, progress)
     subnet_prefix = subnet_prefix or "192.168.1."
-    local s = is_windows and ws2.socket(2, 2, 17) or ffi.C.socket(2, 2, 17) -- AF_INET, SOCK_DGRAM, UDP
+    -- AF_INET, SOCK_DGRAM, UDP
+    local s = is_windows and ws2.socket(2, 2, 17) or ffi.C.socket(2, 2, 17)
     if s == -1 or s == ffi.cast("SOCKET", -1) then return end
 
     local addr = ffi.new("struct sockaddr_in")
@@ -1150,13 +1283,16 @@ local function prime_subnet_arp(subnet_prefix, progress)
     for i = 1, 254 do
         addr.sin_port = is_windows and ws2.htons(33434) or ffi.C.htons(33434)
         local target_ip = subnet_prefix .. i
-        addr.sin_addr.s_addr = is_windows and ws2.inet_addr(target_ip) or ffi.C.inet_addr(target_ip)
+        addr.sin_addr.s_addr = is_windows and ws2.inet_addr(target_ip)
+            or ffi.C.inet_addr(target_ip)
         if is_windows then
             ws2.sendto(s, "x", 1, 0, addr, ffi.sizeof(addr))
         else
             ffi.C.sendto(s, "x", 1, 0, addr, ffi.sizeof(addr))
         end
-        if progress and (i % 16 == 0 or i == 254) then progress("discovery", i, 254, target_ip) end
+        if progress and (i % 16 == 0 or i == 254) then
+            progress("discovery", i, 254, target_ip)
+        end
     end
 
     if is_windows then
@@ -1164,22 +1300,29 @@ local function prime_subnet_arp(subnet_prefix, progress)
     else
         ffi.C.close(s)
     end
-    ffi_sleep_ms(150) -- Give OS network stack 150ms to record incoming ARP responses
+    -- Give OS network stack 150ms to record incoming ARP responses
+    ffi_sleep_ms(150)
 end
 
 local function scan_devices(probe_ports, options)
     local progress = options.progress or function() end
     progress("discovery", 0, 254)
-    -- Pre-seed/prime ARP cache so idle devices (e.g. Linux servers) appear in ARP
+    -- Pre-seed/prime ARP cache so idle devices (e.g. Linux servers) appear in
+    -- ARP
     local my_ip = get_local_ip()
-    local prefix = my_ip and my_ip:match("^(%d+%.%d+%.%d+%.)") or STATE.subnet:match("^(%d+%.%d+%.%d+%.)") or "192.168.1."
+    local prefix = my_ip and my_ip:match("^(%d+%.%d+%.%d+%.)")
+        or STATE.subnet:match("^(%d+%.%d+%.%d+%.)")
+        or "192.168.1."
     STATE.subnet = prefix .. "0/24"
     prime_subnet_arp(prefix, progress)
 
     progress("neighbors", 254, 254)
     local entries = get_arp_entries()
 
-    if INVENTORY:migrate_aliases(entries, CUSTOM_NAMES, HOSTNAME_CACHE) and not options.raw then save_custom_names() end
+    if INVENTORY:migrate_aliases(entries, CUSTOM_NAMES, HOSTNAME_CACHE)
+        and not options.raw then
+        save_custom_names()
+    end
 
     progress("devices", 0, #entries)
     local list = {}
@@ -1193,11 +1336,17 @@ local function scan_devices(probe_ports, options)
 
         local ports, checked_ports = {}, {}
         if probe_ports ~= false and is_alive then
-            ports, checked_ports = probe_device_services(item.ip, preliminary.category, is_alive)
+            ports, checked_ports = probe_device_services(
+                item.ip, preliminary.category, is_alive
+            )
         end
 
-        -- Pre-resolve hostname for more accurate classification (e.g. "pi", "ubuntu", "pc")
-        local hostname, is_custom = resolve_system_hostname(item.ip, item.mac, preliminary.category, vendor, is_alive or item.is_local_host)
+        -- Pre-resolve hostname for more accurate classification (e.g. "pi",
+        -- "ubuntu", "pc")
+        local hostname, is_custom = resolve_system_hostname(
+            item.ip, item.mac, preliminary.category, vendor,
+            is_alive or item.is_local_host
+        )
 
         local info = classify_device(item.ip, item.mac, vendor, ports, hostname)
 
@@ -1215,28 +1364,42 @@ local function scan_devices(probe_ports, options)
         if is_this_host then
             is_alive = true
             ping_rtt = 0
-            if not hostname or hostname:find("^host%-") or hostname:find("^pc%-") then
+            if not hostname
+                or hostname:find("^host%-")
+                or hostname:find("^pc%-") then
                 hostname = get_local_hostname() or hostname
             end
             hw_info = get_host_hardware_info()
         elseif info.category == "linux" and is_alive then
             local banner = grab_ssh_banner(item.ip)
             local os_desc = "Linux"
-            local is_pi = vendor:lower():find("raspberry") or (hostname and hostname:lower():find("pi"))
-            local is_pi5 = (hostname and hostname:lower():find("pi5")) or (item.mac and item.mac:lower():find("^2c:cf:67"))
+            local is_pi = vendor:lower():find("raspberry")
+                or (hostname and hostname:lower():find("pi"))
+            local is_pi5 = (hostname and hostname:lower():find("pi5"))
+                or (item.mac and item.mac:lower():find("^2c:cf:67"))
 
             if banner then
                 if banner:find("Ubuntu") then os_desc = "Ubuntu Linux"
-                elseif banner:find("Debian%-7%+deb13") then os_desc = "Debian 13 (Trixie) / Pi OS"
-                elseif banner:find("Raspbian") or banner:find("Debian") then os_desc = is_pi and "Raspberry Pi OS" or "Debian Linux"
-                elseif banner:find("OpenSSH") then os_desc = is_pi and "Raspberry Pi OS" or "Linux (OpenSSH)"
+                elseif banner:find("Debian%-7%+deb13") then
+                    os_desc = "Debian 13 (Trixie) / Pi OS"
+                elseif banner:find("Raspbian") or banner:find("Debian") then
+                    os_desc = is_pi and "Raspberry Pi OS" or "Debian Linux"
+                elseif banner:find("OpenSSH") then
+                    os_desc = is_pi and "Raspberry Pi OS" or "Linux (OpenSSH)"
                 end
             elseif is_pi then
                 os_desc = "Raspberry Pi OS"
             end
 
             local cpu_desc = "x86_64 / Multi-Core"
-            local is_jet = vendor:lower():find("nvidia") or (hostname and (hostname:lower():find("jet") or hostname:lower():find("nano")))
+            local is_jet = vendor:lower():find("nvidia")
+                or (
+                    hostname
+                        and (
+                            hostname:lower():find("jet")
+                                or hostname:lower():find("nano")
+                        )
+                )
             if is_pi5 then
                 cpu_desc = "ARM Cortex-A76 Quad-Core (BCM2712 / Pi 5)"
             elseif is_pi then
@@ -1251,7 +1414,14 @@ local function scan_devices(probe_ports, options)
 
             hw_info = {
                 cpu = cpu_desc,
-                ram = is_pi5 and "4GB / 8GB LPDDR4X" or (is_pi and "LPDDR4 SDRAM" or (is_jet and "4GB LPDDR4 (Shared GPU)" or "System RAM")),
+                ram = is_pi5 and "4GB / 8GB LPDDR4X"
+                    or (
+                        is_pi and "LPDDR4 SDRAM"
+                            or (
+                                is_jet and "4GB LPDDR4 (Shared GPU)"
+                                    or "System RAM"
+                            )
+                    ),
                 os = os_desc,
                 nic = vendor,
                 banner = banner or "OpenSSH Server"
@@ -1266,24 +1436,30 @@ local function scan_devices(probe_ports, options)
             }
         elseif info.category == "iot" then
             hw_info = {
-                cpu = vendor:find("Espressif") and "Xtensa LX6 / ESP32" or "Embedded Microcontroller",
+                cpu = vendor:find("Espressif") and "Xtensa LX6 / ESP32"
+                    or "Embedded Microcontroller",
                 ram = "SRAM / Flash",
                 os = "FreeRTOS / MicroPython / IoT OS",
                 nic = vendor
             }
         elseif info.category == "phone" then
-            local is_ipad = (hostname and hostname:lower():find("ipad")) or (info.type_name and info.type_name:lower():find("ipad"))
+            local is_ipad = (hostname and hostname:lower():find("ipad"))
+                or (info.type_name and info.type_name:lower():find("ipad"))
             local is_pro = hostname and hostname:lower():find("pro")
-            local is_apple = vendor:find("Apple") or is_ipad or (hostname and hostname:lower():find("iphone"))
+            local is_apple = vendor:find("Apple")
+                or is_ipad
+                or (hostname and hostname:lower():find("iphone"))
 
             local cpu_val = "ARM Octa-Core"
             local os_val = "Android OS"
             local ram_val = "Mobile LPDDR"
 
             if is_ipad then
-                cpu_val = is_pro and "Apple Silicon M-Series / Bionic" or "Apple Bionic / A-Series"
+                cpu_val = is_pro and "Apple Silicon M-Series / Bionic"
+                    or "Apple Bionic / A-Series"
                 os_val = "iPadOS"
-                ram_val = is_pro and "8GB / 16GB Unified Memory" or "4GB / 6GB LPDDR"
+                ram_val = is_pro and "8GB / 16GB Unified Memory"
+                    or "4GB / 6GB LPDDR"
             elseif is_apple then
                 cpu_val = "Apple Bionic / A-Series"
                 os_val = "iOS"
@@ -1313,7 +1489,8 @@ local function scan_devices(probe_ports, options)
             is_custom = is_custom,
             is_local_host = is_this_host,
             category = info.category,
-            type_name = is_this_host and (info.type_name .. " (This Device)") or info.type_name,
+            type_name = is_this_host and (info.type_name .. " (This Device)")
+                or info.type_name,
             icon = info.icon,
             badge_color = info.badge_color,
             ports = port_details,
@@ -1338,28 +1515,44 @@ local function run_full_scan(probe_ports, options)
     if not ok then error(list) end
     if options.raw then return list end
     STATE.last_scanned = os.time()
-    STATE.devices = INVENTORY:merge(list, STATE.last_scanned, probe_ports ~= false)
+    STATE.devices = INVENTORY:merge(
+        list, STATE.last_scanned, probe_ports ~= false
+    )
     save_inventory()
     return STATE.devices
 end
 
 local function apply_scan_result(result)
-    -- Edits made while the worker ran take precedence over its starting snapshot.
+    -- Edits made while the worker ran take precedence over its starting
+    -- snapshot.
     local current = {}
-    for _, device in ipairs(STATE.devices) do current[inventory_module.identity(device)] = device end
+    for _, device in ipairs(STATE.devices) do
+        current[inventory_module.identity(device)] = device
+    end
     for _, device in ipairs(result.devices) do
         local previous = current[inventory_module.identity(device)]
-        if previous and previous.is_custom then device.hostname, device.is_custom = previous.hostname, true end
+        if previous and previous.is_custom then
+            device.hostname, device.is_custom = previous.hostname, true
+        end
     end
-    if INVENTORY:migrate_aliases(result.devices, CUSTOM_NAMES, HOSTNAME_CACHE) then save_custom_names() end
+    if INVENTORY:migrate_aliases(
+        result.devices, CUSTOM_NAMES, HOSTNAME_CACHE
+    ) then
+        save_custom_names()
+    end
     for _, device in ipairs(result.devices) do
-        if CUSTOM_NAMES[device.ip] then device.hostname, device.is_custom = CUSTOM_NAMES[device.ip], true end
+        if CUSTOM_NAMES[device.ip] then
+            device.hostname, device.is_custom = CUSTOM_NAMES[device.ip], true
+        end
     end
     STATE.subnet = result.subnet
     STATE.last_scanned = result.finished_at
     STATE.devices = INVENTORY:merge(result.devices, STATE.last_scanned, false)
     local ok, err = save_inventory()
-    if not ok then result.error = "Scan completed but inventory could not be saved: " .. tostring(err) end
+    if not ok then
+        result.error = "Scan completed but inventory could not be saved: "
+            .. tostring(err)
+    end
 end
 
 --------------------------------------------------------------------------------
@@ -1400,7 +1593,10 @@ local function to_json(val)
             if count == 0 then return "[]" end
         else
             for k in pairs(val) do
-                if type(k) ~= "number" or k < 1 or k > n or math.floor(k) ~= k then
+                if type(k) ~= "number"
+                    or k < 1
+                    or k > n
+                    or math.floor(k) ~= k then
                     is_array = false
                     break
                 end
@@ -1416,7 +1612,9 @@ local function to_json(val)
         else
             local parts = {}
             for k, v in pairs(val) do
-                table.insert(parts, '"' .. escape_str(tostring(k)) .. '":' .. to_json(v))
+                table.insert(
+                    parts, '"' .. escape_str(tostring(k)) .. '":' .. to_json(v)
+                )
             end
             return "{" .. table.concat(parts, ",") .. "}"
         end
@@ -2786,16 +2984,22 @@ local function read_http_request(sock, buffer)
     local request = ""
     for _ = 1, 16 do
         if not socket_wait_readable(sock, 200) then return nil end
-        local received = is_windows and ws2.recv(sock, buffer, 4095, 0) or ffi.C.recv(sock, buffer, 4095, 0)
+        local received = is_windows and ws2.recv(sock, buffer, 4095, 0)
+            or ffi.C.recv(sock, buffer, 4095, 0)
         if received <= 0 then return nil end
         request = request .. ffi.string(buffer, received)
         if #request > 8192 then return nil end
         local _, header_end = request:find("\r\n\r\n", 1, true)
         if header_end then
             local headers = request:sub(1, header_end):lower()
-            local length = tonumber(headers:match("\r\ncontent%-length:%s*(%d+)")) or 0
+            local length = tonumber(
+                headers:match("\r\ncontent%-length:%s*(%d+)")
+            )
+                or 0
             if header_end + length > 8192 then return nil end
-            if #request >= header_end + length then return request:sub(1, header_end + length) end
+            if #request >= header_end + length then
+                return request:sub(1, header_end + length)
+            end
         end
     end
 end
@@ -2804,26 +3008,40 @@ local function run_web_server(port, options)
     port = port or 8106
     options = options or {}
     local jobs = scan_job_module.new({
-        command = options.worker_command or {scan_job_module.executable(), SCRIPT_PATH, "--scan-worker"},
-        input = function() return {devices = STATE.devices, names = CUSTOM_NAMES} end,
+        command = options.worker_command
+            or {scan_job_module.executable(), SCRIPT_PATH, "--scan-worker"},
+        input = function()
+            return {devices = STATE.devices, names = CUSTOM_NAMES}
+        end,
         complete = apply_scan_result
     })
     local probes
     probes = scan_job_module.new({
-        command = options.probe_worker_command or {scan_job_module.executable(), SCRIPT_PATH, "--scan-worker"},
+        command = options.probe_worker_command
+            or {scan_job_module.executable(), SCRIPT_PATH, "--scan-worker"},
         input = function() return {} end,
         complete = function(result)
             local device = result.device_id and INVENTORY:find(result.device_id)
             if device then
-                if device.ip ~= result.ip then error("Device IP changed during probing; start a new probe") end
-                INVENTORY:update_ports(device, result.ports, result.checked_ports, result.finished_at)
+                if device.ip ~= result.ip then
+                    error("Device IP changed during probing; start a new probe")
+                end
+                INVENTORY:update_ports(
+                    device, result.ports, result.checked_ports,
+                    result.finished_at
+                )
                 local saved, err = save_inventory()
-                if not saved then result.error = "Probe completed but results could not be saved: " .. tostring(err) end
+                if not saved then
+                    result.error =
+                        "Probe completed but results could not be saved: "
+                        .. tostring(err)
+                end
             end
             probes.status.ports = result.ports
         end
     })
-    local server_sock = is_windows and ws2.socket(2, 1, 6) or ffi.C.socket(2, 1, 6)
+    local server_sock = is_windows and ws2.socket(2, 1, 6)
+        or ffi.C.socket(2, 1, 6)
     if server_sock == -1 or server_sock == ffi.cast("SOCKET", -1) then
         io.stderr:write("Failed to create server socket\n")
         return false
@@ -2831,8 +3049,10 @@ local function run_web_server(port, options)
 
     if not is_windows then
         local opt = ffi.new("int[1]", 1)
-        ffi.C.setsockopt(server_sock, 1, 2, opt, ffi.sizeof(opt)) -- SO_REUSEADDR on POSIX
-        ffi.C.fcntl(server_sock, 2, 1) -- FD_CLOEXEC: workers must not inherit the listener.
+        -- SO_REUSEADDR on POSIX
+        ffi.C.setsockopt(server_sock, 1, 2, opt, ffi.sizeof(opt))
+        -- FD_CLOEXEC: workers must not inherit the listener.
+        ffi.C.fcntl(server_sock, 2, 1)
     end
 
     local server_addr = ffi.new("struct sockaddr_in")
@@ -2840,15 +3060,22 @@ local function run_web_server(port, options)
     server_addr.sin_port = is_windows and ws2.htons(port) or ffi.C.htons(port)
     server_addr.sin_addr.s_addr = 0 -- INADDR_ANY
 
-    local bind_res = is_windows and ws2.bind(server_sock, server_addr, ffi.sizeof(server_addr))
-                                or ffi.C.bind(server_sock, server_addr, ffi.sizeof(server_addr))
+    local bind_res = is_windows
+        and ws2.bind(server_sock, server_addr, ffi.sizeof(server_addr))
+                                or ffi.C.bind(
+                                    server_sock, server_addr,
+                                    ffi.sizeof(server_addr)
+                                )
     if bind_res ~= 0 then
-        io.stderr:write(string.format("Error: Could not bind server to port %d\n", port))
+        io.stderr:write(
+            string.format("Error: Could not bind server to port %d\n", port)
+        )
         close_socket(server_sock)
         return false
     end
 
-    local listen_res = is_windows and ws2.listen(server_sock, 32) or ffi.C.listen(server_sock, 32)
+    local listen_res = is_windows and ws2.listen(server_sock, 32)
+        or ffi.C.listen(server_sock, 32)
     if listen_res ~= 0 then
         io.stderr:write("Error: listen() failed\n")
         close_socket(server_sock)
@@ -2862,18 +3089,31 @@ local function run_web_server(port, options)
         ffi.C.fcntl(server_sock, 4, 0x800) -- F_SETFL, O_NONBLOCK
     end
 
-    print(string.format("\n=================================================================="))
+    print(
+        string.format("\n==================================================================")
+    )
     print(string.format("  🌐 LAN Radar Dashboard Web Server Running"))
-    print(string.format("  ------------------------------------------------------------------"))
+    print(
+        string.format("  ------------------------------------------------------------------")
+    )
     print(string.format("  Local URL:    http://localhost:%d/", port))
     local local_ip = get_local_ip()
     if local_ip then
-        print(string.format("  Network URL:  http://%s:%d/  (from phone / other PCs)", local_ip, port))
+        print(
+            string.format(
+                "  Network URL:  http://%s:%d/  (from phone / other PCs)",
+                local_ip, port
+            )
+        )
     end
-    print(string.format("  REST API:     http://localhost:%d/api/devices", port))
+    print(
+        string.format("  REST API:     http://localhost:%d/api/devices", port)
+    )
     print(string.format("  Subnet:       %s", STATE.subnet))
     print(string.format("  Ready for incoming connections..."))
-    print(string.format("==================================================================\n"))
+    print(
+        string.format("==================================================================\n")
+    )
     io.stdout:flush()
 
     jobs:start()
@@ -2882,17 +3122,28 @@ local function run_web_server(port, options)
     local last_auto_rescan = os.time()
     local last_reported_job = 0
     local client_addr = ffi.new("struct sockaddr_in")
-    local addrlen = ffi.new(is_windows and "int[1]" or "unsigned int[1]", ffi.sizeof(client_addr))
+    local addrlen = ffi.new(
+        is_windows and "int[1]" or "unsigned int[1]", ffi.sizeof(client_addr)
+    )
     local recv_buf = ffi.new("char[4096]")
 
     while true do
         local job = jobs:poll()
         probes:poll()
         STATE.scanning = job.state == "running" or job.state == "cancelling"
-        if job.id ~= last_reported_job and (job.state == "completed" or job.state == "cancelled" or job.state == "failed") then
+        if job.id ~= last_reported_job
+            and (
+                job.state == "completed"
+                    or job.state == "cancelled"
+                    or job.state == "failed"
+            ) then
             last_reported_job = job.id
-            print(string.format("[%s] [Scan %d] %s: %d known devices%s", os.date("%H:%M:%S"), job.id,
-                job.state, #STATE.devices, job.error and (" — " .. job.error) or ""))
+            print(
+                string.format(
+                    "[%s] [Scan %d] %s: %d known devices%s",
+                    os.date("%H:%M:%S"), job.id,
+                job.state, #STATE.devices,
+                job.error and (" — " .. job.error) or ""))
             io.stdout:flush()
         end
         addrlen[0] = ffi.sizeof(client_addr)
@@ -2903,11 +3154,13 @@ local function run_web_server(port, options)
             client_sock = ffi.C.accept(server_sock, client_addr, addrlen)
         end
 
-        local is_valid_client = is_windows and (client_sock ~= INVALID_SOCKET and client_sock ~= 0)
+        local is_valid_client = is_windows
+            and (client_sock ~= INVALID_SOCKET and client_sock ~= 0)
                                            or (client_sock >= 0)
 
         if is_valid_client then
-            if not is_windows then ffi.C.fcntl(client_sock, 2, 1) end -- FD_CLOEXEC
+            -- FD_CLOEXEC
+            if not is_windows then ffi.C.fcntl(client_sock, 2, 1) end
             if socket_wait_readable(client_sock, 500) then
                 local req = read_http_request(client_sock, recv_buf)
                 if req then
@@ -2918,8 +3171,12 @@ local function run_web_server(port, options)
                         local b2 = bit.band(bit.rshift(u32, 8), 0xFF)
                         local b3 = bit.band(bit.rshift(u32, 16), 0xFF)
                         local b4 = bit.band(bit.rshift(u32, 24), 0xFF)
-                        local detected_cip = string.format("%d.%d.%d.%d", b1, b2, b3, b4)
-                        if detected_cip ~= "0.0.0.0" then client_ip = detected_cip end
+                        local detected_cip = string.format(
+                            "%d.%d.%d.%d", b1, b2, b3, b4
+                        )
+                        if detected_cip ~= "0.0.0.0" then
+                            client_ip = detected_cip
+                        end
                     end
                     local method, raw_uri = req:match("^(%a+)%s+([^%s]+)")
                     method = method or "GET"
@@ -2934,27 +3191,44 @@ local function run_web_server(port, options)
                         resp_body = DASHBOARD_HTML
                         content_type = "text/html; charset=utf-8"
                     elseif path == "/api/events" and method == "GET" then
-                        resp_body = to_json({status = "ok", events = INVENTORY.events})
+                        resp_body = to_json(
+                            {status = "ok", events = INVENTORY.events}
+                        )
                         content_type = "application/json"
                     elseif path == "/api/device/meta" and method == "POST" then
                         local body = req:match("\r\n\r\n(.*)") or ""
                         local decoded, data = pcall(json.decode, body)
                         local device, err, reason
                         if decoded and type(data) == "table" then
-                            device, err, reason = INVENTORY:update_metadata(data.id, data.trusted, data.tags)
+                            device, err, reason = INVENTORY:update_metadata(
+                                data.id, data.trusted, data.tags
+                            )
                         else err, reason = "Invalid JSON request", "invalid" end
-                        if device then resp_body = to_json({status = "ok", device = device})
+                        if device then
+                            resp_body = to_json(
+                                {status = "ok", device = device}
+                            )
                         else
-                            status_code = reason == "missing" and "404 Not Found" or
-                                (reason == "storage" and "500 Internal Server Error" or "400 Bad Request")
-                            resp_body = to_json({status = "error", message = err})
+                            status_code = reason == "missing"
+                                and "404 Not Found"
+                                or
+                                (
+                                    reason == "storage"
+                                        and "500 Internal Server Error"
+                                        or "400 Bad Request"
+                                )
+                            resp_body = to_json(
+                                {status = "error", message = err}
+                            )
                         end
                         content_type = "application/json"
                     elseif path == "/api/devices" then
                         resp_body = to_json({
                             status = "ok",
                             subnet = STATE.subnet,
-                            scanned_at = STATE.last_scanned > 0 and os.date("%H:%M:%S", STATE.last_scanned) or "Not yet",
+                            scanned_at = STATE.last_scanned > 0
+                                and os.date("%H:%M:%S", STATE.last_scanned)
+                                or "Not yet",
                             devices = STATE.devices,
                             scan = jobs.status
                         })
@@ -2964,12 +3238,21 @@ local function run_web_server(port, options)
                         local cancelled, cancel_error = jobs:cancel()
                         if cancelled == nil then
                             status_code = "500 Internal Server Error"
-                            resp_body = to_json({status = "error", message = cancel_error, scan = jobs.status})
+                            resp_body = to_json(
+                                {
+                                    status = "error",
+                                    message = cancel_error,
+                                    scan = jobs.status
+                                }
+                            )
                         else
-                            resp_body = to_json({status = "ok", scan = jobs.status})
+                            resp_body = to_json(
+                                {status = "ok", scan = jobs.status}
+                            )
                         end
                         content_type = "application/json"
-                    elseif path == "/api/scan" and (method == "POST" or method == "GET") then
+                    elseif path == "/api/scan"
+                        and (method == "POST" or method == "GET") then
                         local started = true
                         if method == "POST" then
                             last_auto_rescan = os.time()
@@ -2991,70 +3274,151 @@ local function run_web_server(port, options)
                         if target_ip then
                             is_alive, rtt = ping_host(target_ip, 25)
                         end
-                        resp_body = to_json({ status = "ok", ip = target_ip, alive = is_alive, rtt = rtt })
+                        resp_body = to_json(
+                            {
+                                status = "ok",
+                                ip = target_ip,
+                                alive = is_alive,
+                                rtt = rtt
+                            }
+                        )
                         content_type = "application/json"
                     elseif path == "/api/probe/status" and method == "GET" then
-                        resp_body = to_json({status = "ok", probe = probes.status})
+                        resp_body = to_json(
+                            {status = "ok", probe = probes.status}
+                        )
                         content_type = "application/json"
                     elseif path == "/api/probe/cancel" and method == "POST" then
                         local stopped, err = probes:cancel()
-                        if stopped == nil then status_code = "500 Internal Server Error" end
-                        resp_body = to_json({status = stopped == nil and "error" or "ok", message = err, probe = probes.status})
+                        if stopped == nil then
+                            status_code = "500 Internal Server Error"
+                        end
+                        resp_body = to_json(
+                            {
+                                status = stopped == nil and "error" or "ok",
+                                message = err,
+                                probe = probes.status
+                            }
+                        )
                         content_type = "application/json"
                     elseif path == "/api/probe" then
                         local target_ip = raw_uri:match("[?&]ip=([^&]*)")
-                        if not target_ip or not target_ip:match("^%d+%.%d+%.%d+%.%d+$") then target_ip = nil
+                        if not target_ip
+                            or not target_ip:match("^%d+%.%d+%.%d+%.%d+$") then
+                            target_ip = nil
                         else
-                            for octet in target_ip:gmatch("%d+") do if tonumber(octet) > 255 then target_ip = nil; break end end
+                            for octet in target_ip:gmatch("%d+") do
+                                if tonumber(octet) > 255 then
+                                    target_ip = nil; break
+                                end
+                            end
                         end
-                        local custom_ports_str = raw_uri:match("[?&]ports=([^&]*)")
+                        local custom_ports_str = raw_uri:match(
+                            "[?&]ports=([^&]*)"
+                        )
                         if custom_ports_str then
-                            custom_ports_str = custom_ports_str:gsub("+", " "):gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+                            custom_ports_str = custom_ports_str:gsub("+", " ")
+                                :gsub("%%(%x%x)", function(hex)
+                                    return string.char(tonumber(hex, 16))
+                                end)
                         end
                         local port_list, parse_error
-                        if custom_ports_str ~= nil then port_list, parse_error = port_module.parse(custom_ports_str)
+                        if custom_ports_str ~= nil then
+                            port_list, parse_error = port_module.parse(
+                                custom_ports_str
+                            )
                         else port_list = KNOWN_PORTS end
                         local probed_ports, updated_device = {}, nil
                         if not port_list or not target_ip then
                             status_code = "400 Bad Request"
-                            resp_body = to_json({status = "error", message = parse_error or "A valid IPv4 address is required"})
+                            resp_body = to_json(
+                                {
+                                    status = "error",
+                                    message = parse_error
+                                        or "A valid IPv4 address is required"
+                                }
+                            )
                         elseif #port_list > 64 then
-                            if probes.status.state == "running" or probes.status.state == "cancelling" then
+                            if probes.status.state == "running"
+                                or probes.status.state == "cancelling" then
                                 status_code = "409 Conflict"
-                                resp_body = to_json({status = "error", message = "A port probe is already running", probe = probes.status})
+                                resp_body = to_json(
+                                    {
+                                        status = "error",
+                                        message =
+                                            "A port probe is already running",
+                                        probe = probes.status
+                                    }
+                                )
                             else
                                 local device_id
                                 for _, device in ipairs(STATE.devices) do
-                                    if device.ip == target_ip and (device.status == "online" or device.status == "offline") then
-                                        device_id = inventory_module.identity(device); break
+                                    if device.ip == target_ip
+                                        and (
+                                            device.status == "online"
+                                                or device.status == "offline"
+                                        ) then
+                                        device_id =
+                                            inventory_module.identity(device)
+                                        break
                                     end
                                 end
-                                local started = probes:start({kind = "ports", ip = target_ip, device_id = device_id, ports = port_list, subnet = STATE.subnet})
-                                status_code = started and "202 Accepted" or "500 Internal Server Error"
-                                resp_body = to_json({status = started and "ok" or "error", message = probes.status.error, probe = probes.status})
+                                local started = probes:start(
+                                    {
+                                        kind = "ports",
+                                        ip = target_ip,
+                                        device_id = device_id,
+                                        ports = port_list,
+                                        subnet = STATE.subnet
+                                    }
+                                )
+                                status_code = started and "202 Accepted"
+                                    or "500 Internal Server Error"
+                                resp_body = to_json(
+                                    {
+                                        status = started and "ok" or "error",
+                                        message = probes.status.error,
+                                        probe = probes.status
+                                    }
+                                )
                             end
                         else
                             for _, kp in ipairs(port_list) do
                                 if check_tcp_port(target_ip, kp.port, 25) then
                                     local service_name = kp.name
                                     for _, standard in ipairs(KNOWN_PORTS) do
-                                        if standard.port == kp.port then service_name = standard.name; break end
+                                        if standard.port == kp.port then
+                                            service_name = standard.name; break
+                                        end
                                     end
-                                    table.insert(probed_ports, { port = kp.port, name = service_name })
+                                    table.insert(
+                                        probed_ports,
+                                        { port = kp.port, name = service_name }
+                                    )
                                 end
                             end
                             -- Update device in memory STATE
                             for _, d in ipairs(STATE.devices) do
-                                if d.ip == target_ip and (d.status == "online" or d.status == "offline") then
-                                    INVENTORY:update_ports(d, probed_ports, port_list, os.time())
+                                if d.ip == target_ip
+                                    and (
+                                        d.status == "online"
+                                            or d.status == "offline"
+                                    ) then
+                                    INVENTORY:update_ports(
+                                        d, probed_ports, port_list, os.time()
+                                    )
                                     updated_device = d
-                                    -- Re-profile hardware banner if port 22 or 80 discovered
-                                    if not d.hardware or not d.hardware.banner then
+                                    -- Re-profile hardware banner if port 22 or
+                                    -- 80 discovered
+                                    if not d.hardware
+                                        or not d.hardware.banner then
                                         for _, p in ipairs(d.ports) do
                                             if p.port == 22 then
-                                                local banner = grab_ssh_banner(target_ip)
+                                                local banner =
+                                                    grab_ssh_banner(target_ip)
                                                 if banner then
-                                                    d.hardware = d.hardware or {}
+                                                    d.hardware = d.hardware
+                                                        or {}
                                                     d.hardware.banner = banner
                                                 end
                                             end
@@ -3064,34 +3428,71 @@ local function run_web_server(port, options)
                                 end
                             end
                             local saved, save_error = save_inventory()
-                            if not saved then status_code = "500 Internal Server Error" end
-                            resp_body = to_json({ status = saved and "ok" or "error", message = save_error, ip = target_ip,
-                                ports = probed_ports, device = updated_device, custom = (custom_ports_str ~= nil) })
+                            if not saved then
+                                status_code = "500 Internal Server Error"
+                            end
+                            resp_body = to_json(
+                                {
+                                    status = saved and "ok" or "error",
+                                    message = save_error,
+                                    ip = target_ip,
+                                ports = probed_ports, device = updated_device,
+                                custom = (custom_ports_str ~= nil) })
                         end
                         content_type = "application/json"
                     elseif path == "/api/rename" and method == "POST" then
-                        local target_ip = req:match('["\']?ip["\']?%s*[:=]%s*["\']?([%d%.]+)["\']?')
-                        local new_name = req:match('["\']?name["\']?%s*[:=]%s*["\']([^"\']+)["\']') or req:match('name=([^&%s\r\n]+)')
+                        local target_ip = req:match(
+                            '["\']?ip["\']?%s*[:=]%s*["\']?([%d%.]+)["\']?'
+                        )
+                        local new_name = req:match(
+                            '["\']?name["\']?%s*[:=]%s*["\']([^"\']+)["\']'
+                        )
+                            or req:match('name=([^&%s\r\n]+)')
                         if target_ip and new_name then
                             CUSTOM_NAMES[target_ip] = new_name
                             HOSTNAME_CACHE[target_ip] = new_name
                             save_custom_names()
                             for _, d in ipairs(STATE.devices) do
-                                if d.ip == target_ip and (d.status == "online" or d.status == "offline") then
+                                if d.ip == target_ip
+                                    and (
+                                        d.status == "online"
+                                            or d.status == "offline"
+                                    ) then
                                     d.hostname = new_name
                                     d.is_custom = true
                                 end
                             end
                             save_inventory()
-                            resp_body = to_json({ status = "ok", ip = target_ip, name = new_name })
+                            resp_body = to_json(
+                                {
+                                    status = "ok",
+                                    ip = target_ip,
+                                    name = new_name
+                                }
+                            )
                         else
-                            resp_body = to_json({ status = "error", message = "Missing ip or name" })
+                            resp_body = to_json(
+                                {
+                                    status = "error",
+                                    message = "Missing ip or name"
+                                }
+                            )
                         end
                         content_type = "application/json"
                     elseif path == "/api/stats" then
-                        local counts = { total = #STATE.devices, windows = 0, linux = 0, phone = 0, camera = 0, router = 0, iot = 0 }
+                        local counts = {
+                            total = #STATE.devices,
+                            windows = 0,
+                            linux = 0,
+                            phone = 0,
+                            camera = 0,
+                            router = 0,
+                            iot = 0
+                        }
                         for _, d in ipairs(STATE.devices) do
-                            if counts[d.category] then counts[d.category] = counts[d.category] + 1 end
+                            if counts[d.category] then
+                                counts[d.category] = counts[d.category] + 1
+                            end
                         end
                         resp_body = to_json({
                             status = "ok",
@@ -3109,7 +3510,8 @@ local function run_web_server(port, options)
                         "Content-Type: %s\r\n" ..
                         "Content-Length: %d\r\n" ..
                         "Access-Control-Allow-Origin: *\r\n" ..
-                        "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" ..
+                        "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+                            ..
                         "Connection: close\r\n\r\n",
                         status_code, content_type, #resp_body
                     )
@@ -3123,7 +3525,8 @@ local function run_web_server(port, options)
                         pcall(function() ffi.C.shutdown(client_sock, 1) end)
                     end
                     print(string.format("[%s] %-15s %-4s %-28s -> %s (%d B)",
-                        os.date("%H:%M:%S"), client_ip, method, raw_uri:sub(1, 28), status_code, #resp_body))
+                        os.date("%H:%M:%S"), client_ip, method,
+                        raw_uri:sub(1, 28), status_code, #resp_body))
                     io.stdout:flush()
                 end
             end
@@ -3135,7 +3538,12 @@ local function run_web_server(port, options)
         if os.time() - last_auto_rescan > 60 and not STATE.scanning then
             last_auto_rescan = os.time()
             jobs:start()
-            print(string.format("[%s] [Auto-Rescan] Background scan started", os.date("%H:%M:%S")))
+            print(
+                string.format(
+                    "[%s] [Auto-Rescan] Background scan started",
+                    os.date("%H:%M:%S")
+                )
+            )
             io.stdout:flush()
         end
     end
@@ -3146,17 +3554,30 @@ end
 --------------------------------------------------------------------------------
 local function print_cli_table(devices)
     print("\n" .. string.rep("=", 120))
-    print(string.format("  %-16s %-20s %-18s %-22s %-18s %-8s %s", "IP ADDRESS", "HOSTNAME", "MAC ADDRESS", "VENDOR", "CATEGORY", "STATUS", "LATENCY"))
+    print(
+        string.format(
+            "  %-16s %-20s %-18s %-22s %-18s %-8s %s", "IP ADDRESS", "HOSTNAME",
+            "MAC ADDRESS", "VENDOR", "CATEGORY", "STATUS", "LATENCY"
+        )
+    )
     print(string.rep("-", 120))
     for _, d in ipairs(devices) do
-        local lat_str = d.status == "online" and string.format("%d ms", d.latency_ms) or ("last seen " .. os.date("%Y-%m-%d %H:%M:%S", d.last_seen))
+        local lat_str = d.status == "online"
+            and string.format("%d ms", d.latency_ms)
+            or ("last seen " .. os.date("%Y-%m-%d %H:%M:%S", d.last_seen))
         local host_display = (d.hostname or "-")
         if d.is_custom then host_display = host_display .. " *" end
         print(string.format("  %-16s %-20s %-18s %-22s %-18s %-8s %s",
-            d.ip, host_display:sub(1, 19), d.mac, d.vendor:sub(1, 21), d.type_name, d.status, lat_str))
+            d.ip, host_display:sub(1, 19), d.mac, d.vendor:sub(1, 21),
+            d.type_name, d.status, lat_str))
     end
     print(string.rep("=", 120))
-    print(string.format("  Total: %d known devices on %s (* = custom alias)\n", #devices, STATE.subnet))
+    print(
+        string.format(
+            "  Total: %d known devices on %s (* = custom alias)\n",
+            #devices, STATE.subnet
+        )
+    )
 end
 
 --------------------------------------------------------------------------------
@@ -3166,41 +3587,79 @@ local function run_self_tests()
     print("Running lan_dashboard test suite...")
 
     -- Test 1: Vendor lookup
-    assert(lookup_vendor("DC:A6:32:00:11:22") == "Raspberry Pi Trading", "Raspberry Pi OUI lookup failed")
-    assert(lookup_vendor("1C:61:B4:00:11:22") == "Intel Corporation", "Intel OUI lookup failed")
-    assert(lookup_vendor("60:6D:C7:00:11:22") == "Apple, Inc.", "Apple OUI lookup failed")
-    assert(lookup_vendor("84:3E:1D:00:11:22") == "Espressif Inc (IoT)", "Espressif OUI lookup failed")
+    assert(
+        lookup_vendor("DC:A6:32:00:11:22") == "Raspberry Pi Trading",
+        "Raspberry Pi OUI lookup failed"
+    )
+    assert(
+        lookup_vendor("1C:61:B4:00:11:22") == "Intel Corporation",
+        "Intel OUI lookup failed"
+    )
+    assert(
+        lookup_vendor("60:6D:C7:00:11:22") == "Apple, Inc.",
+        "Apple OUI lookup failed"
+    )
+    assert(
+        lookup_vendor("84:3E:1D:00:11:22") == "Espressif Inc (IoT)",
+        "Espressif OUI lookup failed"
+    )
     print("  [PASS] MAC OUI database lookups")
 
     -- Test 2: Classification heuristics
-    local cam_info = classify_device("192.168.1.50", "00:9e:c8:11:22:33", "Dahua Technology", {554, 80}, "Front-Cam")
+    local cam_info = classify_device(
+        "192.168.1.50", "00:9e:c8:11:22:33", "Dahua Technology", {554, 80},
+        "Front-Cam"
+    )
     assert(cam_info.category == "camera", "Camera classification failed")
 
-    local win_info = classify_device("192.168.1.109", "1c:61:b4:00:11:22", "Intel Corporation", {445, 135}, "Workstation-PC")
+    local win_info = classify_device(
+        "192.168.1.109", "1c:61:b4:00:11:22", "Intel Corporation", {445, 135},
+        "Workstation-PC"
+    )
     assert(win_info.category == "windows", "Windows classification failed")
 
-    local pi_info = classify_device("192.168.1.10", "dc:a6:32:00:11:22", "Raspberry Pi Trading", {22}, "raspberrypi")
+    local pi_info = classify_device(
+        "192.168.1.10", "dc:a6:32:00:11:22", "Raspberry Pi Trading", {22},
+        "raspberrypi"
+    )
     assert(pi_info.category == "linux", "Linux/Pi classification failed")
 
-    local phone_info = classify_device("192.168.1.14", "60:6d:c7:00:11:22", "Apple, Inc.", {}, "iPhone")
+    local phone_info = classify_device(
+        "192.168.1.14", "60:6d:c7:00:11:22", "Apple, Inc.", {}, "iPhone"
+    )
     assert(phone_info.category == "phone", "Phone classification failed")
 
-    local router_info = classify_device("192.168.1.1", "6c:cd:d6:00:11:22", "Netgear", {80, 53}, "Gateway")
+    local router_info = classify_device(
+        "192.168.1.1", "6c:cd:d6:00:11:22", "Netgear", {80, 53}, "Gateway"
+    )
     assert(router_info.category == "router", "Router classification failed")
     print("  [PASS] Device classification heuristics")
 
     -- Test 3: JSON Serializer
-    local test_obj = { status = "ok", count = 3, items = {"a", "b", "c"}, flag = true }
+    local test_obj = {
+        status = "ok",
+        count = 3,
+        items = {"a", "b", "c"},
+        flag = true
+    }
     local json_str = to_json(test_obj)
-    assert(json_str:find('"status":"ok"'), "JSON serialization failed for string")
+    assert(
+        json_str:find('"status":"ok"'), "JSON serialization failed for string"
+    )
     assert(json_str:find('"count":3'), "JSON serialization failed for number")
-    assert(json_str:find('"flag":true'), "JSON serialization failed for boolean")
+    assert(
+        json_str:find('"flag":true'), "JSON serialization failed for boolean"
+    )
     print("  [PASS] Minimal JSON serializer")
 
     -- Test 4: ARP parser test
     local test_entries = get_arp_entries()
     assert(type(test_entries) == "table", "get_arp_entries should return table")
-    print(string.format("  [PASS] ARP cache parser (found %d live entries)", #test_entries))
+    print(
+        string.format(
+            "  [PASS] ARP cache parser (found %d live entries)", #test_entries
+        )
+    )
 
     print("\nAll self-tests passed successfully!\n")
     return true
@@ -3272,13 +3731,20 @@ end
 
 if mode == "worker" then
     local input = worker_path and scan_job_module.read_update(worker_path)
-    if not input then io.stderr:write("Scan worker: missing input snapshot\n"); os.exit(1) end
+    if not input then
+        io.stderr:write("Scan worker: missing input snapshot\n"); os.exit(1)
+    end
     INVENTORY.devices = input.devices or {}
     for key in pairs(CUSTOM_NAMES) do CUSTOM_NAMES[key] = nil end
     for key, value in pairs(input.names or {}) do CUSTOM_NAMES[key] = value end
     local function progress(phase, completed, total, current_ip)
         local ok, err = scan_job_module.write_update(worker_path .. ".progress",
-            {phase = phase, completed = completed, total = total, current_ip = current_ip})
+            {
+                phase = phase,
+                completed = completed,
+                total = total,
+                current_ip = current_ip
+            })
         if not ok then error(err) end
     end
     local ok, output = pcall(function()
@@ -3289,28 +3755,53 @@ if mode == "worker" then
                 if check_tcp_port(input.ip, target.port, 25) then
                     local name = target.name
                     for _, standard in ipairs(KNOWN_PORTS) do
-                        if standard.port == target.port then name = standard.name; break end
+                        if standard.port == target.port then
+                            name = standard.name; break
+                        end
                     end
                     ports[#ports + 1] = {port = target.port, name = name}
                 end
-                if index % 16 == 0 or index == #input.ports then progress("ports", index, #input.ports, input.ip) end
+                if index % 16 == 0 or index == #input.ports then
+                    progress("ports", index, #input.ports, input.ip)
+                end
             end
-            return {devices = {}, ports = ports, checked_ports = input.ports, device_id = input.device_id,
+            return {
+                devices = {},
+                ports = ports,
+                checked_ports = input.ports,
+                device_id = input.device_id,
                 ip = input.ip, subnet = input.subnet, finished_at = os.time()}
         end
         local devices = run_full_scan(false, {raw = true, progress = progress})
-        return {devices = devices, subnet = STATE.subnet, finished_at = os.time()}
+        return {
+            devices = devices,
+            subnet = STATE.subnet,
+            finished_at = os.time()
+        }
     end)
     local result = ok and output or {error = tostring(output)}
-    local written, err = scan_job_module.write_update(worker_path .. ".result", result)
-    if not written then io.stderr:write("Scan worker: " .. tostring(err) .. "\n") end
+    local written, err = scan_job_module.write_update(
+        worker_path .. ".result", result
+    )
+    if not written then
+        io.stderr:write("Scan worker: " .. tostring(err) .. "\n")
+    end
     os.exit(ok and written and 0 or 1)
 elseif mode == "test" then
     run_self_tests()
     os.exit(0)
 elseif mode == "json" then
     local devs = run_full_scan(false)
-    print(to_json({ status = "ok", subnet = STATE.subnet, count = #devs, devices = devs }))
+    print(
+        to_json(
+            {
+                status = "ok",
+                subnet = STATE.subnet,
+                count = #devs,
+                devices = devs
+            }
+        )
+    )
     os.exit(0)
 elseif mode == "scan" then
     print("Scanning LAN devices...")
