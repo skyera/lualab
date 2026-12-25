@@ -1464,9 +1464,7 @@ local function fetch_youtube_results(
                 or err_text:find("SSL")
                 or err_text:find("certificate problem")
         ) then
-        io.stderr:write(
-            "\n\27[33m[yt] Corporate SSL inspection detected -- retrying in insecure mode...\27[0m\n"
-        )
+        io.stderr:write("\n\27[33m[yt] Corporate SSL inspection detected -- retrying in insecure mode...\27[0m\n")
         local retry_items, retry_err = fetch_youtube_results(
             query, mode, browser, cookies_file, max_results, is_liked, proxy,
             true, filters, site
@@ -1494,9 +1492,7 @@ local function fetch_youtube_results(
                 query, max_results, proxy, true
             )
             if fallback_insecure and #fallback_insecure > 0 then
-                io.stderr:write(
-                    "\n\27[33m[yt] Corporate SSL inspection detected (curl) -- retrying in insecure mode...\27[0m\n"
-                )
+                io.stderr:write("\n\27[33m[yt] Corporate SSL inspection detected (curl) -- retrying in insecure mode...\27[0m\n")
                 return fallback_insecure, nil, true
             end
         end
@@ -2118,9 +2114,7 @@ local function play_item(
     show_cc, sub_lang, sub_font_size, sub_color
 )
     if not HAS_MPV then
-        io.write(
-            "\27[H\27[2J\27[1;31mError: mpv is not installed.\27[0m\n\nPlease install mpv to play audio/video streams.\nPress any key to return..."
-        )
+        io.write("\27[H\27[2J\27[1;31mError: mpv is not installed.\27[0m\n\nPlease install mpv to play audio/video streams.\nPress any key to return...")
         io.flush()
         read_key()
         return
@@ -2259,12 +2253,8 @@ local function play_item(
                 .. tostring(exit_code) .. "\27[0m\n"
         )
         io.write("\27[1;33mTroubleshooting Tips:\27[0m\n")
-        io.write(
-            "  * Ensure yt-dlp is updated (run: pip install -U yt-dlp or yt-dlp -U)\n"
-        )
-        io.write(
-            "  * If YouTube blocked the stream, try: --browser <chrome|firefox|edge>\n"
-        )
+        io.write("  * Ensure yt-dlp is updated (run: pip install -U yt-dlp or yt-dlp -U)\n")
+        io.write("  * If YouTube blocked the stream, try: --browser <chrome|firefox|edge>\n")
         io.write("  * In video mode, try external window player: --window\n")
         io.write("  * For corporate networks or SSL issues: --insecure\n")
         io.write("\nPress any key to return to menu...")
@@ -2289,9 +2279,7 @@ end
 
 local function download_item(item, mode, browser, cookies_file, proxy, insecure)
     if not HAS_YTDLP then
-        io.write(
-            "\27[H\27[2J\27[1;31mError: yt-dlp is not installed.\27[0m\n\nPlease install yt-dlp to download tracks.\nPress any key to return..."
-        )
+        io.write("\27[H\27[2J\27[1;31mError: yt-dlp is not installed.\27[0m\n\nPlease install yt-dlp to download tracks.\nPress any key to return...")
         io.flush()
         read_key()
         return
@@ -2359,9 +2347,7 @@ local function download_item(item, mode, browser, cookies_file, proxy, insecure)
 
     local exit_code = safe_execute(dl_cmd)
     if exit_code == 0 then
-        io.write(
-            "\n\27[1;32m[✓] Download completed successfully to ./downloads/\27[0m\n"
-        )
+        io.write("\n\27[1;32m[✓] Download completed successfully to ./downloads/\27[0m\n")
     else
         io.write(
             string.format(
@@ -2406,9 +2392,7 @@ local function show_queue_modal(queue)
             ),
             string.format(
                 "\27[%d;%dH%s", empty_box_y + 2, box_x,
-                line_pad(
-                    "\27[1;36m|  \27[90mNo tracks queued. Press [Tab] on any search result to add.\27[0m"
-                )
+                line_pad("\27[1;36m|  \27[90mNo tracks queued. Press [Tab] on any search result to add.\27[0m")
             ),
             string.format(
                 "\27[%d;%dH%s", empty_box_y + 3, box_x,
@@ -2520,9 +2504,7 @@ local function show_queue_modal(queue)
             )
         )
         table.insert(buf, string.format("\27[%d;%dH%s", foot_y + 1, box_x,
-            line_pad(
-                "\27[1;36m| \27[93m[Enter]\27[0m Play  \27[93m[o]\27[0m Open  \27[93m[y]\27[0m Copy  \27[93m[d/Bksp]\27[0m Del  \27[93m[c]\27[0m Clear  \27[90m[Esc/q] Close\27[0m"
-            )))
+            line_pad("\27[1;36m| \27[93m[Enter]\27[0m Play  \27[93m[o]\27[0m Open  \27[93m[y]\27[0m Copy  \27[93m[d/Bksp]\27[0m Del  \27[93m[c]\27[0m Clear  \27[90m[Esc/q] Close\27[0m")))
         table.insert(
             buf,
             string.format(
@@ -2708,9 +2690,7 @@ local function show_filter_modal(filters)
                 )
             ),
             string.format("\27[1;36m+%s+\27[0m", string.rep("-", box_w - 2)),
-            line_pad(
-                "\27[1;36m|  \27[90m[1-4] Set Sort   [5-8] Set Duration   [Enter/Esc] Done\27[0m"
-            ),
+            line_pad("\27[1;36m|  \27[90m[1-4] Set Sort   [5-8] Set Duration   [Enter/Esc] Done\27[0m"),
             string.format("\27[1;36m+%s+\27[0m", string.rep("-", box_w - 2)),
         }
 
@@ -2840,106 +2820,48 @@ local function show_help_modal()
 
     local help_lines = {
         string.format("\27[1;36m+%s+\27[0m", string.rep("-", box_w - 2)),
-        line_pad(
-            "\27[1;36m|  \27[1;36mYouTube Terminal Viewer -- Shortcut Cheat Sheet\27[0m"
-        ),
+        line_pad("\27[1;36m|  \27[1;36mYouTube Terminal Viewer -- Shortcut Cheat Sheet\27[0m"),
         string.format("\27[1;36m+%s+\27[0m", string.rep("-", box_w - 2)),
         line_pad("\27[1;36m|  \27[1;33mTerminal Navigation & Controls:\27[0m"),
-        line_pad(
-            "\27[1;36m|    \27[93m[Enter]\27[0m       Play (Mini-Player in Music; Terminal/GUI in Video)"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[P]\27[0m           Full-screen foreground playback"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[Tab]\27[0m         Add selected track to Up-Next queue"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[Q]\27[0m           Open Up-Next queue modal (view/delete/clear)"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[d]\27[0m           Download offline to ./downloads/ (MP3/MP4)"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[o]\27[0m           Open video in default web browser"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[y]\27[0m           Yank (copy) video URL to clipboard"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[f]\27[0m           Search filters (Sort by Views/Date, Duration)"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[*]\27[0m           Star / Unstar track (Local Favorites)"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[F]\27[0m           Toggle Local Favorites playlist"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[h]\27[0m           Toggle Playback History (recent tracks)"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[/]\27[0m           Open search modal or paste direct URL"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[a]\27[0m           Toggle continuous Auto-Play (Radio mode)"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[c]\27[0m           Toggle Closed Captions (CC / Lyrics)"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[C]\27[0m           Cycle subtitle track (Mini-Player)"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[+ / -]\27[0m       Increase / Decrease CC font size (+/-5 pt)"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[m]\27[0m           Toggle between Music and Video mode"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[L]\27[0m           Toggle Liked Songs playlist"
-        ),
+        line_pad("\27[1;36m|    \27[93m[Enter]\27[0m       Play (Mini-Player in Music; Terminal/GUI in Video)"),
+        line_pad("\27[1;36m|    \27[93m[P]\27[0m           Full-screen foreground playback"),
+        line_pad("\27[1;36m|    \27[93m[Tab]\27[0m         Add selected track to Up-Next queue"),
+        line_pad("\27[1;36m|    \27[93m[Q]\27[0m           Open Up-Next queue modal (view/delete/clear)"),
+        line_pad("\27[1;36m|    \27[93m[d]\27[0m           Download offline to ./downloads/ (MP3/MP4)"),
+        line_pad("\27[1;36m|    \27[93m[o]\27[0m           Open video in default web browser"),
+        line_pad("\27[1;36m|    \27[93m[y]\27[0m           Yank (copy) video URL to clipboard"),
+        line_pad("\27[1;36m|    \27[93m[f]\27[0m           Search filters (Sort by Views/Date, Duration)"),
+        line_pad("\27[1;36m|    \27[93m[*]\27[0m           Star / Unstar track (Local Favorites)"),
+        line_pad("\27[1;36m|    \27[93m[F]\27[0m           Toggle Local Favorites playlist"),
+        line_pad("\27[1;36m|    \27[93m[h]\27[0m           Toggle Playback History (recent tracks)"),
+        line_pad("\27[1;36m|    \27[93m[/]\27[0m           Open search modal or paste direct URL"),
+        line_pad("\27[1;36m|    \27[93m[a]\27[0m           Toggle continuous Auto-Play (Radio mode)"),
+        line_pad("\27[1;36m|    \27[93m[c]\27[0m           Toggle Closed Captions (CC / Lyrics)"),
+        line_pad("\27[1;36m|    \27[93m[C]\27[0m           Cycle subtitle track (Mini-Player)"),
+        line_pad("\27[1;36m|    \27[93m[+ / -]\27[0m       Increase / Decrease CC font size (+/-5 pt)"),
+        line_pad("\27[1;36m|    \27[93m[m]\27[0m           Toggle between Music and Video mode"),
+        line_pad("\27[1;36m|    \27[93m[L]\27[0m           Toggle Liked Songs playlist"),
         line_pad(
             "\27[1;36m|    \27[93m[Up/Dn, k/j]\27[0m  Navigate results list"
         ),
-        line_pad(
-            "\27[1;36m|    \27[93m[g/G]\27[0m         First / last result   \27[93m[Ctrl-U/D]\27[0m Page up / down"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[M]\27[0m           Load 25 more search results"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[PgUp/PgDn]\27[0m   Scroll 10 tracks up or down"
-        ),
+        line_pad("\27[1;36m|    \27[93m[g/G]\27[0m         First / last result   \27[93m[Ctrl-U/D]\27[0m Page up / down"),
+        line_pad("\27[1;36m|    \27[93m[M]\27[0m           Load 25 more search results"),
+        line_pad("\27[1;36m|    \27[93m[PgUp/PgDn]\27[0m   Scroll 10 tracks up or down"),
         line_pad(
             "\27[1;36m|  \27[1;33mIn-Playback / Mini-Player Controls:\27[0m"
         ),
         line_pad(
             "\27[1;36m|    \27[93m[Space]\27[0m       Pause / Resume playback"
         ),
-        line_pad(
-            "\27[1;36m|    \27[93m[s]\27[0m           Skip to next track in queue"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[x]\27[0m           Stop playback / mini-player"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[<- / ->]\27[0m     Seek backward / forward 5 seconds"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[9 / 0]\27[0m       Volume down / Volume up (-/+10%)"
-        ),
+        line_pad("\27[1;36m|    \27[93m[s]\27[0m           Skip to next track in queue"),
+        line_pad("\27[1;36m|    \27[93m[x]\27[0m           Stop playback / mini-player"),
+        line_pad("\27[1;36m|    \27[93m[<- / ->]\27[0m     Seek backward / forward 5 seconds"),
+        line_pad("\27[1;36m|    \27[93m[9 / 0]\27[0m       Volume down / Volume up (-/+10%)"),
         line_pad("\27[1;36m|    \27[93m[q]\27[0m           Quit application"),
         line_pad("\27[1;36m|  \27[1;33mMPV Video Window Controls:\27[0m"),
-        line_pad(
-            "\27[1;36m|    \27[93m[v]\27[0m           Toggle subtitle visibility (Show/Hide CC)"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[j / J]\27[0m       Cycle subtitle tracks / languages"
-        ),
-        line_pad(
-            "\27[1;36m|    \27[93m[Alt+c]\27[0m       Cycle CC style (White, Yellow, Cyan)"
-        ),
+        line_pad("\27[1;36m|    \27[93m[v]\27[0m           Toggle subtitle visibility (Show/Hide CC)"),
+        line_pad("\27[1;36m|    \27[93m[j / J]\27[0m       Cycle subtitle tracks / languages"),
+        line_pad("\27[1;36m|    \27[93m[Alt+c]\27[0m       Cycle CC style (White, Yellow, Cyan)"),
         string.format("\27[1;36m+%s+\27[0m", string.rep("-", box_w - 2)),
         line_pad(
             "\27[1;36m|  \27[90mPress any key to close this help modal...\27[0m"
@@ -3988,7 +3910,9 @@ local function run_self_tests()
 
     -- 11. Search Filters & Sorting SP Codes
     local sp_map = {
-        views = "CAM%253D", date = "CAI%253D", rating = "CAE%253D"
+        views = "CAM%253D",
+        date = "CAI%253D",
+        rating = "CAE%253D"
     }
     assert(sp_map.views == "CAM%253D", "Filter sort views SP code mismatch")
     assert(sp_map.date == "CAI%253D", "Filter sort date SP code mismatch")
@@ -4133,13 +4057,12 @@ local function run_self_tests()
         build_search_spec("chillhop", "music", 10, false, nil, "soundcloud")
             == '"scsearch10:chillhop"',
         "Soundcloud site adapter failed")
-    print(
-        "  [✓] Search spec generation & audio-mode video search query preservation passed"
-    )
+    print("  [✓] Search spec generation & audio-mode video search query preservation passed")
 
     -- 16. Mini-player dedicated CC layout & renderer invariant tests
     local sample_item = {
-        title = "Lex Fridman Podcast #418 - Sam Altman", duration = 6734
+        title = "Lex Fridman Podcast #418 - Sam Altman",
+        duration = 6734
     }
     local lines_cc_on = render_mini_player_lines(
         sample_item, false, 90, 252, 6734,
@@ -4319,7 +4242,8 @@ local function run_self_tests()
     MpvController.sub_text = "test cue"
     MpvController.last_sub_text = "last cue"
     MpvController.cc_state = {
-        prev_last_line = "prev", prev_displayed = "prev"
+        prev_last_line = "prev",
+        prev_displayed = "prev"
     }
     MpvController:cycle_sub()
     assert(MpvController.sub_text == "", "cycle_sub must reset sub_text")
@@ -4376,9 +4300,7 @@ local function run_self_tests()
     MpvController.send_command = orig_send
     MpvController.is_playing = false
     MpvController.read_buf = ""
-    print(
-        "  [✓] IPC property parsing, rolling caption deduplication & track-list auto-selection passed"
-    )
+    print("  [✓] IPC property parsing, rolling caption deduplication & track-list auto-selection passed")
 
     -- 17b. Live MPV POSIX IPC stream verification (if mpv installed)
     if HAS_MPV and not is_windows then
@@ -4508,9 +4430,7 @@ local function run_self_tests()
         yt_style_cyan:find('sub%-color="#00FFFFFF"') ~= nil,
         "Cyan CC color missing"
     )
-    print(
-        "  [✓] Standalone window (-w) YouTube-identical & high-contrast subtitle styling validated"
-    )
+    print("  [✓] Standalone window (-w) YouTube-identical & high-contrast subtitle styling validated")
 
     -- 21. scrape_youtube_search defensive nil/empty handling
     assert(
@@ -4610,85 +4530,45 @@ local function run_self_tests()
     assert(
         restored_fav_idx == 2, "Favorites instant restoration index mismatch"
     )
-    print(
-        "  [✓] Favorites persistence, star toggle & instant restoration validated"
-    )
+    print("  [✓] Favorites persistence, star toggle & instant restoration validated")
 
     print("=== All Internal Self-Tests Passed Successfully ===")
     return true
 end
 
 local function print_help()
-    print(
-        "\27[1;36myt.lua -- Cross-Platform YouTube & Music Terminal Player (LuaJIT FFI)\27[0m"
-    )
+    print("\27[1;36myt.lua -- Cross-Platform YouTube & Music Terminal Player (LuaJIT FFI)\27[0m")
     print("\nUsage:")
     print("  ./LuaJIT/src/luajit yt.lua [query | url] [options]")
     print("\nOptions:")
-    print(
-        "  -m, --music           Music mode: audio-only background mini-player via mpv (default)"
-    )
-    print(
-        "  -v, --video           Video mode: video streaming in terminal via mpv --vo=tct"
-    )
-    print(
-        "  -w, --window          In video mode, play in external MPV GUI window instead of terminal"
-    )
-    print(
-        "  -d, --download <q|url> Download track offline to ./downloads/ (MP3 for music, MP4 for video)"
-    )
-    print(
-        "  --sort <type>         Sort search results (relevance, views, date, rating)"
-    )
-    print(
-        "  --duration <type>     Filter results by duration (all, short, medium, long)"
-    )
-    print(
-        "  --site <name>         Search site: youtube, soundcloud, or twitch (default: youtube)"
-    )
-    print(
-        "  -c, --cc, --lyrics    Show Closed Captions (CC) / lyrics (enabled by default)"
-    )
+    print("  -m, --music           Music mode: audio-only background mini-player via mpv (default)")
+    print("  -v, --video           Video mode: video streaming in terminal via mpv --vo=tct")
+    print("  -w, --window          In video mode, play in external MPV GUI window instead of terminal")
+    print("  -d, --download <q|url> Download track offline to ./downloads/ (MP3 for music, MP4 for video)")
+    print("  --sort <type>         Sort search results (relevance, views, date, rating)")
+    print("  --duration <type>     Filter results by duration (all, short, medium, long)")
+    print("  --site <name>         Search site: youtube, soundcloud, or twitch (default: youtube)")
+    print("  -c, --cc, --lyrics    Show Closed Captions (CC) / lyrics (enabled by default)")
     print("  --no-cc               Disable Closed Captions (CC) / lyrics")
-    print(
-        "  --sub-lang <lang>     Preferred subtitle/lyrics language pattern (default: en.*)"
-    )
-    print(
-        "  --sub-font-size <pts> Font size for subtitles / CC (default: 55, range: 10-120)"
-    )
+    print("  --sub-lang <lang>     Preferred subtitle/lyrics language pattern (default: en.*)")
+    print("  --sub-font-size <pts> Font size for subtitles / CC (default: 55, range: 10-120)")
     print("  --cc-font-size <pts>  Alias for --sub-font-size")
-    print(
-        "  --sub-color <color>   Subtitle color: white, yellow, cyan (default: white)"
-    )
+    print("  --sub-color <color>   Subtitle color: white, yellow, cyan (default: white)")
     print("  --cc-color <color>    Alias for --sub-color")
-    print(
-        "  --browser <name>      Extract session cookies from browser (firefox, chrome, brave, edge)"
-    )
-    print(
-        "  --no-interactive      Non-interactive script/batch mode (print results and exit)"
-    )
+    print("  --browser <name>      Extract session cookies from browser (firefox, chrome, brave, edge)")
+    print("  --no-interactive      Non-interactive script/batch mode (print results and exit)")
     print("  --cookies <file>      Use Netscape format cookies.txt file")
-    print(
-        "  --proxy <url>         Use HTTP/HTTPS/SOCKS proxy for search and streaming (or $HTTPS_PROXY)"
-    )
-    print(
-        "  --insecure            Disable SSL certificate checks (or $YT_INSECURE=1; auto-retried on SSL fail)"
-    )
-    print(
-        "  --liked               Load user's Liked Music or Liked Videos playlist"
-    )
+    print("  --proxy <url>         Use HTTP/HTTPS/SOCKS proxy for search and streaming (or $HTTPS_PROXY)")
+    print("  --insecure            Disable SSL certificate checks (or $YT_INSECURE=1; auto-retried on SSL fail)")
+    print("  --liked               Load user's Liked Music or Liked Videos playlist")
     print("  -F, --fav, --favorites Load local Starred / Favorites playlist")
     print("  --test                Run automated self-tests and exit")
     print("  -h, --help            Show this help message")
     print("\nInteractive TUI Controls:")
-    print(
-        "  [Enter]       Play selected track (background mini-player in music mode)"
-    )
+    print("  [Enter]       Play selected track (background mini-player in music mode)")
     print("  [P]           Play foreground full-screen playback")
     print("  [Tab]         Add selected track to Up-Next playback queue")
-    print(
-        "  [Q]           Open Up-Next playback queue modal (play, delete, clear)"
-    )
+    print("  [Q]           Open Up-Next playback queue modal (play, delete, clear)")
     print("  [d]           Download selected track offline into ./downloads/")
     print("  [o]           Open selected track in default web browser")
     print("  [y]           Copy selected track URL to clipboard")
@@ -4707,9 +4587,7 @@ local function print_help()
     print("  [c]           Toggle Closed Captions (CC / Lyrics)")
     print("  [C]           Cycle subtitle track (Mini-Player)")
     print("  [+ / -]       Increase / Decrease CC font size (+/-5 pt)")
-    print(
-        "  [Alt+c]       Cycle CC style: White, Yellow, Cyan (in MPV GUI window)"
-    )
+    print("  [Alt+c]       Cycle CC style: White, Yellow, Cyan (in MPV GUI window)")
     print("  [m]           Toggle Music / Video mode")
     print("  [q]           Quit viewer")
     print("\nSystem Status:")

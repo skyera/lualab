@@ -1435,9 +1435,8 @@ if is_windows then
 
     read_loadavg = function(overall_cpu, num_procs)
         local approx_load = (overall_cpu or 0) / 100 * num_cores
-        return string.format("%.2f", approx_load), string.format(
-            "%d procs", num_procs or 0
-        )
+        return string.format("%.2f", approx_load),
+            string.format("%d procs", num_procs or 0)
     end
 
     -- GPU Telemetry Engine (NVML + DXGI)
@@ -1728,7 +1727,8 @@ if is_windows then
                             end
                         end
                         prev_win_proc_times[pid] = {
-                            time = total_t, clock = now_clock
+                            time = total_t,
+                            clock = now_clock
                         }
                     end
                     kernel32.CloseHandle(h)
@@ -1883,9 +1883,7 @@ else
             if not line or not line:find("^cpu") then break end
 
             local name, user, nice, sys, idle, iowait, irq, softirq =
-                line:match(
-                    "^(cpu%w*)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)"
-                )
+                line:match("^(cpu%w*)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)")
 
             if name then
                 user = tonumber(user) or 0
@@ -2150,7 +2148,10 @@ else
                     -- identical meters.
                     if not seen_devs[dev] or prio < seen_devs[dev].prio then
                         seen_devs[dev] = {
-                            dev = dev, mnt = mnt, fstype = fstype, prio = prio
+                            dev = dev,
+                            mnt = mnt,
+                            fstype = fstype,
+                            prio = prio
                         }
                     end
                 end
@@ -2200,9 +2201,7 @@ else
             for line in f_disk:lines() do
                 local major, minor, name, r_c, r_m, r_sec, r_t, w_c, w_m,
                     w_sec =
-                    line:match(
-                        "%s*(%d+)%s+(%d+)%s+(%S+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)"
-                    )
+                    line:match("%s*(%d+)%s+(%d+)%s+(%S+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)")
                 if name
                     and (
                         name:match("^sd[a-z]$")
@@ -2959,23 +2958,20 @@ else
 
     terminate_process = function(pid)
         local ret = ffi.C.kill(pid, 15)
-        return (ret == 0), (
-            ret ~= 0 and "Access denied or process exited" or nil
-        )
+        return (ret == 0),
+            (ret ~= 0 and "Access denied or process exited" or nil)
     end
 
     kill_process = function(pid)
         local ret = ffi.C.kill(pid, 9)
-        return (ret == 0), (
-            ret ~= 0 and "Access denied or process exited" or nil
-        )
+        return (ret == 0),
+            (ret ~= 0 and "Access denied or process exited" or nil)
     end
 
     send_signal_to_process = function(pid, sig)
         local ret = ffi.C.kill(pid, sig)
-        return (ret == 0), (
-            ret ~= 0 and "Access denied or process exited" or nil
-        )
+        return (ret == 0),
+            (ret ~= 0 and "Access denied or process exited" or nil)
     end
 
     renice_process = function(pid, new_nice)
@@ -3453,7 +3449,9 @@ local SIGNALS = {
         desc = "Graceful termination request (Recommended)"
     },
     {
-        sig = 9,  name = "SIGKILL", desc = "Immediate forced kill (Uncatchable)"
+        sig = 9,
+        name = "SIGKILL",
+        desc = "Immediate forced kill (Uncatchable)"
     },
     { sig = 1,  name = "SIGHUP",  desc = "Hangup / reload configuration" },
     {
@@ -3897,13 +3895,9 @@ local function execute_diagnostic_command(cmd_template, proc)
     local ok, how, code = os.execute(run_cmd)
     local succeeded = (ok == true or ok == 0)
 
-    io.write(
-        "\n\27[1;33m────────────────────────────────────────────────────────\27[0m\n"
-    )
+    io.write("\n\27[1;33m────────────────────────────────────────────────────────\27[0m\n")
     if succeeded then
-        io.write(
-            "\27[1;33m[Diagnostic completed. Press Enter to return to luatop]\27[0m\n"
-        )
+        io.write("\27[1;33m[Diagnostic completed. Press Enter to return to luatop]\27[0m\n")
     else
         io.write(string.format(
             "\27[1;31m[Diagnostic failed (%s %s). Press Enter to return to luatop]\27[0m\n",
@@ -4819,7 +4813,11 @@ local function main(args)
     local zoomed_pane = nil -- nil: 4-pane grid; 1..4: zoomed pane
     local selected_category_idx = 1
     local category_counts = {
-        all = 0, user = 0, system = 0, active = 0, zombies = 0
+        all = 0,
+        user = 0,
+        system = 0,
+        active = 0,
+        zombies = 0
     }
     local last_pills_y = 0
     local last_has_pills = false
@@ -6692,9 +6690,7 @@ local function run_self_test()
                 "  ✔ GPU Telemetry: %d GPU(s) detected: %s (VRAM: %s, Core: %s%%%s)",
             #gpus, g0.name, vram_str, tostring(g0.util_pct or "N/A"), temp_str))
     else
-        print(
-            "  ✔ GPU Telemetry: Headless/Integrated system (Zero-fork fallback active)"
-        )
+        print("  ✔ GPU Telemetry: Headless/Integrated system (Zero-fork fallback active)")
     end
 
     local procs = read_process_table(mem.total_kb or 1, monotonic_now())
@@ -6829,9 +6825,7 @@ local function run_self_test()
     assert(format_time_plus(8.83) == "  0:08.83", "format_time_plus(8.83)")
     assert(format_time_plus(544.66) == "  9:04.66", "format_time_plus(544.66)")
     assert(format_time_plus(3665) == "  1:01:05", "format_time_plus(3665)")
-    print(
-        "  ✔ Visual Utilities: visual_len, truncate, format_time_plus (TIME+), format_elapsed, and format_cpu_time verified"
-    )
+    print("  ✔ Visual Utilities: visual_len, truncate, format_time_plus (TIME+), format_elapsed, and format_cpu_time verified")
 
     -- Smart filter test
     local test_proc = {
@@ -6916,9 +6910,7 @@ local function run_self_test()
         match_smart_filter(test_proc, "testworker") == true,
         "Smart filter text match"
     )
-    print(
-        "  ✔ Smart Filter Engine: Verified u:<user>, s:<state>, pid:<pid>, cpu>X, m>XM, io<>X, time>X, nil-safety, text queries"
-    )
+    print("  ✔ Smart Filter Engine: Verified u:<user>, s:<state>, pid:<pid>, cpu>X, m>XM, io<>X, time>X, nil-safety, text queries")
 
     -- Renice test
     assert(
@@ -6960,9 +6952,7 @@ local function run_self_test()
             "Unsupported signal must be reported on Windows"
         )
     end
-    print(
-        "  ✔ Signal Dispatcher Engine: Verified safe termination dispatch, error returns, and signal constraints"
-    )
+    print("  ✔ Signal Dispatcher Engine: Verified safe termination dispatch, error returns, and signal constraints")
 
     -- Maximized Zoomed Panes test (Proposal 1)
     for p_idx = 1, 4 do
@@ -6976,9 +6966,7 @@ local function run_self_test()
             "Zoomed frame must include MAXIMIZED banner for pane " .. p_idx
         )
     end
-    print(
-        "  ✔ Proposal 1: Verified maximized zoomed pane frame generation for Panes 1-4"
-    )
+    print("  ✔ Proposal 1: Verified maximized zoomed pane frame generation for Panes 1-4")
 
     -- State Badges & Category Engine test (Proposal 4)
     local test_states = { "R", "S", "D", "Z", "T", "t", "I", "?" }
@@ -7072,9 +7060,7 @@ local function run_self_test()
         5, PROCESS_CATEGORIES, cat_counts, 1
     )
     assert(tab_hit_1 == 1, "Hit test category 1 (All)")
-    print(
-        "  ✔ Proposal 4: Verified state badges, category filters, counts, and pill hit-testing"
-    )
+    print("  ✔ Proposal 4: Verified state badges, category filters, counts, and pill hit-testing")
 
     -- Process Diagnostic Runner test (Proposal 3)
     local test_pr = { pid = 12345, comm = "my_daemon", username = "alice" }
@@ -7117,9 +7103,7 @@ local function run_self_test()
             "Modal must contain Preview field"
         )
     end
-    print(
-        "  ✔ Proposal 3: Verified diagnostic macro expansion, presets, and decoupled modal rendering"
-    )
+    print("  ✔ Proposal 3: Verified diagnostic macro expansion, presets, and decoupled modal rendering")
 
     print("\n\27[1;32mALL SELF-TEST CHECKS PASSED SUCCESSFULLY!\27[0m")
     return true
