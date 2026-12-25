@@ -2801,7 +2801,7 @@ local function read_http_request(sock, buffer)
 end
 
 local function run_web_server(port, options)
-    port = port or 8888
+    port = port or 8106
     options = options or {}
     local jobs = scan_job_module.new({
         command = options.worker_command or {scan_job_module.executable(), SCRIPT_PATH, "--scan-worker"},
@@ -3235,7 +3235,7 @@ if ... and ... == "lan_dashboard" then
 end
 
 local args = {...}
-local port = 8888
+local port = 8106
 local mode = "server"
 local worker_path
 
@@ -3243,7 +3243,7 @@ local i = 1
 while i <= #args do
     local a = args[i]
     if a == "--port" or a == "-p" then
-        port = tonumber(args[i + 1]) or 8888
+        port = tonumber(args[i + 1]) or 8106
         i = i + 1
     elseif a == "--scan-only" or a == "-s" then
         mode = "scan"
@@ -3259,7 +3259,7 @@ while i <= #args do
 Usage: luajit lan_dashboard.lua [options]
 
 Options:
-  --port, -p <PORT>   Start dashboard web server on custom port (default: 8888)
+  --port, -p <PORT>   Start dashboard web server on custom port (default: 8106)
   --scan-only, -s     Run one-shot LAN scan and print formatted terminal table
   --json              Run one-shot scan and output JSON format
   --test, -t          Run built-in test suite

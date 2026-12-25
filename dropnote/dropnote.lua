@@ -1,7 +1,7 @@
 local http = require("http")
 local fs = require("fs")
 
-local DEFAULT_PORT = 8500
+local DEFAULT_PORT = 8104
 local DEFAULT_HOST = "127.0.0.1"
 local PUBLIC_HOST = "0.0.0.0"
 local DATA_DIR = "notes"

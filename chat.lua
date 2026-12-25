@@ -2,7 +2,7 @@ local net = require("net")
 local http = require("http")
 
 local TCP_PORT = 4000
-local HTTP_PORT = 8001
+local HTTP_PORT = 8100
 local clients = {}
 local sse_clients = {}
 local next_id = 1

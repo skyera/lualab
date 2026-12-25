@@ -30,7 +30,7 @@ local function main()
         return data
     end
 
-    local port, database, bind_host = 8030, root .. '/wordbook.db', '127.0.0.1'
+    local port, database, bind_host = 8103, root .. '/wordbook.db', '127.0.0.1'
     local dictionary_path = root .. '/../.dict.db'
     local auto_import, force_import = true, false
     local sqlite_options = { script_dir = root }
@@ -38,7 +38,7 @@ local function main()
 
     while index <= #arg do
         if arg[index] == '--help' then
-            print('Usage: luajit dictionary_web/app.lua [--host 127.0.0.1|0.0.0.0] [--port 8030] '
+            print('Usage: luajit dictionary_web/app.lua [--host 127.0.0.1|0.0.0.0] [--port 8103] '
                 .. '[--db /path/wordbook.db] [--dict-db /path/.dict.db|none] [--import-dict] '
                 .. '[--no-auto-import] [--sqlite-list] [--sqlite-select] [--sqlite-dll PATH] '
                 .. '[--curl-list] [--curl-select] [--curl-dll PATH] '

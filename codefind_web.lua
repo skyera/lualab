@@ -1682,7 +1682,7 @@ end
 --------------------------------------------------------------------------------
 local function run_server(options)
     options = options or {}
-    local port = options.port or 8010
+    local port = options.port or 8101
     local host = options.host or "0.0.0.0" -- Bind to INADDR_ANY: accessible from any computer
     local db_path = options.db_path or ".codefind.db"
     local root_dir = options.root_dir or "."
@@ -1881,7 +1881,7 @@ Usage:
   luajit codefind_web.lua [options]
 
 Options:
-  -p, --port <number>     Set HTTP port to listen on (default: 8010)
+  -p, --port <number>     Set HTTP port to listen on (default: 8101)
   --host <ip>             Set host to bind (default: 0.0.0.0, accessible on all interfaces)
   --db <path>             Path to SQLite index database (default: .codefind.db)
   --dir <path>            Root directory to index if reindexed (default: .)
@@ -1889,14 +1889,14 @@ Options:
   -v, --version           Print version information and exit
 
 Examples:
-  luajit codefind_web.lua                  # Starts on http://0.0.0.0:8010
-  luajit codefind_web.lua --port 8010      # Explicitly specify port 8010
+  luajit codefind_web.lua                  # Starts on http://0.0.0.0:8101
+  luajit codefind_web.lua --port 8101      # Explicitly specify port 8101
   luajit codefind_web.lua --db /my/code.db # Use custom database path
 ]])
 end
 
 local function main(args)
-    local port = 8010
+    local port = 8101
     local host = "0.0.0.0"
     local db_path = ".codefind.db"
     local root_dir = "."

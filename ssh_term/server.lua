@@ -29,7 +29,7 @@ local servers_mod = require("./servers")
 
 local DEFAULT_HOST = "127.0.0.1"
 local LOOPBACK_HOSTS = { ["127.0.0.1"] = true, ["::1"] = true }
-local DEFAULT_PORT = 8300
+local DEFAULT_PORT = 8113
 local MIN_PORT = 0
 local MAX_PORT = 65535
 local MAX_BODY_BYTES = 16 * 1024

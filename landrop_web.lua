@@ -1704,7 +1704,7 @@ local M = {
 
 local function parse_args(argv)
     local opts = {
-        port = 8040,
+        port = 8107,
         host = "0.0.0.0",
         dir  = "./shared_files",
         test = false,
@@ -1714,7 +1714,7 @@ local function parse_args(argv)
         local a = argv[i]
         if a == "--port" or a == "-p" then
             i = i + 1
-            opts.port = tonumber(argv[i]) or 8040
+            opts.port = tonumber(argv[i]) or 8107
         elseif a == "--host" or a == "-h" then
             i = i + 1
             opts.host = argv[i] or "0.0.0.0"
@@ -1724,7 +1724,7 @@ local function parse_args(argv)
         elseif a == "--test" then
             opts.test = true
         elseif a == "--help" then
-            print("Usage: luajit landrop_web.lua [--port 8040] [--host 0.0.0.0] [--dir ./shared_files] [--test]")
+            print("Usage: luajit landrop_web.lua [--port 8107] [--host 0.0.0.0] [--dir ./shared_files] [--test]")
             os.exit(0)
         end
         i = i + 1

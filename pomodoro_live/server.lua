@@ -11,7 +11,7 @@ local url = require("url")
 
 local HOST = "127.0.0.1"
 local PUBLIC_HOST = "0.0.0.0"
-local PORT = 8300
+local PORT = 8111
 local FOCUS_SECONDS = 25 * 60
 
 -- luacheck: push ignore 113 143 (luvit globals)

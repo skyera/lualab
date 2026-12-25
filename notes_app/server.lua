@@ -25,7 +25,7 @@ local function log_debug(fmt, ...)
     print(string.format("[%s] " .. fmt, ts, ...))
 end
 
-local PORT = 8200
+local PORT = 8108
 local HOST = "0.0.0.0"
 
 -- luacheck: push ignore 113 143 (luvit globals)

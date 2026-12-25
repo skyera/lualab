@@ -1978,7 +1978,7 @@ Usage:
   luajit yt-web.lua [options]
 
 Options:
-  --port <p>          Port to listen on (default: 8050)
+  --port <p>          Port to listen on (default: 8116)
   --host <ip>         Host address to bind to (default: 127.0.0.1, no admin/firewall required)
   --lan               Bind to 0.0.0.0 for LAN/Wi-Fi phone access
   --mode <m>          Default mode: 'music' (default) or 'video'
@@ -1993,7 +1993,7 @@ Options:
 end
 
 local function main(args)
-    local port = 8050
+    local port = 8116
     local host = "127.0.0.1"
     local mode = "music"
     local browser = nil
@@ -2006,7 +2006,7 @@ local function main(args)
     while i <= #args do
         local a = args[i]
         if a == "--port" and i < #args then
-            port = tonumber(args[i + 1]) or 8050
+            port = tonumber(args[i + 1]) or 8116
             i = i + 1
         elseif a == "--host" and i < #args then
             host = args[i + 1]

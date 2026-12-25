@@ -84,7 +84,7 @@ end
 local function test_parse_options_defaults()
     local options = assert(server_mod.parse_options({}, nil))
     assert(options.host == "127.0.0.1")
-    assert(options.port == 8400)
+    assert(options.port == 8114)
     assert(options.interval_ms == 1000)
     assert(options.verbose == false)
 end

@@ -28,7 +28,7 @@ local probe = require("./probe")
 
 local DEFAULT_HOST = "127.0.0.1"
 local PUBLIC_HOST = "0.0.0.0"
-local DEFAULT_PORT = 8400
+local DEFAULT_PORT = 8114
 local MIN_PORT = 0
 local MAX_PORT = 65535
 

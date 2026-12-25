@@ -20,7 +20,7 @@ local uv = require("uv")
 
 local DEFAULT_HOST = "127.0.0.1"
 local PUBLIC_HOST = "0.0.0.0"
-local DEFAULT_PORT = 8100
+local DEFAULT_PORT = 8102
 local MIN_PORT = 1
 local MAX_PORT = 65535
 local PRIVILEGED_PORT_LIMIT = 1024
@@ -36,7 +36,7 @@ local HELP_TEXT = USAGE .. [[
                can connect; there is no authentication
   --host ADDR  listen on one IP address of this computer
                (default 127.0.0.1, local only)
-  --port N     TCP port from 1 to 65535 (default 8100)
+  --port N     TCP port from 1 to 65535 (default 8102)
   --help       show this help
 
 The PORT environment variable sets the default port; --port wins.]]

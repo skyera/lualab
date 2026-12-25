@@ -112,7 +112,7 @@ function M.run(root)
     local cache_base = (is_windows and getenv('LOCALAPPDATA')) or getenv('XDG_CACHE_HOME') or home .. '/.cache'
     local config_path = config_base .. '/leaf-wiki/config.json'
     local cache = cache_base .. '/leaf-wiki'
-    local options = { port = 8020, host = '127.0.0.1' }
+    local options = { port = 8115, host = '127.0.0.1' }
     local index = 1
     while index <= #arg do
         local flag = arg[index]
@@ -120,7 +120,7 @@ function M.run(root)
             print('Usage: luajit wiki_web.lua [--data-dir PATH] [--cache-dir PATH] '
                 .. '[--config FILE] [--save-config] [--dict-db PATH|none] '
                 .. '[--import-zim PATH] '
-                .. '[--sqlite-dll PATH] [--sqlite-list] [--sqlite-select] [--host 127.0.0.1|0.0.0.0] [--port 8020]')
+                .. '[--sqlite-dll PATH] [--sqlite-list] [--sqlite-select] [--host 127.0.0.1|0.0.0.0] [--port 8115]')
             return
         elseif flag == '--save-config' then
             options.save_config = true

@@ -2528,7 +2528,7 @@ local function print_help()
     print("  luajit pix-web.lua [options] [directory]")
     print("")
     print("Options:")
-    print("  -p, --port <port>   Set HTTP server port (default: 8060)")
+    print("  -p, --port <port>   Set HTTP server port (default: 8109)")
     print("  -H, --host <host>   Set bind host (default: 0.0.0.0)")
     print("  -d, --dir <path>    Root media directory (default: current directory '.')")
     print("  -v, --version       Display version information")
@@ -2543,7 +2543,7 @@ end
 
 local function main()
     local host = "0.0.0.0"
-    local port = 8060
+    local port = 8109
     local root_dir = "."
 
     local i = 1

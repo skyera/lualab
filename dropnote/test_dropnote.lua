@@ -146,7 +146,7 @@ end
 local function test_cli_flags()
     local default_app = load_app({})
     assert(default_app.host == "127.0.0.1")
-    assert(default_app.port == 8500)
+    assert(default_app.port == 8104)
 
     local public_app = load_app({ "--public", "--port", "9001" })
     assert(public_app.host == "0.0.0.0")

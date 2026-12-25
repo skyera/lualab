@@ -10,7 +10,7 @@ local url = require("url")
 
 local HOST = "127.0.0.1"
 local PUBLIC_HOST = "0.0.0.0"
-local PORT = 8400
+local PORT = 8112
 
 -- luacheck: push ignore 113 143 (luvit globals)
 local BASE_DIR = (module and module.dir) or process.cwd()
