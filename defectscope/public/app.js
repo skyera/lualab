@@ -258,8 +258,15 @@ function attachDragging(canvas) {
 
 // --- Wiring -----------------------------------------------------------------
 
+// Regenerate draws a fresh random seed so a new board is produced; reusing the
+// current seed would reproduce the same board and look like nothing happened.
+function regenerate() {
+  dom.seed.value = String(Math.floor(Math.random() * 100000));
+  refresh();
+}
+
 function wireControls() {
-  dom.regenerate.addEventListener("click", refresh);
+  dom.regenerate.addEventListener("click", regenerate);
   dom.seed.addEventListener("change", refresh);
   dom.threshold.addEventListener("input", () => {
     dom.thresholdValue.textContent = dom.threshold.value;
