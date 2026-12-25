@@ -58,7 +58,7 @@ These need Luvit:
 | 8113 | SSH terminal | `luvit ssh_term/server.lua` |
 | 8114 | System monitor | `luvit sysmon_live/server.lua` |
 | 8117 | Git repo status | `luvit gitglance/server.lua ~/projects` |
-| 8118 | Image defect inspector | `luvit defectscope/server.lua` |
+| 8118 | Wafer/die defect inspector | `luvit defectscope/server.lua` |
 
 ¹ Other devices on your network can reach this app by default. The rest accept
 connections from this computer only.

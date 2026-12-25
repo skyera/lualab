@@ -75,11 +75,11 @@ do
 
     local has_missing = false
     for _, d in ipairs(defects) do
-        if d.kind == "Missing component" then
+        if d.kind == "Missing pattern" then
             has_missing = true
         end
     end
-    check("a missing component is classified", has_missing)
+    check("a missing pattern is classified", has_missing)
 end
 
 -- --- A high threshold suppresses all differences ----------------------------

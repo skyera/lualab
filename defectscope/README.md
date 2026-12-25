@@ -1,25 +1,28 @@
 # Defectscope (Luvit)
 
 A small web app, powered by **Luvit (LuaJIT 2.1 + FFI)**, that demonstrates
-optical defect inspection by image differencing. It generates a clean
-"golden" reference board and a test board with injected defects, differences
-them, and detects and classifies the flaws. Drag a line across the images to
-plot the intensity profile of both boards and see exactly where they diverge.
+semiconductor wafer die-to-die (D2D) defect inspection by image differencing.
+It generates a clean "golden" die and a die under test with injected fab
+defects, differences them, and detects and classifies the flaws. Drag a line
+across the images to plot the intensity profile of both dies and see exactly
+where they diverge.
 
 ## What it does
 
-1. **Generates two synthetic images** — a fixed reference board (traces and
-   chip-like components) and a test board that is the reference with three
-   seeded defects injected: a missing component, a scratch, and a particle.
+1. **Generates two synthetic dies** — a fixed golden die (SRAM cache arrays, a
+   central logic core, metal bus interconnect, and I/O bond pads) and a die
+   under test that is the golden die with three seeded fab defects injected: a
+   missing pattern (a cleared SRAM array), a scratch (slip-line), and a
+   particle.
 2. **Applies a diff filter** — the per-pixel maximum channel difference,
    rendered as a black → red → yellow → white heatmap, with a mask of every
    pixel above the threshold.
 3. **Detects defects** — connected-component labeling on the mask, with a
    minimum-area filter to reject noise, then classifies each blob by shape
-   (scratch, missing component, or particle) and draws its bounding box.
-4. **Plots a cutline** — drag a line on the reference or test image to overlay
-   both luma profiles plus the absolute difference, with the defect spans the
-   line crosses shaded.
+   (scratch, missing pattern, or particle) and draws its bounding box.
+4. **Plots a cutline** — drag a line on the golden die or the die under test to
+   overlay both luma profiles plus the absolute difference, with the defect
+   spans the line crosses shaded.
 
 ## Project structure
 
