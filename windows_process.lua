@@ -1,5 +1,6 @@
 #!/usr/bin/env luajit
--- Windows child processes: Unicode arguments, inherited output, no command shell.
+-- Windows child processes: Unicode arguments, inherited output, no command
+-- shell.
 local ffi = require('ffi')
 ffi.cdef[[
 typedef struct {
@@ -32,14 +33,21 @@ function M.file_exists(path)
     local count = kernel.MultiByteToWideChar(65001, 8, path, #path, nil, 0)
     assert(count > 0, 'Invalid UTF-8 file path')
     local wide = ffi.new('uint16_t[?]', count + 1)
-    assert(kernel.MultiByteToWideChar(65001, 8, path, #path, wide, count) == count, 'Cannot encode file path')
+    assert(
+        kernel.MultiByteToWideChar(65001, 8, path, #path, wide, count) == count,
+        'Cannot encode file path'
+    )
     local attributes = tonumber(kernel.GetFileAttributesW(wide))
     if attributes == 0xffffffff then
         local code = tonumber(kernel.GetLastError())
-        assert(code == 2 or code == 3, 'Cannot inspect file: ' .. path .. ' (Windows error ' .. code .. ')')
+        assert(
+            code == 2 or code == 3,
+            'Cannot inspect file: ' .. path .. ' (Windows error ' .. code .. ')'
+        )
         return false
     end
-    return attributes % 32 < 16 -- exclude directories without reading database contents
+    -- exclude directories without reading database contents
+    return attributes % 32 < 16
 end
 
 function M.run(argv)
@@ -50,16 +58,25 @@ function M.run(argv)
     local count = kernel.MultiByteToWideChar(65001, 8, text, #text, nil, 0)
     assert(count > 0, 'Invalid UTF-8 command arguments')
     local command = ffi.new('uint16_t[?]', count + 1)
-    assert(kernel.MultiByteToWideChar(65001, 8, text, #text, command, count) == count,
+    assert(
+        kernel.MultiByteToWideChar(65001, 8, text, #text, command, count)
+            == count,
         'Cannot encode command arguments')
-    local startup, process = ffi.new('dict_startup_info'), ffi.new('dict_process_info')
-    startup.size, startup.flags = ffi.sizeof(startup), 0x100 -- STARTF_USESTDHANDLES
+    local startup, process = ffi.new('dict_startup_info'),
+        ffi.new('dict_process_info')
+    -- STARTF_USESTDHANDLES
+    startup.size, startup.flags = ffi.sizeof(startup), 0x100
     startup.input = kernel.GetStdHandle(0xfffffff6)
     startup.output = kernel.GetStdHandle(0xfffffff5)
     startup.error = kernel.GetStdHandle(0xfffffff4)
     io.stdout:flush(); io.stderr:flush()
-    local created = kernel.CreateProcessW(nil, command, nil, nil, 1, 0x08000000, nil, nil, startup, process)
-    assert(created ~= 0, 'Cannot start ' .. argv[1] .. ' (Windows error ' .. kernel.GetLastError()
+    local created = kernel.CreateProcessW(
+        nil, command, nil, nil, 1, 0x08000000, nil, nil, startup, process
+    )
+    assert(
+        created ~= 0,
+        'Cannot start ' .. argv[1] .. ' (Windows error '
+            .. kernel.GetLastError()
         .. '). Install the executable and check PATH.')
     kernel.CloseHandle(process.thread)
     local waited = kernel.WaitForSingleObject(process.process, 0xffffffff)
@@ -67,7 +84,9 @@ function M.run(argv)
     local read = kernel.GetExitCodeProcess(process.process, code)
     kernel.CloseHandle(process.process)
     assert(waited == 0 and read ~= 0, 'Cannot read exit status for ' .. argv[1])
-    assert(code[0] == 0, argv[1] .. ' failed (status ' .. tonumber(code[0]) .. ').')
+    assert(
+        code[0] == 0, argv[1] .. ' failed (status ' .. tonumber(code[0]) .. ').'
+    )
 end
 
 return M

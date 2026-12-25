@@ -96,9 +96,13 @@ local function init_terminal()
   ffi.copy(raw_termios, orig_termios, ffi.sizeof("struct termios"))
   
   -- Set raw mode: disable ECHO, ICANON, ISIG, IEXTEN
-  raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(0x0008, 0x0002, 0x0001, 0x8000)))
+  raw_termios.c_lflag = bit.band(
+      raw_termios.c_lflag, bit.bnot(bit.bor(0x0008, 0x0002, 0x0001, 0x8000))
+  )
   -- disable IXON, ICRNL
-  raw_termios.c_iflag = bit.band(raw_termios.c_iflag, bit.bnot(bit.bor(0x0400, 0x0100)))
+  raw_termios.c_iflag = bit.band(
+      raw_termios.c_iflag, bit.bnot(bit.bor(0x0400, 0x0100))
+  )
   raw_termios.c_cc[5] = 0 -- VMIN
   raw_termios.c_cc[6] = 0 -- VTIME
 
@@ -141,7 +145,8 @@ local function read_keys()
     local i = 0
     while i < n do
       local b = in_buf[i]
-      if b == 27 and i + 2 < n and in_buf[i+1] == 91 then -- Escape sequence \27[
+      -- Escape sequence \27[
+      if b == 27 and i + 2 < n and in_buf[i+1] == 91 then
         local code = in_buf[i+2]
         if code == 65 then table.insert(keys, "UP")
         elseif code == 66 then table.insert(keys, "DOWN")
@@ -180,8 +185,16 @@ local function create_track()
       local cur_curve = curve * t
       local seg = {
         index = #segments + 1,
-        p1 = { world = { x = 0, y = 0, z = (#segments) * SEGMENT_LENGTH }, camera = {}, screen = {} },
-        p2 = { world = { x = 0, y = 0, z = (#segments + 1) * SEGMENT_LENGTH }, camera = {}, screen = {} },
+        p1 = {
+            world = { x = 0, y = 0, z = (#segments) * SEGMENT_LENGTH },
+            camera = {},
+            screen = {}
+        },
+        p2 = {
+            world = { x = 0, y = 0, z = (#segments + 1) * SEGMENT_LENGTH },
+            camera = {},
+            screen = {}
+        },
         curve = cur_curve,
         sprites = {},
         cars = {}
@@ -212,7 +225,9 @@ local function create_track()
   return segments
 end
 
-local function project(p, cameraX, cameraY, cameraZ, cameraDepth, width, height, roadW)
+local function project(
+    p, cameraX, cameraY, cameraZ, cameraDepth, width, height, roadW
+)
   p.camera.x = (p.world.x or 0) - cameraX
   p.camera.y = (p.world.y or 0) - cameraY
   p.camera.z = (p.world.z or 0) - cameraZ
@@ -222,8 +237,12 @@ local function project(p, cameraX, cameraY, cameraZ, cameraDepth, width, height,
   end
 
   p.screen.scale = cameraDepth / p.camera.z
-  p.screen.x = math.floor((width / 2) + (p.screen.scale * p.camera.x * width / 2))
-  p.screen.y = math.floor((height / 2) - (p.screen.scale * p.camera.y * height / 2))
+  p.screen.x = math.floor(
+      (width / 2) + (p.screen.scale * p.camera.x * width / 2)
+  )
+  p.screen.y = math.floor(
+      (height / 2) - (p.screen.scale * p.camera.y * height / 2)
+  )
   p.screen.w = math.floor(p.screen.scale * roadW * width / 2)
 end
 
@@ -449,7 +468,10 @@ local function run_game(is_test_mode)
     local sky_offset = math.floor((playerX * 10) + (cur_seg.curve * 15))
     for y = 1, horizon do
       local sky_bg = (y <= horizon * 0.3) and ANSI.BG_SKY_TOP or
-                     ((y <= horizon * 0.7) and ANSI.BG_SKY_MID or ANSI.BG_SKY_BOT)
+                     (
+                         (y <= horizon * 0.7) and ANSI.BG_SKY_MID
+                             or ANSI.BG_SKY_BOT
+                     )
       
       -- Add background mountain silhouettes and sun
       local row_chars = {}
@@ -479,31 +501,50 @@ local function run_game(is_test_mode)
 
     -- Initialize road lines with default grass
     for y = horizon + 1, height - 2 do
-      lines[y] = { grass = ANSI.BG_GRASS_D, road = ANSI.BG_ROAD_D, rumble = ANSI.BG_RUMBLE_W,
+      lines[y] = {
+          grass = ANSI.BG_GRASS_D,
+          road = ANSI.BG_ROAD_D,
+          rumble = ANSI.BG_RUMBLE_W,
                    lane = false, x = math.floor(width / 2), w = 0 }
     end
 
     for n = 1, DRAW_DISTANCE do
       local seg_idx = ((start_pos + n - 1) % #segments) + 1
       local seg = segments[seg_idx]
-      local loop_offset = math.floor((start_pos + n - 1) / #segments) * track_length
+      local loop_offset = math.floor(
+          (start_pos + n - 1) / #segments
+      ) * track_length
 
-      project(seg.p1, camX, camH, playerZ - loop_offset, CAMERA_DEPTH, width, height, ROAD_WIDTH)
-      project(seg.p2, camX, camH, playerZ - loop_offset, CAMERA_DEPTH, width, height, ROAD_WIDTH)
+      project(
+          seg.p1, camX, camH, playerZ - loop_offset, CAMERA_DEPTH, width,
+          height, ROAD_WIDTH
+      )
+      project(
+          seg.p2, camX, camH, playerZ - loop_offset, CAMERA_DEPTH, width,
+          height, ROAD_WIDTH
+      )
 
-      if seg.p1.camera.z > 0 and seg.p2.screen.y < maxy and seg.p2.screen.y > horizon then
+      if seg.p1.camera.z > 0
+          and seg.p2.screen.y < maxy
+          and seg.p2.screen.y > horizon then
         local sy = seg.p2.screen.y
         if sy > horizon and sy <= height - 2 then
-          local is_rumble_stripe = (math.floor(seg_idx / RUMBLE_LENGTH) % 2 == 0)
-          local is_grass_stripe  = (math.floor(seg_idx / (RUMBLE_LENGTH * 2)) % 2 == 0)
+          local is_rumble_stripe = (
+              math.floor(seg_idx / RUMBLE_LENGTH) % 2 == 0
+          )
+          local is_grass_stripe  = (
+              math.floor(seg_idx / (RUMBLE_LENGTH * 2)) % 2 == 0
+          )
           
           local rdata = lines[sy]
           if type(rdata) == "table" then
             rdata.x = seg.p2.screen.x
             rdata.w = math.max(4, seg.p2.screen.w)
-            rdata.grass  = is_grass_stripe and ANSI.BG_GRASS_L or ANSI.BG_GRASS_D
+            rdata.grass  = is_grass_stripe and ANSI.BG_GRASS_L
+                or ANSI.BG_GRASS_D
             rdata.road   = is_rumble_stripe and ANSI.BG_ROAD_L or ANSI.BG_ROAD_D
-            rdata.rumble = is_rumble_stripe and ANSI.BG_RUMBLE_R or ANSI.BG_RUMBLE_W
+            rdata.rumble = is_rumble_stripe and ANSI.BG_RUMBLE_R
+                or ANSI.BG_RUMBLE_W
             rdata.lane   = is_rumble_stripe
           end
         end
@@ -524,8 +565,15 @@ local function run_game(is_test_mode)
         local left_grass_len  = math.max(0, r1 - 1)
         local left_curb_len   = math.min(curb_w, width - left_grass_len)
         local road_inner_len  = math.max(0, (r2 - r1) - (2 * curb_w))
-        local right_curb_len  = math.min(curb_w, width - left_grass_len - left_curb_len - road_inner_len)
-        local right_grass_len = math.max(0, width - (left_grass_len + left_curb_len + road_inner_len + right_curb_len))
+        local right_curb_len  = math.min(
+            curb_w, width - left_grass_len - left_curb_len - road_inner_len
+        )
+        local right_grass_len = math.max(
+            0,
+            width - (
+                left_grass_len + left_curb_len + road_inner_len + right_curb_len
+            )
+        )
 
         local row_str = r.grass .. string.rep(" ", left_grass_len) ..
                         r.rumble .. string.rep(" ", left_curb_len) ..
@@ -554,14 +602,20 @@ local function run_game(is_test_mode)
       if rel_z < 0 then rel_z = rel_z + track_length end
       if rel_z > 50 and rel_z < (DRAW_DISTANCE * SEGMENT_LENGTH * 0.6) then
         local scale = CAMERA_DEPTH / rel_z
-        local sx = math.floor((width / 2) + (scale * (car.offset * ROAD_WIDTH - camX) * width / 2))
+        local sx = math.floor(
+            (width / 2) + (scale * (car.offset * ROAD_WIDTH - camX) * width / 2)
+        )
         local sy = math.floor((height / 2) - (scale * (0 - camH) * height / 2))
-        if sy > horizon + 1 and sy < height - 5 and sx >= 4 and sx <= width - 6 then
+        if sy > horizon + 1
+            and sy < height - 5
+            and sx >= 4
+            and sx <= width - 6 then
           local old_line = lines[sy] or ""
           -- Simple car representation
           local car_txt = ANSI.FG_CYAN .. ANSI.BOLD .. car.model .. ANSI.RESET
           if #old_line > 0 then
-            lines[sy] = string.sub(old_line, 1, math.max(1, sx - 2)) .. car_txt .. string.sub(old_line, sx + 2)
+            lines[sy] = string.sub(old_line, 1, math.max(1, sx - 2)) .. car_txt
+                .. string.sub(old_line, sx + 2)
           end
         end
       end
@@ -578,19 +632,30 @@ local function run_game(is_test_mode)
       local cy = car_y_start + idx - 1
       if cy >= 1 and cy <= height - 2 then
         local line_prefix = string.rep(" ", math.max(0, car_x_center))
-        lines[cy] = "\27[" .. cy .. ";1H" .. line_prefix .. ANSI.FG_RED .. ANSI.BOLD .. sprite_row .. ANSI.RESET
+        lines[cy] = "\27[" .. cy .. ";1H" .. line_prefix .. ANSI.FG_RED
+            .. ANSI.BOLD .. sprite_row .. ANSI.RESET
       end
     end
 
     -- (E) Top Title & HUD Bar
-    local lap_str = string.format(" LAP: %d/%d ", math.min(lap, total_laps), total_laps)
+    local lap_str = string.format(
+        " LAP: %d/%d ", math.min(lap, total_laps), total_laps
+    )
     local time_str = string.format(" TIME: %05.2fs ", lap_time)
     local speed_str = string.format(" SPEED: %3d MPH ", math.floor(speed))
     local fps_str = string.format(" %2.0f FPS ", fps)
 
     local hud_top = ANSI.BG_SKY_TOP .. ANSI.FG_WHITE .. ANSI.BOLD ..
                     " 🏎️  OUTRUN TERMINAL " ..
-                    string.rep(" ", math.max(2, width - 24 - #lap_str - #time_str - #speed_str - #fps_str)) ..
+                    string.rep(
+                        " ",
+                        math.max(
+                            2,
+                            width - 24 - #lap_str - #time_str - #speed_str
+                                - #fps_str
+                        )
+                    )
+                        ..
                     ANSI.FG_CYAN .. lap_str ..
                     ANSI.FG_YELLOW .. time_str ..
                     ANSI.FG_GREEN .. speed_str ..
@@ -599,16 +664,26 @@ local function run_game(is_test_mode)
 
     -- (F) Bottom Dashboard & Telemetry Bar
     local rpm_blocks = math.floor((speed / maxSpeed) * 16)
-    local rpm_bar = ANSI.FG_RED .. string.rep("|", rpm_blocks) .. ANSI.FG_DARK .. string.rep(".", 16 - rpm_blocks) .. ANSI.RESET
+    local rpm_bar = ANSI.FG_RED .. string.rep("|", rpm_blocks) .. ANSI.FG_DARK
+        .. string.rep(".", 16 - rpm_blocks) .. ANSI.RESET
 
-    local progress_pct = math.min(1.0, (playerZ + (lap - 1) * track_length) / (total_laps * track_length))
+    local progress_pct = math.min(
+        1.0, (playerZ + (lap - 1) * track_length) / (total_laps * track_length)
+    )
     local prog_blocks = math.floor(progress_pct * 12)
-    local prog_bar = ANSI.FG_CYAN .. string.rep("=", prog_blocks) .. ">" .. ANSI.FG_DARK .. string.rep(".", math.max(0, 11 - prog_blocks)) .. ANSI.RESET
+    local prog_bar = ANSI.FG_CYAN .. string.rep("=", prog_blocks) .. ">"
+        .. ANSI.FG_DARK .. string.rep(".", math.max(0, 11 - prog_blocks))
+        .. ANSI.RESET
 
-    local hud_bot1 = ANSI.FG_WHITE .. ANSI.DIM .. " CONTROLS: [A/D] or [←/→] Steer | [W/S] or [↑/↓] Gas/Brake | [Q] Quit" .. ANSI.RESET
+    local hud_bot1 = ANSI.FG_WHITE .. ANSI.DIM
+        .. " CONTROLS: [A/D] or [←/→] Steer | [W/S] or [↑/↓] Gas/Brake | [Q] Quit"
+        .. ANSI.RESET
     local hud_bot2 = string.format(" RPM: [%s]  TRACK: [%s] %2d%%  BEST: %s",
-                                   rpm_bar, prog_bar, math.floor(progress_pct * 100),
-                                   best_time < 900 and string.format("%05.2fs", best_time) or "--:--")
+                                   rpm_bar, prog_bar,
+                                   math.floor(progress_pct * 100),
+                                   best_time < 900
+                                       and string.format("%05.2fs", best_time)
+                                       or "--:--")
     lines[height - 1] = ANSI.FG_WHITE .. hud_bot1 .. ANSI.RESET
     lines[height]     = ANSI.FG_WHITE .. ANSI.BOLD .. hud_bot2 .. ANSI.RESET
 
@@ -646,11 +721,17 @@ end)
 restore_terminal()
 
 if not ok then
-  io.stderr:write("Error during game execution: " .. tostring(res_or_err) .. "\n")
+  io.stderr:write(
+      "Error during game execution: " .. tostring(res_or_err) .. "\n"
+  )
   os.exit(1)
 end
 
 if is_test then
   print("✓ Test execution completed successfully!")
-  print(string.format("  Laps simulated: %d, Engine status: OK", res_or_err.laps_completed))
+  print(
+      string.format(
+          "  Laps simulated: %d, Engine status: OK", res_or_err.laps_completed
+      )
+  )
 end

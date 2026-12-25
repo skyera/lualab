@@ -26,13 +26,24 @@ do
 
     -- Callable class syntax (__call)
     local a2 = Account(2500, "ACC-CALL-01")
-    check(a2:get_balance() == 2500, "Account callable syntax initializes balance")
+    check(
+        a2:get_balance() == 2500, "Account callable syntax initializes balance"
+    )
     check(a2.id == "ACC-CALL-01", "Account callable syntax forwards arguments")
 
     local s2 = SavingAccount(1200, 0.08, 300, "SAV-CALL-01")
-    check(s2:get_balance() == 1200, "SavingAccount callable syntax initializes balance")
-    check(s2.overdraft_limit == 300, "SavingAccount callable syntax forwards overdraft_limit")
-    check(s2.id == "SAV-CALL-01", "SavingAccount callable syntax forwards custom id")
+    check(
+        s2:get_balance() == 1200,
+        "SavingAccount callable syntax initializes balance"
+    )
+    check(
+        s2.overdraft_limit == 300,
+        "SavingAccount callable syntax forwards overdraft_limit"
+    )
+    check(
+        s2.id == "SAV-CALL-01",
+        "SavingAccount callable syntax forwards custom id"
+    )
 end
 
 -- Test 2: Deposit & Input Validation
@@ -40,10 +51,16 @@ print("\nTest 2: Deposit & Input Validation")
 do
     local a = Account:new(500)
     local ok1, bal1 = a:deposit(250)
-    check(ok1 == true and bal1 == 750 and a:get_balance() == 750, "Deposit $250 increases balance to $750")
+    check(
+        ok1 == true and bal1 == 750 and a:get_balance() == 750,
+        "Deposit $250 increases balance to $750"
+    )
 
     local ok_neg, err_neg = a:deposit(-50)
-    check(ok_neg == false and a:get_balance() == 750, "Negative deposit rejected without modifying balance")
+    check(
+        ok_neg == false and a:get_balance() == 750,
+        "Negative deposit rejected without modifying balance"
+    )
 
     local ok_zero, _ = a:deposit(0)
     check(ok_zero == false, "Zero deposit rejected")
@@ -61,8 +78,13 @@ do
 
     local ok_over, err_over = a:withdraw(400)
     check(ok_over == false, "Overdraft rejected on base Account")
-    check(a:get_balance() == 300, "Balance remains $300 after rejected withdrawal")
-    check(type(err_over) == "string", "Returns informative error message on failure")
+    check(
+        a:get_balance() == 300, "Balance remains $300 after rejected withdrawal"
+    )
+    check(
+        type(err_over) == "string",
+        "Returns informative error message on failure"
+    )
 end
 
 -- Test 4: Inter-Account Transfer (Atomic Messaging)
@@ -78,7 +100,10 @@ do
 
     local ok_fail, _ = src:transfer(9000, dst)
     check(ok_fail == false, "Transfer fails on insufficient funds")
-    check(src:get_balance() == 600 and dst:get_balance() == 600, "Neither account modified on failed transfer")
+    check(
+        src:get_balance() == 600 and dst:get_balance() == 600,
+        "Neither account modified on failed transfer"
+    )
 
     local ok_bad, _ = src:transfer(100, {})
     check(ok_bad == false, "Transfer rejected when target lacks deposit method")
@@ -89,7 +114,9 @@ print("\nTest 5: Metamethod __tostring")
 do
     local a = Account:new(1234.50, "ACC-TEST")
     local str = tostring(a)
-    check(str:find("Account%(ACC%-TEST") ~= nil, "__tostring outputs account ID")
+    check(
+        str:find("Account%(ACC%-TEST") ~= nil, "__tostring outputs account ID"
+    )
     check(str:find("1234%.50") ~= nil, "__tostring outputs formatted balance")
 end
 
@@ -102,7 +129,10 @@ do
 
     -- Verify inherited deposit method works on SavingAccount
     s:deposit(500)
-    check(s:get_balance() == 1500, "Inherited deposit method works on SavingAccount")
+    check(
+        s:get_balance() == 1500,
+        "Inherited deposit method works on SavingAccount"
+    )
 
     local accrued = s:accure_interest()
     check(accrued == 150, "Accrued 10% interest equals $150")
@@ -123,7 +153,10 @@ do
     check(s:get_balance() == -200, "Balance unchanged after rejected overdraft")
 
     local s_str = tostring(s)
-    check(s_str:find("SavingAccount") ~= nil and s_str:find("limit:") ~= nil, "SavingAccount __tostring includes overdraft limit")
+    check(
+        s_str:find("SavingAccount") ~= nil and s_str:find("limit:") ~= nil,
+        "SavingAccount __tostring includes overdraft limit"
+    )
 end
 
 -- Test 8: Metamethods __eq and __lt (Equality & Sorting)
@@ -141,9 +174,15 @@ do
 
     local list = { a2, a1, a3 }
     table.sort(list)
-    check(list[1].balance == 100, "Sorted 1st element has lowest balance ($100)")
-    check(list[2].balance == 300, "Sorted 2nd element has middle balance ($300)")
-    check(list[3].balance == 500, "Sorted 3rd element has highest balance ($500)")
+    check(
+        list[1].balance == 100, "Sorted 1st element has lowest balance ($100)"
+    )
+    check(
+        list[2].balance == 300, "Sorted 2nd element has middle balance ($300)"
+    )
+    check(
+        list[3].balance == 500, "Sorted 3rd element has highest balance ($500)"
+    )
 
     local s1 = SavingAccount(200, 0.05, 100, "SAV-SAME")
     local s2 = SavingAccount(800, 0.05, 100, "SAV-SAME")
@@ -170,7 +209,8 @@ do
 
     local bad_globals = {}
     for line in p_bc:lines() do
-        local g = line:match('GGET%s+%d+%s+%d+%s+;%s+"([^"]+)"') or line:match('GSET%s+%d+%s+%d+%s+;%s+"([^"]+)"')
+        local g = line:match('GGET%s+%d+%s+%d+%s+;%s+"([^"]+)"')
+            or line:match('GSET%s+%d+%s+%d+%s+;%s+"([^"]+)"')
         if g and not std_globals[g] then
             bad_globals[g] = (bad_globals[g] or 0) + 1
         end
@@ -181,9 +221,17 @@ do
     for k, v in pairs(bad_globals) do
         bad_list[#bad_list + 1] = string.format("%s (%d)", k, v)
     end
-    check(#bad_list == 0, "Zero undeclared global access in oop_account.lua: " .. table.concat(bad_list, ","))
+    check(
+        #bad_list == 0,
+        "Zero undeclared global access in oop_account.lua: "
+            .. table.concat(bad_list, ",")
+    )
 end
 
 -- Summary
-print(string.format("All tests completed: %d / %d passed", tests_passed, tests_run))
+print(
+    string.format(
+        "All tests completed: %d / %d passed", tests_passed, tests_run
+    )
+)
 

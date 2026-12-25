@@ -6,53 +6,199 @@
 ]]
 
 local test_suites = {
-    { file = "test_ffi_duplicates.lua", description = "FFI read-only duplicate-file finder" },
-    { file = "test_ffi_duplicates_tui.lua", description = "Duplicate finder TUI rendering and input" },
-    { file = "test_ffi_suite.lua", description = "LuaJIT FFI Structs & C Binding Suite" },
-    { file = "test_gallery_portrait.lua", description = "Procedural Portrait Gallery & HTML Exporter" },
-    { file = "test_ffi_log_explorer.lua", description = "Windows/Linux Log Explorer Suite" },
-    { file = "test_pix.lua", description = "pix — Terminal Gallery Image Viewer" },
-    { file = "test_pix_video_viewport.lua", description = "pix — Video viewport transition rendering" },
-    { file = "test_ffi_3d_viewer.lua", description = "FFI 3D Wireframe/Lambertian Software Renderer" },
-    { file = "test_ffi_fractal_explorer.lua", description = "FFI Multi-Fractal Interactive Renderer" },
-    { file = "test_ffi_image_filter_studio.lua", description = "FFI Image Filter & Convolution Studio" },
-    { file = "test_todo_tui.lua", description = "LuaJIT FFI Todo TUI Application Suite" },
-    { file = "test_ffi_system_info.lua", description = "FFI System Diagnostics & Hardware Suite" },
+    {
+        file = "test_ffi_duplicates.lua",
+        description = "FFI read-only duplicate-file finder"
+    },
+    {
+        file = "test_ffi_duplicates_tui.lua",
+        description = "Duplicate finder TUI rendering and input"
+    },
+    {
+        file = "test_ffi_suite.lua",
+        description = "LuaJIT FFI Structs & C Binding Suite"
+    },
+    {
+        file = "test_gallery_portrait.lua",
+        description = "Procedural Portrait Gallery & HTML Exporter"
+    },
+    {
+        file = "test_ffi_log_explorer.lua",
+        description = "Windows/Linux Log Explorer Suite"
+    },
+    {
+        file = "test_pix.lua",
+        description = "pix — Terminal Gallery Image Viewer"
+    },
+    {
+        file = "test_pix_video_viewport.lua",
+        description = "pix — Video viewport transition rendering"
+    },
+    {
+        file = "test_ffi_3d_viewer.lua",
+        description = "FFI 3D Wireframe/Lambertian Software Renderer"
+    },
+    {
+        file = "test_ffi_fractal_explorer.lua",
+        description = "FFI Multi-Fractal Interactive Renderer"
+    },
+    {
+        file = "test_ffi_image_filter_studio.lua",
+        description = "FFI Image Filter & Convolution Studio"
+    },
+    {
+        file = "test_todo_tui.lua",
+        description = "LuaJIT FFI Todo TUI Application Suite"
+    },
+    {
+        file = "test_ffi_system_info.lua",
+        description = "FFI System Diagnostics & Hardware Suite"
+    },
     { file = "test_ffi_tetris.lua", description = "LuaJIT FFI Tetris Suite" },
-    { file = "test_ffi_chinese_chess.lua", description = "LuaJIT FFI Chinese Chess (Xiangqi) Engine & Rules Suite" },
-    { file = "test_ffi_chip8.lua", description = "LuaJIT FFI Retro Chip-8 CPU Emulator & VM Suite" },
-    { file = "test_ffi_falling_sand.lua", description = "LuaJIT FFI Falling Sand & Cellular Physics Suite" },
-    { file = "test_ffi_verlet_cloth.lua", description = "LuaJIT FFI Verlet Cloth & Rope Physics Suite" },
-    { file = "test_ffi_demoscene_studio.lua", description = "LuaJIT FFI 1990s Demoscene Effects Studio Suite" },
-    { file = "test_ffi_wolf3d_raycaster.lua", description = "LuaJIT FFI 1990s Wolfenstein 3D Raycasting Engine Suite" },
-    { file = "test_ffi_game_2048.lua", description = "LuaJIT FFI 2048 Sliding Puzzle & Expectimax AI Suite" },
-    { file = "test_ffi_asteroids.lua", description = "LuaJIT FFI Terminal Asteroids Suite" },
-    { file = "test_ffi_breakout.lua", description = "LuaJIT FFI Breakout Terminal Arcade Suite" },
-    { file = "test_ffi_racer.lua", description = "LuaJIT FFI Turbo Circuit Top-Down ASCII Racing Suite" },
-    { file = "test_ffi_image_defect_detector.lua", description = "LuaJIT FFI Optical Defect Inspection & Image Diff Suite" },
-    { file = "test_ffi_wafer_d2d_inspector.lua", description = "Semiconductor 300mm Wafer Die-to-Die (D2D) Inspector Suite" },
-    { file = "test_luatop.lua", description = "luatop — LuaJIT FFI Real-Time System & Hardware Monitor Suite" },
-    { file = "test_hwinfo_tui.lua", description = "hwinfo_tui — Tabbed Hardware Inventory TUI Suite" },
-    { file = "test_termkit.lua", description = "termkit — Shared POSIX Terminal Toolkit Suite" },
-    { file = "test_weblite.lua", description = "weblite — Vim-Driven Terminal Web Browser Suite" },
-    { file = "test_lumina.lua", description = "lumina — Miller Columns File Manager Suite" },
-    { file = "test_mdview.lua", description = "mdview — Terminal Markdown Viewer & Image Suite" },
-    { file = "test_mdview_gui.lua", description = "mdview — Win32 GUI Tree and Renderer Suite" },
-    { file = "test_ffi_thumbnailer.lua", description = "ffi_thumbnailer — TUI Image Thumbnail Browser Suite" },
-    { file = "test_ffi_midi_keyboard.lua", description = "ffi_midi_keyboard — Real-time Synthesizer & Piano Suite" },
-    { file = "test_ffi_elf_inspector.lua", description = "ffi_elf_inspector — Linux ELF Binary Analyzer & Symbol Disassembler Suite" },
-    { file = "test_ffi_binscope.lua", description = "ffi_binscope — Unknown-Binary Structure Explorer Suite" },
-    { file = "test_ffi_ssh_tunnel.lua", description = "ffi_ssh_tunnel — SSH Tunnel & ProxyJump Manager Suite" },
-    { file = "test_codefind.lua", description = "codefind — Local Code & Document Full-Text Search Engine Suite" },
-    { file = "test_ffi_dict.lua", description = "ffi_dict — Offline Vocabulary Trainer & SM-2 Dictionary Suite" },
-    { file = "test_person.lua", description = "person — Metatable OOP Class, Validation & Inheritance Suite" },
-    { file = "test_ffi_enigma.lua", description = "ffi_enigma — WWII Enigma Cipher Machine & Rotor Stepping Suite" },
-    { file = "test_lan_dashboard.lua", description = "lan_dashboard — High-Performance LAN Device Radar & Web Dashboard Suite" },
-    { file = "test_lan_inventory.lua", description = "LAN inventory persistence and scan merging" },
-    { file = "test_lan_inventory_features.lua", description = "LAN change timeline, trust, and tags" },
-    { file = "test_lan_ports.lua", description = "Complete TCP port range parsing" },
-    { file = "test_lan_scan_job.lua", description = "LAN background scan worker lifecycle" },
-    { file = "test_imgproc.lua", description = "imgproc - PPM gradient writer and error paths" },
+    {
+        file = "test_ffi_chinese_chess.lua",
+        description = "LuaJIT FFI Chinese Chess (Xiangqi) Engine & Rules Suite"
+    },
+    {
+        file = "test_ffi_chip8.lua",
+        description = "LuaJIT FFI Retro Chip-8 CPU Emulator & VM Suite"
+    },
+    {
+        file = "test_ffi_falling_sand.lua",
+        description = "LuaJIT FFI Falling Sand & Cellular Physics Suite"
+    },
+    {
+        file = "test_ffi_verlet_cloth.lua",
+        description = "LuaJIT FFI Verlet Cloth & Rope Physics Suite"
+    },
+    {
+        file = "test_ffi_demoscene_studio.lua",
+        description = "LuaJIT FFI 1990s Demoscene Effects Studio Suite"
+    },
+    {
+        file = "test_ffi_wolf3d_raycaster.lua",
+        description = "LuaJIT FFI 1990s Wolfenstein 3D Raycasting Engine Suite"
+    },
+    {
+        file = "test_ffi_game_2048.lua",
+        description = "LuaJIT FFI 2048 Sliding Puzzle & Expectimax AI Suite"
+    },
+    {
+        file = "test_ffi_asteroids.lua",
+        description = "LuaJIT FFI Terminal Asteroids Suite"
+    },
+    {
+        file = "test_ffi_breakout.lua",
+        description = "LuaJIT FFI Breakout Terminal Arcade Suite"
+    },
+    {
+        file = "test_ffi_racer.lua",
+        description = "LuaJIT FFI Turbo Circuit Top-Down ASCII Racing Suite"
+    },
+    {
+        file = "test_ffi_image_defect_detector.lua",
+        description = "LuaJIT FFI Optical Defect Inspection & Image Diff Suite"
+    },
+    {
+        file = "test_ffi_wafer_d2d_inspector.lua",
+        description =
+            "Semiconductor 300mm Wafer Die-to-Die (D2D) Inspector Suite"
+    },
+    {
+        file = "test_luatop.lua",
+        description =
+            "luatop — LuaJIT FFI Real-Time System & Hardware Monitor Suite"
+    },
+    {
+        file = "test_hwinfo_tui.lua",
+        description = "hwinfo_tui — Tabbed Hardware Inventory TUI Suite"
+    },
+    {
+        file = "test_termkit.lua",
+        description = "termkit — Shared POSIX Terminal Toolkit Suite"
+    },
+    {
+        file = "test_weblite.lua",
+        description = "weblite — Vim-Driven Terminal Web Browser Suite"
+    },
+    {
+        file = "test_lumina.lua",
+        description = "lumina — Miller Columns File Manager Suite"
+    },
+    {
+        file = "test_mdview.lua",
+        description = "mdview — Terminal Markdown Viewer & Image Suite"
+    },
+    {
+        file = "test_mdview_gui.lua",
+        description = "mdview — Win32 GUI Tree and Renderer Suite"
+    },
+    {
+        file = "test_ffi_thumbnailer.lua",
+        description = "ffi_thumbnailer — TUI Image Thumbnail Browser Suite"
+    },
+    {
+        file = "test_ffi_midi_keyboard.lua",
+        description = "ffi_midi_keyboard — Real-time Synthesizer & Piano Suite"
+    },
+    {
+        file = "test_ffi_elf_inspector.lua",
+        description =
+            "ffi_elf_inspector — Linux ELF Binary Analyzer & Symbol Disassembler Suite"
+    },
+    {
+        file = "test_ffi_binscope.lua",
+        description = "ffi_binscope — Unknown-Binary Structure Explorer Suite"
+    },
+    {
+        file = "test_ffi_ssh_tunnel.lua",
+        description = "ffi_ssh_tunnel — SSH Tunnel & ProxyJump Manager Suite"
+    },
+    {
+        file = "test_codefind.lua",
+        description =
+            "codefind — Local Code & Document Full-Text Search Engine Suite"
+    },
+    {
+        file = "test_ffi_dict.lua",
+        description =
+            "ffi_dict — Offline Vocabulary Trainer & SM-2 Dictionary Suite"
+    },
+    {
+        file = "test_person.lua",
+        description =
+            "person — Metatable OOP Class, Validation & Inheritance Suite"
+    },
+    {
+        file = "test_ffi_enigma.lua",
+        description =
+            "ffi_enigma — WWII Enigma Cipher Machine & Rotor Stepping Suite"
+    },
+    {
+        file = "test_lan_dashboard.lua",
+        description =
+            "lan_dashboard — High-Performance LAN Device Radar & Web Dashboard Suite"
+    },
+    {
+        file = "test_lan_inventory.lua",
+        description = "LAN inventory persistence and scan merging"
+    },
+    {
+        file = "test_lan_inventory_features.lua",
+        description = "LAN change timeline, trust, and tags"
+    },
+    {
+        file = "test_lan_ports.lua",
+        description = "Complete TCP port range parsing"
+    },
+    {
+        file = "test_lan_scan_job.lua",
+        description = "LAN background scan worker lifecycle"
+    },
+    {
+        file = "test_imgproc.lua",
+        description = "imgproc - PPM gradient writer and error paths"
+    },
     { file = "test_luadbg.lua", description = "luadbg - debugger wrapper" },
     { file = "test_luadbg_tui.lua", description = "luadbg --tui rendering" },
     { file = "test_oop_todo.lua", description = "oop_todo index lookup" },
@@ -109,10 +255,17 @@ local failed_suites = {}
 local t_start_total = os.clock()
 
 for idx, suite in ipairs(test_suites) do
-    io.write(string.format("[%d/%d] Running %-32s (%s)...\n", idx, total_suites, suite.file, suite.description))
+    io.write(
+        string.format(
+            "[%d/%d] Running %-32s (%s)...\n",
+            idx, total_suites, suite.file, suite.description
+        )
+    )
     local t_start = os.clock()
     local tmpfile = "_test_suite_" .. idx .. ".tmp"
-    local cmd = string.format('"%s" %s > %s 2>&1', luajit_bin, suite.file, tmpfile)
+    local cmd = string.format(
+        '"%s" %s > %s 2>&1', luajit_bin, suite.file, tmpfile
+    )
     local ret = os.execute(cmd)
 
     local f = io.open(tmpfile, "r")
@@ -125,11 +278,20 @@ for idx, suite in ipairs(test_suites) do
 
     if is_ok then
         passed_suites = passed_suites + 1
-        print(string.format("      \27[32m✔ SUITE PASSED\27[0m (%.2fs)\n", elapsed))
+        print(
+            string.format(
+                "      \27[32m✔ SUITE PASSED\27[0m (%.2fs)\n", elapsed
+            )
+        )
     else
         local exit_code = (type(ret) == "number") and ret or 1
         table.insert(failed_suites, { file = suite.file, output = output })
-        print(string.format("      \27[31m✘ SUITE FAILED\27[0m (exit code: %s, %.2fs)\n", tostring(exit_code), elapsed))
+        print(
+            string.format(
+                "      \27[31m✘ SUITE FAILED\27[0m (exit code: %s, %.2fs)\n",
+                tostring(exit_code), elapsed
+            )
+        )
         print("      --- Failure Output ---")
         for line in output:gmatch("[^\r\n]+") do
             print("      " .. line)
@@ -140,7 +302,12 @@ end
 
 local total_time = os.clock() - t_start_total
 print("=================================================================")
-print(string.format("SUMMARY: %d / %d suites passed (Total time: %.2fs)", passed_suites, total_suites, total_time))
+print(
+    string.format(
+        "SUMMARY: %d / %d suites passed (Total time: %.2fs)",
+        passed_suites, total_suites, total_time
+    )
+)
 if #failed_suites == 0 then
     print("\27[1;32mALL TEST SUITES PASSED SUCCESSFULLY!\27[0m")
     print("=================================================================")

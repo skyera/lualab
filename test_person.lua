@@ -39,13 +39,16 @@ end
 local function assert_eq(actual, expected, msg)
     if actual ~= expected then
         error(string.format("%s: expected '%s', got '%s'",
-              msg or "Assertion failed", tostring(expected), tostring(actual)), 2)
+              msg or "Assertion failed", tostring(expected), tostring(actual)),
+              2)
     end
 end
 
 local function assert_error(fn, msg)
     local ok = pcall(fn)
-    assert_false(ok, msg or "Assertion failed: expected the call to raise an error")
+    assert_false(
+        ok, msg or "Assertion failed: expected the call to raise an error"
+    )
 end
 
 print("================================================================================")
@@ -75,23 +78,36 @@ TestRunner.describe("Construction", function()
     end)
 
     TestRunner.it("new() rejects a non-string name", function()
-        assert_error(function() Person.new(42, 1990) end, "should reject a number name")
+        assert_error(
+            function() Person.new(42, 1990) end, "should reject a number name"
+        )
     end)
 
     TestRunner.it("new() rejects an empty name", function()
-        assert_error(function() Person.new("", 1990) end, "should reject an empty name")
+        assert_error(
+            function() Person.new("", 1990) end, "should reject an empty name"
+        )
     end)
 
     TestRunner.it("new() rejects a non-number birth_year", function()
-        assert_error(function() Person.new("Alice", "1990") end, "should reject a string year")
+        assert_error(
+            function() Person.new("Alice", "1990") end,
+            "should reject a string year"
+        )
     end)
 
     TestRunner.it("new() rejects a fractional birth_year", function()
-        assert_error(function() Person.new("Alice", 1990.5) end, "should reject a fractional year")
+        assert_error(
+            function() Person.new("Alice", 1990.5) end,
+            "should reject a fractional year"
+        )
     end)
 
     TestRunner.it("new() rejects a future birth_year", function()
-        assert_error(function() Person.new("Time", 3000) end, "should reject a future year")
+        assert_error(
+            function() Person.new("Time", 3000) end,
+            "should reject a future year"
+        )
     end)
 end)
 
@@ -111,20 +127,33 @@ TestRunner.describe("Behavior", function()
 
     TestRunner.it("is_adult() flips at 18", function()
         local this_year = tonumber(os.date("%Y"))
-        assert_false(Person.new("Kid", this_year - 10):is_adult(), "10yo is not an adult")
-        assert_true(Person.new("Grown", this_year - 18):is_adult(), "18yo is an adult")
+        assert_false(
+            Person.new("Kid", this_year - 10):is_adult(), "10yo is not an adult"
+        )
+        assert_true(
+            Person.new("Grown", this_year - 18):is_adult(), "18yo is an adult"
+        )
     end)
 
     TestRunner.it("greet() includes the name and age", function()
         local p = Person.new("Alice", 1990)
         local msg = p:greet()
-        assert_true(msg:find("Alice", 1, true) ~= nil, "greeting should contain the name")
-        assert_true(msg:find("Hello", 1, true) ~= nil, "greeting should default to Hello")
+        assert_true(
+            msg:find("Alice", 1, true) ~= nil,
+            "greeting should contain the name"
+        )
+        assert_true(
+            msg:find("Hello", 1, true) ~= nil,
+            "greeting should default to Hello"
+        )
     end)
 
     TestRunner.it("greet() accepts a custom salutation", function()
         local msg = Person.new("Alice", 1990):greet("Hi")
-        assert_true(msg:find("Hi,", 1, true) ~= nil, "greeting should use the custom salutation")
+        assert_true(
+            msg:find("Hi,", 1, true) ~= nil,
+            "greeting should use the custom salutation"
+        )
     end)
 
     TestRunner.it("set_email() updates and validates", function()
@@ -133,7 +162,9 @@ TestRunner.describe("Behavior", function()
         assert_eq(p.email, "bob@example.com", "email set")
         p:set_email(nil)
         assert_eq(p.email, nil, "email cleared")
-        assert_error(function() p:set_email(99) end, "should reject a non-string email")
+        assert_error(
+            function() p:set_email(99) end, "should reject a non-string email"
+        )
     end)
 end)
 
@@ -141,7 +172,9 @@ end)
 TestRunner.describe("OOP dispatch", function()
     TestRunner.it("methods resolve through __index", function()
         local p = Person.new("Alice", 1990)
-        assert_eq(type(p.greet), "function", "p.greet should be the class method")
+        assert_eq(
+            type(p.greet), "function", "p.greet should be the class method"
+        )
         assert_eq(p.greet, Person.greet, "instance method is the class method")
     end)
 
@@ -155,7 +188,8 @@ TestRunner.describe("OOP dispatch", function()
         assert_false(rawequal(a, b), "should be two distinct objects")
     end)
 
-    TestRunner.it("instances get private state, not shared class state", function()
+    TestRunner.it(
+        "instances get private state, not shared class state", function()
         local a = Person.new("Alice", 1990)
         local b = Person.new("Bob", 1990)
         a.name = "Changed"
@@ -172,7 +206,9 @@ end)
 --------------------------------------------------------------------------------
 TestRunner.describe("Identity & comparison", function()
     TestRunner.it("Person.is_person() recognizes instances", function()
-        assert_true(Person.is_person(Person.new("Alice", 1990)), "instance is a Person")
+        assert_true(
+            Person.is_person(Person.new("Alice", 1990)), "instance is a Person"
+        )
         assert_false(Person.is_person({ name = "Alice" }), "plain table is not")
         assert_false(Person.is_person("Alice"), "string is not")
     end)
@@ -200,8 +236,14 @@ TestRunner.describe("Identity & comparison", function()
         }
         table.sort(people)
         local names = {}
-        for i, p in ipairs(people) do names[i] = p.name .. "/" .. p.birth_year end
-        assert_eq(table.concat(names, ","), "Alice/1990,Alice/1980,Bob/1995,Carol/1992", "sort order")
+        for i, p in ipairs(people) do
+            names[i] = p.name .. "/" .. p.birth_year
+        end
+        assert_eq(
+            table.concat(names, ","),
+            "Alice/1990,Alice/1980,Bob/1995,Carol/1992",
+            "sort order"
+        )
     end)
 
     TestRunner.it("__le works for <= comparisons", function()
@@ -237,12 +279,17 @@ TestRunner.describe("Inheritance", function()
         local e = Employee("Carol", 1992, { role = "engineer" })
         assert_eq(e.role, "engineer", "subclass field")
         assert_true(e:get_age() >= 0, "inherited get_age must work")
-        assert_true(e:greet("Hello"):find("Carol", 1, true) ~= nil, "inherited greet must work")
+        assert_true(
+            e:greet("Hello"):find("Carol", 1, true) ~= nil,
+            "inherited greet must work"
+        )
     end)
 
     TestRunner.it("subclass constructor is wired up", function()
         local e = Employee("Dave", 1980)
-        assert_eq(getmetatable(e), Employee, "instance metatable is the subclass")
+        assert_eq(
+            getmetatable(e), Employee, "instance metatable is the subclass"
+        )
         assert_eq(e.role, "unknown", "role defaults")
     end)
 
@@ -250,7 +297,9 @@ TestRunner.describe("Inheritance", function()
         local p = Person.new("Alice", 1990)
         assert_eq(getmetatable(p), Person, "parent instances still use Person")
         assert_eq(p.role, nil, "parent instances have no subclass fields")
-        assert_eq(Employee.role, nil, "the class table itself is not an instance")
+        assert_eq(
+            Employee.role, nil, "the class table itself is not an instance"
+        )
     end)
 
     TestRunner.it("subclass overrides work polymorphically", function()
@@ -273,11 +322,16 @@ TestRunner.describe("Inheritance", function()
     end)
 
     TestRunner.it("class metatable __index exposes statics", function()
-        assert_eq(type(Person.extend), "function", "extend is reachable as a static")
-        assert_eq(type(Person.count), "function", "count is reachable as a static")
+        assert_eq(
+            type(Person.extend), "function", "extend is reachable as a static"
+        )
+        assert_eq(
+            type(Person.count), "function", "count is reachable as a static"
+        )
     end)
 
-    TestRunner.it("printing a class shows its name, not a table address", function()
+    TestRunner.it(
+        "printing a class shows its name, not a table address", function()
         assert_eq(tostring(Person), "class Person", "base class __tostring")
         assert_eq(tostring(Employee), "class Employee", "subclass __tostring")
     end)
@@ -298,7 +352,12 @@ TestRunner.describe("clone()", function()
 end)
 
 print("\n================================================================================")
-print(string.format("  TEST SUMMARY: %d passed, %d failed", TestRunner.passed, TestRunner.failed))
+print(
+    string.format(
+        "  TEST SUMMARY: %d passed, %d failed",
+        TestRunner.passed, TestRunner.failed
+    )
+)
 print("================================================================================")
 
 if TestRunner.failed > 0 then

@@ -40,7 +40,11 @@ local is_stdin_tty
 
 local function make_dir(dir_path)
     if is_windows then
-        os.execute(string.format('if not exist %q mkdir %q >nul 2>&1', dir_path, dir_path))
+        os.execute(
+            string.format(
+                'if not exist %q mkdir %q >nul 2>&1', dir_path, dir_path
+            )
+        )
     else
         os.execute(string.format('mkdir -p %q >/dev/null 2>&1', dir_path))
     end
@@ -101,7 +105,9 @@ if is_windows then
         local out_mode = ffi.new("uint32_t[1]")
         if ffi.C.GetConsoleMode(hOut, out_mode) ~= 0 then
             local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-            ffi.C.SetConsoleMode(hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            ffi.C.SetConsoleMode(
+                hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            )
         end
     end)
 
@@ -131,7 +137,10 @@ if is_windows then
 
         local ENABLE_LINE_INPUT = 0x0002
         local ENABLE_ECHO_INPUT = 0x0004
-        local new_mode = bit.band(orig_in_mode[0], bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT)))
+        local new_mode = bit.band(
+            orig_in_mode[0],
+            bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT))
+        )
         ffi.C.SetConsoleMode(hIn, new_mode)
         raw_mode_enabled = true
 
@@ -187,7 +196,8 @@ if is_windows then
         return nil
     end
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -241,7 +251,8 @@ ffi.cdef(posix_termios_cdef[[
 ]])
 
 
-    local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+    local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+        or 0x5413
     local STDIN_FILENO = 0
     local TCSANOW = 0
     local ICANON = 2
@@ -261,7 +272,9 @@ ffi.cdef(posix_termios_cdef[[
 
     get_terminal_size = function()
         local ws = ffi.new("struct winsize")
-        if ffi.C.ioctl(1, TIOCGWINSZ, ws) == 0 and ws.ws_col > 0 and ws.ws_row > 0 then
+        if ffi.C.ioctl(1, TIOCGWINSZ, ws) == 0
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
         return 80, 24
@@ -276,7 +289,9 @@ ffi.cdef(posix_termios_cdef[[
         ffi.C.tcgetattr(STDIN_FILENO, orig_termios)
         ffi.C.tcgetattr(STDIN_FILENO, raw_termios)
 
-        raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO)))
+        raw_termios.c_lflag = bit.band(
+            raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO))
+        )
         ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios)
         raw_mode_enabled = true
 
@@ -294,7 +309,9 @@ ffi.cdef(posix_termios_cdef[[
         end
     end
 
-    local pfd = ffi.new("struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 })
+    local pfd = ffi.new(
+        "struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 }
+    )
     local key_buf = ffi.new("char[16]")
 
     read_key = function(timeout_ms)
@@ -364,9 +381,15 @@ function Image:blend_pixel(x, y, r, g, b, alpha)
     if alpha >= 1.0 then self:set_pixel(x, y, r, g, b) return end
     if x >= 0 and x < self.width and y >= 0 and y < self.height then
         local p = self.pixels[y * self.width + x]
-        p.r = math.min(255, math.max(0, math.floor(p.r * (1 - alpha) + r * alpha)))
-        p.g = math.min(255, math.max(0, math.floor(p.g * (1 - alpha) + g * alpha)))
-        p.b = math.min(255, math.max(0, math.floor(p.b * (1 - alpha) + b * alpha)))
+        p.r = math.min(
+            255, math.max(0, math.floor(p.r * (1 - alpha) + r * alpha))
+        )
+        p.g = math.min(
+            255, math.max(0, math.floor(p.g * (1 - alpha) + g * alpha))
+        )
+        p.b = math.min(
+            255, math.max(0, math.floor(p.b * (1 - alpha) + b * alpha))
+        )
     end
 end
 
@@ -401,7 +424,8 @@ function Image:render_row_ansi(y_top)
     for x = 0, w - 1 do
         local top = self:get_pixel(x, y_top)
         local bot = (y_bot < self.height) and self:get_pixel(x, y_bot) or top
-        table.insert(line, string.format("\27[48;2;%d;%d;%dm\27[38;2;%d;%d;%dm▄",
+        table.insert(
+            line, string.format("\27[48;2;%d;%d;%dm\27[38;2;%d;%d;%dm▄",
             top.r, top.g, top.b,
             bot.r, bot.g, bot.b
         ))
@@ -477,8 +501,10 @@ function Image:save_png(png_path)
         cmd = string.format("magick %q %q 2>%s || ffmpeg -y -i %q %q 2>%s",
             ppm_temp, png_path, devnull, ppm_temp, png_path, devnull)
     else
-        cmd = string.format("convert %q %q 2>%s || magick %q %q 2>%s || ffmpeg -y -i %q %q 2>%s",
-            ppm_temp, png_path, devnull, ppm_temp, png_path, devnull, ppm_temp, png_path, devnull)
+        cmd = string.format(
+            "convert %q %q 2>%s || magick %q %q 2>%s || ffmpeg -y -i %q %q 2>%s",
+            ppm_temp, png_path, devnull, ppm_temp, png_path, devnull, ppm_temp,
+            png_path, devnull)
     end
     local ret = os.execute(cmd)
     os.remove(ppm_temp)
@@ -510,17 +536,23 @@ local function parse_ppm_stream(f)
     end
 
     local magic = next_token()
-    if magic ~= "P6" and magic ~= "P3" then return nil, "Unsupported PPM magic" end
+    if magic ~= "P6" and magic ~= "P3" then
+        return nil, "Unsupported PPM magic"
+    end
     local width = tonumber(next_token())
     local height = tonumber(next_token())
     local max_val = tonumber(next_token())
-    if not width or not height or not max_val then return nil, "Corrupted PPM header" end
+    if not width or not height or not max_val then
+        return nil, "Corrupted PPM header"
+    end
 
     local img = Image.new(width, height)
     if magic == "P6" then
         local total_bytes = width * height * 3
         local raw = f:read(total_bytes)
-        if not raw or #raw < total_bytes then return nil, "Incomplete PPM stream" end
+        if not raw or #raw < total_bytes then
+            return nil, "Incomplete PPM stream"
+        end
         ffi.copy(img.pixels, raw, total_bytes)
     else
         local scale = 255.0 / max_val
@@ -544,11 +576,15 @@ local function load_resized_image(filepath, target_w, target_h)
     local devnull = is_windows and "nul" or "/dev/null"
     local cmd
     if is_windows then
-        cmd = string.format("magick -resize %dx%d\\! %q ppm:- 2>%s || ffmpeg -v error -i %q -vf scale=%d:%d -f image2pipe -vcodec ppm - 2>%s",
-            target_w, target_h, filepath, devnull, filepath, target_w, target_h, devnull)
+        cmd = string.format(
+            "magick -resize %dx%d\\! %q ppm:- 2>%s || ffmpeg -v error -i %q -vf scale=%d:%d -f image2pipe -vcodec ppm - 2>%s",
+            target_w, target_h, filepath, devnull, filepath, target_w, target_h,
+            devnull)
     else
-        cmd = string.format("convert -resize %dx%d\\! %q ppm:- 2>%s || magick -resize %dx%d\\! %q ppm:- 2>%s || ffmpeg -v error -i %q -vf scale=%d:%d -f image2pipe -vcodec ppm - 2>%s",
-            target_w, target_h, filepath, devnull, target_w, target_h, filepath, devnull, filepath, target_w, target_h, devnull)
+        cmd = string.format(
+            "convert -resize %dx%d\\! %q ppm:- 2>%s || magick -resize %dx%d\\! %q ppm:- 2>%s || ffmpeg -v error -i %q -vf scale=%d:%d -f image2pipe -vcodec ppm - 2>%s",
+            target_w, target_h, filepath, devnull, target_w, target_h, filepath,
+            devnull, filepath, target_w, target_h, devnull)
     end
     local pipe = io.popen(cmd, "r")
     if pipe then
@@ -563,15 +599,20 @@ end
 -- 5. Procedural Lady Portrait Generators (Dynamic Variety)
 -- =============================================================================
 
--- Procedural Lady 1: Traditional Hanfu Lady (Updo, hairpins, porcelain skin, silk collar)
+-- Procedural Lady 1: Traditional Hanfu Lady (Updo, hairpins, porcelain skin,
+-- silk collar)
 local function gen_lady_hanfu(img, seed)
     math.randomseed(seed)
     local w, h = img.width, img.height
     local cx, cy = w / 2, h * 0.40
 
     -- Background: soft Chinese watercolor garden / bamboo wash
-    local bg_top = {math.random(220, 240), math.random(225, 245), math.random(220, 235)}
-    local bg_bot = {math.random(180, 210), math.random(200, 225), math.random(190, 215)}
+    local bg_top = {
+        math.random(220, 240), math.random(225, 245), math.random(220, 235)
+    }
+    local bg_bot = {
+        math.random(180, 210), math.random(200, 225), math.random(190, 215)
+    }
     for y = 0, h - 1 do
         local t = y / (h - 1)
         for x = 0, w - 1 do
@@ -587,14 +628,18 @@ local function gen_lady_hanfu(img, seed)
 
     -- Silk Robe / Hanfu
     local shoulder_y = h * 0.65
-    local robe_col = {math.random(230, 250), math.random(215, 240), math.random(210, 235)}
+    local robe_col = {
+        math.random(230, 250), math.random(215, 240), math.random(210, 235)
+    }
     for y = math.floor(shoulder_y), h - 1 do
         local dy = (y - shoulder_y) / (h - shoulder_y)
         local sw = (w * 0.28) + dy * (w * 0.48)
         for x = math.floor(cx - sw), math.ceil(cx + sw) do
             local edge = math.abs(x - cx) / sw
             local sh = 1.0 - edge * 0.2 - (1 - dy) * 0.1
-            img:set_pixel(x, y, robe_col[1] * sh, robe_col[2] * sh, robe_col[3] * sh)
+            img:set_pixel(
+                x, y, robe_col[1] * sh, robe_col[2] * sh, robe_col[3] * sh
+            )
         end
     end
 
@@ -622,7 +667,9 @@ local function gen_lady_hanfu(img, seed)
             local dy = (y - cy) / ry
             if dx * dx + dy * dy <= 1.0 then
                 -- Porcelain skin with delicate blush on cheeks
-                local blush = (dy > 0.0 and dy < 0.4 and math.abs(dx) > 0.4) and 0.12 or 0
+                local blush = (dy > 0.0 and dy < 0.4 and math.abs(dx) > 0.4)
+                    and 0.12
+                    or 0
                 img:set_pixel(x, y, 250, 228 - blush * 40, 218 - blush * 30)
             end
         end
@@ -677,11 +724,14 @@ local function gen_lady_hanfu(img, seed)
     img:set_pixel(math.floor(pin_x) + 2, math.floor(pin_y) - 2, 220, 240, 210)
     -- Dangling pearls
     for dy = 1, 4 do
-        img:set_pixel(math.floor(pin_x) + 1, math.floor(pin_y + dy), 245, 245, 240)
+        img:set_pixel(
+            math.floor(pin_x) + 1, math.floor(pin_y + dy), 245, 245, 240
+        )
     end
 end
 
--- Procedural Lady 2: Cyberpunk Neon Lady (Neon violet bob, cyber earring, leather collar)
+-- Procedural Lady 2: Cyberpunk Neon Lady (Neon violet bob, cyber earring,
+-- leather collar)
 local function gen_lady_cyberpunk(img, seed)
     math.randomseed(seed)
     local w, h = img.width, img.height
@@ -691,7 +741,10 @@ local function gen_lady_cyberpunk(img, seed)
     for y = 0, h - 1 do
         local t = y / (h - 1)
         for x = 0, w - 1 do
-            img:set_pixel(x, y, 15 * (1 - t) + 45 * t, 10 * (1 - t) + 15 * t, 35 * (1 - t) + 70 * t)
+            img:set_pixel(
+                x, y, 15 * (1 - t) + 45 * t, 10 * (1 - t) + 15 * t,
+                35 * (1 - t) + 70 * t
+            )
         end
     end
     -- City neon bokeh circles
@@ -755,7 +808,8 @@ local function gen_lady_cyberpunk(img, seed)
         for x = math.floor(cx - rx * 1.25), math.ceil(cx + rx * 1.25) do
             local dx = (x - cx) / rx
             local dy = (y - cy) / ry
-            if (math.abs(dx) > 0.75 and dy < 0.9) or (dy < -0.3 and dx * dx + dy * dy <= 1.5) then
+            if (math.abs(dx) > 0.75 and dy < 0.9)
+                or (dy < -0.3 and dx * dx + dy * dy <= 1.5) then
                 local is_streak = (x % 3 == 0)
                 if is_streak then
                     img:set_pixel(x, y, 210, 45, 230) -- neon violet
@@ -773,7 +827,8 @@ local function gen_lady_cyberpunk(img, seed)
     img:set_pixel(math.floor(ex), math.floor(ey) + 1, 0, 240, 255)
 end
 
--- Procedural Lady 3: Renaissance Lady (Golden curls, pearl necklace, emerald velvet dress)
+-- Procedural Lady 3: Renaissance Lady (Golden curls, pearl necklace, emerald
+-- velvet dress)
 local function gen_lady_renaissance(img, seed)
     math.randomseed(seed)
     local w, h = img.width, img.height
@@ -783,8 +838,12 @@ local function gen_lady_renaissance(img, seed)
     for y = 0, h - 1 do
         local t = y / (h - 1)
         for x = 0, w - 1 do
-            local light = math.max(0, 1.0 - math.sqrt((x - w*0.3)^2 + (y - h*0.3)^2) / (w * 0.8))
-            img:set_pixel(x, y, 20 + light * 40, 15 + light * 25, 10 + light * 15)
+            local light = math.max(
+                0, 1.0 - math.sqrt((x - w*0.3)^2 + (y - h*0.3)^2) / (w * 0.8)
+            )
+            img:set_pixel(
+                x, y, 20 + light * 40, 15 + light * 25, 10 + light * 15
+            )
         end
     end
 
@@ -851,7 +910,8 @@ local function gen_lady_renaissance(img, seed)
         for _, sign in ipairs({-1, 1}) do
             local hx0 = cx + sign * (rx * 0.8)
             local hx1 = cx + sign * (rx * 1.35)
-            for x = math.floor(math.min(hx0, hx1)), math.ceil(math.max(hx0, hx1)) do
+            for x = math.floor(math.min(hx0, hx1)),
+                math.ceil(math.max(hx0, hx1)) do
                 local curl = math.sin(y * 0.6 + x * 0.5) * 20
                 img:set_pixel(x, y, 200 + curl, 150 + curl, 70 + curl * 0.5)
             end
@@ -866,7 +926,8 @@ local function gen_lady_renaissance(img, seed)
     end
 end
 
--- Procedural Lady 4: Bohemian Floral Lady (Flower crown, wavy locks, sunlit glow)
+-- Procedural Lady 4: Bohemian Floral Lady (Flower crown, wavy locks, sunlit
+-- glow)
 local function gen_lady_boho(img, seed)
     math.randomseed(seed)
     local w, h = img.width, img.height
@@ -876,7 +937,10 @@ local function gen_lady_boho(img, seed)
     for y = 0, h - 1 do
         local t = y / (h - 1)
         for x = 0, w - 1 do
-            img:set_pixel(x, y, 245 * (1 - t) + 180 * t, 200 * (1 - t) + 210 * t, 160 * (1 - t) + 140 * t)
+            img:set_pixel(
+                x, y, 245 * (1 - t) + 180 * t, 200 * (1 - t) + 210 * t,
+                160 * (1 - t) + 140 * t
+            )
         end
     end
 
@@ -931,7 +995,8 @@ local function gen_lady_boho(img, seed)
         for _, sign in ipairs({-1, 1}) do
             local hx0 = cx + sign * (rx * 0.8)
             local hx1 = cx + sign * (rx * 1.3)
-            for x = math.floor(math.min(hx0, hx1)), math.ceil(math.max(hx0, hx1)) do
+            for x = math.floor(math.min(hx0, hx1)),
+                math.ceil(math.max(hx0, hx1)) do
                 img:set_pixel(x, y, 195, 155, 100)
             end
         end
@@ -943,18 +1008,40 @@ local function gen_lady_boho(img, seed)
         local is_flower = (x % 3 == 0)
         if is_flower then
             img:set_pixel(x, math.floor(crown_y), 255, 255, 255) -- white daisy
-            img:set_pixel(x, math.floor(crown_y) - 1, 255, 220, 50) -- yellow center
+            -- yellow center
+            img:set_pixel(x, math.floor(crown_y) - 1, 255, 220, 50)
         else
-            img:set_pixel(x, math.floor(crown_y), 160, 120, 210) -- purple lavender
+            -- purple lavender
+            img:set_pixel(x, math.floor(crown_y), 160, 120, 210)
         end
     end
 end
 
 local PROCEDURAL_LADY_STYLES = {
-    {id = "hanfu",       name = "Traditional Hanfu Lady",       gen = gen_lady_hanfu,       desc = "Guzheng & Silk Attire with Pearl Hairpin"},
-    {id = "cyberpunk",   name = "Cyberpunk Neon Lady",           gen = gen_lady_cyberpunk,   desc = "Futuristic Violet Streaks & Cyber Earring"},
-    {id = "renaissance", name = "Renaissance Emerald Lady",      gen = gen_lady_renaissance, desc = "Golden Curls, Pearl Drop & Emerald Velvet"},
-    {id = "boho",        name = "Bohemian Floral Lady",          gen = gen_lady_boho,        desc = "Wildflower Daisy Crown & Sunset Meadows"},
+    {
+        id = "hanfu",
+        name = "Traditional Hanfu Lady",
+        gen = gen_lady_hanfu,
+        desc = "Guzheng & Silk Attire with Pearl Hairpin"
+    },
+    {
+        id = "cyberpunk",
+        name = "Cyberpunk Neon Lady",
+        gen = gen_lady_cyberpunk,
+        desc = "Futuristic Violet Streaks & Cyber Earring"
+    },
+    {
+        id = "renaissance",
+        name = "Renaissance Emerald Lady",
+        gen = gen_lady_renaissance,
+        desc = "Golden Curls, Pearl Drop & Emerald Velvet"
+    },
+    {
+        id = "boho",
+        name = "Bohemian Floral Lady",
+        gen = gen_lady_boho,
+        desc = "Wildflower Daisy Crown & Sunset Meadows"
+    },
 }
 
 -- =============================================================================
@@ -1035,10 +1122,13 @@ local function load_lady_catalog(force_procedural)
         end
     end
 
-    -- If no image files found or procedural forced, generate procedural lady portraits
+    -- If no image files found or procedural forced, generate procedural lady
+    -- portraits
     if #items == 0 then
         for i = 1, 6 do
-            local style = PROCEDURAL_LADY_STYLES[((i - 1) % #PROCEDURAL_LADY_STYLES) + 1]
+            local style = PROCEDURAL_LADY_STYLES[
+                ((i - 1) % #PROCEDURAL_LADY_STYLES) + 1
+            ]
             local seed = math.random(1000, 99999)
             local thumb = Image.new(THUMB_W, THUMB_H)
             local t0 = get_time_ms()
@@ -1081,9 +1171,21 @@ local function render_gallery_screen(portraits, selected_idx, msg)
     -- Header Banner
     local bar_len = math.min(term_w - 2, 86)
     table.insert(out, "\27[1;35m" .. string.rep("═", bar_len) .. "\27[0m\n")
-    table.insert(out, string.format("  \27[1;37mPORTRAIT GALLERY OF LADIES\27[0m  \27[90m(LuaJIT FFI Truecolor)\27[0m\n"))
-    table.insert(out, string.format("  \27[93m[←/→/↑/↓]\27[0m Move Focus   \27[93m[1-%d]\27[0m Direct Pick   \27[1;92m[Enter]\27[0m Select & Inspect\n", #portraits))
-    table.insert(out, string.format("  \27[96m[R]\27[0m Re-roll Seeds   \27[96m[S]\27[0m Save All   \27[96m[H]\27[0m Export HTML   \27[91m[Q]\27[0m Quit\n"))
+    table.insert(
+        out,
+        string.format("  \27[1;37mPORTRAIT GALLERY OF LADIES\27[0m  \27[90m(LuaJIT FFI Truecolor)\27[0m\n")
+    )
+    table.insert(
+        out,
+        string.format(
+            "  \27[93m[←/→/↑/↓]\27[0m Move Focus   \27[93m[1-%d]\27[0m Direct Pick   \27[1;92m[Enter]\27[0m Select & Inspect\n",
+            #portraits
+        )
+    )
+    table.insert(
+        out,
+        string.format("  \27[96m[R]\27[0m Re-roll Seeds   \27[96m[S]\27[0m Save All   \27[96m[H]\27[0m Export HTML   \27[91m[Q]\27[0m Quit\n")
+    )
     table.insert(out, "\27[90m" .. string.rep("─", bar_len) .. "\27[0m\n")
 
     if msg and #msg > 0 then
@@ -1117,7 +1219,8 @@ local function render_gallery_screen(portraits, selected_idx, msg)
             local r_dash = rem_dash - l_dash
 
             if is_sel then
-                table.insert(top_line, string.format("\27[1;93m┏%s▶ %s ◀%s┓\27[0m",
+                table.insert(
+                    top_line, string.format("\27[1;93m┏%s▶ %s ◀%s┓\27[0m",
                     string.rep("━", math.max(0, l_dash - 1)),
                     title,
                     string.rep("━", math.max(0, r_dash - 1))
@@ -1139,7 +1242,8 @@ local function render_gallery_screen(portraits, selected_idx, msg)
             local pix_line = {string.rep(" ", margin_left)}
             for _, entry in ipairs(row_items) do
                 local is_sel = (entry.idx == selected_idx)
-                local border_char = is_sel and "\27[1;93m┃\27[0m" or "\27[90m│\27[0m"
+                local border_char = is_sel and "\27[1;93m┃\27[0m"
+                    or "\27[90m│\27[0m"
                 local row_ansi = entry.item.thumb:render_row_ansi(tr * 2)
 
                 table.insert(pix_line, border_char .. row_ansi .. border_char)
@@ -1153,9 +1257,19 @@ local function render_gallery_screen(portraits, selected_idx, msg)
         for _, entry in ipairs(row_items) do
             local is_sel = (entry.idx == selected_idx)
             if is_sel then
-                table.insert(bot_line, string.format("\27[1;93m┗%s┛\27[0m", string.rep("━", card_inner_w)))
+                table.insert(
+                    bot_line,
+                    string.format(
+                        "\27[1;93m┗%s┛\27[0m", string.rep("━", card_inner_w)
+                    )
+                )
             else
-                table.insert(bot_line, string.format("\27[90m└%s┘\27[0m", string.rep("─", card_inner_w)))
+                table.insert(
+                    bot_line,
+                    string.format(
+                        "\27[90m└%s┘\27[0m", string.rep("─", card_inner_w)
+                    )
+                )
             end
             table.insert(bot_line, string.rep(" ", gap))
         end
@@ -1169,10 +1283,13 @@ local function render_gallery_screen(portraits, selected_idx, msg)
             if is_sel then
                 label = string.format("\27[1;92m★ SELECTED ★\27[0m")
                 local pad = math.floor((card_box_w - 12) / 2)
-                label = string.rep(" ", math.max(0, pad)) .. label .. string.rep(" ", math.max(0, card_box_w - 12 - pad))
+                label = string.rep(" ", math.max(0, pad)) .. label
+                    .. string.rep(" ", math.max(0, card_box_w - 12 - pad))
             else
                 local cat = entry.item.category or "Portrait"
-                if #cat > card_box_w - 2 then cat = cat:sub(1, card_box_w - 2) end
+                if #cat > card_box_w - 2 then
+                    cat = cat:sub(1, card_box_w - 2)
+                end
                 local pad = math.floor((card_box_w - #cat) / 2)
                 label = string.format("\27[90m%s%s%s\27[0m",
                     string.rep(" ", math.max(0, pad)),
@@ -1219,9 +1336,21 @@ local function render_detail_screen(item, msg)
     -- Header Banner
     local bar_len = math.min(term_w - 2, 86)
     table.insert(out, "\27[1;35m" .. string.rep("═", bar_len) .. "\27[0m\n")
-    table.insert(out, string.format("  \27[1;37mLADY PORTRAIT INSPECTOR #%d: \27[1;93m%s\27[0m\n", item.id, item.title:upper()))
-    table.insert(out, string.format("  \27[93m[←/→/P/N]\27[0m Prev/Next Portrait   \27[1;92m[Enter/G]\27[0m Back to Gallery\n"))
-    table.insert(out, string.format("  \27[96m[S]\27[0m Save Image to Disk   \27[96m[H]\27[0m Export HTML   \27[91m[Q]\27[0m Quit\n"))
+    table.insert(
+        out,
+        string.format(
+            "  \27[1;37mLADY PORTRAIT INSPECTOR #%d: \27[1;93m%s\27[0m\n",
+            item.id, item.title:upper()
+        )
+    )
+    table.insert(
+        out,
+        string.format("  \27[93m[←/→/P/N]\27[0m Prev/Next Portrait   \27[1;92m[Enter/G]\27[0m Back to Gallery\n")
+    )
+    table.insert(
+        out,
+        string.format("  \27[96m[S]\27[0m Save Image to Disk   \27[96m[H]\27[0m Export HTML   \27[91m[Q]\27[0m Quit\n")
+    )
     table.insert(out, "\27[90m" .. string.rep("─", bar_len) .. "\27[0m\n")
 
     if msg and #msg > 0 then
@@ -1261,10 +1390,21 @@ local function render_detail_screen(item, msg)
 
     local info_lines = {
         string.format("\27[1;37m═══ Portrait Metadata ═══\27[0m"),
-        string.format("  \27[90m• Subject:\27[0m      \27[1;35m%s\27[0m", item.title),
-        string.format("  \27[90m• Category:\27[0m     \27[1;36m%s\27[0m", item.category or "Portrait of Lady"),
-        string.format("  \27[90m• Dimensions:\27[0m   \27[37m%dx%d pixels (portrait 2:3 / 3:4)\27[0m", detail_w, detail_h),
-        string.format("  \27[90m• Processing:\27[0m   \27[32m%.2f ms (FFI Pixel Stream)\27[0m", dt_hires),
+        string.format(
+            "  \27[90m• Subject:\27[0m      \27[1;35m%s\27[0m", item.title
+        ),
+        string.format(
+            "  \27[90m• Category:\27[0m     \27[1;36m%s\27[0m",
+            item.category or "Portrait of Lady"
+        ),
+        string.format(
+            "  \27[90m• Dimensions:\27[0m   \27[37m%dx%d pixels (portrait 2:3 / 3:4)\27[0m",
+            detail_w, detail_h
+        ),
+        string.format(
+            "  \27[90m• Processing:\27[0m   \27[32m%.2f ms (FFI Pixel Stream)\27[0m",
+            dt_hires
+        ),
     }
     for idx, dline in ipairs(desc_wrapped) do
         if idx == 1 then
@@ -1274,15 +1414,28 @@ local function render_detail_screen(item, msg)
         end
     end
     table.insert(info_lines, "")
-    table.insert(info_lines, string.format("\27[1;37m═══ Dominant Color Palette ═══\27[0m"))
+    table.insert(
+        info_lines,
+        string.format("\27[1;37m═══ Dominant Color Palette ═══\27[0m")
+    )
 
     local swatch_line = {"  "}
     local hex_line = {"  "}
     local swatch_used_w = 2
     for _, col in ipairs(palette) do
         if swatch_used_w + 5 <= max_info_w then
-            table.insert(swatch_line, string.format("\27[48;2;%d;%d;%dm    \27[0m ", col.r, col.g, col.b))
-            table.insert(hex_line, string.format("\27[90m#%02X%02X%02X \27[0m", col.r, col.g, col.b))
+            table.insert(
+                swatch_line,
+                string.format(
+                    "\27[48;2;%d;%d;%dm    \27[0m ", col.r, col.g, col.b
+                )
+            )
+            table.insert(
+                hex_line,
+                string.format(
+                    "\27[90m#%02X%02X%02X \27[0m", col.r, col.g, col.b
+                )
+            )
             swatch_used_w = swatch_used_w + 5
         end
     end
@@ -1290,17 +1443,38 @@ local function render_detail_screen(item, msg)
     table.insert(info_lines, table.concat(hex_line))
 
     table.insert(info_lines, "")
-    table.insert(info_lines, string.format("\27[1;37m═══ Quick Actions ═══\27[0m"))
-    table.insert(info_lines, string.format("  \27[1;92m[Enter / G]\27[0m Return to Grid Gallery"))
-    table.insert(info_lines, string.format("  \27[96m[S]\27[0m         Save as PNG / PPM to disk"))
-    table.insert(info_lines, string.format("  \27[93m[← / →]\27[0m     Browse previous / next lady portrait"))
-    table.insert(info_lines, string.format("  \27[96m[H]\27[0m         Export HTML Gallery"))
-    table.insert(info_lines, string.format("  \27[91m[Q]\27[0m         Quit application"))
+    table.insert(
+        info_lines, string.format("\27[1;37m═══ Quick Actions ═══\27[0m")
+    )
+    table.insert(
+        info_lines,
+        string.format("  \27[1;92m[Enter / G]\27[0m Return to Grid Gallery")
+    )
+    table.insert(
+        info_lines,
+        string.format("  \27[96m[S]\27[0m         Save as PNG / PPM to disk")
+    )
+    table.insert(
+        info_lines,
+        string.format(
+            "  \27[93m[← / →]\27[0m     Browse previous / next lady portrait"
+        )
+    )
+    table.insert(
+        info_lines,
+        string.format("  \27[96m[H]\27[0m         Export HTML Gallery")
+    )
+    table.insert(
+        info_lines, string.format("  \27[91m[Q]\27[0m         Quit application")
+    )
 
     -- Top border for image box
-    table.insert(out, string.format("  \27[1;93m┌%s┐\27[0m\n", string.rep("─", detail_w)))
+    table.insert(
+        out, string.format("  \27[1;93m┌%s┐\27[0m\n", string.rep("─", detail_w))
+    )
 
-    -- Helper to truncate formatted text to visible width without breaking ANSI escapes or multi-byte UTF-8
+    -- Helper to truncate formatted text to visible width without breaking ANSI
+    -- escapes or multi-byte UTF-8
     local function truncate_visible_ansi(str, max_w)
         local visible_len = 0
         local res = {}
@@ -1337,7 +1511,10 @@ local function render_detail_screen(item, msg)
     end
 
     for tr = 0, num_char_rows - 1 do
-        local line_img = string.format("  \27[1;93m│\27[0m%s\27[1;93m│\27[0m", high_res:render_row_ansi(tr * 2))
+        local line_img = string.format(
+            "  \27[1;93m│\27[0m%s\27[1;93m│\27[0m",
+            high_res:render_row_ansi(tr * 2)
+        )
         local raw_info = info_lines[tr + 1] or ""
         local info = raw_info
         if #raw_info > 0 and max_info_w > 0 then
@@ -1349,7 +1526,9 @@ local function render_detail_screen(item, msg)
     end
 
     -- Bottom border
-    table.insert(out, string.format("  \27[1;93m└%s┘\27[0m\n", string.rep("─", detail_w)))
+    table.insert(
+        out, string.format("  \27[1;93m└%s┘\27[0m\n", string.rep("─", detail_w))
+    )
 
     io.write(table.concat(out))
     io.flush()
@@ -1458,7 +1637,9 @@ local function export_html_gallery(portraits, filename)
         for y = 0, h - 1 do
             for x = 0, w - 1 do
                 local px = p.thumb:get_pixel(x, y)
-                table.insert(px_bytes, string.format("%d,%d,%d,255", px.r, px.g, px.b))
+                table.insert(
+                    px_bytes, string.format("%d,%d,%d,255", px.r, px.g, px.b)
+                )
             end
         end
         f:write("      var raw = [" .. table.concat(px_bytes, ",") .. "];\n")
@@ -1524,15 +1705,21 @@ local function main()
     end
 
     if args["-h"] or args["--help"] then
-        print("\27[1;35mPortrait Gallery of Ladies (LuaJIT FFI Truecolor)\27[0m")
+        print(
+            "\27[1;35mPortrait Gallery of Ladies (LuaJIT FFI Truecolor)\27[0m"
+        )
         print("Usage:")
         print("  ./LuaJIT/src/luajit gallery_portrait.lua [options]")
         print("\nOptions:")
         print("  --select <id>         Directly select and display lady portrait #id in detail view")
         print("  --procedural          Force dynamic algorithmic procedural lady generation")
-        print("  --save-all            Export all lady portraits to ./portraits/")
+        print(
+            "  --save-all            Export all lady portraits to ./portraits/"
+        )
         print("  --html [file]         Export interactive web gallery HTML (default: gallery.html)")
-        print("  --no-interactive      Run in non-interactive batch/script mode")
+        print(
+            "  --no-interactive      Run in non-interactive batch/script mode"
+        )
         print("  -h, --help            Show this help documentation")
         os.exit(0)
     end
@@ -1559,15 +1746,23 @@ local function main()
     end
 
     if do_html then
-        local html_name = type(args["--html"]) == "string" and args["--html"] or "gallery.html"
+        local html_name = type(args["--html"]) == "string" and args["--html"]
+            or "gallery.html"
         export_html_gallery(portraits, html_name)
-        print(string.format("[+] Exported interactive HTML gallery to '%s'", html_name))
+        print(
+            string.format(
+                "[+] Exported interactive HTML gallery to '%s'", html_name
+            )
+        )
     end
 
     -- If CLI directly requested selection (e.g. --select 1)
     if cli_select and cli_select >= 1 and cli_select <= #portraits then
         render_gallery_screen(portraits, cli_select)
-        print("\n\27[1;36m[+] Automatically displaying selected lady portrait #" .. cli_select .. ":\27[0m\n")
+        print(
+            "\n\27[1;36m[+] Automatically displaying selected lady portrait #"
+                .. cli_select .. ":\27[0m\n"
+        )
         render_detail_screen(portraits[cli_select])
         return
     end
@@ -1577,7 +1772,12 @@ local function main()
         local current_sel = 1
         while true do
             render_gallery_screen(portraits, current_sel)
-            io.write(string.format("\n\27[1;32mEnter lady portrait [1-%d] to inspect, [r]egenerate, [s]ave all, [h]tml, or [q]uit: \27[0m", #portraits))
+            io.write(
+                string.format(
+                    "\n\27[1;32mEnter lady portrait [1-%d] to inspect, [r]egenerate, [s]ave all, [h]tml, or [q]uit: \27[0m",
+                    #portraits
+                )
+            )
             io.flush()
             local line = io.read("*l")
             if not line or line == "q" or line == "Q" then break end
@@ -1586,18 +1786,35 @@ local function main()
             if choice and choice >= 1 and choice <= #portraits then
                 current_sel = choice
                 local hires = render_detail_screen(portraits[choice])
-                io.write(string.format("\n\27[1;32mDetail View Options: [b]ack to gallery, [s]ave image, [1-%d] jump, [q]uit: \27[0m", #portraits))
+                io.write(
+                    string.format(
+                        "\n\27[1;32mDetail View Options: [b]ack to gallery, [s]ave image, [1-%d] jump, [q]uit: \27[0m",
+                        #portraits
+                    )
+                )
                 io.flush()
                 local sub_line = io.read("*l")
-                if not sub_line or sub_line == "q" or sub_line == "Q" then break end
+                if not sub_line or sub_line == "q" or sub_line == "Q" then
+                    break
+                end
                 sub_line = sub_line:gsub("^%s*(.-)%s*$", "%1")
                 if sub_line == "s" or sub_line == "S" then
-                    local png_name = string.format("selected_lady_portrait_%d.png", choice)
-                    local ppm_name = string.format("selected_lady_portrait_%d.ppm", choice)
+                    local png_name = string.format(
+                        "selected_lady_portrait_%d.png", choice
+                    )
+                    local ppm_name = string.format(
+                        "selected_lady_portrait_%d.ppm", choice
+                    )
                     hires:save_ppm(ppm_name)
                     hires:save_png(png_name)
-                    print(string.format("\n[+] Saved '%s' and '%s'!\n", png_name, ppm_name))
-                elseif tonumber(sub_line) and tonumber(sub_line) >= 1 and tonumber(sub_line) <= #portraits then
+                    print(
+                        string.format(
+                            "\n[+] Saved '%s' and '%s'!\n", png_name, ppm_name
+                        )
+                    )
+                elseif tonumber(sub_line)
+                    and tonumber(sub_line) >= 1
+                    and tonumber(sub_line) <= #portraits then
                     current_sel = tonumber(sub_line)
                 end
             elseif line == "r" or line == "R" then
@@ -1605,8 +1822,12 @@ local function main()
             elseif line == "s" or line == "S" then
                 make_dir("portraits")
                 for idx, p in ipairs(portraits) do
-                    local ppm_fn = string.format("portraits/portrait_%d_lady.ppm", idx)
-                    local png_fn = string.format("portraits/portrait_%d_lady.png", idx)
+                    local ppm_fn = string.format(
+                        "portraits/portrait_%d_lady.ppm", idx
+                    )
+                    local png_fn = string.format(
+                        "portraits/portrait_%d_lady.png", idx
+                    )
                     p.thumb:save_ppm(ppm_fn)
                     p.thumb:save_png(png_fn)
                     print(string.format("[+] Saved %s & %s", ppm_fn, png_fn))
@@ -1624,7 +1845,8 @@ local function main()
 
     local state = "GALLERY"
     local selected_idx = 1
-    local status_msg = "Use Arrow keys to browse. Press [Enter] to inspect selected lady portrait."
+    local status_msg =
+        "Use Arrow keys to browse. Press [Enter] to inspect selected lady portrait."
     local current_hires_img = nil
 
     local function cleanup_and_exit()
@@ -1648,39 +1870,57 @@ local function main()
                 if selected_idx < 1 then selected_idx = #portraits end
             elseif key == "DOWN" or key == "j" then
                 local term_w = get_terminal_size()
-                local cols = math.max(1, math.min(math.floor((term_w - 4) / 25), 4))
+                local cols = math.max(
+                    1, math.min(math.floor((term_w - 4) / 25), 4)
+                )
                 selected_idx = math.min(#portraits, selected_idx + cols)
             elseif key == "UP" or key == "k" then
                 local term_w = get_terminal_size()
-                local cols = math.max(1, math.min(math.floor((term_w - 4) / 25), 4))
+                local cols = math.max(
+                    1, math.min(math.floor((term_w - 4) / 25), 4)
+                )
                 selected_idx = math.max(1, selected_idx - cols)
-            elseif tonumber(key) and tonumber(key) >= 1 and tonumber(key) <= #portraits then
+            elseif tonumber(key)
+                and tonumber(key) >= 1
+                and tonumber(key) <= #portraits then
                 selected_idx = tonumber(key)
             elseif key == "ENTER" or key == "SPACE" then
                 state = "DETAIL"
-                status_msg = "Viewing Lady Portrait #" .. selected_idx .. " in full detail."
+                status_msg = "Viewing Lady Portrait #" .. selected_idx
+                    .. " in full detail."
             elseif key == "r" then
                 portraits = load_lady_catalog(true)
-                status_msg = "Regenerated procedural lady portraits with dynamic seeds!"
+                status_msg =
+                    "Regenerated procedural lady portraits with dynamic seeds!"
             elseif key == "s" then
                 make_dir("portraits")
                 for k, p in ipairs(portraits) do
-                    p.thumb:save_ppm(string.format("portraits/portrait_%d_lady.ppm", k))
+                    p.thumb:save_ppm(
+                        string.format("portraits/portrait_%d_lady.ppm", k)
+                    )
                 end
-                status_msg = string.format("Saved all %d lady portraits to ./portraits/", #portraits)
+                status_msg = string.format(
+                    "Saved all %d lady portraits to ./portraits/", #portraits
+                )
             elseif key == "h" then
                 export_html_gallery(portraits, "gallery.html")
-                status_msg = "Exported interactive HTML gallery to './gallery.html'!"
+                status_msg =
+                    "Exported interactive HTML gallery to './gallery.html'!"
             end
 
         elseif state == "DETAIL" then
-            current_hires_img = render_detail_screen(portraits[selected_idx], status_msg)
+            current_hires_img = render_detail_screen(
+                portraits[selected_idx], status_msg
+            )
             status_msg = ""
 
             local key = read_key()
             if key == "q" then
                 cleanup_and_exit()
-            elseif key == "ESC" or key == "g" or key == "ENTER" or key == "BACKSPACE" then
+            elseif key == "ESC"
+                or key == "g"
+                or key == "ENTER"
+                or key == "BACKSPACE" then
                 state = "GALLERY"
                 status_msg = "Returned to Gallery view."
             elseif key == "RIGHT" or key == "n" or key == "l" then
@@ -1690,15 +1930,25 @@ local function main()
                 if selected_idx < 1 then selected_idx = #portraits end
             elseif key == "r" and portraits[selected_idx].style then
                 portraits[selected_idx].seed = math.random(1000, 99999)
-                portraits[selected_idx].style.gen(portraits[selected_idx].thumb, portraits[selected_idx].seed)
-                status_msg = "Re-rolled seed for Lady Portrait #" .. selected_idx .. "!"
+                portraits[selected_idx].style.gen(
+                    portraits[selected_idx].thumb, portraits[selected_idx].seed
+                )
+                status_msg = "Re-rolled seed for Lady Portrait #"
+                    .. selected_idx .. "!"
             elseif key == "s" then
-                local ppm_name = string.format("selected_lady_portrait_%d.ppm", selected_idx)
-                local png_name = string.format("selected_lady_portrait_%d.png", selected_idx)
+                local ppm_name = string.format(
+                    "selected_lady_portrait_%d.ppm", selected_idx
+                )
+                local png_name = string.format(
+                    "selected_lady_portrait_%d.png", selected_idx
+                )
                 if current_hires_img then
                     current_hires_img:save_ppm(ppm_name)
                     current_hires_img:save_png(png_name)
-                    status_msg = string.format("Saved selected lady portrait to '%s' and '%s'!", png_name, ppm_name)
+                    status_msg = string.format(
+                        "Saved selected lady portrait to '%s' and '%s'!",
+                        png_name, ppm_name
+                    )
                 end
             end
         end
