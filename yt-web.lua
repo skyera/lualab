@@ -24,12 +24,16 @@ local ffi = require("ffi")
 
 local script_dir = debug.getinfo(1, "S").source:match("@?(.*[/\\])")
 if script_dir and script_dir ~= "" then
-    package.path = script_dir .. "?.lua;" .. script_dir .. "?/init.lua;" .. package.path
+    package.path = script_dir .. "?.lua;" .. script_dir .. "?/init.lua;"
+        .. package.path
 end
 
 local json
 local has_json, json_mod = pcall(require, "json")
-if has_json and type(json_mod) == "table" and json_mod.encode and json_mod.decode then
+if has_json
+    and type(json_mod) == "table"
+    and json_mod.encode
+    and json_mod.decode then
     json = json_mod
 else
     -- Minimal fallback JSON serializer & parser
@@ -41,14 +45,17 @@ else
                 elseif t == "boolean" then return v and "true" or "false"
                 elseif t == "number" then return tostring(v)
                 elseif t == "string" then
-                    local s = v:gsub('\\', '\\\\'):gsub('"', '\\"'):gsub('\n', '\\n'):gsub('\r', '\\r'):gsub('\t', '\\t')
+                    local s = v:gsub('\\', '\\\\'):gsub('"', '\\"')
+                        :gsub('\n', '\\n'):gsub('\r', '\\r'):gsub('\t', '\\t')
                     return '"' .. s .. '"'
                 elseif t == "table" then
                     local is_arr = false
                     if #v > 0 or next(v) == nil then
                         is_arr = true
                         for k, _ in pairs(v) do
-                            if type(k) ~= "number" then is_arr = false; break end
+                            if type(k) ~= "number" then
+                                is_arr = false; break
+                            end
                         end
                     end
                     local parts = {}
@@ -59,7 +66,9 @@ else
                         return "[" .. table.concat(parts, ",") .. "]"
                     else
                         for k, item in pairs(v) do
-                            table.insert(parts, ser(tostring(k)) .. ":" .. ser(item))
+                            table.insert(
+                                parts, ser(tostring(k)) .. ":" .. ser(item)
+                            )
                         end
                         return "{" .. table.concat(parts, ",") .. "}"
                     end
@@ -73,7 +82,9 @@ else
             local pos = 1
             local len = #str
             local function skip_ws()
-                while pos <= len and str:sub(pos, pos):match("%s") do pos = pos + 1 end
+                while pos <= len and str:sub(pos, pos):match("%s") do
+                    pos = pos + 1
+                end
             end
             local parse_val
             local function parse_str()
@@ -106,14 +117,18 @@ else
             end
             local function parse_num()
                 local s_start = pos
-                while pos <= len and str:sub(pos, pos):match("[%d%.%-%+eE]") do pos = pos + 1 end
+                while pos <= len and str:sub(pos, pos):match("[%d%.%-%+eE]") do
+                    pos = pos + 1
+                end
                 return tonumber(str:sub(s_start, pos - 1)) or 0
             end
             local function parse_arr()
                 pos = pos + 1
                 local arr = {}
                 skip_ws()
-                if pos <= len and str:sub(pos, pos) == "]" then pos = pos + 1; return arr end
+                if pos <= len and str:sub(pos, pos) == "]" then
+                    pos = pos + 1; return arr
+                end
                 while pos <= len do
                     table.insert(arr, parse_val())
                     skip_ws()
@@ -127,7 +142,9 @@ else
                 pos = pos + 1
                 local obj = {}
                 skip_ws()
-                if pos <= len and str:sub(pos, pos) == "}" then pos = pos + 1; return obj end
+                if pos <= len and str:sub(pos, pos) == "}" then
+                    pos = pos + 1; return obj
+                end
                 while pos <= len do
                     skip_ws()
                     local k = parse_str()
@@ -149,9 +166,12 @@ else
                 if c == '"' then return parse_str()
                 elseif c == '{' then return parse_obj()
                 elseif c == '[' then return parse_arr()
-                elseif c == 't' and str:sub(pos, pos + 3) == "true" then pos = pos + 4; return true
-                elseif c == 'f' and str:sub(pos, pos + 4) == "false" then pos = pos + 5; return false
-                elseif c == 'n' and str:sub(pos, pos + 3) == "null" then pos = pos + 4; return nil
+                elseif c == 't' and str:sub(pos, pos + 3) == "true" then
+                    pos = pos + 4; return true
+                elseif c == 'f' and str:sub(pos, pos + 4) == "false" then
+                    pos = pos + 5; return false
+                elseif c == 'n' and str:sub(pos, pos + 3) == "null" then
+                    pos = pos + 4; return nil
                 else return parse_num() end
             end
             local ok, val = pcall(parse_val)
@@ -268,7 +288,8 @@ local SO_REUSEADDR = is_windows and 0x0004 or 2
 local INVALID_SOCK = is_windows and ffi.cast("SOCKET", -1) or -1
 
 local function cmd_exists(cmd)
-    local check_cmd = is_windows and ("where " .. cmd .. " >nul 2>nul") or ("which " .. cmd .. " >/dev/null 2>&1")
+    local check_cmd = is_windows and ("where " .. cmd .. " >nul 2>nul")
+        or ("which " .. cmd .. " >/dev/null 2>&1")
     return os.execute(check_cmd) == 0
 end
 
@@ -341,13 +362,16 @@ local function format_bytes(bytes)
     bytes = tonumber(bytes) or 0
     if bytes < 1024 then return string.format("%d B", bytes) end
     if bytes < 1048576 then return string.format("%.1f KB", bytes / 1024) end
-    if bytes < 1073741824 then return string.format("%.1f MB", bytes / 1048576) end
+    if bytes < 1073741824 then
+        return string.format("%.1f MB", bytes / 1048576)
+    end
     return string.format("%.2f GB", bytes / 1073741824)
 end
 
 local function unescape_unicode(s)
     if not s or type(s) ~= "string" then return "" end
-    s = s:gsub("\\u([0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F])", function(code)
+    s = s:gsub(
+        "\\u([0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F])", function(code)
         local n = tonumber(code, 16)
         if not n then return "" end
         if n < 0x80 then
@@ -365,7 +389,8 @@ end
 
 local function sanitize_display_text(s)
     if not s or type(s) ~= "string" then return "" end
-    s = s:gsub("&amp;", "&"):gsub("&quot;", '"'):gsub("&#39;", "'"):gsub("&apos;", "'"):gsub("&lt;", "<"):gsub("&gt;", ">")
+    s = s:gsub("&amp;", "&"):gsub("&quot;", '"'):gsub("&#39;", "'")
+        :gsub("&apos;", "'"):gsub("&lt;", "<"):gsub("&gt;", ">")
     s = s:gsub("&#([0-9]+);", function(code)
         local n = tonumber(code)
         if n and n > 0 and n < 128 then return string.char(n) end
@@ -412,7 +437,8 @@ local function parse_json_field(line, key)
     end
     local num = line:match('"' .. key .. '"%s*:%s*([%d%.]+)')
     if num then return tonumber(num) end
-    local bool = line:match('"' .. key .. '"%s*:%s*(true)') or line:match('"' .. key .. '"%s*:%s*(false)')
+    local bool = line:match('"' .. key .. '"%s*:%s*(true)')
+        or line:match('"' .. key .. '"%s*:%s*(false)')
     if bool == "true" then return true end
     if bool == "false" then return false end
     return nil
@@ -467,7 +493,9 @@ local SITE_SEARCH_PREFIXES = {
 
 local function normalize_site(site)
     site = (site or "youtube"):lower():gsub("^https?://", ""):gsub("^www%.", "")
-    if site == "youtube.com" or site == "music.youtube.com" then return "youtube" end
+    if site == "youtube.com" or site == "music.youtube.com" then
+        return "youtube"
+    end
     if site == "soundcloud.com" then return "soundcloud" end
     if site == "twitch.tv" then return "twitch" end
     return site
@@ -477,10 +505,12 @@ local function scrape_youtube_search(query, max_results, proxy, insecure)
     if not query or #query == 0 then return nil end
     max_results = max_results or 20
     local encoded = url_encode(query)
-    local proxy_opt = (proxy and #proxy > 0) and string.format(" -x %q", proxy) or ""
+    local proxy_opt = (proxy and #proxy > 0) and string.format(" -x %q", proxy)
+        or ""
     local sec_opt = insecure and " -k --ssl-no-revoke" or ""
     local url = "https://www.youtube.com/results?search_query=" .. encoded
-    local cmd = string.format('curl -s -L --max-time 8%s%s -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" %q',
+    local cmd = string.format(
+        'curl -s -L --max-time 8%s%s -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" %q',
         sec_opt, proxy_opt, url)
     local p = io.popen(cmd, POPEN_READ_BIN)
     if not p then return nil end
@@ -498,10 +528,14 @@ local function scrape_youtube_search(query, max_results, proxy, insecure)
         local id = block:match('"videoId"%s*:%s*"([%w%-_]+)"')
         local title_part = block:match('"title"%s*:%s*%b{}')
         local title = title_part and title_part:match('"text"%s*:%s*"(.-)"')
-        local owner_part = block:match('"ownerText"%s*:%s*%b{}') or block:match('"longBylineText"%s*:%s*%b{}')
-        local channel = owner_part and owner_part:match('"text"%s*:%s*"(.-)"') or "YouTube"
+        local owner_part = block:match('"ownerText"%s*:%s*%b{}')
+            or block:match('"longBylineText"%s*:%s*%b{}')
+        local channel = owner_part and owner_part:match('"text"%s*:%s*"(.-)"')
+            or "YouTube"
         local len_part = block:match('"lengthText"%s*:%s*%b{}')
-        local duration_str = len_part and len_part:match('"simpleText"%s*:%s*"(.-)"') or "--:--"
+        local duration_str = len_part
+            and len_part:match('"simpleText"%s*:%s*"(.-)"')
+            or "--:--"
 
         if id and title and not seen[id] then
             seen[id] = true
@@ -512,7 +546,9 @@ local function scrape_youtube_search(query, max_results, proxy, insecure)
                 uploader = sanitize_display_text(unescape_unicode(channel)),
                 duration = 0,
                 duration_str = duration_str,
-                thumbnail = string.format("https://i.ytimg.com/vi/%s/hqdefault.jpg", id),
+                thumbnail = string.format(
+                    "https://i.ytimg.com/vi/%s/hqdefault.jpg", id
+                ),
                 site = "youtube",
             })
             if #items >= max_results then break end
@@ -523,10 +559,15 @@ end
 
 local function build_search_spec(query, mode, max_results, filters, site)
     site = normalize_site(site)
-    local is_direct_url = query:match("^https?://") or query:match("^www%.") or query:match("^youtu%.be/")
+    local is_direct_url = query:match("^https?://")
+        or query:match("^www%.")
+        or query:match("^youtu%.be/")
     if is_direct_url then
         return string.format("%q", query)
-    elseif filters and filters.sort and filters.sort ~= "relevance" and site == "youtube" then
+    elseif filters
+        and filters.sort
+        and filters.sort ~= "relevance"
+        and site == "youtube" then
         local sp_map = {
             views = "CAM%253D",
             date = "CAI%253D",
@@ -535,38 +576,63 @@ local function build_search_spec(query, mode, max_results, filters, site)
         local sp = sp_map[filters.sort]
         if sp then
             local enc_term = query:gsub("%s+", "+")
-            return string.format('"https://www.youtube.com/results?search_query=%s&sp=%s"', enc_term, sp)
+            return string.format(
+                '"https://www.youtube.com/results?search_query=%s&sp=%s"',
+                enc_term, sp
+            )
         else
-            return string.format('"ytsearch%d:%s"', max_results, query:gsub('"', '\\"'))
+            return string.format(
+                '"ytsearch%d:%s"', max_results, query:gsub('"', '\\"')
+            )
         end
     elseif SITE_SEARCH_PREFIXES[site] then
-        return string.format('"%s%d:%s"', SITE_SEARCH_PREFIXES[site], max_results, query:gsub('"', '\\"'))
+        return string.format(
+            '"%s%d:%s"',
+            SITE_SEARCH_PREFIXES[site],
+            max_results, query:gsub('"', '\\"')
+        )
     else
-        return string.format('"ytsearch%d:%s"', max_results, query:gsub('"', '\\"'))
+        return string.format(
+            '"ytsearch%d:%s"', max_results, query:gsub('"', '\\"')
+        )
     end
 end
 
-local function fetch_search_results(query, mode, browser, cookies_file, max_results, proxy, insecure, filters, site)
+local function fetch_search_results(
+    query, mode, browser, cookies_file, max_results, proxy, insecure, filters,
+    site
+)
     max_results = max_results or 20
     site = normalize_site(site)
-    local is_direct_url = query:match("^https?://") or query:match("^www%.") or query:match("^youtu%.be/")
+    local is_direct_url = query:match("^https?://")
+        or query:match("^www%.")
+        or query:match("^youtu%.be/")
 
     local items = {}
     local err_lines = {}
 
     if HAS_YTDLP then
-        local search_spec = build_search_spec(query, mode, max_results, filters, site)
+        local search_spec = build_search_spec(
+            query, mode, max_results, filters, site
+        )
         local extra_opts = ""
         if browser and #browser > 0 then
-            extra_opts = extra_opts .. string.format(" --cookies-from-browser %s", browser)
+            extra_opts = extra_opts
+                .. string.format(" --cookies-from-browser %s", browser)
         elseif cookies_file and #cookies_file > 0 then
-            extra_opts = extra_opts .. string.format(" --cookies %q", cookies_file)
+            extra_opts = extra_opts
+                .. string.format(" --cookies %q", cookies_file)
         end
-        if insecure then extra_opts = extra_opts .. " --no-check-certificates" end
-        if proxy and #proxy > 0 then extra_opts = extra_opts .. string.format(" --proxy %q", proxy) end
+        if insecure then
+            extra_opts = extra_opts .. " --no-check-certificates"
+        end
+        if proxy and #proxy > 0 then
+            extra_opts = extra_opts .. string.format(" --proxy %q", proxy)
+        end
 
         local redirect = "2>&1"
-        local cmd = string.format('yt-dlp --dump-json --flat-playlist --skip-download%s %s %s',
+        local cmd = string.format(
+            'yt-dlp --dump-json --flat-playlist --skip-download%s %s %s',
             extra_opts, search_spec, redirect)
 
         local p = io.popen(cmd, POPEN_READ_BIN)
@@ -576,15 +642,20 @@ local function fetch_search_results(query, mode, browser, cookies_file, max_resu
                     local id = parse_json_field(line, "id")
                     local title = parse_json_field(line, "title")
                     if id and title then
-                        local uploader = parse_json_field(line, "uploader") or parse_json_field(line, "channel") or site
+                        local uploader = parse_json_field(line, "uploader")
+                            or parse_json_field(line, "channel")
+                            or site
                         local duration = parse_json_field(line, "duration") or 0
                         local thumb = parse_json_field(line, "thumbnail")
-                        local item_url = parse_json_field(line, "webpage_url") or parse_json_field(line, "url")
+                        local item_url = parse_json_field(line, "webpage_url")
+                            or parse_json_field(line, "url")
                         if not item_url and site == "youtube" then
                             item_url = "https://www.youtube.com/watch?v=" .. id
                         end
                         if not thumb and site == "youtube" then
-                            thumb = string.format("https://i.ytimg.com/vi/%s/hqdefault.jpg", id)
+                            thumb = string.format(
+                                "https://i.ytimg.com/vi/%s/hqdefault.jpg", id
+                            )
                         end
                         if item_url then
                             table.insert(items, {
@@ -600,7 +671,10 @@ local function fetch_search_results(query, mode, browser, cookies_file, max_resu
                         end
                     end
                 else
-                    if line:find("ERROR") or line:find("WARNING") or line:find("SSL") or line:find("bot") then
+                    if line:find("ERROR")
+                        or line:find("WARNING")
+                        or line:find("SSL")
+                        or line:find("bot") then
                         table.insert(err_lines, line)
                     end
                 end
@@ -611,13 +685,18 @@ local function fetch_search_results(query, mode, browser, cookies_file, max_resu
         if #items == 0 and not insecure and #err_lines > 0 then
             local ssl_err = false
             for _, el in ipairs(err_lines) do
-                if el:find("CERTIFICATE_VERIFY_FAILED", 1, true) or el:find("SSL", 1, true) or el:find("certificate", 1, true) then
+                if el:find("CERTIFICATE_VERIFY_FAILED", 1, true)
+                    or el:find("SSL", 1, true)
+                    or el:find("certificate", 1, true) then
                     ssl_err = true
                     break
                 end
             end
             if ssl_err then
-                return fetch_search_results(query, mode, browser, cookies_file, max_results, proxy, true, filters, site)
+                return fetch_search_results(
+                    query, mode, browser, cookies_file, max_results, proxy,
+                    true, filters, site
+                )
             end
         end
     end
@@ -641,7 +720,9 @@ local function fetch_search_results(query, mode, browser, cookies_file, max_resu
 
     -- Fallback: Direct Web Scrape via curl
     if site == "youtube" and not is_direct_url and query and #query > 0 then
-        local fallback = scrape_youtube_search(query, max_results, proxy, insecure)
+        local fallback = scrape_youtube_search(
+            query, max_results, proxy, insecure
+        )
         if fallback and #fallback > 0 then return fallback, nil end
     end
 
@@ -655,8 +736,12 @@ end
 -- =============================================================================
 -- 4. Stream & Direct Media URL Resolver
 -- =============================================================================
-local function resolve_stream_url(id_or_url, mode, browser, cookies_file, proxy, insecure)
-    if not id_or_url or #id_or_url == 0 then return nil, "Invalid track identifier" end
+local function resolve_stream_url(
+    id_or_url, mode, browser, cookies_file, proxy, insecure
+)
+    if not id_or_url or #id_or_url == 0 then
+        return nil, "Invalid track identifier"
+    end
     local target_url = id_or_url
     if not target_url:match("^https?://") then
         target_url = "https://www.youtube.com/watch?v=" .. id_or_url
@@ -664,29 +749,44 @@ local function resolve_stream_url(id_or_url, mode, browser, cookies_file, proxy,
 
     if not HAS_YTDLP then
         -- Return embed player fallback
-        local clean_id = id_or_url:match("v=([%w%-_]+)") or id_or_url:match("youtu%.be/([%w%-_]+)") or id_or_url
+        local clean_id = id_or_url:match("v=([%w%-_]+)")
+            or id_or_url:match("youtu%.be/([%w%-_]+)")
+            or id_or_url
         return {
             ok = true,
             is_embed = true,
-            embed_url = string.format("https://www.youtube-nocookie.com/embed/%s?autoplay=1&enablejsapi=1", clean_id),
+            embed_url = string.format(
+                "https://www.youtube-nocookie.com/embed/%s?autoplay=1&enablejsapi=1",
+                clean_id
+            ),
             id = clean_id,
             url = target_url,
         }
     end
 
     local extra_opts = ""
-    if browser and #browser > 0 then extra_opts = extra_opts .. string.format(" --cookies-from-browser %s", browser)
-    elseif cookies_file and #cookies_file > 0 then extra_opts = extra_opts .. string.format(" --cookies %q", cookies_file) end
+    if browser and #browser > 0 then
+        extra_opts = extra_opts
+            .. string.format(" --cookies-from-browser %s", browser)
+    elseif cookies_file and #cookies_file > 0 then
+        extra_opts = extra_opts .. string.format(" --cookies %q", cookies_file)
+    end
     if insecure then extra_opts = extra_opts .. " --no-check-certificates" end
-    if proxy and #proxy > 0 then extra_opts = extra_opts .. string.format(" --proxy %q", proxy) end
+    if proxy and #proxy > 0 then
+        extra_opts = extra_opts .. string.format(" --proxy %q", proxy)
+    end
 
-    -- Audio prefers high quality AAC/M4A/Opus stream playable in browser HTML5 audio element
-    -- Video prefers MP4 with video+audio muxed (format 18 / 22) or best mp4 container
+    -- Audio prefers high quality AAC/M4A/Opus stream playable in browser HTML5
+    -- audio element
+    -- Video prefers MP4 with video+audio muxed (format 18 / 22) or best mp4
+    -- container
     local format_opt = (mode == "music")
         and '-f "bestaudio[ext=m4a]/bestaudio/best[ext=mp4]/best"'
         or '-f "best[ext=mp4][height<=1080]/best[height<=720]/best"'
 
-    local cmd = string.format('yt-dlp -g %s%s %q 2>&1', format_opt, extra_opts, target_url)
+    local cmd = string.format(
+        'yt-dlp -g %s%s %q 2>&1', format_opt, extra_opts, target_url
+    )
     local p = io.popen(cmd, POPEN_READ_BIN)
     if not p then return nil, "Failed to invoke stream resolver" end
 
@@ -699,7 +799,9 @@ local function resolve_stream_url(id_or_url, mode, browser, cookies_file, proxy,
     end
     p:close()
 
-    local clean_id = id_or_url:match("v=([%w%-_]+)") or id_or_url:match("youtu%.be/([%w%-_]+)") or id_or_url
+    local clean_id = id_or_url:match("v=([%w%-_]+)")
+        or id_or_url:match("youtu%.be/([%w%-_]+)")
+        or id_or_url
     if #out_urls > 0 then
         return {
             ok = true,
@@ -714,7 +816,10 @@ local function resolve_stream_url(id_or_url, mode, browser, cookies_file, proxy,
         return {
             ok = true,
             is_embed = true,
-            embed_url = string.format("https://www.youtube-nocookie.com/embed/%s?autoplay=1&enablejsapi=1", clean_id),
+            embed_url = string.format(
+                "https://www.youtube-nocookie.com/embed/%s?autoplay=1&enablejsapi=1",
+                clean_id
+            ),
             id = clean_id,
             url = target_url,
         }
@@ -1779,7 +1884,9 @@ end
 -- =============================================================================
 -- 6. HTTP Server & Connection Handler
 -- =============================================================================
-local function send_response(sock, status_code, content_type, body, extra_headers)
+local function send_response(
+    sock, status_code, content_type, body, extra_headers
+)
     local status_text = ({
         [200] = "OK",
         [206] = "Partial Content",
@@ -1810,7 +1917,10 @@ local function send_response(sock, status_code, content_type, body, extra_header
     end
 end
 
-local function run_server(host, port, default_mode, browser, cookies_file, proxy, insecure, download_dir)
+local function run_server(
+    host, port, default_mode, browser, cookies_file, proxy, insecure,
+    download_dir
+)
     download_dir = download_dir or "./yt_downloads"
     if is_windows then
         C._mkdir(download_dir)
@@ -1831,18 +1941,25 @@ local function run_server(host, port, default_mode, browser, cookies_file, proxy
 
     local optval = ffi.new("int[1]", 1)
     if is_windows then
-        ws2.setsockopt(server_sock, SOL_SOCKET, SO_REUSEADDR, optval, ffi.sizeof(optval))
+        ws2.setsockopt(
+            server_sock, SOL_SOCKET, SO_REUSEADDR, optval, ffi.sizeof(optval)
+        )
     else
-        C.setsockopt(server_sock, SOL_SOCKET, SO_REUSEADDR, optval, ffi.sizeof(optval))
+        C.setsockopt(
+            server_sock, SOL_SOCKET, SO_REUSEADDR, optval, ffi.sizeof(optval)
+        )
     end
 
     local saddr = ffi.new("struct sockaddr_in")
     saddr.sin_family = AF_INET
     if is_windows then
         saddr.sin_port = ws2.htons(port)
-        saddr.sin_addr.s_addr = (host == "0.0.0.0" or host == "") and 0 or ws2.inet_addr(host)
+        saddr.sin_addr.s_addr = (host == "0.0.0.0" or host == "") and 0
+            or ws2.inet_addr(host)
         if ws2.bind(server_sock, saddr, ffi.sizeof(saddr)) ~= 0 then
-            io.stderr:write(string.format("Error: Port %d already in use\n", port))
+            io.stderr:write(
+                string.format("Error: Port %d already in use\n", port)
+            )
             close_socket(server_sock)
             return 1
         end
@@ -1853,9 +1970,12 @@ local function run_server(host, port, default_mode, browser, cookies_file, proxy
         end
     else
         saddr.sin_port = C.htons(port)
-        saddr.sin_addr.s_addr = (host == "0.0.0.0" or host == "") and 0 or C.inet_addr(host)
+        saddr.sin_addr.s_addr = (host == "0.0.0.0" or host == "") and 0
+            or C.inet_addr(host)
         if C.bind(server_sock, saddr, ffi.sizeof(saddr)) ~= 0 then
-            io.stderr:write(string.format("Error: Port %d already in use\n", port))
+            io.stderr:write(
+                string.format("Error: Port %d already in use\n", port)
+            )
             close_socket(server_sock)
             return 1
         end
@@ -1868,12 +1988,33 @@ local function run_server(host, port, default_mode, browser, cookies_file, proxy
 
     local lan_ip = get_local_lan_ip()
     local is_localhost = (host == "127.0.0.1" or host == "localhost")
-    io.write(string.format("\27[1;36m▶ YouTube Web Server v%s\27[0m\n", YTWEB_VERSION))
-    io.write(string.format("  * Local URL:  \27[1;32mhttp://localhost:%d\27[0m%s\n", port, is_localhost and " (Safe Localhost - No Firewall/Admin Required)" or ""))
+    io.write(
+        string.format(
+            "\27[1;36m▶ YouTube Web Server v%s\27[0m\n", YTWEB_VERSION
+        )
+    )
+    io.write(
+        string.format(
+            "  * Local URL:  \27[1;32mhttp://localhost:%d\27[0m%s\n",
+            port,
+            is_localhost and " (Safe Localhost - No Firewall/Admin Required)"
+                or ""
+        )
+    )
     if not is_localhost then
-        io.write(string.format("  * Wi-Fi / LAN: \27[1;32mhttp://%s:%d\27[0m\n", lan_ip, port))
+        io.write(
+            string.format(
+                "  * Wi-Fi / LAN: \27[1;32mhttp://%s:%d\27[0m\n", lan_ip, port
+            )
+        )
     end
-    io.write(string.format("  * Engine:     %s\n", HAS_YTDLP and "\27[32myt-dlp (Installed)\27[0m" or "\27[33mcurl scraper fallback\27[0m"))
+    io.write(
+        string.format(
+            "  * Engine:     %s\n",
+            HAS_YTDLP and "\27[32myt-dlp (Installed)\27[0m"
+                or "\27[33mcurl scraper fallback\27[0m"
+        )
+    )
     if insecure then
         io.write("  * SSL Mode:   \27[1;33mInsecure (Office SSL Inspection Bypass Active)\27[0m\n")
     end
@@ -1909,7 +2050,11 @@ local function run_server(host, port, default_mode, browser, cookies_file, proxy
                     local params = parse_query_params(full_url)
 
                     if url_path == "/" or url_path == "/index.html" then
-                        send_response(client_sock, 200, "text/html; charset=utf-8", get_index_html(lan_ip, port, default_mode))
+                        send_response(
+                            client_sock, 200,
+                            "text/html; charset=utf-8",
+                            get_index_html(lan_ip, port, default_mode)
+                        )
                     elseif url_path == "/api/status" then
                         local resp = {
                             ok = true,
@@ -1920,43 +2065,109 @@ local function run_server(host, port, default_mode, browser, cookies_file, proxy
                             has_ffmpeg = HAS_FFMPEG,
                             mode = default_mode,
                         }
-                        send_response(client_sock, 200, "application/json", json.encode(resp))
+                        send_response(
+                            client_sock, 200, "application/json",
+                            json.encode(resp)
+                        )
                     elseif url_path == "/api/search" then
                         local q = params.q or ""
                         local req_mode = params.mode or default_mode
                         local site = params.site or "youtube"
-                        local filters = { duration = params.duration, sort = params.sort }
-                        local req_insecure = insecure or (params.insecure == "1" or params.insecure == "true")
-                        local items, s_err = fetch_search_results(q, req_mode, browser, cookies_file, 24, proxy, req_insecure, filters, site)
-                        send_response(client_sock, 200, "application/json", json.encode(items or {}))
+                        local filters = {
+                            duration = params.duration,
+                            sort = params.sort
+                        }
+                        local req_insecure = insecure
+                            or (
+                                params.insecure == "1"
+                                    or params.insecure == "true"
+                            )
+                        local items, s_err = fetch_search_results(
+                            q, req_mode, browser, cookies_file, 24, proxy,
+                            req_insecure, filters, site
+                        )
+                        send_response(
+                            client_sock, 200, "application/json",
+                            json.encode(items or {})
+                        )
                     elseif url_path == "/api/stream" then
                         local track_id = params.id or ""
                         local req_mode = params.mode or default_mode
-                        local req_insecure = insecure or (params.insecure == "1" or params.insecure == "true")
-                        local s_data, s_err = resolve_stream_url(track_id, req_mode, browser, cookies_file, proxy, req_insecure)
+                        local req_insecure = insecure
+                            or (
+                                params.insecure == "1"
+                                    or params.insecure == "true"
+                            )
+                        local s_data, s_err = resolve_stream_url(
+                            track_id, req_mode, browser, cookies_file, proxy,
+                            req_insecure
+                        )
                         if s_data then
-                            send_response(client_sock, 200, "application/json", json.encode(s_data))
+                            send_response(
+                                client_sock, 200, "application/json",
+                                json.encode(s_data)
+                            )
                         else
-                            send_response(client_sock, 400, "application/json", json.encode({ ok = false, error = s_err or "Resolution failed" }))
+                            send_response(
+                                client_sock, 400, "application/json",
+                                json.encode(
+                                    {
+                                        ok = false,
+                                        error = s_err or "Resolution failed"
+                                    }
+                                )
+                            )
                         end
                     elseif url_path == "/api/download" then
                         local track_id = params.id or ""
                         local req_mode = params.mode or default_mode
-                        local req_insecure = insecure or (params.insecure == "1" or params.insecure == "true")
+                        local req_insecure = insecure
+                            or (
+                                params.insecure == "1"
+                                    or params.insecure == "true"
+                            )
                         if HAS_YTDLP and #track_id > 0 then
                             local fmt = (req_mode == "music")
                                 and '-x --audio-format mp3 --add-metadata'
                                 or '-f "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best" --merge-output-format mp4'
-                            local sec_opt = req_insecure and " --no-check-certificates" or ""
-                            local prx_opt = (proxy and #proxy > 0) and string.format(" --proxy %q", proxy) or ""
-                            local dl_cmd = string.format('yt-dlp %s%s%s -P %q %q >/dev/null 2>&1 &', fmt, sec_opt, prx_opt, download_dir, "https://www.youtube.com/watch?v=" .. track_id)
+                            local sec_opt = req_insecure
+                                and " --no-check-certificates"
+                                or ""
+                            local prx_opt = (proxy and #proxy > 0)
+                                and string.format(" --proxy %q", proxy)
+                                or ""
+                            local dl_cmd = string.format(
+                                'yt-dlp %s%s%s -P %q %q >/dev/null 2>&1 &',
+                                fmt, sec_opt, prx_opt, download_dir,
+                                "https://www.youtube.com/watch?v=" .. track_id
+                            )
                             os.execute(dl_cmd)
-                            send_response(client_sock, 200, "application/json", json.encode({ ok = true, message = "Download queued in " .. download_dir }))
+                            send_response(
+                                client_sock, 200, "application/json",
+                                json.encode(
+                                    {
+                                        ok = true,
+                                        message = "Download queued in "
+                                            .. download_dir
+                                    }
+                                )
+                            )
                         else
-                            send_response(client_sock, 400, "application/json", json.encode({ ok = false, error = "yt-dlp required for background downloads" }))
+                            send_response(
+                                client_sock, 400, "application/json",
+                                json.encode(
+                                    {
+                                        ok = false,
+                                        error =
+                                            "yt-dlp required for background downloads"
+                                    }
+                                )
+                            )
                         end
                     else
-                        send_response(client_sock, 404, "text/plain", "Not Found")
+                        send_response(
+                            client_sock, 404, "text/plain", "Not Found"
+                        )
                     end
                 end
             end
@@ -2043,7 +2254,9 @@ local function main(args)
         i = i + 1
     end
 
-    return run_server(host, port, mode, browser, cookies_file, proxy, insecure, download_dir)
+    return run_server(
+        host, port, mode, browser, cookies_file, proxy, insecure, download_dir
+    )
 end
 
 -- Export module for tests & run main if executed directly
@@ -2069,7 +2282,11 @@ local mod = {
 if pcall(debug.getlocal, 4, 1) then
     return mod
 else
-    local is_script = (arg and arg[0] and (arg[0]:find("yt%-web%.lua") or arg[0]:find("yt_web%.lua")))
+    local is_script = (
+        arg
+            and arg[0]
+            and (arg[0]:find("yt%-web%.lua") or arg[0]:find("yt_web%.lua"))
+    )
     if is_script then
         os.exit(main(arg))
     end
