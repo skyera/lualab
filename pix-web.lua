@@ -28,12 +28,16 @@ local bit = require("bit")
 -- Local module resolution
 local script_dir = debug.getinfo(1, "S").source:match("@?(.*[/\\])")
 if script_dir and script_dir ~= "" then
-    package.path = script_dir .. "?.lua;" .. script_dir .. "?/init.lua;" .. package.path
+    package.path = script_dir .. "?.lua;" .. script_dir .. "?/init.lua;"
+        .. package.path
 end
 
 local json
 local has_json, json_mod = pcall(require, "json")
-if has_json and type(json_mod) == "table" and json_mod.encode and json_mod.decode then
+if has_json
+    and type(json_mod) == "table"
+    and json_mod.encode
+    and json_mod.decode then
     json = json_mod
 else
     json = {
@@ -44,14 +48,17 @@ else
                 elseif t == "boolean" then return v and "true" or "false"
                 elseif t == "number" then return tostring(v)
                 elseif t == "string" then
-                    local s = v:gsub('\\', '\\\\'):gsub('"', '\\"'):gsub('\n', '\\n'):gsub('\r', '\\r'):gsub('\t', '\\t')
+                    local s = v:gsub('\\', '\\\\'):gsub('"', '\\"')
+                        :gsub('\n', '\\n'):gsub('\r', '\\r'):gsub('\t', '\\t')
                     return '"' .. s .. '"'
                 elseif t == "table" then
                     local is_arr = false
                     if #v > 0 or next(v) == nil then
                         is_arr = true
                         for k, _ in pairs(v) do
-                            if type(k) ~= "number" then is_arr = false; break end
+                            if type(k) ~= "number" then
+                                is_arr = false; break
+                            end
                         end
                     end
                     local parts = {}
@@ -62,7 +69,9 @@ else
                         return "[" .. table.concat(parts, ",") .. "]"
                     else
                         for k, item in pairs(v) do
-                            table.insert(parts, ser(tostring(k)) .. ":" .. ser(item))
+                            table.insert(
+                                parts, ser(tostring(k)) .. ":" .. ser(item)
+                            )
                         end
                         return "{" .. table.concat(parts, ",") .. "}"
                     end
@@ -76,7 +85,9 @@ else
             local pos = 1
             local len = #str
             local function skip_ws()
-                while pos <= len and str:sub(pos, pos):match("%s") do pos = pos + 1 end
+                while pos <= len and str:sub(pos, pos):match("%s") do
+                    pos = pos + 1
+                end
             end
             local parse_val
             local function parse_str()
@@ -108,14 +119,18 @@ else
             end
             local function parse_num()
                 local s_start = pos
-                while pos <= len and str:sub(pos, pos):match("[%d%.%-%+eE]") do pos = pos + 1 end
+                while pos <= len and str:sub(pos, pos):match("[%d%.%-%+eE]") do
+                    pos = pos + 1
+                end
                 return tonumber(str:sub(s_start, pos - 1)) or 0
             end
             local function parse_arr()
                 pos = pos + 1
                 local arr = {}
                 skip_ws()
-                if pos <= len and str:sub(pos, pos) == "]" then pos = pos + 1; return arr end
+                if pos <= len and str:sub(pos, pos) == "]" then
+                    pos = pos + 1; return arr
+                end
                 while pos <= len do
                     table.insert(arr, parse_val())
                     skip_ws()
@@ -129,7 +144,9 @@ else
                 pos = pos + 1
                 local obj = {}
                 skip_ws()
-                if pos <= len and str:sub(pos, pos) == "}" then pos = pos + 1; return obj end
+                if pos <= len and str:sub(pos, pos) == "}" then
+                    pos = pos + 1; return obj
+                end
                 while pos <= len do
                     skip_ws()
                     local k = parse_str()
@@ -151,9 +168,12 @@ else
                 if c == '"' then return parse_str()
                 elseif c == '{' then return parse_obj()
                 elseif c == '[' then return parse_arr()
-                elseif c == 't' and str:sub(pos, pos + 3) == "true" then pos = pos + 4; return true
-                elseif c == 'f' and str:sub(pos, pos + 4) == "false" then pos = pos + 5; return false
-                elseif c == 'n' and str:sub(pos, pos + 3) == "null" then pos = pos + 4; return nil
+                elseif c == 't' and str:sub(pos, pos + 3) == "true" then
+                    pos = pos + 4; return true
+                elseif c == 'f' and str:sub(pos, pos + 4) == "false" then
+                    pos = pos + 5; return false
+                elseif c == 'n' and str:sub(pos, pos + 3) == "null" then
+                    pos = pos + 4; return nil
                 else return parse_num() end
             end
             local ok, val = pcall(parse_val)
@@ -370,7 +390,9 @@ if is_windows and kernel32 then
         local mode = ffi.new("uint32_t[1]")
         if kernel32.GetConsoleMode(hOut, mode) ~= 0 then
             local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-            kernel32.SetConsoleMode(hOut, bit.bor(mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            kernel32.SetConsoleMode(
+                hOut, bit.bor(mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            )
         end
     end)
 end
@@ -405,7 +427,9 @@ end
 
 local function win_wide_to_utf8(wstr)
     if not is_windows or not wstr then return "" end
-    local len = kernel32.WideCharToMultiByte(65001, 0, wstr, -1, nil, 0, nil, nil)
+    local len = kernel32.WideCharToMultiByte(
+        65001, 0, wstr, -1, nil, 0, nil, nil
+    )
     if len <= 0 then return "" end
     local buf = ffi.new("char[?]", len)
     kernel32.WideCharToMultiByte(65001, 0, wstr, -1, buf, len, nil, nil)
@@ -548,8 +572,10 @@ end
 local function format_file_size(bytes)
     bytes = bytes or 0
     if bytes < 1024 then return string.format("%d B", bytes)
-    elseif bytes < 1024 * 1024 then return string.format("%.1f KB", bytes / 1024)
-    elseif bytes < 1024 * 1024 * 1024 then return string.format("%.1f MB", bytes / (1024 * 1024))
+    elseif bytes < 1024 * 1024 then
+        return string.format("%.1f KB", bytes / 1024)
+    elseif bytes < 1024 * 1024 * 1024 then
+        return string.format("%.1f MB", bytes / (1024 * 1024))
     else return string.format("%.2f GB", bytes / (1024 * 1024 * 1024))
     end
 end
@@ -620,7 +646,10 @@ local function is_animated_webp(path)
     local f = open_media_file(path, "rb")
     if not f then return false end
     local head = f:read(12)
-    if not head or #head < 12 or head:sub(1, 4) ~= "RIFF" or head:sub(9, 12) ~= "WEBP" then
+    if not head
+        or #head < 12
+        or head:sub(1, 4) ~= "RIFF"
+        or head:sub(9, 12) ~= "WEBP" then
         f:close(); return false
     end
     local chunk_tag = f:read(4)
@@ -695,7 +724,9 @@ local function get_disk_space(dir)
         local free_avail = ffi.new("uint64_t[1]")
         local total_bytes = ffi.new("uint64_t[1]")
         local total_free = ffi.new("uint64_t[1]")
-        if kernel32.GetDiskFreeSpaceExA(dir, free_avail, total_bytes, total_free) ~= 0 then
+        if kernel32.GetDiskFreeSpaceExA(
+            dir, free_avail, total_bytes, total_free
+        ) ~= 0 then
             local free_b = tonumber(free_avail[0])
             local tot_b = tonumber(total_bytes[0])
             local used_b = tot_b - free_b
@@ -711,11 +742,13 @@ local function get_disk_space(dir)
     else
         local vfs = ffi.new("struct statvfs")
         if C.statvfs(dir, vfs) == 0 then
-            local bsize = tonumber(vfs.f_frsize) > 0 and tonumber(vfs.f_frsize) or tonumber(vfs.f_bsize)
+            local bsize = tonumber(vfs.f_frsize) > 0 and tonumber(vfs.f_frsize)
+                or tonumber(vfs.f_bsize)
             local total_b = tonumber(vfs.f_blocks) * bsize
             local free_b = tonumber(vfs.f_bavail) * bsize
             local used_b = total_b - free_b
-            local pct = total_b > 0 and math.floor((used_b / total_b) * 100) or 0
+            local pct = total_b > 0 and math.floor((used_b / total_b) * 100)
+                or 0
             return {
                 disk_free = free_b,
                 disk_free_fmt = format_file_size(free_b),
@@ -767,22 +800,38 @@ local function scan_media_dir(root_dir, sub_dir, recursive, filter_query)
         local find_data = ffi.new("WIN32_FIND_DATAW")
         local wpattern = to_win_wide(search_pattern)
         local INVALID_HANDLE_VALUE = ffi.cast("void*", -1)
-        local hFind = wpattern and kernel32.FindFirstFileW(wpattern, find_data) or INVALID_HANDLE_VALUE
+        local hFind = wpattern and kernel32.FindFirstFileW(wpattern, find_data)
+            or INVALID_HANDLE_VALUE
 
-        if hFind ~= INVALID_HANDLE_VALUE and hFind ~= nil and hFind ~= ffi.cast("void*", 0) then
+        if hFind ~= INVALID_HANDLE_VALUE
+            and hFind ~= nil
+            and hFind ~= ffi.cast("void*", 0) then
             repeat
                 local fname = win_wide_to_utf8(find_data.cFileName)
                 local is_dir = bit.band(find_data.dwFileAttributes, 0x10) ~= 0
 
-                if fname ~= "." and fname ~= ".." and not fname:match("^%..") then
-                    local rel_sub = (clean_sub == "") and fname or (clean_sub .. "/" .. fname)
-                    local ft = tonumber(find_data.ftLastWriteTime.dwHighDateTime) * 4294967296 + tonumber(find_data.ftLastWriteTime.dwLowDateTime)
-                    local mtime = math.floor((ft - 116444736000000000) / 10000000)
+                if fname ~= "."
+                    and fname ~= ".."
+                    and not fname:match("^%..") then
+                    local rel_sub = (clean_sub == "") and fname
+                        or (clean_sub .. "/" .. fname)
+                    local ft = tonumber(
+                        find_data.ftLastWriteTime.dwHighDateTime
+                    ) * 4294967296 + tonumber(
+                        find_data.ftLastWriteTime.dwLowDateTime
+                    )
+                    local mtime = math.floor(
+                        (ft - 116444736000000000) / 10000000
+                    )
 
                     if is_dir then
                         if recursive then
-                            local sub_entries, sub_folders = scan_media_dir(root_dir, rel_sub, true, filter_query)
-                            for _, se in ipairs(sub_entries) do table.insert(entries, se) end
+                            local sub_entries, sub_folders = scan_media_dir(
+                                root_dir, rel_sub, true, filter_query
+                            )
+                            for _, se in ipairs(sub_entries) do
+                                table.insert(entries, se)
+                            end
                         else
                             table.insert(folders, {
                                 name = fname,
@@ -800,12 +849,20 @@ local function scan_media_dir(root_dir, sub_dir, recursive, filter_query)
                             local is_aud = AUDIO_EXTENSIONS[ext] == true
 
                             if is_img or is_vid or is_aud then
-                                if not q_lower or fname:lower():find(q_lower, 1, true) then
-                                    local size = tonumber(find_data.nFileSizeHigh) * 4294967296 + tonumber(find_data.nFileSizeLow)
+                                if not q_lower
+                                    or fname:lower():find(q_lower, 1, true) then
+                                    local size = tonumber(
+                                        find_data.nFileSizeHigh
+                                    ) * 4294967296 + tonumber(
+                                        find_data.nFileSizeLow
+                                    )
                                     local full_local = norm_dir .. "\\" .. fname
                                     local is_anim = false
-                                    if ext == "gif" then is_anim = is_animated_gif(full_local)
-                                    elseif ext == "webp" then is_anim = is_animated_webp(full_local) end
+                                    if ext == "gif" then
+                                        is_anim = is_animated_gif(full_local)
+                                    elseif ext == "webp" then
+                                        is_anim = is_animated_webp(full_local)
+                                    end
 
                                     table.insert(entries, {
                                         name = fname,
@@ -815,9 +872,11 @@ local function scan_media_dir(root_dir, sub_dir, recursive, filter_query)
                                         size_fmt = format_file_size(size),
                                         mtime = mtime,
                                         date_str = format_date(mtime),
-                                        type = is_img and "image" or (is_vid and "video" or "audio"),
+                                        type = is_img and "image"
+                                            or (is_vid and "video" or "audio"),
                                         is_animated = is_anim,
-                                        mime = MIME_TYPES[ext] or "application/octet-stream",
+                                        mime = MIME_TYPES[ext]
+                                            or "application/octet-stream",
                                     })
                                 end
                             end
@@ -837,9 +896,12 @@ local function scan_media_dir(root_dir, sub_dir, recursive, filter_query)
                 if ent == nil then break end
                 local fname = ffi.string(ent.d_name)
 
-                if fname ~= "." and fname ~= ".." and not fname:match("^%..") then
+                if fname ~= "."
+                    and fname ~= ".."
+                    and not fname:match("^%..") then
                     local full_path = target_dir .. "/" .. fname
-                    local rel_sub = (clean_sub == "") and fname or (clean_sub .. "/" .. fname)
+                    local rel_sub = (clean_sub == "") and fname
+                        or (clean_sub .. "/" .. fname)
                     local is_dir = (ent.d_type == 4)
                     local is_reg = (ent.d_type == 8)
                     local size = 0
@@ -847,16 +909,24 @@ local function scan_media_dir(root_dir, sub_dir, recursive, filter_query)
 
                     if posix_stat(full_path, st) == 0 then
                         local mode = tonumber(st.st_mode)
-                        if bit.band(mode, 0xF000) == 0x4000 then is_dir = true end
-                        if bit.band(mode, 0xF000) == 0x8000 then is_reg = true end
+                        if bit.band(mode, 0xF000) == 0x4000 then
+                            is_dir = true
+                        end
+                        if bit.band(mode, 0xF000) == 0x8000 then
+                            is_reg = true
+                        end
                         size = tonumber(st.st_size)
                         mtime = tonumber(st.st_mtime)
                     end
 
                     if is_dir then
                         if recursive then
-                            local sub_entries, _ = scan_media_dir(root_dir, rel_sub, true, filter_query)
-                            for _, se in ipairs(sub_entries) do table.insert(entries, se) end
+                            local sub_entries, _ = scan_media_dir(
+                                root_dir, rel_sub, true, filter_query
+                            )
+                            for _, se in ipairs(sub_entries) do
+                                table.insert(entries, se)
+                            end
                         else
                             table.insert(folders, {
                                 name = fname,
@@ -874,7 +944,8 @@ local function scan_media_dir(root_dir, sub_dir, recursive, filter_query)
                             local is_aud = AUDIO_EXTENSIONS[ext] == true
 
                             if is_img or is_vid or is_aud then
-                                if not q_lower or fname:lower():find(q_lower, 1, true) then
+                                if not q_lower
+                                    or fname:lower():find(q_lower, 1, true) then
                                     if size == 0 then
                                         local tf = io.open(full_path, "rb")
                                         if tf then
@@ -883,8 +954,11 @@ local function scan_media_dir(root_dir, sub_dir, recursive, filter_query)
                                         end
                                     end
                                     local is_anim = false
-                                    if ext == "gif" then is_anim = is_animated_gif(full_path)
-                                    elseif ext == "webp" then is_anim = is_animated_webp(full_path) end
+                                    if ext == "gif" then
+                                        is_anim = is_animated_gif(full_path)
+                                    elseif ext == "webp" then
+                                        is_anim = is_animated_webp(full_path)
+                                    end
 
                                     table.insert(entries, {
                                         name = fname,
@@ -894,9 +968,11 @@ local function scan_media_dir(root_dir, sub_dir, recursive, filter_query)
                                         size_fmt = format_file_size(size),
                                         mtime = mtime,
                                         date_str = format_date(mtime),
-                                        type = is_img and "image" or (is_vid and "video" or "audio"),
+                                        type = is_img and "image"
+                                            or (is_vid and "video" or "audio"),
                                         is_animated = is_anim,
-                                        mime = MIME_TYPES[ext] or "application/octet-stream",
+                                        mime = MIME_TYPES[ext]
+                                            or "application/octet-stream",
                                     })
                                 end
                             end
@@ -2091,7 +2167,8 @@ end
 -- =============================================================================
 local function render_banner(port, lan_ip, root_dir, is_utf8)
     if is_utf8 == nil then
-        is_utf8 = not is_windows or (kernel32 and kernel32.GetConsoleOutputCP() == 65001)
+        is_utf8 = not is_windows
+            or (kernel32 and kernel32.GetConsoleOutputCP() == 65001)
     end
     local b_tl = is_utf8 and "╔" or "+"
     local b_tr = is_utf8 and "╗" or "+"
@@ -2115,14 +2192,19 @@ local function render_banner(port, lan_ip, root_dir, is_utf8)
     local title_len = #title:gsub("[\128-\191]", "")
     local t_pad_left = math.max(0, math.floor((inner_w - title_len) / 2))
     local t_pad_right = math.max(0, inner_w - title_len - t_pad_left)
-    local t_row = b_v .. string.rep(" ", t_pad_left) .. title .. string.rep(" ", t_pad_right) .. b_v
+    local t_row = b_v .. string.rep(" ", t_pad_left) .. title
+        .. string.rep(" ", t_pad_right) .. b_v
 
     local lines = {
         b_tl .. string.rep(b_h, inner_w) .. b_tr,
         t_row,
         b_ml .. string.rep(b_h, inner_w) .. b_mr,
-        pad_row(string.format("%s Local:      http://127.0.0.1:%d", b_dot, port)),
-        pad_row(string.format("%s LAN WiFi:   http://%s:%d", b_dot, lan_ip, port)),
+        pad_row(
+            string.format("%s Local:      http://127.0.0.1:%d", b_dot, port)
+        ),
+        pad_row(
+            string.format("%s LAN WiFi:   http://%s:%d", b_dot, lan_ip, port)
+        ),
         pad_row(string.format("%s Media Root: %s", b_dot, root_dir)),
         b_v .. string.rep(" ", inner_w) .. b_v,
         pad_row("Open the link on your browser or phone to view photos, videos & audio!"),
@@ -2137,7 +2219,8 @@ local function run_server(host, port, root_dir)
     if root_dir == "" then root_dir = "." end
 
     local lan_ip = get_local_lan_ip()
-    local listen_sock = is_windows and ws2.socket(AF_INET, SOCK_STREAM, 0) or C.socket(AF_INET, SOCK_STREAM, 0)
+    local listen_sock = is_windows and ws2.socket(AF_INET, SOCK_STREAM, 0)
+        or C.socket(AF_INET, SOCK_STREAM, 0)
     if listen_sock == INVALID_SOCK or listen_sock < 0 then
         io.stderr:write("Failed to create listening socket\n")
         return false
@@ -2145,24 +2228,34 @@ local function run_server(host, port, root_dir)
 
     local optval = ffi.new("int[1]", 1)
     if is_windows then
-        ws2.setsockopt(listen_sock, SOL_SOCKET, SO_REUSEADDR, optval, ffi.sizeof(optval))
+        ws2.setsockopt(
+            listen_sock, SOL_SOCKET, SO_REUSEADDR, optval, ffi.sizeof(optval)
+        )
     else
-        C.setsockopt(listen_sock, SOL_SOCKET, SO_REUSEADDR, optval, ffi.sizeof(optval))
+        C.setsockopt(
+            listen_sock, SOL_SOCKET, SO_REUSEADDR, optval, ffi.sizeof(optval)
+        )
     end
 
     local bind_addr = ffi.new("struct sockaddr_in")
     bind_addr.sin_family = AF_INET
     bind_addr.sin_port = is_windows and ws2.htons(port) or C.htons(port)
-    bind_addr.sin_addr.s_addr = (host == "0.0.0.0") and 0 or (is_windows and ws2.inet_addr(host) or C.inet_addr(host))
+    bind_addr.sin_addr.s_addr = (host == "0.0.0.0") and 0
+        or (is_windows and ws2.inet_addr(host) or C.inet_addr(host))
 
-    local bind_res = is_windows and ws2.bind(listen_sock, bind_addr, ffi.sizeof(bind_addr)) or C.bind(listen_sock, bind_addr, ffi.sizeof(bind_addr))
+    local bind_res = is_windows
+        and ws2.bind(listen_sock, bind_addr, ffi.sizeof(bind_addr))
+        or C.bind(listen_sock, bind_addr, ffi.sizeof(bind_addr))
     if bind_res ~= 0 then
-        io.stderr:write("Failed to bind socket to " .. host .. ":" .. port .. "\n")
+        io.stderr:write(
+            "Failed to bind socket to " .. host .. ":" .. port .. "\n"
+        )
         close_socket(listen_sock)
         return false
     end
 
-    local listen_res = is_windows and ws2.listen(listen_sock, 128) or C.listen(listen_sock, 128)
+    local listen_res = is_windows and ws2.listen(listen_sock, 128)
+        or C.listen(listen_sock, 128)
     if listen_res ~= 0 then
         io.stderr:write("Failed to listen on socket\n")
         close_socket(listen_sock)
@@ -2214,9 +2307,19 @@ local function run_server(host, port, root_dir)
         return true, total_sent
     end
 
-    local function send_response(client_sock, status_code, content_type, body, extra_headers)
-        local status_text = (status_code == 200 and "OK") or (status_code == 206 and "Partial Content") or (status_code == 404 and "Not Found") or (status_code == 400 and "Bad Request") or (status_code == 416 and "Range Not Satisfiable") or "Server Error"
-        local header = string.format("HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n", status_code, status_text, content_type, #body)
+    local function send_response(
+        client_sock, status_code, content_type, body, extra_headers
+    )
+        local status_text = (status_code == 200 and "OK")
+            or (status_code == 206 and "Partial Content")
+            or (status_code == 404 and "Not Found")
+            or (status_code == 400 and "Bad Request")
+            or (status_code == 416 and "Range Not Satisfiable")
+            or "Server Error"
+        local header = string.format(
+            "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n",
+            status_code, status_text, content_type, #body
+        )
         if extra_headers then
             for k, v in pairs(extra_headers) do
                 header = header .. k .. ": " .. v .. "\r\n"
@@ -2229,10 +2332,15 @@ local function run_server(host, port, root_dir)
         end
     end
 
-    local function stream_file_range(client_sock, file_path, mime_type, range_header, is_download)
+    local function stream_file_range(
+        client_sock, file_path, mime_type, range_header, is_download
+    )
         local f = open_media_file(file_path, "rb")
         if not f then
-            send_response(client_sock, 404, "application/json", json.encode({ ok = false, error = "File not found" }))
+            send_response(
+                client_sock, 404, "application/json",
+                json.encode({ ok = false, error = "File not found" })
+            )
             return
         end
         local total_size = f:seek("end") or 0
@@ -2246,7 +2354,9 @@ local function run_server(host, port, root_dir)
             if r_start then
                 start_byte = tonumber(r_start) or 0
                 if r_end and #r_end > 0 then
-                    end_byte = math.min(tonumber(r_end) or end_byte, total_size - 1)
+                    end_byte = math.min(
+                        tonumber(r_end) or end_byte, total_size - 1
+                    )
                 end
                 is_partial = true
             else
@@ -2262,8 +2372,14 @@ local function run_server(host, port, root_dir)
 
         if start_byte > end_byte or start_byte >= total_size then
             f:close()
-            local headers = { ["Content-Range"] = string.format("bytes */%d", total_size) }
-            send_response(client_sock, 416, "text/plain", "Requested Range Not Satisfiable", headers)
+            local headers = {
+                ["Content-Range"] = string.format("bytes */%d", total_size)
+            }
+            send_response(
+                client_sock, 416, "text/plain",
+                "Requested Range Not Satisfiable",
+                headers
+            )
             return
         end
 
@@ -2271,13 +2387,24 @@ local function run_server(host, port, root_dir)
         local status_code = is_partial and 206 or 200
         local status_text = is_partial and "Partial Content" or "OK"
 
-        local header = string.format("HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nAccept-Ranges: bytes\r\nConnection: close\r\n", status_code, status_text, mime_type, content_length)
+        local header = string.format(
+            "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nAccept-Ranges: bytes\r\nConnection: close\r\n",
+            status_code, status_text, mime_type, content_length
+        )
         if is_partial then
-            header = header .. string.format("Content-Range: bytes %d-%d/%d\r\n", start_byte, end_byte, total_size)
+            header = header
+                .. string.format(
+                    "Content-Range: bytes %d-%d/%d\r\n",
+                    start_byte, end_byte, total_size
+                )
         end
         if is_download then
             local filename = file_path:match("[^/\\]+$") or "file"
-            header = header .. string.format('Content-Disposition: attachment; filename="%s"\r\n', filename)
+            header = header
+                .. string.format(
+                    'Content-Disposition: attachment; filename="%s"\r\n',
+                    filename
+                )
         end
         header = header .. "\r\n"
 
@@ -2290,9 +2417,12 @@ local function run_server(host, port, root_dir)
         local remaining = content_length
         local chunks_sent = 0
         while remaining > 0 do
-            -- Preemption check: if client is streaming media and a new request (e.g. video scrub/seek)
-            -- arrives on listen_sock, yield immediately so accept() can serve the new seek without blocking!
-            if not is_download and chunks_sent >= 4 and socket_has_pending(listen_sock) then
+            -- Preemption check: if client is streaming media and a new request
+            -- (e.g. video scrub/seek) arrives on listen_sock, yield immediately
+            -- so accept() can serve the new seek without blocking!
+            if not is_download
+                and chunks_sent >= 4
+                and socket_has_pending(listen_sock) then
                 break
             end
             local chunk_sz = math.min(remaining, buf_size)
@@ -2308,29 +2438,42 @@ local function run_server(host, port, root_dir)
 
     while true do
         local client_addr = ffi.new("struct sockaddr_in")
-        local addr_len = ffi.new(is_windows and "int[1]" or "unsigned int[1]", ffi.sizeof(client_addr))
-        local client_sock = is_windows and ws2.accept(listen_sock, client_addr, addr_len) or C.accept(listen_sock, client_addr, addr_len)
+        local addr_len = ffi.new(
+            is_windows and "int[1]" or "unsigned int[1]",
+            ffi.sizeof(client_addr)
+        )
+        local client_sock = is_windows
+            and ws2.accept(listen_sock, client_addr, addr_len)
+            or C.accept(listen_sock, client_addr, addr_len)
 
         if client_sock ~= INVALID_SOCK and client_sock >= 0 then
-            -- Configure TCP_NODELAY and socket timeouts for instant seek response (250ms abort on pause)
+            -- Configure TCP_NODELAY and socket timeouts for instant seek
+            -- response (250ms abort on pause)
             local opt_one = ffi.new("int[1]", 1)
             if is_windows then
-                ws2.setsockopt(client_sock, 6, 1, opt_one, 4) -- IPPROTO_TCP, TCP_NODELAY
+                -- IPPROTO_TCP, TCP_NODELAY
+                ws2.setsockopt(client_sock, 6, 1, opt_one, 4)
                 local to_ms = ffi.new("int[1]", 250)
-                ws2.setsockopt(client_sock, 0xFFFF, 0x1005, to_ms, 4) -- SOL_SOCKET, SO_SNDTIMEO
-                ws2.setsockopt(client_sock, 0xFFFF, 0x1006, to_ms, 4) -- SOL_SOCKET, SO_RCVTIMEO
+                -- SOL_SOCKET, SO_SNDTIMEO
+                ws2.setsockopt(client_sock, 0xFFFF, 0x1005, to_ms, 4)
+                -- SOL_SOCKET, SO_RCVTIMEO
+                ws2.setsockopt(client_sock, 0xFFFF, 0x1006, to_ms, 4)
             else
-                C.setsockopt(client_sock, 6, 1, opt_one, 4) -- IPPROTO_TCP, TCP_NODELAY
+                -- IPPROTO_TCP, TCP_NODELAY
+                C.setsockopt(client_sock, 6, 1, opt_one, 4)
                 local tv = ffi.new("struct timeval")
                 tv.tv_sec = 0
                 tv.tv_usec = 250000 -- 250ms fast abort
-                C.setsockopt(client_sock, 1, 21, tv, ffi.sizeof(tv)) -- SOL_SOCKET, SO_SNDTIMEO
-                C.setsockopt(client_sock, 1, 20, tv, ffi.sizeof(tv)) -- SOL_SOCKET, SO_RCVTIMEO
+                -- SOL_SOCKET, SO_SNDTIMEO
+                C.setsockopt(client_sock, 1, 21, tv, ffi.sizeof(tv))
+                -- SOL_SOCKET, SO_RCVTIMEO
+                C.setsockopt(client_sock, 1, 20, tv, ffi.sizeof(tv))
             end
             local req_raw = ""
             local header_end = nil
             while not header_end do
-                local n = is_windows and ws2.recv(client_sock, buf, buf_size, 0) or C.recv(client_sock, buf, buf_size, 0)
+                local n = is_windows and ws2.recv(client_sock, buf, buf_size, 0)
+                    or C.recv(client_sock, buf, buf_size, 0)
                 n = tonumber(n)
                 if not n or n <= 0 then break end
                 req_raw = req_raw .. ffi.string(buf, n)
@@ -2349,51 +2492,79 @@ local function run_server(host, port, root_dir)
                 query_str = query_str or ""
 
                 local range_hdr = header_part:match("[Rr]ange:%s*([^\r\n]+)")
-                local content_length = tonumber(header_part:match("[Cc]ontent%-[Ll]ength:%s*(%d+)")) or 0
+                local content_length = tonumber(
+                    header_part:match("[Cc]ontent%-[Ll]ength:%s*(%d+)")
+                )
+                    or 0
                 local needed = content_length - #body_so_far
 
                 if header_part:find("[Ee]xpect:%s*100%-continue") then
                     local cont = "HTTP/1.1 100 Continue\r\n\r\n"
                     local MSG_NOSIGNAL = is_windows and 0 or 0x4000
-                    if is_windows then ws2.send(client_sock, cont, #cont, 0) else C.send(client_sock, cont, #cont, MSG_NOSIGNAL) end
+                    if is_windows then
+                        ws2.send(client_sock, cont, #cont, 0)
+                    else
+                        C.send(client_sock, cont, #cont, MSG_NOSIGNAL)
+                    end
                 end
 
                 if url_path == "/api/upload" and method == "POST" then
                     local name = query_str:match("name=([^&]+)")
                     local dir_param = query_str:match("dir=([^&]+)") or ""
                     if name then
-                        name = name:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+                        name = name:gsub("%%(%x%x)", function(hex)
+                            return string.char(tonumber(hex, 16))
+                        end)
                     end
                     if dir_param then
-                        dir_param = dir_param:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+                        dir_param = dir_param:gsub("%%(%x%x)", function(hex)
+                            return string.char(tonumber(hex, 16))
+                        end)
                     end
                     local clean_dir = sanitize_subpath(dir_param)
-                    local safe_target_dir = (clean_dir == "") and root_dir or (root_dir .. "/" .. clean_dir)
-                    local safe_file_name = (name and name:match("[^/\\]+$")) or ("upload_" .. os.time() .. ".bin")
+                    local safe_target_dir = (clean_dir == "") and root_dir
+                        or (root_dir .. "/" .. clean_dir)
+                    local safe_file_name = (name and name:match("[^/\\]+$"))
+                        or ("upload_" .. os.time() .. ".bin")
                     local dest_path = safe_target_dir .. "/" .. safe_file_name
 
                     local out_f = open_media_file(dest_path, "wb")
                     if not out_f then
-                        send_response(client_sock, 500, "application/json", json.encode({ ok = false, error = "Cannot write to destination" }))
+                        send_response(
+                            client_sock, 500, "application/json",
+                            json.encode(
+                                {
+                                    ok = false,
+                                    error = "Cannot write to destination"
+                                }
+                            )
+                        )
                     else
                         if #body_so_far > 0 then out_f:write(body_so_far) end
                         while needed > 0 do
                             local to_read = math.min(needed, buf_size)
-                            local n = is_windows and ws2.recv(client_sock, buf, to_read, 0) or C.recv(client_sock, buf, to_read, 0)
+                            local n = is_windows
+                                and ws2.recv(client_sock, buf, to_read, 0)
+                                or C.recv(client_sock, buf, to_read, 0)
                             n = tonumber(n)
                             if not n or n <= 0 then break end
                             out_f:write(ffi.string(buf, n))
                             needed = needed - n
                         end
                         out_f:close()
-                        send_response(client_sock, 200, "application/json", json.encode({ ok = true, file = safe_file_name }))
+                        send_response(
+                            client_sock, 200, "application/json",
+                            json.encode({ ok = true, file = safe_file_name })
+                        )
                     end
                 else
                     -- Non-upload requests
                     local chunks = { body_so_far }
                     while needed > 0 do
                         local to_read = math.min(needed, buf_size)
-                        local n = is_windows and ws2.recv(client_sock, buf, to_read, 0) or C.recv(client_sock, buf, to_read, 0)
+                        local n = is_windows
+                            and ws2.recv(client_sock, buf, to_read, 0)
+                            or C.recv(client_sock, buf, to_read, 0)
                         n = tonumber(n)
                         if not n or n <= 0 then break end
                         table.insert(chunks, ffi.string(buf, n))
@@ -2402,7 +2573,11 @@ local function run_server(host, port, root_dir)
                     local full_body = table.concat(chunks)
 
                     if url_path == "/" or url_path == "/index.html" then
-                        send_response(client_sock, 200, "text/html; charset=utf-8", get_index_html(lan_ip, port, root_dir))
+                        send_response(
+                            client_sock, 200,
+                            "text/html; charset=utf-8",
+                            get_index_html(lan_ip, port, root_dir)
+                        )
                     elseif url_path == "/api/status" then
                         local disk = get_disk_space(root_dir)
                         local resp = {
@@ -2416,82 +2591,145 @@ local function run_server(host, port, root_dir)
                             disk_used_percent = disk.disk_used_percent,
                             version = PIXWEB_VERSION,
                         }
-                        send_response(client_sock, 200, "application/json", json.encode(resp))
+                        send_response(
+                            client_sock, 200, "application/json",
+                            json.encode(resp)
+                        )
                     elseif url_path == "/api/media" then
                         local dir_param = query_str:match("dir=([^&]*)") or ""
-                        local sort_param = query_str:match("sort=([^&]*)") or "date"
-                        local order_param = query_str:match("order=([^&]*)") or "desc"
-                        local filter_param = query_str:match("filter=([^&]*)") or ""
-                        local recur_param = query_str:match("recursive=([01])") == "1"
+                        local sort_param = query_str:match("sort=([^&]*)")
+                            or "date"
+                        local order_param = query_str:match("order=([^&]*)")
+                            or "desc"
+                        local filter_param = query_str:match("filter=([^&]*)")
+                            or ""
+                        local recur_param = query_str:match("recursive=([01])")
+                            == "1"
 
                         if dir_param ~= "" then
-                            dir_param = dir_param:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+                            dir_param = dir_param:gsub("%%(%x%x)", function(hex)
+                                return string.char(tonumber(hex, 16))
+                            end)
                         end
                         if filter_param ~= "" then
-                            filter_param = filter_param:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+                            filter_param = filter_param:gsub(
+                                "%%(%x%x)",
+                                function(hex)
+                                    return string.char(tonumber(hex, 16))
+                                end
+                            )
                         end
 
-                        local media_entries, sub_folders = scan_media_dir(root_dir, dir_param, recur_param, filter_param)
+                        local media_entries, sub_folders = scan_media_dir(
+                            root_dir, dir_param, recur_param, filter_param
+                        )
 
                         -- Sort
                         table.sort(media_entries, function(a, b)
                             if sort_param == "name" then
-                                if order_param == "desc" then return a.name:lower() > b.name:lower()
+                                if order_param == "desc" then
+                                    return a.name:lower() > b.name:lower()
                                 else return a.name:lower() < b.name:lower() end
                             elseif sort_param == "size" then
-                                if order_param == "desc" then return a.size > b.size
+                                if order_param == "desc" then
+                                    return a.size > b.size
                                 else return a.size < b.size end
                             else -- date
-                                if order_param == "desc" then return a.mtime > b.mtime
+                                if order_param == "desc" then
+                                    return a.mtime > b.mtime
                                 else return a.mtime < b.mtime end
                             end
                         end)
 
-                        table.sort(sub_folders, function(a, b) return a.name:lower() < b.name:lower() end)
+                        table.sort(sub_folders, function(a, b)
+                            return a.name:lower() < b.name:lower()
+                        end)
 
-                        send_response(client_sock, 200, "application/json", json.encode({
+                        send_response(
+                            client_sock, 200, "application/json", json.encode({
                             media = media_entries,
                             folders = sub_folders,
                             dir = dir_param,
                         }))
                     elseif url_path:find("^/media/") then
                         local rel_file = url_path:sub(8)
-                        rel_file = rel_file:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+                        rel_file = rel_file:gsub("%%(%x%x)", function(hex)
+                            return string.char(tonumber(hex, 16))
+                        end)
                         local safe_sub = sanitize_subpath(rel_file)
                         local full_target = root_dir .. "/" .. safe_sub
-                        stream_file_range(client_sock, full_target, get_mime_type(safe_sub), range_hdr, false)
+                        stream_file_range(
+                            client_sock, full_target, get_mime_type(safe_sub),
+                            range_hdr, false
+                        )
                     elseif url_path:find("^/download/") then
                         local rel_file = url_path:sub(11)
-                        rel_file = rel_file:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+                        rel_file = rel_file:gsub("%%(%x%x)", function(hex)
+                            return string.char(tonumber(hex, 16))
+                        end)
                         local safe_sub = sanitize_subpath(rel_file)
                         local full_target = root_dir .. "/" .. safe_sub
-                        stream_file_range(client_sock, full_target, get_mime_type(safe_sub), range_hdr, true)
-                    elseif url_path == "/api/play-external" and method == "POST" then
+                        stream_file_range(
+                            client_sock, full_target, get_mime_type(safe_sub),
+                            range_hdr, true
+                        )
+                    elseif url_path == "/api/play-external"
+                        and method == "POST" then
                         local target_file = query_str:match("path=([^&]+)")
                         if target_file then
-                            target_file = target_file:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+                            target_file = target_file:gsub(
+                                "%%(%x%x)",
+                                function(hex)
+                                    return string.char(tonumber(hex, 16))
+                                end
+                            )
                         end
                         if not target_file or #target_file == 0 then
-                            send_response(client_sock, 400, "application/json", json.encode({ ok = false, error = "Path required" }))
+                            send_response(
+                                client_sock, 400, "application/json",
+                                json.encode(
+                                    { ok = false, error = "Path required" }
+                                )
+                            )
                         else
                             local safe_sub = sanitize_subpath(target_file)
                             local full_target = root_dir .. "/" .. safe_sub
                             local spawn_cmd
                             if is_windows then
-                                spawn_cmd = string.format('start "" mpv "%s" 2>nul || start "" "%s"', full_target:gsub("/", "\\"), full_target:gsub("/", "\\"))
+                                spawn_cmd = string.format(
+                                    'start "" mpv "%s" 2>nul || start "" "%s"',
+                                    full_target:gsub("/", "\\"),
+                                    full_target:gsub("/", "\\")
+                                )
                             else
-                                spawn_cmd = string.format('(mpv %q >/dev/null 2>&1 || xdg-open %q >/dev/null 2>&1) &', full_target, full_target)
+                                spawn_cmd = string.format(
+                                    '(mpv %q >/dev/null 2>&1 || xdg-open %q >/dev/null 2>&1) &',
+                                    full_target, full_target
+                                )
                             end
                             os.execute(spawn_cmd)
-                            send_response(client_sock, 200, "application/json", json.encode({ ok = true, player = "mpv" }))
+                            send_response(
+                                client_sock, 200, "application/json",
+                                json.encode({ ok = true, player = "mpv" })
+                            )
                         end
                     elseif url_path == "/api/delete" and method == "POST" then
                         local target_file = query_str:match("path=([^&]+)")
                         if target_file then
-                            target_file = target_file:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+                            target_file = target_file:gsub(
+                                "%%(%x%x)",
+                                function(hex)
+                                    return string.char(tonumber(hex, 16))
+                                end
+                            )
                         end
                         if not target_file or #target_file == 0 then
-                            send_response(client_sock, 400, "application/json", json.encode({ ok = false, error = "Path required" }))
+                            send_response(
+                                client_sock, 400, "application/json",
+                                json.encode(
+                                    { ok = false, error = "Path required" }
+                                )
+                            )
                         else
                             local safe_sub = sanitize_subpath(target_file)
                             local full_target = root_dir .. "/" .. safe_sub
@@ -2499,18 +2737,36 @@ local function run_server(host, port, root_dir)
                             if is_windows and kernel32 then
                                 local norm = full_target:gsub("/", "\\")
                                 local wpath = to_win_wide(norm)
-                                rm_res = (wpath and kernel32.DeleteFileW(wpath) ~= 0) and 0 or -1
+                                rm_res = (
+                                    wpath and kernel32.DeleteFileW(wpath) ~= 0
+                                )
+                                    and 0
+                                    or -1
                             else
                                 rm_res = C.remove(full_target)
                             end
                             if rm_res == 0 then
-                                send_response(client_sock, 200, "application/json", json.encode({ ok = true }))
+                                send_response(
+                                    client_sock, 200, "application/json",
+                                    json.encode({ ok = true })
+                                )
                             else
-                                send_response(client_sock, 400, "application/json", json.encode({ ok = false, error = "Failed to remove file" }))
+                                send_response(
+                                    client_sock, 400, "application/json",
+                                    json.encode(
+                                        {
+                                            ok = false,
+                                            error = "Failed to remove file"
+                                        }
+                                    )
+                                )
                             end
                         end
                     else
-                        send_response(client_sock, 404, "application/json", json.encode({ error = "Not Found" }))
+                        send_response(
+                            client_sock, 404, "application/json",
+                            json.encode({ error = "Not Found" })
+                        )
                     end
                 end
             end
@@ -2536,7 +2792,9 @@ local function print_help()
     print("")
     print("Features:")
     print("  • Photo, video, and audio playback with range seek")
-    print("  • Responsive dark gallery, zoom, pan, rotate, and slideshow lightbox")
+    print(
+        "  • Responsive dark gallery, zoom, pan, rotate, and slideshow lightbox"
+    )
     print("  • Drag-and-drop file upload and subfolder navigation")
     print("  • QR Code mobile pairing for instant LAN browsing")
 end

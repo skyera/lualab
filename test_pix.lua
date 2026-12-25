@@ -6,10 +6,12 @@
 print("=== Running Unit Tests for pix.lua ===")
 
 local luajit = "luajit"
-local f_check = io.open("./LuaJIT/src/luajit", "rb") or io.open("./LuaJIT/src/luajit.exe", "rb")
+local f_check = io.open("./LuaJIT/src/luajit", "rb")
+    or io.open("./LuaJIT/src/luajit.exe", "rb")
 if f_check then
     f_check:close()
-    luajit = (package.config:sub(1,1) == '\\') and ".\\LuaJIT\\src\\luajit.exe" or "./LuaJIT/src/luajit"
+    luajit = (package.config:sub(1,1) == '\\') and ".\\LuaJIT\\src\\luajit.exe"
+        or "./LuaJIT/src/luajit"
 end
 
 --- Returns the full path of a command found on PATH, so a test can run it
@@ -24,7 +26,8 @@ end
 -- Create synthetic test fixture with EXIF DateTimeOriginal
 local exif_test_file = (os.getenv("TEMP") or "/tmp") .. "/test_gallery_exif.jpg"
 if package.config:sub(1,1) == '\\' then
-    exif_test_file = (os.getenv("TEMP") or "."):gsub("\\", "/") .. "/test_gallery_exif.jpg"
+    exif_test_file = (os.getenv("TEMP") or "."):gsub("\\", "/")
+        .. "/test_gallery_exif.jpg"
 end
 local f_exif = io.open(exif_test_file, "wb")
 if f_exif then
@@ -37,11 +40,14 @@ if f_exif then
         "\x03\x90\x02\x00\x14\x00\x00\x00\x26\x00\x00\x00" ..
         "\x00\x00\x00\x00"
     local app1_len = 2 + 6 + #tiff_payload
-    local app1 = "\xFF\xE1" .. string.char(math.floor(app1_len/256), app1_len%256) .. "Exif\0\0" .. tiff_payload
+    local app1 = "\xFF\xE1"
+        .. string.char(math.floor(app1_len/256), app1_len%256) .. "Exif\0\0"
+        .. tiff_payload
     local minimal_jpeg = "\xFF\xD8" .. app1 ..
         "\xFF\xDB\x00\x43\x00" .. string.rep("\x10", 64) ..
         "\xFF\xC0\x00\x0B\x08\x00\x01\x00\x01\x01\x01\x11\x00" ..
-        "\xFF\xC4\x00\x1F\x00\x00\x01\x05\x01\x01\x01\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00" ..
+        "\xFF\xC4\x00\x1F\x00\x00\x01\x05\x01\x01\x01\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00"
+            ..
         "\x00\x01\x02\x03\x04\x05\x06\x07\x08\x09\x0A\x0B" ..
         "\xFF\xDA\x00\x08\x01\x01\x00\x00\x3F\x00\x7F\x00\xFF\xD9"
     f_exif:write(minimal_jpeg)
@@ -49,16 +55,25 @@ if f_exif then
 end
 
 -- Create synthetic test video fixture via ffmpeg
-local video_test_file = (os.getenv("TEMP") or "/tmp") .. "/test_gallery_video.mp4"
+local video_test_file = (os.getenv("TEMP") or "/tmp")
+    .. "/test_gallery_video.mp4"
 if package.config:sub(1,1) == '\\' then
-    video_test_file = (os.getenv("TEMP") or "."):gsub("\\", "/") .. "/test_gallery_video.mp4"
+    video_test_file = (os.getenv("TEMP") or "."):gsub("\\", "/")
+        .. "/test_gallery_video.mp4"
 end
-os.execute(string.format('ffmpeg -y -loglevel quiet -f lavfi -i testsrc=duration=1:size=64x64:rate=10 -c:v libx264 -pix_fmt yuv420p %q', video_test_file))
+os.execute(
+    string.format(
+        'ffmpeg -y -loglevel quiet -f lavfi -i testsrc=duration=1:size=64x64:rate=10 -c:v libx264 -pix_fmt yuv420p %q',
+        video_test_file
+    )
+)
 
--- Create hidden-entry fixture: a dot image, a dot directory holding an image, plus a visible control
+-- Create hidden-entry fixture: a dot image, a dot directory holding an image,
+-- plus a visible control
 local hidden_fixture_dir = (os.getenv("TEMP") or "/tmp") .. "/test_pix_hidden"
 if package.config:sub(1,1) == '\\' then
-    hidden_fixture_dir = (os.getenv("TEMP") or "."):gsub("\\", "/") .. "/test_pix_hidden"
+    hidden_fixture_dir = (os.getenv("TEMP") or "."):gsub("\\", "/")
+        .. "/test_pix_hidden"
 end
 do
     local win = package.config:sub(1,1) == '\\'
@@ -103,17 +118,20 @@ local tests = {
     },
     {
         name = "Direct image view via --truecolor flag",
-        cmd = luajit .. " pix.lua pillars_of_creation.jpg --truecolor --select 1",
+        cmd = luajit
+            .. " pix.lua pillars_of_creation.jpg --truecolor --select 1",
         expect = "ANSI 24-bit Truecolor Half-Block"
     },
     {
         name = "Direct image view via --timg-half flag",
-        cmd = luajit .. " pix.lua pillars_of_creation.jpg --timg-half --select 1",
+        cmd = luajit
+            .. " pix.lua pillars_of_creation.jpg --timg-half --select 1",
         expect = "timg Half-Block"
     },
     {
         name = "Direct image view via --timg-quarter flag",
-        cmd = luajit .. " pix.lua pillars_of_creation.jpg --timg-quarter --select 1",
+        cmd = luajit
+            .. " pix.lua pillars_of_creation.jpg --timg-quarter --select 1",
         expect = "timg Quarter-Block"
     },
     {
@@ -123,32 +141,38 @@ local tests = {
     },
     {
         name = "Direct image view via --chafa-braille flag",
-        cmd = luajit .. " pix.lua pillars_of_creation.jpg --chafa-braille --select 1",
+        cmd = luajit
+            .. " pix.lua pillars_of_creation.jpg --chafa-braille --select 1",
         expect = "Chafa Braille 2×4"
     },
     {
         name = "Direct image view via --timg-cli flag (if installed)",
-        cmd = luajit .. " pix.lua pillars_of_creation.jpg --timg-cli --select 1",
+        cmd = luajit
+            .. " pix.lua pillars_of_creation.jpg --timg-cli --select 1",
         expect = "timg"
     },
     {
         name = "Direct image view via --chafa-cli flag (if installed)",
-        cmd = luajit .. " pix.lua pillars_of_creation.jpg --chafa-cli --select 1",
+        cmd = luajit
+            .. " pix.lua pillars_of_creation.jpg --chafa-cli --select 1",
         expect = "Chafa"
     },
     {
         name = "Non-interactive directory navigation",
-        cmd = "echo q| " .. luajit .. " pix.lua LuaBridge/Source --no-interactive",
+        cmd = "echo q| " .. luajit
+            .. " pix.lua LuaBridge/Source --no-interactive",
         expect = "Terminal Media Viewer"
     },
     {
         name = "EXIF timestamp extraction in viewer header",
-        cmd = luajit .. " pix.lua " .. exif_test_file .. " --timg-half --select 1",
+        cmd = luajit .. " pix.lua " .. exif_test_file
+            .. " --timg-half --select 1",
         expect = "Date: 2024-06-15 10:20:30 (EXIF)"
     },
     {
         name = "Filesystem timestamp fallback in viewer header",
-        cmd = luajit .. " pix.lua pillars_of_creation.jpg --timg-half --select 1",
+        cmd = luajit
+            .. " pix.lua pillars_of_creation.jpg --timg-half --select 1",
         expect = "(File)"
     },
     {
@@ -158,12 +182,14 @@ local tests = {
     },
     {
         name = "Viewer header engine position indicator [cur/total]",
-        cmd = luajit .. " pix.lua pillars_of_creation.jpg --select 1 --truecolor",
+        cmd = luajit
+            .. " pix.lua pillars_of_creation.jpg --select 1 --truecolor",
         expect = "Engine: ["
     },
     {
         name = "Viewer header engine available count in cycle hint",
-        cmd = luajit .. " pix.lua pillars_of_creation.jpg --select 1 --truecolor",
+        cmd = luajit
+            .. " pix.lua pillars_of_creation.jpg --select 1 --truecolor",
         expect = "available)"
     },
     {
@@ -196,57 +222,72 @@ local tests = {
     },
     {
         name = "Non-interactive video file direct selection",
-        cmd = "echo q| " .. luajit .. " pix.lua " .. video_test_file .. " --no-interactive",
+        cmd = "echo q| " .. luajit .. " pix.lua " .. video_test_file
+            .. " --no-interactive",
         expect = "test_gallery_video.mp4"
     },
     {
-        name = "Video player engine & mpv shortcut keys documented in help modal",
-        cmd = luajit .. " -e 'local f = io.open(\"pix.lua\"); local s = f:read(\"*a\"); f:close(); assert(s:find(\"Video Playback %(engine & mpv shortcuts%)\")); assert(s:find(\"Cycle play engine\")); print(\"OK_MPV_HELP\")'",
+        name =
+            "Video player engine & mpv shortcut keys documented in help modal",
+        cmd = luajit
+            .. " -e 'local f = io.open(\"pix.lua\"); local s = f:read(\"*a\"); f:close(); assert(s:find(\"Video Playback %(engine & mpv shortcuts%)\")); assert(s:find(\"Cycle play engine\")); print(\"OK_MPV_HELP\")'",
         expect = "OK_MPV_HELP"
     },
     {
         name = "Video play engine registry and [m] cycling implementation",
-        cmd = luajit .. " -e 'local f = io.open(\"pix.lua\"); local s = f:read(\"*a\"); f:close(); assert(s:find(\"VIDEO_PLAY_ENGINES\")); assert(s:find(\"cycle_play_engine\")); assert(s:find(\"resolve_inline_play_engine\")); assert(s:find(\"play_engine_hint\")); print(\"OK_PLAY_ENGINES\")'",
+        cmd = luajit
+            .. " -e 'local f = io.open(\"pix.lua\"); local s = f:read(\"*a\"); f:close(); assert(s:find(\"VIDEO_PLAY_ENGINES\")); assert(s:find(\"cycle_play_engine\")); assert(s:find(\"resolve_inline_play_engine\")); assert(s:find(\"play_engine_hint\")); print(\"OK_PLAY_ENGINES\")'",
         expect = "OK_PLAY_ENGINES"
     },
     {
-        name = "mpv hand-off captures dependency stderr and surfaces it only on failure",
-        cmd = luajit .. " -e 'local f = io.open(\"pix.lua\"); local s = f:read(\"*a\"); f:close(); assert(s:find(\"get_mpv_stderr_log_path\", 1, true)); assert(s:find(\"show_mpv_failure\", 1, true)); assert(s:find(\"pix_mpv_stderr.log\", 1, true)); assert(s:find(\"2>nul\", 1, true)); print(\"OK_MPV_STDERR\")'",
+        name =
+            "mpv hand-off captures dependency stderr and surfaces it only on failure",
+        cmd = luajit
+            .. " -e 'local f = io.open(\"pix.lua\"); local s = f:read(\"*a\"); f:close(); assert(s:find(\"get_mpv_stderr_log_path\", 1, true)); assert(s:find(\"show_mpv_failure\", 1, true)); assert(s:find(\"pix_mpv_stderr.log\", 1, true)); assert(s:find(\"2>nul\", 1, true)); print(\"OK_MPV_STDERR\")'",
         expect = "OK_MPV_STDERR"
     },
     {
         name = "Hidden (dot) entries are skipped by default",
-        cmd = "echo q | " .. luajit .. " pix.lua \"" .. hidden_fixture_dir .. "\" --no-interactive 2>&1 | grep -q dot_photo && echo UNEXPECTED_HIDDEN || echo HIDDEN_EXCLUDED",
+        cmd = "echo q | " .. luajit .. " pix.lua \"" .. hidden_fixture_dir
+            .. "\" --no-interactive 2>&1 | grep -q dot_photo && echo UNEXPECTED_HIDDEN || echo HIDDEN_EXCLUDED",
         expect = "HIDDEN_EXCLUDED"
     },
     {
         name = "--hidden lists dot files and dot directories",
-        cmd = "out=$(echo q | " .. luajit .. " pix.lua \"" .. hidden_fixture_dir .. "\" --no-interactive --hidden 2>&1); "
+        cmd = "out=$(echo q | " .. luajit .. " pix.lua \"" .. hidden_fixture_dir
+            .. "\" --no-interactive --hidden 2>&1); "
             .. "echo \"$out\" | grep -q dot_photo && echo \"$out\" | grep -q dot_dir && echo HIDDEN_SHOWN || echo MISSING_HIDDEN",
         expect = "HIDDEN_SHOWN"
     },
     {
         name = "-a alias enables hidden entries",
-        cmd = "echo q | " .. luajit .. " pix.lua \"" .. hidden_fixture_dir .. "\" --no-interactive -a 2>&1 | grep -q dot_photo && echo HIDDEN_SHOWN || echo MISSING_HIDDEN",
+        cmd = "echo q | " .. luajit .. " pix.lua \"" .. hidden_fixture_dir
+            .. "\" --no-interactive -a 2>&1 | grep -q dot_photo && echo HIDDEN_SHOWN || echo MISSING_HIDDEN",
         expect = "HIDDEN_SHOWN"
     },
     {
-        name = "Recursive scan descends into dot directories only when hidden is on",
-        cmd = "echo q | " .. luajit .. " pix.lua \"" .. hidden_fixture_dir .. "\" -r --no-interactive --hidden 2>&1 | grep -q inside.png && echo DESCENDED || echo NOT_DESCENDED",
+        name =
+            "Recursive scan descends into dot directories only when hidden is on",
+        cmd = "echo q | " .. luajit .. " pix.lua \"" .. hidden_fixture_dir
+            .. "\" -r --no-interactive --hidden 2>&1 | grep -q inside.png && echo DESCENDED || echo NOT_DESCENDED",
         expect = "DESCENDED"
     },
     {
         name = "Hidden toggle wiring ([.] key, help entry, CLI flag)",
-        cmd = luajit .. " -e 'local f = io.open(\"pix.lua\"); local s = f:read(\"*a\"); f:close(); assert(s:find(\"show_hidden = not show_hidden\", 1, true)); assert(s:find(\"Toggle hidden files\", 1, true)); assert(s:find(\"--hidden, -a\", 1, true)); print(\"OK_HIDDEN_TOGGLE\")'",
+        cmd = luajit
+            .. " -e 'local f = io.open(\"pix.lua\"); local s = f:read(\"*a\"); f:close(); assert(s:find(\"show_hidden = not show_hidden\", 1, true)); assert(s:find(\"Toggle hidden files\", 1, true)); assert(s:find(\"--hidden, -a\", 1, true)); print(\"OK_HIDDEN_TOGGLE\")'",
         expect = "OK_HIDDEN_TOGGLE"
     },
     {
-        name = "Frame pacing uses the shared sleep_ms helper (Windows kernel32 fix)",
-        cmd = luajit .. " -e 'local s = io.open(\"pix.lua\"):read(\"*a\"); assert(s:find(\"local sleep_ms\", 1, true)); assert(s:find(\"sleep_ms = function(ms)\", 1, true)); assert(s:find(\"kernel32.Sleep(ms)\", 1, true)); assert(s:find(\"ffi.C.poll(nil, 0, ms)\", 1, true)); assert(s:find(\"sleep_ms(math.floor(wait_dt * 1000))\", 1, true)); assert(s:find(\"kernel32.Sleep(wait_ms)\", 1, true) == nil); print(\"OK_SLEEP_HELPER\")'",
+        name =
+            "Frame pacing uses the shared sleep_ms helper (Windows kernel32 fix)",
+        cmd = luajit
+            .. " -e 'local s = io.open(\"pix.lua\"):read(\"*a\"); assert(s:find(\"local sleep_ms\", 1, true)); assert(s:find(\"sleep_ms = function(ms)\", 1, true)); assert(s:find(\"kernel32.Sleep(ms)\", 1, true)); assert(s:find(\"ffi.C.poll(nil, 0, ms)\", 1, true)); assert(s:find(\"sleep_ms(math.floor(wait_dt * 1000))\", 1, true)); assert(s:find(\"kernel32.Sleep(wait_ms)\", 1, true) == nil); print(\"OK_SLEEP_HELPER\")'",
         expect = "OK_SLEEP_HELPER"
     },
     {
-        name = "CLI fallback reads real video dimensions (hex codec tags cannot match)",
+        name =
+            "CLI fallback reads real video dimensions (hex codec tags cannot match)",
         cmd = luajit .. [==[ -e '
 local function popen(c) local f = io.popen(c); if not f then return "" end; local s = f:read("*a"); f:close(); return s end
 local s = io.open("pix.lua"):read("*a")
@@ -265,7 +306,8 @@ print("OK_VIDEO_DIMS_PARSE")' ]==],
         expect = "OK_VIDEO_DIMS_PARSE"
     },
     {
-        name = "[q] backs out of player/viewer to the file list, [Q]/Ctrl+C quits",
+        name =
+            "[q] backs out of player/viewer to the file list, [Q]/Ctrl+C quits",
         cmd = luajit .. " -e '" .. FLAT .. [==[
 local s = flat(io.open("pix.lua"):read("*a")); assert(s:find([[if k == "Q" or k == "CTRL_C" then]], 1, true)); assert(s:find([[elseif k == "q" or k == "ESC" or k == "b" then]], 1, true)); assert(s:find([[elseif k == "q" or k == "ESC" or k == "ENTER" or k == "b" or k == "BACKSPACE" then]], 1, true)); assert(s:find([[\27[91m[q]\27[0m Back]], 1, true)); assert(s:find("Return to the file list", 1, true)); print("OK_Q_BACK")' ]==],
         expect = "OK_Q_BACK"
@@ -281,17 +323,21 @@ local s = flat(io.open("pix.lua"):read("*a")); assert(s:find([[if k == "Q" or k 
         expect = "Play engines (cycle in the player with [m]):"
     },
     {
-        name = "Video player mpv controls implementation (speed, loop, frame-step, seek)",
-        cmd = luajit .. " -e 'local f = io.open(\"pix.lua\"); local s = f:read(\"*a\"); f:close(); assert(s:find(\"playback_speed\")); assert(s:find(\"is_loop\")); assert(s:find(\"%%[Space/p%%]\")); print(\"OK_MPV_CONTROLS\")'",
+        name =
+            "Video player mpv controls implementation (speed, loop, frame-step, seek)",
+        cmd = luajit
+            .. " -e 'local f = io.open(\"pix.lua\"); local s = f:read(\"*a\"); f:close(); assert(s:find(\"playback_speed\")); assert(s:find(\"is_loop\")); assert(s:find(\"%%[Space/p%%]\")); print(\"OK_MPV_CONTROLS\")'",
         expect = "OK_MPV_CONTROLS"
     },
     {
         name = "AVFrame struct layout pts offset verification (136 bytes)",
-        cmd = luajit .. " -e 'local ffi = require(\"ffi\"); local s = io.open(\"pix.lua\"):read(\"*a\"); local cdef = s:match(\"typedef struct AVFrame .-}%s*AVFrame;\"); ffi.cdef(\"typedef struct AVRational { int num, den; } AVRational; \" .. cdef); assert(ffi.offsetof(\"AVFrame\", \"pts\") == 136); print(\"OK_PTS_OFFSET_136\")'",
+        cmd = luajit
+            .. " -e 'local ffi = require(\"ffi\"); local s = io.open(\"pix.lua\"):read(\"*a\"); local cdef = s:match(\"typedef struct AVFrame .-}%s*AVFrame;\"); ffi.cdef(\"typedef struct AVRational { int num, den; } AVRational; \" .. cdef); assert(ffi.offsetof(\"AVFrame\", \"pts\") == 136); print(\"OK_PTS_OFFSET_136\")'",
         expect = "OK_PTS_OFFSET_136"
     },
     {
-        name = "UTF-8 text helpers: CJK counts as two columns, truncation never splits a character",
+        name =
+            "UTF-8 text helpers: CJK counts as two columns, truncation never splits a character",
         cmd = luajit .. [==[ -e '
 local s = io.open("pix.lua"):read("*a")
 local i = s:find("local function codepoint_width", 1, true)
@@ -329,7 +375,8 @@ print("OK_UTF8_TEXT")' ]==],
         expect = "OK_UTF8_TEXT"
     },
     {
-        name = "Windows filenames are transcoded for the UTF-8 console (both text paths wired)",
+        name =
+            "Windows filenames are transcoded for the UTF-8 console (both text paths wired)",
         cmd = luajit .. " -e '" .. FLAT .. [==[
 local s = flat(io.open("pix.lua"):read("*a"))
 assert(s:find("local to_display_text", 1, true), "to_display_text not declared")
@@ -350,7 +397,10 @@ print("OK_CJK_WIRING")' ]==],
     {
         name = "GBK (CP936) filenames render correctly through to_display_text",
         cmd = (package.config:sub(1,1) == '\\')
-            and (luajit .. " -e 'local s = io.open(\"pix.lua\"):read(\"*a\"); assert(s:find(\"MultiByteToWideChar(0, 0, s\", 1, true)); print(\"OK_CJK_DISPLAY\")'")
+            and (
+                luajit
+                    .. " -e 'local s = io.open(\"pix.lua\"):read(\"*a\"); assert(s:find(\"MultiByteToWideChar(0, 0, s\", 1, true)); print(\"OK_CJK_DISPLAY\")'"
+            )
             or (luajit .. [==[ -e '
 local function sh(c) local f = io.popen(c); if not f then return "" end local s = f:read("*a") or ""; f:close(); return s end
 local LJ = (arg and arg[0]) or "luajit"
@@ -428,7 +478,8 @@ print("OK_UTF8_SEARCH")' ]==],
         expect = "OK_UTF8_SEARCH"
     },
     {
-        name = "[d] arms a confirmation before deleting, folders and search mode untouched",
+        name =
+            "[d] arms a confirmation before deleting, folders and search mode untouched",
         cmd = luajit .. " -e '" .. FLAT .. [==[
 local s = io.open("pix.lua"):read("*a")
 assert(s:find("local function delete_file_from_disk", 1, true), "delete helper missing")
@@ -453,7 +504,8 @@ print("OK_DELETE_KEY")' ]==],
         expect = "OK_DELETE_KEY"
     },
     {
-        name = "delete_file_from_disk removes files, clears the animated cache, retries the 8.3 path",
+        name =
+            "delete_file_from_disk removes files, clears the animated cache, retries the 8.3 path",
         cmd = luajit .. [==[ -e '
 local s = io.open("pix.lua"):read("*a")
 local i = s:find("local function delete_file_from_disk", 1, true)
@@ -506,7 +558,8 @@ print("OK_DELETE_FILE")' ]==],
         expect = "OK_DELETE_FILE"
     },
     {
-        name = "Differential row refresh emits atomic synchronized frame and only modified row escapes",
+        name =
+            "Differential row refresh emits atomic synchronized frame and only modified row escapes",
         cmd = luajit .. [[ -e '
 local f = assert(io.open("pix.lua", "rb"))
 local s = f:read("*all")
@@ -564,7 +617,8 @@ print("OK_DIFF_REFRESH")' ]],
         expect = "OK_DIFF_REFRESH"
     },
     {
-        name = "Image viewer, video, and audio player [d] key delete with confirmation wiring and help modal",
+        name =
+            "Image viewer, video, and audio player [d] key delete with confirmation wiring and help modal",
         cmd = luajit .. [==[ -e '
 local s = assert(io.open("pix.lua", "rb")):read("*all")
 -- Help modal documentation
@@ -587,7 +641,8 @@ print("OK_VIEWER_DELETE_WIRING")' ]==],
         expect = "OK_VIEWER_DELETE_WIRING"
     },
     {
-        name = "End-to-end deletion with confirmation removes file on disk and cancel preserves file",
+        name =
+            "End-to-end deletion with confirmation removes file on disk and cancel preserves file",
         cmd = luajit .. [==[ -e '
 local tmp = ((os.getenv("TEMP") or "/tmp"):gsub("\\", "/")) .. "/test_pix_viewer_delete"
 os.execute("rm -rf " .. tmp .. " && mkdir -p " .. tmp)
@@ -636,27 +691,33 @@ print("OK_VIEWER_E2E_DELETE")' ]==],
     },
     {
         name = "Non-interactive preview pane layout with divider",
-        cmd = "echo q | " .. luajit .. " pix.lua portraits --preview --no-interactive",
+        cmd = "echo q | " .. luajit
+            .. " pix.lua portraits --preview --no-interactive",
         expect = "PREVIEW:"
     },
     {
         name = "Help modal documents [p] preview toggle",
-        cmd = luajit .. ' -e \'local f = io.open("pix.lua", "r"); local s = f:read("*a"); f:close(); assert(s:find("Toggle right image preview pane")); print("OK_HELP_MODAL_P")\'',
+        cmd = luajit
+            .. ' -e \'local f = io.open("pix.lua", "r"); local s = f:read("*a"); f:close(); assert(s:find("Toggle right image preview pane")); print("OK_HELP_MODAL_P")\'',
         expect = "OK_HELP_MODAL_P"
     },
     {
-        name = "Split pane item formatter and preview line generator invariants",
-        cmd = luajit .. ' -e \'local f = io.open("pix.lua", "r"); local s = f:read("*a"); f:close(); assert(s:find("render_preview_pane_lines")); assert(s:find("format_split_item_line")); print("OK_PREVIEW_INVARIANTS")\'',
+        name =
+            "Split pane item formatter and preview line generator invariants",
+        cmd = luajit
+            .. ' -e \'local f = io.open("pix.lua", "r"); local s = f:read("*a"); f:close(); assert(s:find("render_preview_pane_lines")); assert(s:find("format_split_item_line")); print("OK_PREVIEW_INVARIANTS")\'',
         expect = "OK_PREVIEW_INVARIANTS"
     },
     {
         name = "Video file preview pane metadata and play action hints",
-        cmd = luajit .. ' -e \'local f = io.open("pix.lua", "r"); local s = f:read("*a"); f:close(); assert(s:find("Play Video")); assert(s:find("VIDEO:")); print("OK_VIDEO_PREVIEW")\'',
+        cmd = luajit
+            .. ' -e \'local f = io.open("pix.lua", "r"); local s = f:read("*a"); f:close(); assert(s:find("Play Video")); assert(s:find("VIDEO:")); print("OK_VIDEO_PREVIEW")\'',
         expect = "OK_VIDEO_PREVIEW"
     },
     {
         name = "Video preview thumbnail seeking and duration detection",
-        cmd = luajit .. ' -e \'local f = io.open("pix.lua", "r"); local s = f:read("*a"); f:close(); assert(s:find("ss 00:00:01")); assert(s:find("r:seek%(1%.0%)")); print("OK_VIDEO_SEEK")\'',
+        cmd = luajit
+            .. ' -e \'local f = io.open("pix.lua", "r"); local s = f:read("*a"); f:close(); assert(s:find("ss 00:00:01")); assert(s:find("r:seek%(1%.0%)")); print("OK_VIDEO_SEEK")\'',
         expect = "OK_VIDEO_SEEK"
     }
 }
@@ -668,10 +729,18 @@ for i, t in ipairs(tests) do
     p:close()
 
     if out:find(t.expect, 1, true) then
-        print(string.format("  \27[32m✔ PASS [%d/%d]\27[0m: %s", i, #tests, t.name))
+        print(
+            string.format(
+                "  \27[32m✔ PASS [%d/%d]\27[0m: %s", i, #tests, t.name
+            )
+        )
         passed = passed + 1
     else
-        print(string.format("  \27[31m✘ FAIL [%d/%d]\27[0m: %s", i, #tests, t.name))
+        print(
+            string.format(
+                "  \27[31m✘ FAIL [%d/%d]\27[0m: %s", i, #tests, t.name
+            )
+        )
         print("    Expected substring: " .. t.expect)
         print("    Output preview: " .. out:sub(1, 200))
     end
@@ -680,7 +749,11 @@ end
 os.remove(exif_test_file)
 os.remove(video_test_file)
 if package.config:sub(1,1) == '\\' then
-    os.execute(string.format('rmdir /s /q "%s" 2>nul', hidden_fixture_dir:gsub("/", "\\")))
+    os.execute(
+        string.format(
+            'rmdir /s /q "%s" 2>nul', hidden_fixture_dir:gsub("/", "\\")
+        )
+    )
 else
     os.execute(string.format('rm -rf "%s"', hidden_fixture_dir))
 end
