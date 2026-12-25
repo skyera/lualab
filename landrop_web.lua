@@ -2047,7 +2047,7 @@ end
 function M.main(args, serve)
     local opts = parse_args(args)
     if opts.test then
-        print("Run test suite: luajit test_landrop_web.lua")
+        print("Run test suite: luajit tests/test_landrop_web.lua")
         os.exit(0)
     end
     return run_server(opts.host, opts.port, opts.dir, serve)

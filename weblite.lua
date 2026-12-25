@@ -4735,7 +4735,7 @@ local function main(args)
             print("  weblite --test          (run unit test suite)")
             return 0
         elseif a == "--test" or a == "-t" then
-            dofile("test_weblite.lua")
+            dofile("tests/test_weblite.lua")
             return 0
         elseif not a:match("^%-") then
             target_url = a

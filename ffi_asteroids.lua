@@ -597,6 +597,6 @@ if mode=='--help' or mode=='-h' then
     print('Usage: luajit ffi_asteroids.lua [--help|--snapshot|--test]\nTerminal Asteroids (Linux, Windows): A/D or arrows rotate, W/Up thrust, Space fire.\nP pause, R restart, Q/Ctrl-C quit. Hold movement keys for keyboard repeat.')
 elseif mode=='--snapshot' then
     print(table.concat(M.render_frame(Game.new(),80,24),'\n'))
-elseif mode=='--test' then dofile('test_ffi_asteroids.lua')
+elseif mode=='--test' then dofile('tests/test_ffi_asteroids.lua')
 elseif mode then io.stderr:write('Unknown option: '..mode..'\n'); os.exit(1)
 else launch() end

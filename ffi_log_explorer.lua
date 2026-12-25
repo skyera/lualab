@@ -1096,7 +1096,16 @@ Up/Down or j/k navigate; PgUp/PgDn page; g start; G end/follow; Q quit
   elseif a=='--test' then
    local script=debug.getinfo(main,'S').source:sub(2)
    local directory=script:match('^(.*[/\\])') or './'
-   dofile(directory..'test_ffi_log_explorer.lua');return
+   -- The repository keeps tests in tests/; deploy.lua installs this one here.
+   local test_path=directory..'tests/test_ffi_log_explorer.lua'
+   local file=io.open(test_path,'rb')
+   if file then
+    file:close()
+   else
+    test_path=directory..'test_ffi_log_explorer.lua'
+   end
+   dofile(test_path)
+   return
   elseif a=='--ascii' then ascii=true
   elseif a=='--snapshot' then snapshot=true
   elseif a=='--max-lines' then

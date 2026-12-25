@@ -69,7 +69,7 @@ and choose the method that fits what changed:
     Not verified: Windows console path (no Windows host available)
     ```
 
-*   **Full Regression Run (only when the user asks)**: `make check` runs the Lua suites (`run_all_tests.lua`) and the Python, shell, Luvit and Node.js suites listed in the `Makefile` (needs `luvit` and `node`), continues after failures, and exits non-zero if any failed (about 4 minutes). Register new suites in `run_all_tests.lua` or the `Makefile`. **Never run `make check`, `make test`, or `run_all_tests.lua` unless the user explicitly instructs it.** Approval to implement or ship ("do it", "lgtm", "ship") is not such an instruction.
+*   **Full Regression Run (only when the user asks)**: `make check` runs the Lua suites (`run_all_tests.lua`) and the Python, shell, Luvit and Node.js suites listed in the `Makefile` (needs `luvit` and `node`), continues after failures, and exits non-zero if any failed (about 4 minutes). Put new suites for root-level scripts in `tests/`, run them from the repository root, and register them in `run_all_tests.lua` or the `Makefile`. **Never run `make check`, `make test`, or `run_all_tests.lua` unless the user explicitly instructs it.** Approval to implement or ship ("do it", "lgtm", "ship") is not such an instruction.
     *   **Default**: run only the suites of the app or module that changed, plus a live run.
     *   **Shared code** (`termkit.lua`, `deploy.lua`, `json.lua`, `pixel_live/logger.lua`, ...): also run the suites of the apps that depend on it (`grep -rn 'require.*<module>'`).
     *   **Test infrastructure** (`Makefile`, `run_all_tests.lua`, `lint_changed.sh`): check the changed part directly, e.g. `make -n check` and the newly registered suite on its own.
@@ -89,7 +89,7 @@ and choose the method that fits what changed:
 *   **Headless Pipeline Sanity Checks**: For interactive terminal utilities, run a non-interactive pipeline test (e.g. `printf ":\x1b" | luajit app.lua`) or mock driver to verify that invocation, key dispatch, and clean exit complete without runtime crashes.
 *   **Undeclared Global Check**: Always run `make lint`; it must report no new `W111` (setting a global) or `W113` (reading an undefined variable) in the files you changed. In Lua, undefined variable typos (like `term` instead of `query`) silently evaluate to `nil` and can hide undetected in unexercised fallback branches. Optional diagnostics, not substitutes:
     *   `luajit -bl <script.lua> | grep -E 'GGET|GSET'` shows what the compiler actually resolved as global. Standard globals (`string`, `io`, `pairs`, ...) appear too, so look for names that are not standard library.
-    *   `test_yt.lua` Test 12 is a regression test for `yt.lua` only.
+    *   `tests/test_yt.lua` Test 12 is a regression test for `yt.lua` only.
 *   **State-Machine Round-Trip Testing**: Test interactive utilities through multi-step view transitions (e.g. `Empty State -> History [h] -> Exit History [h]`, `Search Results -> History [h] -> Restore Search Results`). Verify that transitioning from a populated view to a shorter or empty view cleanly overwrites all rows with zero visual ghosting.
 
 ## Request & Issue Workflow
@@ -320,7 +320,7 @@ Luacheck enforces the scoping and clean-code rules above mechanically: leaked or
 * **Local modules are discovered automatically**: `deploy.lua` scans each app's source for `require("name")` / `pcall(require, "name")` and installs the matching `name.lua` (transitively) next to the app. Adding a `require` of a repo module needs no registry edit.
 * **Register new apps**: add the app to `APPS` and `APP_ORDER` in `deploy.lua`. Use `deps` only for files loaded without a literal `require` (e.g. `dofile`, computed names) and `system_modules` for modules installed system-wide.
 * **Unresolvable requires fail the deploy** before anything is written. Never silence this by wrapping a hard dependency in `pcall`.
-* **Verify**: after adding an app, a `require` of a new module, or moving a module, run `python3 test_deploy_dependencies.py` and `python3 test_deploy_mdview.py`, and deploy to a temp directory and start the installed app from a different working directory.
+* **Verify**: after adding an app, a `require` of a new module, or moving a module, run `python3 tests/test_deploy_dependencies.py` and `python3 tests/test_deploy_mdview.py`, and deploy to a temp directory and start the installed app from a different working directory.
 
 ## Commit Workflow
 

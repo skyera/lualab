@@ -80,7 +80,7 @@ through the shell; other link targets are ignored.
 
 ## Tests
 
-Deployment checks: `python3 test_deploy_mdview.py` (or `python` on Windows).
-Browser checks: `luajit test_mdview.lua`, `luajit test_mdview_gui.lua`,
-`python3 test_mdview_browser.py`, and `python3 test_mdview_pty.py`
+Deployment checks: `python3 tests/test_deploy_mdview.py` (`python` on Windows).
+Browser checks: `luajit tests/test_mdview.lua`, `luajit tests/test_mdview_gui.lua`,
+`python3 tests/test_mdview_browser.py`, and `python3 tests/test_mdview_pty.py`
 (Linux terminal integration).

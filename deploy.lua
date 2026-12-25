@@ -1290,7 +1290,7 @@ for _, app in ipairs(apps_to_deploy) do
 
     if app.id == 'logexplorer' then
         local test_name = 'test_ffi_log_explorer.lua'
-        local test_src = script_dir .. SEP .. test_name
+        local test_src = script_dir .. SEP .. 'tests' .. SEP .. test_name
         if file_exists(test_src) then
             local copied, err = copy_file(
                 test_src, target_dir .. SEP .. test_name)

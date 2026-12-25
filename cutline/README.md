@@ -73,5 +73,5 @@ block is Slate, and each `:root[data-theme="..."]` block overrides it.
 ## Tests
 
 ```sh
-python3 test_cutline_server.py    # from the repository root
+python3 tests/test_cutline_server.py    # from the repository root
 ```

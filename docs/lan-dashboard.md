@@ -19,8 +19,8 @@ inventory path. Invalid inventories are reported and preserved; repair or move
 the file and restart to resume saving. Changed inventories are replaced via a
 temporary file, so failed writes leave the previous inventory intact.
 
-Inventory checks: `luajit test_lan_inventory.lua`,
-`luajit test_lan_dashboard.lua`, and `node test_lan_dashboard_ui.js`.
+Inventory checks: `luajit tests/test_lan_inventory.lua`,
+`luajit tests/test_lan_dashboard.lua`, and `node tests/test_lan_dashboard_ui.js`.
 
 ## Background scans
 
@@ -40,8 +40,8 @@ the job status. Job states are `idle`, `running`, `cancelling`, `cancelled`,
 `completed`, and `failed`. The discovery count covers addresses sent an ARP
 priming packet; the device phase checks entries discovered in the neighbor cache.
 
-Worker checks: `luajit test_lan_scan_job.lua` and
-`python3 test_lan_dashboard_scan.py` (POSIX live HTTP harness).
+Worker checks: `luajit tests/test_lan_scan_job.lua` and
+`python3 tests/test_lan_dashboard_scan.py` (POSIX live HTTP harness).
 
 ## Changes timeline
 
@@ -67,7 +67,7 @@ no trusted devices, and no retrospective timeline.
 `{"id":"mac:aa:bb:cc:dd:ee:01","trusted":true,"tags":["Office","Storage"]}`.
 Device IDs are included in `/api/devices`. Invalid input returns 400, unknown
 IDs return 404, and persistence failures return 500 without changing metadata.
-Feature checks: `luajit test_lan_inventory_features.lua`.
+Feature checks: `luajit tests/test_lan_inventory_features.lua`.
 
 ## Port probes
 
@@ -84,4 +84,4 @@ alongside a LAN scan. `GET /api/probe?ip=...&ports=...` returns **202 Accepted**
 for large scopes; poll `GET /api/probe/status` and cancel with
 `POST /api/probe/cancel`. Completed jobs include reachable `ports`, and known
 device results are saved to inventory and timeline. Conflicting large probes
-return 409. Parser checks: `luajit test_lan_ports.lua`.
+return 409. Parser checks: `luajit tests/test_lan_ports.lua`.

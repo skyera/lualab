@@ -382,8 +382,8 @@ luajit dictionary_web/tests/test_shared.lua
 luajit dictionary_web/tests/test_learning.lua
 luajit dictionary_web/tests/test_insights.lua
 luajit dictionary_web/tests/test_workers.lua
-luajit test_ffi_dict.lua
-luajit test_download_dict.lua
+luajit tests/test_ffi_dict.lua
+luajit tests/test_download_dict.lua
 node --test dictionary_web/tests/test_http.js dictionary_web/tests/test_ui.js dictionary_web/tests/test_theme.js
 node --check dictionary_web/static/app.js
 node --check dictionary_web/static/theme.js

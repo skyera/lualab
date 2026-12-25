@@ -1275,7 +1275,7 @@ test("LuaJIT bytecode contains no undeclared globals in every new Lua module", (
     path.join(root, "tests", "test_insights.lua"),
     path.join(root, "tests", "test_workers.lua"),
     path.join(root, "..", "download_dict.lua"),
-    path.join(root, "..", "test_download_dict.lua"),
+    path.join(root, "..", "tests/test_download_dict.lua"),
     path.join(root, "..", "ffi_dict.lua"),
   );
 

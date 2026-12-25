@@ -12,7 +12,7 @@ luajit ffi_duplicates.lua --tui ./photos ./backup
 luajit ffi_duplicates.lua --min-size=1048576 .
 luajit ffi_duplicates.lua --json . > duplicates.json
 luajit ffi_duplicates.lua -- ./-unusual-directory
-luajit test_ffi_duplicates.lua
+luajit tests/test_ffi_duplicates.lua
 ```
 
 On Windows, use native Windows LuaJIT (no WSL needed):
@@ -74,8 +74,8 @@ cannot be combined, and redirected terminal input/output is rejected cleanly.
 TUI verification commands:
 
 ```bash
-luajit test_ffi_duplicates_tui.lua
-python3 test_ffi_duplicates_tui_pty.py  # Linux: real terminal resize/input/signal checks
+luajit tests/test_ffi_duplicates_tui.lua
+python3 tests/test_ffi_duplicates_tui_pty.py  # Linux: real terminal resize/input/signal checks
 ```
 
 ## Requirements and exit status

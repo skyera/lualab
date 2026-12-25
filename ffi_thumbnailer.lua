@@ -31,7 +31,7 @@
     Supported formats: PNG JPG JPEG PPM WEBP GIF BMP
     Requires ImageMagick (magick/convert) or FFmpeg for non-PPM formats.
 
-    Module API (preserved for test_ffi_thumbnailer.lua):
+    Module API (preserved for tests/test_ffi_thumbnailer.lua):
       local t = require("ffi_thumbnailer")
       t.dimensions_for / t.resize_bilinear / t.load_ppm / t.save_ppm
 ]]
@@ -1360,7 +1360,7 @@ local function browse_flat(dir_path, tw, th, force_cols)
 end
 
 -- =============================================================================
--- 12. Module API  (preserved for test_ffi_thumbnailer.lua)
+-- 12. Module API  (preserved for tests/test_ffi_thumbnailer.lua)
 -- =============================================================================
 local module = {
     dimensions_for  = dimensions_for,

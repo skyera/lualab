@@ -2309,9 +2309,9 @@ local function main(args, serve)
             download_dir = args[i + 1]
             i = i + 1
         elseif a == "--test" then
-            local ok, test_runner = pcall(require, "test_yt_web")
+            local ok, test_runner = pcall(require, "tests.test_yt_web")
             if not ok then
-                os.execute("luajit test_yt_web.lua")
+                os.execute("luajit tests/test_yt_web.lua")
             end
             return 0
         elseif a == "-h" or a == "--help" then

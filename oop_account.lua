@@ -148,7 +148,7 @@ end
 
 -- Run the demo only when this file is the script being run. When it is
 -- loaded with require, arg[0] names the requiring script instead. The
--- file name is compared exactly, so test_oop_account.lua does not match,
+-- file name is compared exactly, so tests/test_oop_account.lua does not match,
 -- and no stack-depth check is needed (it breaks under debugger wrappers).
 local script_name = arg and arg[0] and arg[0]:match("[^/\\]+$")
 local is_standalone = script_name == "oop_account.lua"
