@@ -415,7 +415,10 @@ local function start_exchange(server, incoming, response)
         remote_ip = address and address.ip:gsub("^::ffff:", "") or "-",
     }
     server.exchanges[exchange] = true
-    socket:on("close", function()
+    local function abandon_exchange()
+        if exchange.is_closed then
+            return
+        end
         exchange.is_closed = true
         server.exchanges[exchange] = nil
         if server.workers then
@@ -426,7 +429,9 @@ local function start_exchange(server, incoming, response)
         else
             wake(exchange)
         end
-    end)
+    end
+    socket.abandon_exchange = abandon_exchange
+    socket:on("close", abandon_exchange)
 
     collect_body(exchange, incoming)
     exchange.thread = coroutine.create(function()
@@ -496,6 +501,11 @@ local function accept_client(server, listener, http_server)
         reject_malformed(socket)
     end)
     socket:once("timeout", function()
+        -- Clean up first, so that a client that sees the connection close
+        -- never finds its partial upload still on disk.
+        if socket.abandon_exchange then
+            socket.abandon_exchange()
+        end
         socket:destroy()
     end)
 

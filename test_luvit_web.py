@@ -69,6 +69,8 @@ class Server:
         files = Path(self.directory, "files")
         files.mkdir()
         (files / "video.mp4").write_bytes(VIDEO)
+        # Both servers list this time, so it must not depend on the clock.
+        os.utime(files / "video.mp4", (1700000000, 1700000000))
         self.port = free_port()
 
         command = ["luvit", str(LAUNCHER), app]
