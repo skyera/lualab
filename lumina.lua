@@ -58,7 +58,8 @@ local posix_stat
 local devnull = is_windows and "nul" or "/dev/null"
 local popen_rb = is_windows and "rb" or "r"
 
-local enable_raw_mode, disable_raw_mode, suspend_raw_mode, resume_raw_mode, get_terminal_size, read_key, is_stdin_tty
+local enable_raw_mode, disable_raw_mode, suspend_raw_mode, resume_raw_mode,
+    get_terminal_size, read_key, is_stdin_tty
 local read_dir_entries, resolve_canonical_path, get_parent_dir
 local in_raw_mode = false
 local kernel32
@@ -122,9 +123,13 @@ if is_windows then
 
         kernel32.SetConsoleOutputCP(65001)
         local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-        kernel32.SetConsoleMode(hOut, bit.bor(orig_out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+        kernel32.SetConsoleMode(
+            hOut, bit.bor(orig_out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+        )
 
-        local raw_mode = bit.band(orig_in_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004))
+        local raw_mode = bit.band(
+            orig_in_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004)
+        )
         kernel32.SetConsoleMode(hIn, raw_mode)
 
         in_raw_mode = true
@@ -170,7 +175,9 @@ if is_windows then
     resume_raw_mode = function()
         if in_raw_mode then
             local hIn = kernel32.GetStdHandle(STD_INPUT_HANDLE)
-            local raw_mode = bit.band(orig_in_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004))
+            local raw_mode = bit.band(
+                orig_in_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004)
+            )
             kernel32.SetConsoleMode(hIn, raw_mode)
             io.write("\27[?25l\27[?7l")
             io.flush()
@@ -234,7 +241,8 @@ if is_windows then
         return nil
     end
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -366,13 +374,15 @@ ffi.cdef(posix_termios_cdef[[
         posix_stat = function(path, st) return -1 end
     end
 
-    local TIOCGWINSZ   = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+    local TIOCGWINSZ   = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+        or 0x5413
     local STDIN_FILENO = 0
     local TCSANOW      = 0
     local ISIG         = 1
     local ICANON       = 2
     local ECHO         = 8
-    local IEXTEN       = (ffi.os == "OSX" or ffi.os == "BSD") and 0x0400 or 0x8000
+    local IEXTEN       = (ffi.os == "OSX" or ffi.os == "BSD") and 0x0400
+        or 0x8000
     local POLLIN       = 1
 
     local orig_termios = ffi.new("struct termios")
@@ -389,7 +399,9 @@ ffi.cdef(posix_termios_cdef[[
         if not is_stdin_tty() then return false end
         ffi.C.tcgetattr(STDIN_FILENO, orig_termios)
         ffi.C.tcgetattr(STDIN_FILENO, raw_termios)
-        raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO, ISIG, IEXTEN)))
+        raw_termios.c_lflag = bit.band(
+            raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO, ISIG, IEXTEN))
+        )
         ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios)
         in_raw_mode = true
 
@@ -427,13 +439,17 @@ ffi.cdef(posix_termios_cdef[[
 
     get_terminal_size = function()
         local ws = ffi.new("struct winsize")
-        if ffi.C.ioctl(1, TIOCGWINSZ, ws) == 0 and ws.ws_col > 0 and ws.ws_row > 0 then
+        if ffi.C.ioctl(1, TIOCGWINSZ, ws) == 0
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
         return 100, 30
     end
 
-    local pfd = ffi.new("struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 })
+    local pfd = ffi.new(
+        "struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 }
+    )
     local key_buf = ffi.new("char[32]")
 
     read_key = function(timeout_ms)
@@ -453,7 +469,9 @@ ffi.cdef(posix_termios_cdef[[
                 if c0 == 27 then
                     while n < 3 do
                         local more = ffi.C.poll(pfd, 1, 15)
-                        if more <= 0 or bit.band(pfd.revents, POLLIN) == 0 then break end
+                        if more <= 0 or bit.band(pfd.revents, POLLIN) == 0 then
+                            break
+                        end
                         local got = ffi.C.read(STDIN_FILENO, key_buf + n, 3 - n)
                         if got <= 0 then break end
                         n = n + got
@@ -464,8 +482,12 @@ ffi.cdef(posix_termios_cdef[[
                         if c2 == 66 then return "DOWN" end
                         if c2 == 67 then return "RIGHT" end
                         if c2 == 68 then return "LEFT" end
-                        if c2 == 53 and n >= 4 and key_buf[3] == 126 then return "PAGE_UP" end
-                        if c2 == 54 and n >= 4 and key_buf[3] == 126 then return "PAGE_DOWN" end
+                        if c2 == 53 and n >= 4 and key_buf[3] == 126 then
+                            return "PAGE_UP"
+                        end
+                        if c2 == 54 and n >= 4 and key_buf[3] == 126 then
+                            return "PAGE_DOWN"
+                        end
                         if c2 == 72 then return "HOME" end
                         if c2 == 70 then return "END" end
                     end
@@ -504,8 +526,10 @@ local THEMES = {
         code_col      = "\27[38;2;125;207;255m",     -- Sky cyan
         file_col      = "\27[38;2;192;202;245m",     -- Soft white
         symlink_col   = "\27[38;2;115;218;202m",     -- Teal
-        cursor_bg     = "\27[48;2;41;46;66m\27[1;38;2;255;255;255m", -- Night selection
-        parent_bg     = "\27[48;2;31;35;53m\27[38;2;169;177;214m",    -- Navy muted
+        -- Night selection
+        cursor_bg     = "\27[48;2;41;46;66m\27[1;38;2;255;255;255m",
+        -- Navy muted
+        parent_bg     = "\27[48;2;31;35;53m\27[38;2;169;177;214m",
         syn_keyword   = "\27[1;38;2;187;154;247m",   -- Lavender
         syn_string    = "\27[38;2;158;206;106m",     -- Green
         syn_comment   = "\27[38;2;86;95;137m\27[3m", -- Italic slate
@@ -526,8 +550,10 @@ local THEMES = {
         code_col      = "\27[38;2;139;233;253m",     -- Dracula cyan
         file_col      = "\27[38;2;248;248;242m",     -- Foreground white
         symlink_col   = "\27[38;2;139;233;253m",     -- Cyan
-        cursor_bg     = "\27[48;2;68;71;90m\27[1;38;2;255;255;255m", -- Selection
-        parent_bg     = "\27[48;2;40;42;54m\27[38;2;189;147;249m",    -- Dark surface purple
+        -- Selection
+        cursor_bg     = "\27[48;2;68;71;90m\27[1;38;2;255;255;255m",
+        -- Dark surface purple
+        parent_bg     = "\27[48;2;40;42;54m\27[38;2;189;147;249m",
         syn_keyword   = "\27[1;38;2;255;121;198m",   -- Pink
         syn_string    = "\27[38;2;241;250;140m",     -- Yellow
         syn_comment   = "\27[38;2;98;114;164m\27[3m", -- Italic comment purple
@@ -548,8 +574,10 @@ local THEMES = {
         code_col      = "\27[38;2;143;188;187m",     -- Frost Teal
         file_col      = "\27[38;2;229;233;240m",     -- Snow Storm
         symlink_col   = "\27[38;2;136;192;208m",     -- Frost Cyan
-        cursor_bg     = "\27[48;2;67;76;94m\27[1;38;2;255;255;255m", -- Polar selection
-        parent_bg     = "\27[48;2;46;52;64m\27[38;2;216;222;233m",    -- Polar surface
+        -- Polar selection
+        cursor_bg     = "\27[48;2;67;76;94m\27[1;38;2;255;255;255m",
+        -- Polar surface
+        parent_bg     = "\27[48;2;46;52;64m\27[38;2;216;222;233m",
         syn_keyword   = "\27[1;38;2;129;161;193m",   -- Frost Blue
         syn_string    = "\27[38;2;163;190;140m",     -- Aurora Green
         syn_comment   = "\27[38;2;94;105;127m\27[3m", -- Dim slate blue
@@ -570,8 +598,10 @@ local THEMES = {
         code_col      = "\27[38;2;102;217;239m",     -- Cyan
         file_col      = "\27[38;2;248;248;242m",     -- Cream white
         symlink_col   = "\27[38;2;166;226;46m",     -- Lime green
-        cursor_bg     = "\27[48;2;62;61;50m\27[1;38;2;255;255;255m", -- Charcoal selection
-        parent_bg     = "\27[48;2;39;40;34m\27[38;2;230;219;116m",    -- Olive surface
+        -- Charcoal selection
+        cursor_bg     = "\27[48;2;62;61;50m\27[1;38;2;255;255;255m",
+        -- Olive surface
+        parent_bg     = "\27[48;2;39;40;34m\27[38;2;230;219;116m",
         syn_keyword   = "\27[1;38;2;249;38;114m",    -- Magenta
         syn_string    = "\27[38;2;230;219;116m",     -- Yellow
         syn_comment   = "\27[38;2;117;113;94m\27[3m", -- Warm grey
@@ -592,8 +622,10 @@ local THEMES = {
         code_col      = "\27[38;2;0;240;255m",       -- Laser cyan
         file_col      = "\27[38;2;230;230;230m",     -- Bright grey
         symlink_col   = "\27[38;2;255;0;85m",        -- Neon pink
-        cursor_bg     = "\27[48;2;0;60;80m\27[1;38;2;0;240;255m",    -- Dark teal cyan
-        parent_bg     = "\27[48;2;20;25;35m\27[38;2;254;231;21m",    -- Dark surface yellow
+        -- Dark teal cyan
+        cursor_bg     = "\27[48;2;0;60;80m\27[1;38;2;0;240;255m",
+        -- Dark surface yellow
+        parent_bg     = "\27[48;2;20;25;35m\27[38;2;254;231;21m",
         syn_keyword   = "\27[1;38;2;255;0;85m",      -- Neon pink
         syn_string    = "\27[38;2;254;231;21m",      -- Electric yellow
         syn_comment   = "\27[38;2;0;140;180m\27[3m", -- Italic neon teal
@@ -614,8 +646,10 @@ local THEMES = {
         code_col      = "\27[38;2;142;192;124m",     -- Aqua
         file_col      = "\27[38;2;235;219;178m",     -- Beige
         symlink_col   = "\27[38;2;142;192;124m",     -- Aqua
-        cursor_bg     = "\27[48;2;60;56;54m\27[1;38;2;253;244;193m", -- Medium brown
-        parent_bg     = "\27[48;2;40;40;40m\27[38;2;213;196;161m",    -- Surface beige
+        -- Medium brown
+        cursor_bg     = "\27[48;2;60;56;54m\27[1;38;2;253;244;193m",
+        -- Surface beige
+        parent_bg     = "\27[48;2;40;40;40m\27[38;2;213;196;161m",
         syn_keyword   = "\27[1;38;2;251;73;52m",     -- Red
         syn_string    = "\27[38;2;184;187;38m",      -- Green
         syn_comment   = "\27[38;2;146;131;116m\27[3m", -- Italic warm grey
@@ -625,7 +659,9 @@ local THEMES = {
     },
 }
 
-local THEME_ORDER = { "tokyo_night", "dracula", "nord", "monokai", "cyberpunk", "gruvbox" }
+local THEME_ORDER = {
+    "tokyo_night", "dracula", "nord", "monokai", "cyberpunk", "gruvbox"
+}
 local current_theme_key = "tokyo_night"
 
 local C = {}
@@ -664,7 +700,8 @@ end
 set_theme("tokyo_night")
 
 local function visual_len(str)
-    local clean = tostring(str):gsub("\27%[[%d;]*[a-zA-Z]", ""):gsub("[\r\n]", "")
+    local clean = tostring(str):gsub("\27%[[%d;]*[a-zA-Z]", "")
+        :gsub("[\r\n]", "")
     local count = 0
     for c in clean:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
         local b = c:byte(1)
@@ -767,7 +804,8 @@ local function highlight_search(line, query, is_active)
         curr = me + 1
     end
 
-    local hl_on = is_active and "\27[1;30;48;2;251;191;36m" or "\27[1;37;48;2;202;138;4m"
+    local hl_on = is_active and "\27[1;30;48;2;251;191;36m"
+        or "\27[1;37;48;2;202;138;4m"
     local hl_off = "\27[49m\27[0m"
 
     local is_hl = {}
@@ -854,12 +892,17 @@ local function fuzzy_score(pattern, str)
                 consecutive = 0
             end
 
-            -- Word boundary bonuses (start of string or preceded by _, -, ., /, or space)
+            -- Word boundary bonuses (start of string or preceded by _, -, ., /,
+            -- or space)
             if s_idx == 1 then
                 char_score = char_score + 35
             else
                 local prev_byte = str_l:byte(s_idx - 1)
-                if prev_byte == 95 or prev_byte == 45 or prev_byte == 46 or prev_byte == 47 or prev_byte == 32 then
+                if prev_byte == 95
+                    or prev_byte == 45
+                    or prev_byte == 46
+                    or prev_byte == 47
+                    or prev_byte == 32 then
                     char_score = char_score + 30
                 end
             end
@@ -880,7 +923,8 @@ local function fuzzy_score(pattern, str)
                 elseif sub_pos then
                     score = score + 25
                 end
-                -- Penalty for extra length (shorter matching names score higher)
+                -- Penalty for extra length (shorter matching names score
+                -- higher)
                 score = score - math.floor((str_len - pat_len) * 0.5)
                 return true, score
             end
@@ -893,14 +937,25 @@ end
 -- =============================================================================
 -- 3. File System & Directory Inspection via FFI
 -- =============================================================================
-local IMAGE_EXTS = { png = true, jpg = true, jpeg = true, gif = true, webp = true, bmp = true, ppm = true }
+local IMAGE_EXTS = {
+    png = true,
+    jpg = true,
+    jpeg = true,
+    gif = true,
+    webp = true,
+    bmp = true,
+    ppm = true
+}
 local ARCHIVE_EXTS = {
-    zip = true, tar = true, gz = true, bz2 = true, xz = true, ["7z"] = true, rar = true,
-    tgz = true, tbz2 = true, txz = true, zst = true, jar = true, apk = true, war = true,
+    zip = true, tar = true, gz = true, bz2 = true, xz = true, ["7z"] = true,
+    rar = true,
+    tgz = true, tbz2 = true, txz = true, zst = true, jar = true, apk = true,
+    war = true,
 }
 local CODE_EXTS = {
     lua = true, c = true, h = true, cpp = true, py = true, js = true, ts = true,
-    rs = true, go = true, sh = true, json = true, yaml = true, yml = true, toml = true,
+    rs = true, go = true, sh = true, json = true, yaml = true, yml = true,
+    toml = true,
     md = true, html = true, css = true, sql = true
 }
 
@@ -921,11 +976,15 @@ local function copy_file_or_dir(src, dst)
     if is_windows then
         local win_src = src:gsub("/", "\\")
         local win_dst = dst:gsub("/", "\\")
-        local cmd = string.format('xcopy /E /I /Y %s %s >nul 2>&1 || copy /Y %s %s >nul 2>&1',
-            shell_quote(win_src), shell_quote(win_dst), shell_quote(win_src), shell_quote(win_dst))
+        local cmd = string.format(
+            'xcopy /E /I /Y %s %s >nul 2>&1 || copy /Y %s %s >nul 2>&1',
+            shell_quote(win_src), shell_quote(win_dst), shell_quote(win_src),
+            shell_quote(win_dst))
         return os.execute(cmd) == 0
     else
-        local cmd = string.format('cp -r %s %s 2>/dev/null', shell_quote(src), shell_quote(dst))
+        local cmd = string.format(
+            'cp -r %s %s 2>/dev/null', shell_quote(src), shell_quote(dst)
+        )
         return os.execute(cmd) == 0
     end
 end
@@ -934,10 +993,15 @@ local function move_file_or_dir(src, dst)
     if is_windows then
         local win_src = src:gsub("/", "\\")
         local win_dst = dst:gsub("/", "\\")
-        local cmd = string.format('move /Y %s %s >nul 2>&1', shell_quote(win_src), shell_quote(win_dst))
+        local cmd = string.format(
+            'move /Y %s %s >nul 2>&1', shell_quote(win_src),
+            shell_quote(win_dst)
+        )
         return os.execute(cmd) == 0
     else
-        local cmd = string.format('mv %s %s 2>/dev/null', shell_quote(src), shell_quote(dst))
+        local cmd = string.format(
+            'mv %s %s 2>/dev/null', shell_quote(src), shell_quote(dst)
+        )
         return os.execute(cmd) == 0
     end
 end
@@ -955,9 +1019,13 @@ local function delete_file_or_dir(target_path, is_dir)
             pcall(function() res = kernel32.DeleteFileA(target_path) end)
             if res ~= 0 then return true end
             local win_path = target_path:gsub("/", "\\")
-            os.execute(string.format('del /F /Q %s >nul 2>&1', shell_quote(win_path)))
+            os.execute(
+                string.format('del /F /Q %s >nul 2>&1', shell_quote(win_path))
+            )
         else
-            os.execute(string.format('rm -f %s 2>/dev/null', shell_quote(target_path)))
+            os.execute(
+                string.format('rm -f %s 2>/dev/null', shell_quote(target_path))
+            )
         end
         local fh = io.open(target_path, "r")
         if fh then
@@ -973,9 +1041,13 @@ local function delete_file_or_dir(target_path, is_dir)
             pcall(function() res = kernel32.RemoveDirectoryA(target_path) end)
             if res ~= 0 then return true end
             local win_path = target_path:gsub("/", "\\")
-            return os.execute(string.format('rmdir /S /Q %s >nul 2>&1', shell_quote(win_path))) == 0
+            return os.execute(
+                string.format('rmdir /S /Q %s >nul 2>&1', shell_quote(win_path))
+            ) == 0
         else
-            return os.execute(string.format('rm -rf %s 2>/dev/null', shell_quote(target_path))) == 0
+            return os.execute(
+                string.format('rm -rf %s 2>/dev/null', shell_quote(target_path))
+            ) == 0
         end
     end
 end
@@ -995,7 +1067,8 @@ local function resolve_text_editor()
     if env_editor and #env_editor > 0 then
         return env_editor
     end
-    return is_windows and "notepad" or (is_command_available("vim") and "vim" or "vi")
+    return is_windows and "notepad"
+        or (is_command_available("vim") and "vim" or "vi")
 end
 
 local function is_archive_file(entry)
@@ -1038,11 +1111,17 @@ local function edit_text_file(path)
 end
 
 local function spawn_subshell(target_dir)
-    local shell = os.getenv("SHELL") or (is_windows and (os.getenv("COMSPEC") or "cmd.exe") or "sh")
+    local shell = os.getenv("SHELL")
+        or (is_windows and (os.getenv("COMSPEC") or "cmd.exe") or "sh")
     disable_raw_mode()
     io.write("\27[H\27[2J")
     io.flush()
-    print(string.format("\27[1;36m[Lumina] Spawning subshell in %s (type 'exit' to return)...\27[0m\n", target_dir))
+    print(
+        string.format(
+            "\27[1;36m[Lumina] Spawning subshell in %s (type 'exit' to return)...\27[0m\n",
+            target_dir
+        )
+    )
     local cmd
     if is_windows then
         cmd = string.format('cd /d %s && %s', shell_quote(target_dir), shell)
@@ -1056,15 +1135,22 @@ local function spawn_subshell(target_dir)
     return ok
 end
 
-local function expand_command_macros(cmd, current_file, tagged_files, current_dir)
+local function expand_command_macros(
+    cmd, current_file, tagged_files, current_dir
+)
     if not cmd then return "" end
-    local q_file = (current_file and current_file ~= "") and shell_quote(current_file) or ""
-    local q_dir = (current_dir and current_dir ~= "") and shell_quote(current_dir) or ""
+    local q_file = (current_file and current_file ~= "")
+        and shell_quote(current_file)
+        or ""
+    local q_dir = (current_dir and current_dir ~= "")
+        and shell_quote(current_dir)
+        or ""
 
     local s_parts = {}
     if tagged_files and #tagged_files > 0 then
         for _, p in ipairs(tagged_files) do
-            local path_str = type(p) == "table" and (p.path or p.name) or tostring(p)
+            local path_str = type(p) == "table" and (p.path or p.name)
+                or tostring(p)
             if path_str and path_str ~= "" then
                 table.insert(s_parts, shell_quote(path_str))
             end
@@ -1107,20 +1193,31 @@ local function execute_shell_command(expanded_cmd, target_dir, non_interactive)
     suspend_raw_mode()
     io.write("\27[H\27[2J")
     io.flush()
-    print(string.format("\27[1;36m[Lumina]\27[0m Executing shell command in \27[1m%s\27[0m:", target_dir))
+    print(
+        string.format(
+            "\27[1;36m[Lumina]\27[0m Executing shell command in \27[1m%s\27[0m:",
+            target_dir
+        )
+    )
     print(string.format("\27[1;32m$\27[0m %s\n", expanded_cmd))
 
     local full_cmd
     if is_windows then
-        full_cmd = string.format('cd /d %s && %s', shell_quote(target_dir), expanded_cmd)
+        full_cmd = string.format(
+            'cd /d %s && %s', shell_quote(target_dir), expanded_cmd
+        )
     else
-        full_cmd = string.format('cd %s && %s', shell_quote(target_dir), expanded_cmd)
+        full_cmd = string.format(
+            'cd %s && %s', shell_quote(target_dir), expanded_cmd
+        )
     end
 
     local ok, exit_type, exit_code = os.execute(full_cmd)
 
     if not non_interactive and is_stdin_tty() then
-        print("\n\27[90m--------------------------------------------------\27[0m")
+        print(
+            "\n\27[90m--------------------------------------------------\27[0m"
+        )
         io.write("\27[1;33m[Lumina] Press Enter to return...\27[0m ")
         io.flush()
         io.read()
@@ -1132,7 +1229,8 @@ local function execute_shell_command(expanded_cmd, target_dir, non_interactive)
 
     local code = 0
     if type(ok) == "number" then
-        code = (ok == 0) and 0 or (bit.rshift(ok, 8) ~= 0 and bit.rshift(ok, 8) or ok)
+        code = (ok == 0) and 0
+            or (bit.rshift(ok, 8) ~= 0 and bit.rshift(ok, 8) or ok)
     elseif ok == true then
         code = exit_code or 0
     else
@@ -1177,7 +1275,9 @@ if is_windows then
         local entries = {}
         repeat
             local name = ffi.string(fd.cFileName)
-            if name ~= "." and name ~= ".." and (show_hidden or name:sub(1, 1) ~= ".") then
+            if name ~= "."
+                and name ~= ".."
+                and (show_hidden or name:sub(1, 1) ~= ".") then
                 local full_path
                 if dir_path:match("[/\\]$") then
                     full_path = dir_path .. name
@@ -1187,12 +1287,18 @@ if is_windows then
 
                 local is_dir = (bit.band(fd.dwFileAttributes, 0x10) ~= 0)
                 local is_symlink = (bit.band(fd.dwFileAttributes, 0x400) ~= 0)
-                local size = tonumber(fd.nFileSizeHigh) * 4294967296 + tonumber(fd.nFileSizeLow)
-                local mtime = tonumber(fd.ftLastWriteTime.dwHighDateTime) * 4294967296 + tonumber(fd.ftLastWriteTime.dwLowDateTime)
+                local size = tonumber(
+                    fd.nFileSizeHigh
+                ) * 4294967296 + tonumber(fd.nFileSizeLow)
+                local mtime = tonumber(
+                    fd.ftLastWriteTime.dwHighDateTime
+                ) * 4294967296 + tonumber(fd.ftLastWriteTime.dwLowDateTime)
 
                 local ext = name:match("%.([^.]+)$")
                 ext = ext and ext:lower() or ""
-                local is_exec = (ext == "exe" or ext == "bat" or ext == "cmd" or ext == "ps1")
+                local is_exec = (
+                    ext == "exe" or ext == "bat" or ext == "cmd" or ext == "ps1"
+                )
 
                 table.insert(entries, {
                     name = name,
@@ -1258,8 +1364,13 @@ else
             if ent == nil then break end
             local name = ffi.string(ent.d_name)
 
-            if name ~= "." and name ~= ".." and (show_hidden or name:sub(1, 1) ~= ".") then
-                local full_path = (dir_path == "/" and ("/" .. name) or (dir_path .. "/" .. name))
+            if name ~= "."
+                and name ~= ".."
+                and (show_hidden or name:sub(1, 1) ~= ".") then
+                local full_path = (
+                    dir_path == "/" and ("/" .. name)
+                        or (dir_path .. "/" .. name)
+                )
                 local size = 0
                 local mtime = 0
                 local is_dir = (ent.d_type == 4) -- DT_DIR
@@ -1273,7 +1384,8 @@ else
                     else
                         is_dir = (bit.band(mode, 0xF000) == 0x4000) -- S_ISDIR
                     end
-                    is_exec = (bit.band(mode, 0x49) ~= 0)        -- S_IXUSR / S_IXGRP / S_IXOTH
+                    -- S_IXUSR / S_IXGRP / S_IXOTH
+                    is_exec = (bit.band(mode, 0x49) ~= 0)
                     size = tonumber(st.st_size)
                     mtime = tonumber(st.st_mtime)
                 end
@@ -1327,7 +1439,8 @@ local function calculate_dir_size(path, max_depth, visited)
     max_depth = max_depth or 8
     visited = visited or {}
     if max_depth <= 0 then return 0 end
-    local canon = resolve_canonical_path and resolve_canonical_path(path) or path
+    local canon = resolve_canonical_path and resolve_canonical_path(path)
+        or path
     if visited[canon] then return 0 end
     visited[canon] = true
 
@@ -1447,8 +1560,12 @@ local function create_file_entry_from_path(full_path, root_dir)
         if hFind ~= ffi.cast("void*", -1) and hFind ~= nil then
             is_dir = (bit.band(fd.dwFileAttributes, 0x10) ~= 0)
             is_symlink = (bit.band(fd.dwFileAttributes, 0x400) ~= 0)
-            size = tonumber(fd.nFileSizeHigh) * 4294967296 + tonumber(fd.nFileSizeLow)
-            mtime = tonumber(fd.ftLastWriteTime.dwHighDateTime) * 4294967296 + tonumber(fd.ftLastWriteTime.dwLowDateTime)
+            size = tonumber(
+                fd.nFileSizeHigh
+            ) * 4294967296 + tonumber(fd.nFileSizeLow)
+            mtime = tonumber(
+                fd.ftLastWriteTime.dwHighDateTime
+            ) * 4294967296 + tonumber(fd.ftLastWriteTime.dwLowDateTime)
             kernel32.FindClose(hFind)
         end
         is_exec = (ext == "exe" or ext == "bat" or ext == "cmd" or ext == "ps1")
@@ -1490,9 +1607,11 @@ local function scan_files_recursive(root_dir, show_hidden, preferred_engine)
         fd_cmd_name = "fdfind"
     end
 
-    if (preferred_engine == "fd" or preferred_engine == "auto") and fd_cmd_name then
+    if (preferred_engine == "fd" or preferred_engine == "auto")
+        and fd_cmd_name then
         local hidden_flag = show_hidden and "-H " or ""
-        local cmd = string.format("%s -t f %s-E .git -E node_modules -E .hg -E .svn -E .cache . %s 2>%s",
+        local cmd = string.format(
+            "%s -t f %s-E .git -E node_modules -E .hg -E .svn -E .cache . %s 2>%s",
             fd_cmd_name, hidden_flag, shell_quote(root_dir), devnull)
         local pipe = io.popen(cmd, "r")
         if pipe then
@@ -1504,11 +1623,17 @@ local function scan_files_recursive(root_dir, show_hidden, preferred_engine)
                     if line:sub(1, 1) == "/" or line:match("^[a-zA-Z]:") then
                         full_path = line
                     else
-                        full_path = (root_dir == "/" and ("/" .. line) or (root_dir .. "/" .. line))
+                        full_path = (
+                            root_dir == "/" and ("/" .. line)
+                                or (root_dir .. "/" .. line)
+                        )
                     end
                     if not seen[full_path] then
                         seen[full_path] = true
-                        table.insert(results, create_file_entry_from_path(full_path, root_dir))
+                        table.insert(
+                            results,
+                            create_file_entry_from_path(full_path, root_dir)
+                        )
                     end
                 end
             end
@@ -1517,10 +1642,18 @@ local function scan_files_recursive(root_dir, show_hidden, preferred_engine)
         end
     end
 
-    -- 2. Try POSIX 'find' if on Linux/macOS and (preferred is 'find' or fallback)
-    if (preferred_engine == "find" or preferred_engine == "fd" or preferred_engine == "auto") and not is_windows and is_command_available("find") then
+    -- 2. Try POSIX 'find' if on Linux/macOS and (preferred is 'find' or
+    -- fallback)
+    if (
+        preferred_engine == "find"
+            or preferred_engine == "fd"
+            or preferred_engine == "auto"
+    )
+        and not is_windows
+        and is_command_available("find") then
         local prune_hidden = show_hidden and "" or "-o -name '.*'"
-        local cmd = string.format("find %s -type d \\( -name .git -o -name node_modules -o -name .hg -o -name .svn -o -name .cache %s \\) -prune -o -type f -print 2>%s",
+        local cmd = string.format(
+            "find %s -type d \\( -name .git -o -name node_modules -o -name .hg -o -name .svn -o -name .cache %s \\) -prune -o -type f -print 2>%s",
             shell_quote(root_dir), prune_hidden, devnull)
         local pipe = io.popen(cmd, "r")
         if pipe then
@@ -1528,7 +1661,9 @@ local function scan_files_recursive(root_dir, show_hidden, preferred_engine)
                 line = line:gsub("[\r\n]", "")
                 if #line > 0 and not seen[line] then
                     seen[line] = true
-                    table.insert(results, create_file_entry_from_path(line, root_dir))
+                    table.insert(
+                        results, create_file_entry_from_path(line, root_dir)
+                    )
                 end
             end
             pipe:close()
@@ -1536,7 +1671,8 @@ local function scan_files_recursive(root_dir, show_hidden, preferred_engine)
         end
     end
 
-    -- 3. Fallback / Built-in Lua recursive walker without artificial max_files cap
+    -- 3. Fallback / Built-in Lua recursive walker without artificial max_files
+    -- cap
     local function walk(dir, depth)
         if depth > 24 then return end
         local entries = read_dir_entries(dir, show_hidden)
@@ -1549,7 +1685,11 @@ local function scan_files_recursive(root_dir, show_hidden, preferred_engine)
             table.insert(results, e)
 
             if e.is_dir and not e.is_symlink then
-                if e.name ~= ".git" and e.name ~= "node_modules" and e.name ~= ".hg" and e.name ~= ".svn" and e.name ~= ".cache" then
+                if e.name ~= ".git"
+                    and e.name ~= "node_modules"
+                    and e.name ~= ".hg"
+                    and e.name ~= ".svn"
+                    and e.name ~= ".cache" then
                     walk(e.path, depth + 1)
                 end
             end
@@ -1574,7 +1714,12 @@ local function highlight_code_line(line, ext)
         if line:find("^%s*%-%-") or line:find("^%s*#") then
             return C.syn_comment .. line .. C.reset
         end
-    elseif ext == "c" or ext == "h" or ext == "cpp" or ext == "js" or ext == "rs" or ext == "go" then
+    elseif ext == "c"
+        or ext == "h"
+        or ext == "cpp"
+        or ext == "js"
+        or ext == "rs"
+        or ext == "go" then
         if line:find("^%s*//") or line:find("^%s*/%*") then
             return C.syn_comment .. line .. C.reset
         end
@@ -1585,8 +1730,10 @@ local function highlight_code_line(line, ext)
     hl = hl:gsub("('[^']*')", C.syn_string .. "%1" .. C.reset)
 
     -- Highlight common keywords
-    local keywords = { "local", "function", "return", "if", "then", "else", "elseif", "end",
-                       "for", "while", "do", "break", "import", "def", "class", "struct" }
+    local keywords = {
+        "local", "function", "return", "if", "then", "else", "elseif", "end",
+                       "for", "while", "do", "break", "import", "def", "class",
+                       "struct" }
     for _, kw in ipairs(keywords) do
         hl = hl:gsub("%f[%a]" .. kw .. "%f[%A]", C.syn_keyword .. kw .. C.reset)
     end
@@ -1600,7 +1747,8 @@ local function generate_text_preview(filepath, ext, max_lines, max_cols)
 
     local lines = {}
     local count = 0
-    local pad_width = (max_lines >= 10000) and 5 or ((max_lines >= 1000) and 4 or 3)
+    local pad_width = (max_lines >= 10000) and 5
+        or ((max_lines >= 1000) and 4 or 3)
     local num_fmt = string.format("%%s%%%dd%%s │ ", pad_width)
 
     while count < max_lines do
@@ -1628,10 +1776,16 @@ local function generate_text_preview(filepath, ext, max_lines, max_cols)
                 local _, nls = chunk:gsub("\n", "\n")
                 total_lines = total_lines + nls
             end
-            table.insert(lines, string.format("%s─── [Preview truncated at line %d of %d · Press 'e' or Enter to open] ───%s",
+            table.insert(
+                lines,
+                string.format(
+                    "%s─── [Preview truncated at line %d of %d · Press 'e' or Enter to open] ───%s",
                 C.dim, count, total_lines, C.reset))
         else
-            table.insert(lines, string.format("%s─── [Preview truncated at line %d · Press 'e' or Enter to open] ───%s",
+            table.insert(
+                lines,
+                string.format(
+                    "%s─── [Preview truncated at line %d · Press 'e' or Enter to open] ───%s",
                 C.dim, count, C.reset))
         end
     end
@@ -1647,18 +1801,35 @@ local function generate_dir_preview(dirpath, max_lines, show_hidden)
     local entries = read_dir_entries(dirpath, show_hidden)
     local lines = {}
 
-    table.insert(lines, string.format("%s📂 Directory: %s (%d items)%s", C.syn_header, get_dir_display_name(dirpath), #entries, C.reset))
+    table.insert(
+        lines,
+        string.format(
+            "%s📂 Directory: %s (%d items)%s",
+            C.syn_header,
+            get_dir_display_name(dirpath),
+            #entries, C.reset
+        )
+    )
     table.insert(lines, C.dim .. string.rep("─", 36) .. C.reset)
 
     for i = 1, math.min(#entries, max_lines - 2) do
         local e = entries[i]
         local icon, col = get_file_type_info(e)
         table.insert(lines, string.format(" %s %s%-24s%s %s%6s%s",
-            icon, col, truncate(e.name, 24), C.reset, C.dim, e.size_str, C.reset))
+            icon, col, truncate(e.name, 24), C.reset, C.dim, e.size_str,
+            C.reset))
     end
 
     if #entries > max_lines - 2 then
-        table.insert(lines, string.format(" %s... and %d more items%s", C.dim, #entries - (max_lines - 2), C.reset))
+        table.insert(
+            lines,
+            string.format(
+                " %s... and %d more items%s",
+                C.dim,
+                #entries - (max_lines - 2),
+                C.reset
+            )
+        )
     end
     return lines
 end
@@ -1690,7 +1861,8 @@ local function generate_hex_preview(filepath, max_lines)
         local hex_str = table.concat(hex, " ")
         local pad = string.rep("   ", 16 - #chunk)
         table.insert(lines, string.format("%s%06X%s │ %s%s │ %s%s%s",
-            C.dim, offset, C.reset, hex_str, pad, C.syn_string, table.concat(ascii), C.reset))
+            C.dim, offset, C.reset, hex_str, pad, C.syn_string,
+            table.concat(ascii), C.reset))
         offset = offset + #chunk
     end
     f:close()
@@ -1731,8 +1903,10 @@ local function parse_zip_central_directory(filepath)
     end
 
     local count = tail:byte(eocd_pos + 10) + tail:byte(eocd_pos + 11) * 256
-    local cd_offset = tail:byte(eocd_pos + 16) + tail:byte(eocd_pos + 17) * 256 +
-                      tail:byte(eocd_pos + 18) * 65536 + tail:byte(eocd_pos + 19) * 16777216
+    local cd_offset = tail:byte(eocd_pos + 16) + tail
+        :byte(eocd_pos + 17) * 256 +
+                      tail:byte(eocd_pos + 18) * 65536 + tail
+                          :byte(eocd_pos + 19) * 16777216
 
     if cd_offset >= size then
         f:close()
@@ -1746,8 +1920,10 @@ local function parse_zip_central_directory(filepath)
     for i = 1, count do
         local hdr = f:read(46)
         if not hdr or #hdr < 46 or hdr:sub(1, 4) ~= "\80\75\1\2" then break end
-        local comp_sz = hdr:byte(21) + hdr:byte(22) * 256 + hdr:byte(23) * 65536 + hdr:byte(24) * 16777216
-        local uncomp_sz = hdr:byte(25) + hdr:byte(26) * 256 + hdr:byte(27) * 65536 + hdr:byte(28) * 16777216
+        local comp_sz = hdr:byte(21) + hdr:byte(22) * 256 + hdr
+            :byte(23) * 65536 + hdr:byte(24) * 16777216
+        local uncomp_sz = hdr:byte(25) + hdr:byte(26) * 256 + hdr
+            :byte(27) * 65536 + hdr:byte(28) * 16777216
         local fn_len = hdr:byte(29) + hdr:byte(30) * 256
         local extra_len = hdr:byte(31) + hdr:byte(32) * 256
         local comm_len = hdr:byte(33) + hdr:byte(34) * 256
@@ -1786,7 +1962,9 @@ local function parse_tar_directory(filepath)
         line = line:gsub("\r$", "")
         if #line > 0 then
             -- tar -tvf format: mode, owner, size, date, time, path
-            local mode, owner, sz, d, t, path = line:match("^(%S+)%s+(%S+)%s+(%d+)%s+(%S+)%s+(%S+)%s+(.+)$")
+            local mode, owner, sz, d, t, path = line:match(
+                "^(%S+)%s+(%S+)%s+(%d+)%s+(%S+)%s+(%S+)%s+(.+)$"
+            )
             if path and sz then
                 local sz_num = tonumber(sz) or 0
                 local is_dir = (mode:sub(1, 1) == "d") or (path:sub(-1) == "/")
@@ -1819,7 +1997,9 @@ end
 
 local function parse_7z_directory(filepath)
     if not is_command_available("7z") then return nil end
-    local cmd = string.format("7z l -ba %s 2>%s", shell_quote(filepath), devnull)
+    local cmd = string.format(
+        "7z l -ba %s 2>%s", shell_quote(filepath), devnull
+    )
     local pipe = io.popen(cmd, "r")
     if not pipe then return nil end
 
@@ -1827,7 +2007,9 @@ local function parse_7z_directory(filepath)
     local total_uncompressed = 0
     for line in pipe:lines() do
         line = line:gsub("\r$", "")
-        local d, t, attr, sz, comp_sz, path = line:match("^(%S+)%s+(%S+)%s+(%S+)%s+(%d+)%s*(%d*)%s+(.+)$")
+        local d, t, attr, sz, comp_sz, path = line:match(
+            "^(%S+)%s+(%S+)%s+(%S+)%s+(%d+)%s*(%d*)%s+(.+)$"
+        )
         if path then
             local sz_num = tonumber(sz) or 0
             local is_dir = (attr:find("D") ~= nil) or (path:sub(-1) == "/")
@@ -1857,7 +2039,9 @@ local function parse_gzip_info(filepath)
     local data = pipe:read("*l")
     pipe:close()
     if not data then return nil end
-    local comp_sz, uncomp_sz, ratio, uncomp_name = data:match("^%s*(%d+)%s+(%d+)%s+(%S+)%s+(.+)$")
+    local comp_sz, uncomp_sz, ratio, uncomp_name = data:match(
+        "^%s*(%d+)%s+(%d+)%s+(%S+)%s+(.+)$"
+    )
     if uncomp_name then
         local uncomp_num = tonumber(uncomp_sz) or 0
         local comp_num = tonumber(comp_sz) or 0
@@ -1885,32 +2069,53 @@ local function generate_archive_preview(filepath, ext, max_lines, max_cols)
 
     local archive_info = nil
 
-    if lower_ext == "zip" or lower_ext == "jar" or lower_ext == "apk" or lower_ext == "war" then
+    if lower_ext == "zip"
+        or lower_ext == "jar"
+        or lower_ext == "apk"
+        or lower_ext == "war" then
         archive_info = parse_zip_central_directory(filepath)
         if not archive_info and is_command_available("unzip") then
-            local pipe = io.popen(string.format("unzip -l -q %s 2>%s", shell_quote(filepath), devnull), "r")
+            local pipe = io.popen(
+                string.format(
+                    "unzip -l -q %s 2>%s", shell_quote(filepath), devnull
+                ),
+                "r"
+            )
             if pipe then
                 local entries = {}
                 local total_sz = 0
                 for line in pipe:lines() do
-                    local sz, d, t, path = line:match("^%s*(%d+)%s+(%S+)%s+(%S+)%s+(.+)$")
+                    local sz, d, t, path = line:match(
+                        "^%s*(%d+)%s+(%S+)%s+(%S+)%s+(.+)$"
+                    )
                     if path and not path:match("^%-%-%-%-") then
                         local sz_num = tonumber(sz) or 0
                         local is_dir = path:sub(-1) == "/"
                         total_sz = total_sz + sz_num
-                        table.insert(entries, { name = path, size = sz_num, is_dir = is_dir })
+                        table.insert(
+                            entries,
+                            { name = path, size = sz_num, is_dir = is_dir }
+                        )
                     end
                 end
                 pipe:close()
                 if #entries > 0 then
-                    archive_info = { entries = entries, total_uncompressed = total_sz, count = #entries }
+                    archive_info = {
+                        entries = entries,
+                        total_uncompressed = total_sz,
+                        count = #entries
+                    }
                 end
             end
         end
     end
 
-    if not archive_info and (lower_ext == "tar" or lower_name:match("%.tar%.[a-z0-9]+$") or
-       lower_ext == "tgz" or lower_ext == "tbz2" or lower_ext == "txz" or lower_ext == "tar.gz") then
+    if not archive_info
+        and (lower_ext == "tar" or lower_name:match("%.tar%.[a-z0-9]+$") or
+       lower_ext == "tgz"
+           or lower_ext == "tbz2"
+           or lower_ext == "txz"
+           or lower_ext == "tar.gz") then
         archive_info = parse_tar_directory(filepath)
     end
 
@@ -1918,7 +2123,13 @@ local function generate_archive_preview(filepath, ext, max_lines, max_cols)
         archive_info = parse_7z_directory(filepath)
     end
 
-    if not archive_info and (lower_ext == "gz" or lower_ext == "bz2" or lower_ext == "xz" or lower_ext == "zst") then
+    if not archive_info
+        and (
+            lower_ext == "gz"
+                or lower_ext == "bz2"
+                or lower_ext == "xz"
+                or lower_ext == "zst"
+        ) then
         archive_info = parse_tar_directory(filepath)
         if not archive_info and lower_ext == "gz" then
             archive_info = parse_gzip_info(filepath)
@@ -1932,16 +2143,36 @@ local function generate_archive_preview(filepath, ext, max_lines, max_cols)
 
     local lines = {}
     if not archive_info or #archive_info.entries == 0 then
-        table.insert(lines, string.format("%s📦 Archive: %s%s", C.syn_header, filename, C.reset))
+        table.insert(
+            lines,
+            string.format("%s📦 Archive: %s%s", C.syn_header, filename, C.reset)
+        )
         table.insert(lines, C.dim .. string.rep("─", 36) .. C.reset)
-        table.insert(lines, C.dim .. "(Cannot inspect archive contents or archive is empty)" .. C.reset)
+        table.insert(
+            lines,
+            C.dim .. "(Cannot inspect archive contents or archive is empty)"
+                .. C.reset
+        )
         return lines
     end
 
-    local count_str = string.format("%d %s", archive_info.count, archive_info.count == 1 and "item" or "items")
-    local size_str = archive_info.total_uncompressed > 0 and (", " .. format_bytes(archive_info.total_uncompressed)) or ""
-    table.insert(lines, string.format("%s📦 Archive: %s (%s%s)%s", C.syn_header, filename, count_str, size_str, C.reset))
-    table.insert(lines, C.dim .. string.rep("─", math.min(max_cols or 36, 44)) .. C.reset)
+    local count_str = string.format(
+        "%d %s", archive_info.count,
+        archive_info.count == 1 and "item" or "items"
+    )
+    local size_str = archive_info.total_uncompressed > 0
+        and (", " .. format_bytes(archive_info.total_uncompressed))
+        or ""
+    table.insert(
+        lines,
+        string.format(
+            "%s📦 Archive: %s (%s%s)%s",
+            C.syn_header, filename, count_str, size_str, C.reset
+        )
+    )
+    table.insert(
+        lines, C.dim .. string.rep("─", math.min(max_cols or 36, 44)) .. C.reset
+    )
 
     local entries = archive_info.entries
     local max_visible = math.max(1, max_lines - 2)
@@ -1955,15 +2186,25 @@ local function generate_archive_preview(filepath, ext, max_lines, max_cols)
         else
             local item_ext = e.name:match("%.([^.]+)$")
             item_ext = item_ext and item_ext:lower() or ""
-            icon, col = get_file_type_info({ is_dir = false, ext = item_ext, name = e.name })
+            icon, col = get_file_type_info(
+                { is_dir = false, ext = item_ext, name = e.name }
+            )
         end
-        local sz_display = e.size > 0 and format_bytes(e.size) or (e.is_dir and "--" or "0 B")
+        local sz_display = e.size > 0 and format_bytes(e.size)
+            or (e.is_dir and "--" or "0 B")
         table.insert(lines, string.format(" %s %s%-24s%s %s%7s%s",
-            icon, col, truncate(e.name, avail_cols), C.reset, C.dim, sz_display, C.reset))
+            icon, col, truncate(e.name, avail_cols), C.reset, C.dim, sz_display,
+            C.reset))
     end
 
     if #entries > max_visible then
-        table.insert(lines, string.format(" %s... and %d more items%s", C.dim, #entries - max_visible, C.reset))
+        table.insert(
+            lines,
+            string.format(
+                " %s... and %d more items%s",
+                C.dim, #entries - max_visible, C.reset
+            )
+        )
     end
 
     return lines
@@ -1972,10 +2213,15 @@ end
 local function generate_image_preview(filepath, max_w, max_h)
     local cmd
     if is_windows then
-        cmd = string.format('magick %q -resize %dx%d ppm:- 2>%s', filepath, max_w, max_h * 2, devnull)
+        cmd = string.format(
+            'magick %q -resize %dx%d ppm:- 2>%s',
+            filepath, max_w, max_h * 2, devnull
+        )
     else
-        cmd = string.format('magick %q -resize %dx%d ppm:- 2>%s || convert %q -resize %dx%d ppm:- 2>%s',
-            filepath, max_w, max_h * 2, devnull, filepath, max_w, max_h * 2, devnull)
+        cmd = string.format(
+            'magick %q -resize %dx%d ppm:- 2>%s || convert %q -resize %dx%d ppm:- 2>%s',
+            filepath, max_w, max_h * 2, devnull, filepath, max_w, max_h * 2,
+            devnull)
     end
     local pipe = io.popen(cmd, popen_rb)
     local img_data = nil
@@ -1985,7 +2231,8 @@ local function generate_image_preview(filepath, max_w, max_h)
     end
 
     if not img_data or #img_data == 0 then
-        local ffmpeg_cmd = string.format('ffmpeg -v error -i %q -vf scale=%d:%d:force_original_aspect_ratio=decrease -f image2pipe -vcodec ppm - 2>%s',
+        local ffmpeg_cmd = string.format(
+            'ffmpeg -v error -i %q -vf scale=%d:%d:force_original_aspect_ratio=decrease -f image2pipe -vcodec ppm - 2>%s',
             filepath, max_w, max_h * 2, devnull)
         local fpipe = io.popen(ffmpeg_cmd, popen_rb)
         if fpipe then
@@ -1995,7 +2242,12 @@ local function generate_image_preview(filepath, max_w, max_h)
     end
 
     if not img_data or #img_data == 0 then
-        return { C.dim .. "Image file: " .. (filepath:match("([^/\\]+)$") or filepath) .. C.reset, C.dim .. "(Install ffmpeg or ImageMagick for graphics preview)" .. C.reset }
+        return {
+            C.dim .. "Image file: "
+                .. (filepath:match("([^/\\]+)$") or filepath) .. C.reset,
+            C.dim .. "(Install ffmpeg or ImageMagick for graphics preview)"
+                .. C.reset
+        }
     end
 
     local pos = 1
@@ -2004,11 +2256,14 @@ local function generate_image_preview(filepath, max_w, max_h)
             local ch = img_data:sub(pos, pos)
             pos = pos + 1
             if ch == '#' then
-                while pos <= #img_data and img_data:sub(pos, pos) ~= '\n' do pos = pos + 1 end
+                while pos <= #img_data and img_data:sub(pos, pos) ~= '\n' do
+                    pos = pos + 1
+                end
                 pos = pos + 1
             elseif not ch:match("%s") then
                 local s = pos - 1
-                while pos <= #img_data and not img_data:sub(pos, pos):match("%s") do
+                while pos <= #img_data
+                    and not img_data:sub(pos, pos):match("%s") do
                     pos = pos + 1
                 end
                 local tok = img_data:sub(s, pos - 1)
@@ -2023,7 +2278,10 @@ local function generate_image_preview(filepath, max_w, max_h)
 
     local magic = next_token()
     if magic ~= "P6" then
-        return { C.dim .. "Image file: " .. (filepath:match("([^/\\]+)$") or filepath) .. C.reset }
+        return {
+            C.dim .. "Image file: "
+                .. (filepath:match("([^/\\]+)$") or filepath) .. C.reset
+        }
     end
     local w = tonumber(next_token())
     local h = tonumber(next_token())
@@ -2044,7 +2302,8 @@ local function generate_image_preview(filepath, max_w, max_h)
                 local bot_idx = ((y + 1) * w + x) * 3 + 1
                 br, bg, bb = raw:byte(bot_idx, bot_idx + 2)
             end
-            table.insert(line, string.format("\27[48;2;%d;%d;%dm\27[38;2;%d;%d;%dm▄",
+            table.insert(
+                line, string.format("\27[48;2;%d;%d;%dm\27[38;2;%d;%d;%dm▄",
                 tr or 0, tg or 0, tb or 0, br or 0, bg or 0, bb or 0))
         end
         table.insert(line, C.reset)
@@ -2075,14 +2334,19 @@ local function show_image_fullscreen(images, selected_idx)
         local header = string.format("  %s%s%s  %s[%d/%d]%s",
             C.bold, entry.name, C.reset,
             C.dim, image_pos, #image_indices, C.reset)
-        local footer = "  " .. C.dim .. "[←/→] Previous/Next  [q/Esc/Enter] Return to Lumina" .. C.reset
-        local image_lines = generate_image_preview(entry.path, math.max(1, term_w - 2), math.max(1, term_h - 4))
+        local footer = "  " .. C.dim
+            .. "[←/→] Previous/Next  [q/Esc/Enter] Return to Lumina" .. C.reset
+        local image_lines = generate_image_preview(
+            entry.path, math.max(1, term_w - 2), math.max(1, term_h - 4)
+        )
 
         local out = { "\27[?2026h\27[H\27[?25l", header, "\n" }
         for _, line in ipairs(image_lines) do
             table.insert(out, line .. "\n")
         end
-        table.insert(out, string.format("\27[%d;1H\27[2K%s\27[?2026l", term_h, footer))
+        table.insert(
+            out, string.format("\27[%d;1H\27[2K%s\27[?2026l", term_h, footer)
+        )
         io.write(table.concat(out))
         io.flush()
     end
@@ -2104,14 +2368,17 @@ end
 
 -- =============================================================================
 -- Modal Interactive Fuzzy File Finder
--- Recursive fuzzy file search across project tree with live ranking and instant preview
+-- Recursive fuzzy file search across project tree with live ranking and instant
+-- preview
 -- =============================================================================
 local function show_fuzzy_finder(root_dir, show_hidden)
     local ENGINES = { "fd", "find", "lua" }
     local engine_idx = 1
     local current_engine = ENGINES[engine_idx]
 
-    local all_files, active_engine = scan_files_recursive(root_dir, show_hidden, current_engine)
+    local all_files, active_engine = scan_files_recursive(
+        root_dir, show_hidden, current_engine
+    )
     local query = ""
     local sel_idx = 1
     local scroll_offset = 0
@@ -2122,14 +2389,17 @@ local function show_fuzzy_finder(root_dir, show_hidden)
         end
         local scored = {}
         for _, file in ipairs(all_files) do
-            local matched, score = fuzzy_score(query, file.rel_path or file.name)
+            local matched, score = fuzzy_score(
+                query, file.rel_path or file.name
+            )
             if matched then
                 table.insert(scored, { file = file, score = score })
             end
         end
         table.sort(scored, function(a, b)
             if a.score ~= b.score then return a.score > b.score end
-            return (a.file.rel_path or a.file.name):lower() < (b.file.rel_path or b.file.name):lower()
+            return (a.file.rel_path or a.file.name):lower()
+                < (b.file.rel_path or b.file.name):lower()
         end)
         local res = {}
         for _, item in ipairs(scored) do
@@ -2158,24 +2428,40 @@ local function show_fuzzy_finder(root_dir, show_hidden)
         local bcol = C.border_focus
 
         -- Header with live engine badge
-        local engine_badge = string.format("[%s]", active_engine or current_engine)
-        local title_str = string.format(" FUZZY FILE SEARCH (%d/%d) %s ", #matches, #all_files, engine_badge)
-        local top_fill = string.rep("─", math.max(0, box_w - 2 - visual_len(title_str)))
+        local engine_badge = string.format(
+            "[%s]", active_engine or current_engine
+        )
+        local title_str = string.format(
+            " FUZZY FILE SEARCH (%d/%d) %s ", #matches, #all_files, engine_badge
+        )
+        local top_fill = string.rep(
+            "─", math.max(0, box_w - 2 - visual_len(title_str))
+        )
         table.insert(out, string.format("\27[%d;%dH%s╭%s%s%s%s╮%s",
-            start_y, start_x, bcol, C.bold .. C.header_path, title_str, bcol, top_fill, C.reset))
+            start_y, start_x, bcol, C.bold .. C.header_path, title_str, bcol,
+            top_fill, C.reset))
 
         -- Prompt Input Line
         local prompt_prefix = "  > "
         local cur_cursor = "\27[7m \27[0m"
-        local input_display = C.bold .. (C.status_accent or "\27[1;38;2;251;191;36m") .. query .. cur_cursor .. C.reset
+        local input_display = C.bold
+            .. (C.status_accent or "\27[1;38;2;251;191;36m") .. query
+            .. cur_cursor .. C.reset
         local prompt_w = visual_len(prompt_prefix) + visual_len(query) + 1
         local prompt_pad = string.rep(" ", math.max(0, box_w - 2 - prompt_w))
         table.insert(out, string.format("\27[%d;%dH%s│%s%s%s%s│%s",
-            start_y + 1, start_x, bcol, C.reset, prompt_prefix .. input_display, prompt_pad, bcol, C.reset))
+            start_y + 1, start_x, bcol, C.reset, prompt_prefix .. input_display,
+            prompt_pad, bcol, C.reset))
 
         -- Divider
         local div_fill = string.rep("─", math.max(0, box_w - 2))
-        table.insert(out, string.format("\27[%d;%dH%s├%s┤%s", start_y + 2, start_x, bcol, div_fill, C.reset))
+        table.insert(
+            out,
+            string.format(
+                "\27[%d;%dH%s├%s┤%s", start_y + 2, start_x, bcol, div_fill,
+                C.reset
+            )
+        )
 
         -- File List Rows
         local end_idx = math.min(#matches, scroll_offset + visible_rows)
@@ -2188,31 +2474,57 @@ local function show_fuzzy_finder(root_dir, show_hidden)
                 local icon, col = get_file_type_info(file)
                 local prefix = is_sel and " ▶ " or "   "
                 local name_display = file.rel_path or file.name
-                local avail_w = box_w - 2 - visual_len(prefix) - 4 - visual_len(file.size_str) - 2
+                local avail_w = box_w - 2 - visual_len(prefix) - 4 - visual_len(
+                    file.size_str
+                ) - 2
                 if visual_len(name_display) > avail_w then
-                    name_display = "..." .. name_display:sub(-math.max(10, avail_w - 4))
+                    name_display = "..."
+                        .. name_display:sub(-math.max(10, avail_w - 4))
                 end
 
                 local text_part = prefix .. icon .. " " .. name_display
-                local pad = math.max(1, box_w - 2 - visual_len(text_part) - visual_len(file.size_str))
+                local pad = math.max(
+                    1,
+                    box_w - 2 - visual_len(text_part) - visual_len(
+                        file.size_str
+                    )
+                )
                 local row_content
                 if is_sel then
-                    row_content = C.cursor_bg .. text_part .. string.rep(" ", pad) .. file.size_str .. C.reset
+                    row_content = C.cursor_bg .. text_part
+                        .. string.rep(" ", pad) .. file.size_str .. C.reset
                 else
-                    row_content = col .. text_part .. string.rep(" ", pad) .. C.dim .. file.size_str .. C.reset
+                    row_content = col .. text_part .. string.rep(" ", pad)
+                        .. C.dim .. file.size_str .. C.reset
                 end
-                table.insert(out, string.format("\27[%d;%dH%s│%s%s│%s", row_y, start_x, bcol, row_content, bcol, C.reset))
+                table.insert(
+                    out,
+                    string.format(
+                        "\27[%d;%dH%s│%s%s│%s", row_y, start_x, bcol,
+                        row_content, bcol, C.reset
+                    )
+                )
             else
                 local blank_pad = string.rep(" ", box_w - 2)
-                table.insert(out, string.format("\27[%d;%dH%s│%s%s│%s", row_y, start_x, bcol, blank_pad, bcol, C.reset))
+                table.insert(
+                    out,
+                    string.format(
+                        "\27[%d;%dH%s│%s%s│%s", row_y, start_x, bcol, blank_pad,
+                        bcol, C.reset
+                    )
+                )
             end
         end
 
         -- Footer / Key Hints
-        local hint_text = " [Enter] Open  [Tab] Engine  [↑/↓/PgUp/PgDn] Select  [Esc] Cancel "
-        local hint_pad = string.rep("─", math.max(0, box_w - 2 - visual_len(hint_text)))
+        local hint_text =
+            " [Enter] Open  [Tab] Engine  [↑/↓/PgUp/PgDn] Select  [Esc] Cancel "
+        local hint_pad = string.rep(
+            "─", math.max(0, box_w - 2 - visual_len(hint_text))
+        )
         table.insert(out, string.format("\27[%d;%dH%s╰%s%s%s%s╯%s",
-            start_y + box_h - 1, start_x, bcol, C.dim, hint_text, bcol, hint_pad, C.reset))
+            start_y + box_h - 1, start_x, bcol, C.dim, hint_text, bcol,
+            hint_pad, C.reset))
 
         table.insert(out, "\27[?2026l")
         io.write(table.concat(out))
@@ -2234,7 +2546,9 @@ local function show_fuzzy_finder(root_dir, show_hidden)
                 -- Cycle find engine: fd -> find -> lua
                 engine_idx = (engine_idx % #ENGINES) + 1
                 current_engine = ENGINES[engine_idx]
-                all_files, active_engine = scan_files_recursive(root_dir, show_hidden, current_engine)
+                all_files, active_engine = scan_files_recursive(
+                    root_dir, show_hidden, current_engine
+                )
                 matches = get_matches()
                 sel_idx = 1
                 scroll_offset = 0
@@ -2303,27 +2617,42 @@ local function show_input_modal(title, prompt_label, default_text)
     local function render()
         local out = { "\27[?2026h" }
         local title_str = string.format(" %s ", title)
-        local top_fill = string.rep("─", math.max(0, box_w - 2 - visual_len(title_str)))
+        local top_fill = string.rep(
+            "─", math.max(0, box_w - 2 - visual_len(title_str))
+        )
         table.insert(out, string.format("\27[%d;%dH%s╭%s%s%s%s╮%s",
-            start_y, start_x, bcol, C.bold .. C.header_path, title_str, bcol, top_fill, C.reset))
+            start_y, start_x, bcol, C.bold .. C.header_path, title_str, bcol,
+            top_fill, C.reset))
 
         local p_str = " " .. prompt_label .. " "
         local cur = "\27[7m \27[0m"
-        local input_str = C.bold .. (C.status_accent or "\27[1;38;2;251;191;36m") .. text .. cur .. C.reset
+        local input_str = C.bold
+            .. (C.status_accent or "\27[1;38;2;251;191;36m") .. text .. cur
+            .. C.reset
         local content_w = visual_len(p_str) + visual_len(text) + 1
         local pad = string.rep(" ", math.max(0, box_w - 2 - content_w))
         table.insert(out, string.format("\27[%d;%dH%s│%s%s%s%s│%s",
-            start_y + 1, start_x, bcol, C.reset, p_str .. input_str, pad, bcol, C.reset))
+            start_y + 1, start_x, bcol, C.reset, p_str .. input_str, pad, bcol,
+            C.reset))
 
         for r = 2, box_h - 2 do
             local blank_pad = string.rep(" ", box_w - 2)
-            table.insert(out, string.format("\27[%d;%dH%s│%s%s│%s", start_y + r, start_x, bcol, blank_pad, bcol, C.reset))
+            table.insert(
+                out,
+                string.format(
+                    "\27[%d;%dH%s│%s%s│%s", start_y + r, start_x, bcol,
+                    blank_pad, bcol, C.reset
+                )
+            )
         end
 
         local hint = " [Enter] Confirm  [Esc] Cancel "
-        local bot_fill = string.rep("─", math.max(0, box_w - 2 - visual_len(hint)))
+        local bot_fill = string.rep(
+            "─", math.max(0, box_w - 2 - visual_len(hint))
+        )
         table.insert(out, string.format("\27[%d;%dH%s╰%s%s%s%s╯%s",
-            start_y + box_h - 1, start_x, bcol, C.dim, hint, bcol, bot_fill, C.reset))
+            start_y + box_h - 1, start_x, bcol, C.dim, hint, bcol, bot_fill,
+            C.reset))
 
         table.insert(out, "\27[?2026l")
         io.write(table.concat(out))
@@ -2362,9 +2691,12 @@ local function show_confirm_modal(title, message)
 
     local out = { "\27[?2026h" }
     local title_str = string.format(" %s ", title)
-    local top_fill = string.rep("─", math.max(0, box_w - 2 - visual_len(title_str)))
+    local top_fill = string.rep(
+        "─", math.max(0, box_w - 2 - visual_len(title_str))
+    )
     table.insert(out, string.format("\27[%d;%dH%s╭%s%s%s%s╮%s",
-        start_y, start_x, bcol, C.bold .. "\27[1;31m", title_str, bcol, top_fill, C.reset))
+        start_y, start_x, bcol, C.bold .. "\27[1;31m", title_str, bcol,
+        top_fill, C.reset))
 
     local msg_line = " " .. truncate(message, box_w - 4)
     local pad = string.rep(" ", math.max(0, box_w - 2 - visual_len(msg_line)))
@@ -2373,13 +2705,20 @@ local function show_confirm_modal(title, message)
 
     for r = 2, box_h - 2 do
         local blank_pad = string.rep(" ", box_w - 2)
-        table.insert(out, string.format("\27[%d;%dH%s│%s%s│%s", start_y + r, start_x, bcol, blank_pad, bcol, C.reset))
+        table.insert(
+            out,
+            string.format(
+                "\27[%d;%dH%s│%s%s│%s", start_y + r, start_x, bcol, blank_pad,
+                bcol, C.reset
+            )
+        )
     end
 
     local hint = " [y] Yes  [n/Esc] No "
     local bot_fill = string.rep("─", math.max(0, box_w - 2 - visual_len(hint)))
     table.insert(out, string.format("\27[%d;%dH%s╰%s%s%s%s╯%s",
-        start_y + box_h - 1, start_x, bcol, C.dim, hint, bcol, bot_fill, C.reset))
+        start_y + box_h - 1, start_x, bcol, C.dim, hint, bcol, bot_fill,
+        C.reset))
 
     table.insert(out, "\27[?2026l")
     io.write(table.concat(out))
@@ -2397,7 +2736,9 @@ local function show_confirm_modal(title, message)
     end
 end
 
-local function render_command_modal_frame(text, current_file, tagged_files, current_dir, term_w, term_h)
+local function render_command_modal_frame(
+    text, current_file, tagged_files, current_dir, term_w, term_h
+)
     term_w = term_w or 100
     term_h = term_h or 30
     local box_w = math.max(50, math.min(term_w - 6, 76))
@@ -2408,35 +2749,53 @@ local function render_command_modal_frame(text, current_file, tagged_files, curr
 
     local out = { "\27[?2026h" }
     local title_str = " RUN SHELL COMMAND "
-    local top_fill = string.rep("─", math.max(0, box_w - 2 - visual_len(title_str)))
+    local top_fill = string.rep(
+        "─", math.max(0, box_w - 2 - visual_len(title_str))
+    )
     table.insert(out, string.format("\27[%d;%dH%s╭%s%s%s%s╮%s",
-        start_y, start_x, bcol, C.bold .. C.header_path, title_str, bcol, top_fill, C.reset))
+        start_y, start_x, bcol, C.bold .. C.header_path, title_str, bcol,
+        top_fill, C.reset))
 
     -- Row 1: Command prompt & input
     local p_str = " Command: "
     local cur = "\27[7m \27[0m"
     local input_display = truncate(text, box_w - 2 - visual_len(p_str) - 2)
-    local input_str = C.bold .. (C.status_accent or "\27[1;38;2;251;191;36m") .. input_display .. cur .. C.reset
+    local input_str = C.bold .. (C.status_accent or "\27[1;38;2;251;191;36m")
+        .. input_display .. cur .. C.reset
     local content_w = visual_len(p_str) + visual_len(input_display) + 1
     local pad1 = string.rep(" ", math.max(0, box_w - 2 - content_w))
     table.insert(out, string.format("\27[%d;%dH%s│%s%s%s%s│%s",
-        start_y + 1, start_x, bcol, C.reset, p_str .. input_str, pad1, bcol, C.reset))
+        start_y + 1, start_x, bcol, C.reset, p_str .. input_str, pad1, bcol,
+        C.reset))
 
     -- Row 2: Live Macro Expansion Preview
-    local expanded = expand_command_macros(text, current_file, tagged_files, current_dir)
+    local expanded = expand_command_macros(
+        text, current_file, tagged_files, current_dir
+    )
     local prev_label = " Preview: "
-    local prev_text = (#text > 0) and expanded or "(type command with %f, %s, %d, %%)"
-    local prev_col = (#text > 0) and (C.symlink_col or "\27[38;2;6;182;212m") or C.dim
+    local prev_text = (#text > 0) and expanded
+        or "(type command with %f, %s, %d, %%)"
+    local prev_col = (#text > 0) and (C.symlink_col or "\27[38;2;6;182;212m")
+        or C.dim
     local prev_display = truncate(prev_text, box_w - 2 - visual_len(prev_label))
-    local pad2 = string.rep(" ", math.max(0, box_w - 2 - visual_len(prev_label) - visual_len(prev_display)))
+    local pad2 = string.rep(
+        " ",
+        math.max(
+            0, box_w - 2 - visual_len(prev_label) - visual_len(prev_display)
+        )
+    )
     table.insert(out, string.format("\27[%d;%dH%s│%s%s%s│%s",
-        start_y + 2, start_x, bcol, C.dim .. prev_label .. prev_col .. prev_display, pad2, bcol, C.reset))
+        start_y + 2, start_x, bcol,
+        C.dim .. prev_label .. prev_col .. prev_display, pad2, bcol, C.reset))
 
     -- Row 3: Macro tokens reference hint
     local hint_tokens = " Tokens: %f: file  %s: selection  %d: dir  %%: %"
-    local hint_pad = string.rep(" ", math.max(0, box_w - 2 - visual_len(hint_tokens)))
+    local hint_pad = string.rep(
+        " ", math.max(0, box_w - 2 - visual_len(hint_tokens))
+    )
     table.insert(out, string.format("\27[%d;%dH%s│%s%s%s│%s",
-        start_y + 3, start_x, bcol, C.dim .. hint_tokens, hint_pad, bcol, C.reset))
+        start_y + 3, start_x, bcol, C.dim .. hint_tokens, hint_pad, bcol,
+        C.reset))
 
     -- Row 4: Target context info
     local tagged_cnt = tagged_files and #tagged_files or 0
@@ -2449,7 +2808,9 @@ local function render_command_modal_frame(text, current_file, tagged_files, curr
     else
         ctx_info = " Target: (none)"
     end
-    local ctx_pad = string.rep(" ", math.max(0, box_w - 2 - visual_len(ctx_info)))
+    local ctx_pad = string.rep(
+        " ", math.max(0, box_w - 2 - visual_len(ctx_info))
+    )
     table.insert(out, string.format("\27[%d;%dH%s│%s%s%s│%s",
         start_y + 4, start_x, bcol, C.dim .. ctx_info, ctx_pad, bcol, C.reset))
 
@@ -2460,9 +2821,12 @@ local function render_command_modal_frame(text, current_file, tagged_files, curr
 
     -- Bottom border: Action shortcuts
     local bot_hint = " [Enter] Execute  [Esc] Cancel "
-    local bot_fill = string.rep("─", math.max(0, box_w - 2 - visual_len(bot_hint)))
+    local bot_fill = string.rep(
+        "─", math.max(0, box_w - 2 - visual_len(bot_hint))
+    )
     table.insert(out, string.format("\27[%d;%dH%s╰%s%s%s%s╯%s",
-        start_y + box_h - 1, start_x, bcol, C.dim, bot_hint, bcol, bot_fill, C.reset))
+        start_y + box_h - 1, start_x, bcol, C.dim, bot_hint, bcol, bot_fill,
+        C.reset))
 
     table.insert(out, "\27[?2026l")
     return table.concat(out)
@@ -2473,7 +2837,9 @@ local function show_command_modal(current_file, tagged_files, current_dir)
     local term_w, term_h = get_terminal_size()
 
     local function render()
-        local frame = render_command_modal_frame(text, current_file, tagged_files, current_dir, term_w, term_h)
+        local frame = render_command_modal_frame(
+            text, current_file, tagged_files, current_dir, term_w, term_h
+        )
         io.write(frame)
         io.flush()
     end
@@ -2542,7 +2908,10 @@ local function show_help_modal()
         { key = "U",           desc = "Toggle visual disk usage mode (bars)" },
         { key = "J, K",        desc = "Scroll preview pane down / up" },
         { key = "m<key>, '<key>", desc = "Set / Jump to directory bookmark" },
-        { key = "S",           desc = "Spawn interactive shell in current dir" },
+        {
+            key = "S",
+            desc = "Spawn interactive shell in current dir"
+        },
         { key = ":, !",        desc = "Execute shell command (%f, %s, %d)" },
         { key = "f, Ctrl+P",   desc = "Recursive fuzzy file search" },
         { key = "/",           desc = "Filter entries in current directory" },
@@ -2560,9 +2929,12 @@ local function show_help_modal()
 
     local out = { "\27[?2026h" }
     local title_str = " LUMINA CHEATSHEET "
-    local top_fill = string.rep("─", math.max(0, box_w - 2 - visual_len(title_str)))
+    local top_fill = string.rep(
+        "─", math.max(0, box_w - 2 - visual_len(title_str))
+    )
     table.insert(out, string.format("\27[%d;%dH%s╭%s%s%s%s╮%s",
-        start_y, start_x, bcol, C.bold .. C.header_path, title_str, bcol, top_fill, C.reset))
+        start_y, start_x, bcol, C.bold .. C.header_path, title_str, bcol,
+        top_fill, C.reset))
 
     local content_lines = box_h - 2
     for r = 1, content_lines do
@@ -2570,28 +2942,48 @@ local function show_help_modal()
         local row_y = start_y + r
         if item then
             if item.section then
-                local s_str = " " .. C.bold .. (C.status_accent or "\27[1;38;2;251;191;36m") .. item.section .. C.reset .. " "
-                local pad = string.rep("─", math.max(0, box_w - 2 - visual_len(item.section) - 2))
+                local s_str = " " .. C.bold
+                    .. (C.status_accent or "\27[1;38;2;251;191;36m")
+                    .. item.section .. C.reset .. " "
+                local pad = string.rep(
+                    "─", math.max(0, box_w - 2 - visual_len(item.section) - 2)
+                )
                 local full = s_str .. C.dim .. pad .. C.reset
-                table.insert(out, string.format("\27[%d;%dH%s│%s%s│%s", row_y, start_x, bcol, full, bcol, C.reset))
+                table.insert(
+                    out,
+                    string.format(
+                        "\27[%d;%dH%s│%s%s│%s", row_y, start_x, bcol, full,
+                        bcol, C.reset
+                    )
+                )
             else
-                local k_str = "   " .. C.bold .. string.format("%-14s", item.key) .. C.reset
+                local k_str = "   " .. C.bold
+                    .. string.format("%-14s", item.key) .. C.reset
                 local d_str = " " .. item.desc
-                local total_vlen = visual_len(string.format("   %-14s %s", item.key, item.desc))
+                local total_vlen = visual_len(
+                    string.format("   %-14s %s", item.key, item.desc)
+                )
                 local pad = string.rep(" ", math.max(0, box_w - 2 - total_vlen))
                 table.insert(out, string.format("\27[%d;%dH%s│%s%s%s%s│%s",
                     row_y, start_x, bcol, k_str, d_str, pad, bcol, C.reset))
             end
         else
             local blank_pad = string.rep(" ", box_w - 2)
-            table.insert(out, string.format("\27[%d;%dH%s│%s%s│%s", row_y, start_x, bcol, blank_pad, bcol, C.reset))
+            table.insert(
+                out,
+                string.format(
+                    "\27[%d;%dH%s│%s%s│%s", row_y, start_x, bcol, blank_pad,
+                    bcol, C.reset
+                )
+            )
         end
     end
 
     local hint = " Press any key or Esc to close "
     local bot_fill = string.rep("─", math.max(0, box_w - 2 - visual_len(hint)))
     table.insert(out, string.format("\27[%d;%dH%s╰%s%s%s%s╯%s",
-        start_y + box_h - 1, start_x, bcol, C.dim, hint, bcol, bot_fill, C.reset))
+        start_y + box_h - 1, start_x, bcol, C.dim, hint, bcol, bot_fill,
+        C.reset))
 
     table.insert(out, "\27[?2026l")
     io.write(table.concat(out))
@@ -2636,8 +3028,11 @@ if env_preview_limit and env_preview_limit > 0 then
     DEFAULT_ZOOM_PREVIEW_LINES = math.max(env_preview_limit * 2, 10000)
 end
 
-local function get_preview_cache_key(entry, max_lines, max_cols, show_hidden, is_zoomed)
-    local target_limit = is_zoomed and DEFAULT_ZOOM_PREVIEW_LINES or DEFAULT_PREVIEW_LINES
+local function get_preview_cache_key(
+    entry, max_lines, max_cols, show_hidden, is_zoomed
+)
+    local target_limit = is_zoomed and DEFAULT_ZOOM_PREVIEW_LINES
+        or DEFAULT_PREVIEW_LINES
     local buffer_lines = math.max(max_lines * 10, target_limit)
     return table.concat({
         entry.path,
@@ -2650,22 +3045,35 @@ local function get_preview_cache_key(entry, max_lines, max_cols, show_hidden, is
     }, "\31")
 end
 
-local function should_render_preview_instantly(entry, max_lines, max_cols, show_hidden, is_zoomed)
+local function should_render_preview_instantly(
+    entry, max_lines, max_cols, show_hidden, is_zoomed
+)
     if not entry then return true end
-    local key = get_preview_cache_key(entry, max_lines, max_cols, show_hidden, is_zoomed)
+    local key = get_preview_cache_key(
+        entry, max_lines, max_cols, show_hidden, is_zoomed
+    )
     if preview_cache_get(key) ~= nil then return true end
     if entry.is_dir then return true end
-    if is_text_file(entry) and entry.size and entry.size < 65536 then return true end
-    if is_archive_file(entry) and entry.size and entry.size < 1048576 then return true end
+    if is_text_file(entry) and entry.size and entry.size < 65536 then
+        return true
+    end
+    if is_archive_file(entry) and entry.size and entry.size < 1048576 then
+        return true
+    end
     return false
 end
 
-local function generate_preview(entry, max_lines, max_cols, show_hidden, is_zoomed)
-    local key = get_preview_cache_key(entry, max_lines, max_cols, show_hidden, is_zoomed)
+local function generate_preview(
+    entry, max_lines, max_cols, show_hidden, is_zoomed
+)
+    local key = get_preview_cache_key(
+        entry, max_lines, max_cols, show_hidden, is_zoomed
+    )
     local cached = preview_cache_get(key)
     if cached then return cached end
 
-    local target_limit = is_zoomed and DEFAULT_ZOOM_PREVIEW_LINES or DEFAULT_PREVIEW_LINES
+    local target_limit = is_zoomed and DEFAULT_ZOOM_PREVIEW_LINES
+        or DEFAULT_PREVIEW_LINES
     local buffer_lines = math.max(max_lines * 10, target_limit)
 
     local lines
@@ -2674,9 +3082,13 @@ local function generate_preview(entry, max_lines, max_cols, show_hidden, is_zoom
     elseif IMAGE_EXTS[entry.ext] then
         lines = generate_image_preview(entry.path, max_cols, max_lines)
     elseif is_archive_file(entry) then
-        lines = generate_archive_preview(entry.path, entry.ext, buffer_lines, max_cols)
+        lines = generate_archive_preview(
+            entry.path, entry.ext, buffer_lines, max_cols
+        )
     elseif CODE_EXTS[entry.ext] or entry.ext == "txt" then
-        lines = generate_text_preview(entry.path, entry.ext, buffer_lines, max_cols)
+        lines = generate_text_preview(
+            entry.path, entry.ext, buffer_lines, max_cols
+        )
     elseif entry.size > 0 and entry.size < 1024 * 1024 * 5 then
         local test_f = io.open(entry.path, "rb")
         local first_bytes = test_f and test_f:read(512) or ""
@@ -2693,10 +3105,14 @@ local function generate_preview(entry, max_lines, max_cols, show_hidden, is_zoom
         if is_binary then
             lines = generate_hex_preview(entry.path, buffer_lines)
         else
-            lines = generate_text_preview(entry.path, entry.ext, buffer_lines, max_cols)
+            lines = generate_text_preview(
+                entry.path, entry.ext, buffer_lines, max_cols
+            )
         end
     else
-        lines = { C.dim .. "Large / Binary File (" .. entry.size_str .. ")" .. C.reset }
+        lines = {
+            C.dim .. "Large / Binary File (" .. entry.size_str .. ")" .. C.reset
+        }
     end
 
     preview_cache_put(key, lines)
@@ -2708,16 +3124,38 @@ end
 -- =============================================================================
 local function draw_pane(out, x, y, w, h, title, is_focused)
     local bcol = is_focused and C.border_focus or C.border_col
-    local title_str = title and string.format(" %s%s%s ", C.bold .. (C.header_path or "\27[38;2;241;245;249m"), title, bcol) or ""
+    local title_str = title
+        and string.format(
+            " %s%s%s ",
+            C.bold .. (C.header_path or "\27[38;2;241;245;249m"),
+            title, bcol
+        )
+        or ""
     local t_len = title and (visual_len(title) + 2) or 0
     local top_fill = string.rep("─", math.max(0, w - 2 - t_len))
 
-    table.insert(out, string.format("\27[%d;%dH%s╭%s%s╮%s", y, x, bcol, title_str, top_fill, C.reset))
+    table.insert(
+        out,
+        string.format(
+            "\27[%d;%dH%s╭%s%s╮%s", y, x, bcol, title_str, top_fill, C.reset
+        )
+    )
     for i = 1, h - 2 do
-        table.insert(out, string.format("\27[%d;%dH%s│\27[%d;%dH│%s", y + i, x, bcol, y + i, x + w - 1, C.reset))
+        table.insert(
+            out,
+            string.format(
+                "\27[%d;%dH%s│\27[%d;%dH│%s",
+                y + i, x, bcol, y + i, x + w - 1, C.reset
+            )
+        )
     end
     local bot_fill = string.rep("─", math.max(0, w - 2))
-    table.insert(out, string.format("\27[%d;%dH%s╰%s╯%s", y + h - 1, x, bcol, bot_fill, C.reset))
+    table.insert(
+        out,
+        string.format(
+            "\27[%d;%dH%s╰%s╯%s", y + h - 1, x, bcol, bot_fill, C.reset
+        )
+    )
 end
 
 local function draw_row(x, y, w, content)
@@ -2876,7 +3314,9 @@ local function main(args)
     end
 
     local sel_index = 1
-    local current_entries = sort_entries(read_dir_entries(current_dir, show_hidden), sort_mode)
+    local current_entries = sort_entries(
+        read_dir_entries(current_dir, show_hidden), sort_mode
+    )
     if initial_selection_name then
         for idx, entry in ipairs(current_entries) do
             if entry.name == initial_selection_name then
@@ -2984,8 +3424,11 @@ local function main(args)
             populate_disk_usage(current_entries)
         end
         parent_dir = get_parent_dir(current_dir)
-        parent_entries = is_root_dir(current_dir) and {} or read_dir_entries(parent_dir, show_hidden)
-        sel_index = math.max(1, math.min(sel_index, math.max(1, #current_entries)))
+        parent_entries = is_root_dir(current_dir) and {}
+            or read_dir_entries(parent_dir, show_hidden)
+        sel_index = math.max(
+            1, math.min(sel_index, math.max(1, #current_entries))
+        )
         needs_redraw = true
     end
 
@@ -3002,21 +3445,30 @@ local function main(args)
         if is_preview_zoomed then
             local sel_entry = current_entries[sel_index]
             local zoom_name = sel_entry and sel_entry.name or "Preview"
-            left_info = string.format("  %s⚡ LUMINA%s %s│%s %s🔍 [ZOOM]%s %s%s%s %s(%d/%d items)%s",
-                C.bold .. (C.header_accent or C.border_focus), C.reset, C.dim, C.reset,
+            left_info = string.format(
+                "  %s⚡ LUMINA%s %s│%s %s🔍 [ZOOM]%s %s%s%s %s(%d/%d items)%s",
+                C.bold .. (C.header_accent or C.border_focus), C.reset, C.dim,
+                C.reset,
                 "\27[1;93m", C.reset,
-                C.bold .. (C.header_path or "\27[38;2;241;245;249m"), zoom_name, C.reset,
+                C.bold .. (C.header_path or "\27[38;2;241;245;249m"), zoom_name,
+                C.reset,
                 C.dim, sel_index, #current_entries, C.reset)
         elseif is_disk_usage_mode then
-            left_info = string.format("  %s⚡ LUMINA%s %s│%s %s📊 [DISK USAGE: %s]%s %s%s%s %s(%d items)%s",
-                C.bold .. (C.header_accent or C.border_focus), C.reset, C.dim, C.reset,
+            left_info = string.format(
+                "  %s⚡ LUMINA%s %s│%s %s📊 [DISK USAGE: %s]%s %s%s%s %s(%d items)%s",
+                C.bold .. (C.header_accent or C.border_focus), C.reset, C.dim,
+                C.reset,
                 "\27[1;36m", format_bytes(total_disk_usage), C.reset,
-                C.bold .. (C.header_path or "\27[38;2;241;245;249m"), current_dir, C.reset,
+                C.bold .. (C.header_path or "\27[38;2;241;245;249m"),
+                current_dir, C.reset,
                 C.dim, #current_entries, C.reset)
         else
-            left_info = string.format("  %s⚡ LUMINA%s %s│%s %s%s%s %s(%d items)%s",
-                C.bold .. (C.header_accent or C.border_focus), C.reset, C.dim, C.reset,
-                C.bold .. (C.header_path or "\27[38;2;241;245;249m"), current_dir, C.reset,
+            left_info = string.format(
+                "  %s⚡ LUMINA%s %s│%s %s%s%s %s(%d items)%s",
+                C.bold .. (C.header_accent or C.border_focus), C.reset, C.dim,
+                C.reset,
+                C.bold .. (C.header_path or "\27[38;2;241;245;249m"),
+                current_dir, C.reset,
                 C.dim, #current_entries, C.reset)
         end
         local badge_text = string.format("🎨 %s ", C.name or "Theme")
@@ -3026,8 +3478,11 @@ local function main(args)
         local header_str
         if term_w > left_len + badge_len + 4 then
             local gap = term_w - left_len - badge_len
-            local theme_badge = string.format("%s%s%s", C.syn_header or C.border_focus, badge_text, C.reset)
-            header_str = left_info .. string.rep(" ", gap) .. theme_badge .. "\27[K"
+            local theme_badge = string.format(
+                "%s%s%s", C.syn_header or C.border_focus, badge_text, C.reset
+            )
+            header_str = left_info .. string.rep(" ", gap) .. theme_badge
+                .. "\27[K"
         else
             header_str = truncate(left_info, term_w) .. "\27[K"
         end
@@ -3037,12 +3492,18 @@ local function main(args)
         local usable_h = math.max(10, term_h - 3)
         local visible_rows = usable_h - 2
         local start_y = 2
-        local col1_w, col2_w, col3_w, col1_x, col2_x, col3_x = calculate_miller_geometry(term_w, is_preview_zoomed)
+        local col1_w, col2_w, col3_w, col1_x, col2_x,
+            col3_x = calculate_miller_geometry(
+            term_w, is_preview_zoomed
+        )
 
         if not is_preview_zoomed then
             -- Column 1: Parent Directory
-            local parent_title = is_root_dir(current_dir) and "" or get_dir_display_name(parent_dir)
-            draw_pane(out, col1_x, start_y, col1_w, usable_h, parent_title, false)
+            local parent_title = is_root_dir(current_dir) and ""
+                or get_dir_display_name(parent_dir)
+            draw_pane(
+                out, col1_x, start_y, col1_w, usable_h, parent_title, false
+            )
             for i = 1, visible_rows do
                 local pe = parent_entries[i]
                 if pe then
@@ -3050,9 +3511,21 @@ local function main(args)
                     local icon, col = get_file_type_info(pe)
                     local line_content = string.format(" %s %s", icon, pe.name)
                     if is_cur_folder then
-                        table.insert(out, draw_row(col1_x, start_y + i, col1_w, C.parent_bg .. line_content .. C.reset))
+                        table.insert(
+                            out,
+                            draw_row(
+                                col1_x, start_y + i, col1_w,
+                                C.parent_bg .. line_content .. C.reset
+                            )
+                        )
                     else
-                        table.insert(out, draw_row(col1_x, start_y + i, col1_w, col .. line_content .. C.reset))
+                        table.insert(
+                            out,
+                            draw_row(
+                                col1_x, start_y + i, col1_w,
+                                col .. line_content .. C.reset
+                            )
+                        )
                     end
                 else
                     table.insert(out, draw_row(col1_x, start_y + i, col1_w, ""))
@@ -3062,9 +3535,17 @@ local function main(args)
             -- Column 2: Current Directory (Active Cursor)
             local cur_title
             if is_disk_usage_mode then
-                cur_title = string.format("%s [📊 USAGE: %s]", get_dir_display_name(current_dir), format_bytes(total_disk_usage))
+                cur_title = string.format(
+                    "%s [📊 USAGE: %s]",
+                    get_dir_display_name(current_dir),
+                    format_bytes(total_disk_usage)
+                )
             else
-                cur_title = string.format("%s [%s]", get_dir_display_name(current_dir), sort_labels[sort_mode] or sort_mode)
+                cur_title = string.format(
+                    "%s [%s]",
+                    get_dir_display_name(current_dir),
+                    sort_labels[sort_mode] or sort_mode
+                )
             end
             draw_pane(out, col2_x, start_y, col2_w, usable_h, cur_title, true)
 
@@ -3085,22 +3566,55 @@ local function main(args)
                     local tag_badge = is_tagged and "\27[1;32m[✓]\27[0m " or ""
                     local line_content
                     if is_disk_usage_mode then
-                        local max_sz = math.max(1, current_entries[1] and (current_entries[1].disk_size or current_entries[1].size or 0) or 1)
+                        local max_sz = math.max(
+                            1,
+                            current_entries[1]
+                                and (
+                                    current_entries[1].disk_size
+                                        or current_entries[1].size
+                                        or 0
+                                )
+                                or 1
+                        )
                         local item_sz = e.disk_size or e.size or 0
-                        local pct = math.min(100, math.floor((item_sz / max_sz) * 100))
-                        local bar_w = math.max(6, math.min(10, math.floor((col2_w - 20) * 0.4)))
+                        local pct = math.min(
+                            100, math.floor((item_sz / max_sz) * 100)
+                        )
+                        local bar_w = math.max(
+                            6, math.min(10, math.floor((col2_w - 20) * 0.4))
+                        )
                         local bar = make_usage_bar(pct, bar_w)
                         local sz_str = format_bytes(item_sz)
-                        local name_w = math.max(6, col2_w - visual_len(bar) - #sz_str - 8)
+                        local name_w = math.max(
+                            6, col2_w - visual_len(bar) - #sz_str - 8
+                        )
                         local trunc_name = truncate(e.name, name_w)
-                        line_content = string.format(" %s%s %s %6s %s", tag_badge, icon, bar, sz_str, trunc_name)
+                        line_content = string.format(
+                            " %s%s %s %6s %s", tag_badge, icon, bar, sz_str,
+                            trunc_name
+                        )
                     else
-                        line_content = string.format(" %s%s %-18s %s", tag_badge, icon, e.name, e.size_str)
+                        line_content = string.format(
+                            " %s%s %-18s %s", tag_badge, icon, e.name,
+                            e.size_str
+                        )
                     end
                     if is_sel then
-                        table.insert(out, draw_row(col2_x, start_y + i, col2_w, C.cursor_bg .. "▶" .. line_content .. C.reset))
+                        table.insert(
+                            out,
+                            draw_row(
+                                col2_x, start_y + i, col2_w,
+                                C.cursor_bg .. "▶" .. line_content .. C.reset
+                            )
+                        )
                     else
-                        table.insert(out, draw_row(col2_x, start_y + i, col2_w, col .. " " .. line_content .. C.reset))
+                        table.insert(
+                            out,
+                            draw_row(
+                                col2_x, start_y + i, col2_w,
+                                col .. " " .. line_content .. C.reset
+                            )
+                        )
                     end
                 else
                     table.insert(out, draw_row(col2_x, start_y + i, col2_w, ""))
@@ -3111,15 +3625,23 @@ local function main(args)
         -- Column 3: Live Preview Pane
         local sel_entry = current_entries[sel_index]
         local preview_lines
-        local can_instant = sel_entry and should_render_preview_instantly(sel_entry, visible_rows, col3_w - 4, show_hidden, is_preview_zoomed)
+        local can_instant = sel_entry
+            and should_render_preview_instantly(
+                sel_entry, visible_rows, col3_w - 4, show_hidden,
+                is_preview_zoomed
+            )
         if preview_pending and not can_instant then
             preview_lines = {
                 C.dim .. "Loading preview..." .. C.reset,
-                C.dim .. "Pause briefly to render the selected item." .. C.reset,
+                C.dim .. "Pause briefly to render the selected item."
+                    .. C.reset,
             }
         elseif sel_entry then
             preview_pending = false
-            preview_lines = generate_preview(sel_entry, visible_rows, col3_w - 4, show_hidden, is_preview_zoomed)
+            preview_lines = generate_preview(
+                sel_entry, visible_rows, col3_w - 4, show_hidden,
+                is_preview_zoomed
+            )
         else
             preview_pending = false
             preview_lines = { C.dim .. "(Empty Directory)" .. C.reset }
@@ -3127,42 +3649,74 @@ local function main(args)
         current_preview_lines = preview_lines
 
         if #preview_search_query > 0 then
-            preview_matches = update_preview_matches(preview_lines, preview_search_query)
+            preview_matches = update_preview_matches(
+                preview_lines, preview_search_query
+            )
         else
             preview_matches = {}
         end
 
         local max_scroll = math.max(0, #preview_lines - visible_rows)
-        preview_scroll_offset = math.max(0, math.min(preview_scroll_offset, max_scroll))
+        preview_scroll_offset = math.max(
+            0, math.min(preview_scroll_offset, max_scroll)
+        )
 
         local preview_title = sel_entry and sel_entry.name or "Preview"
         if is_preview_zoomed then
             local icon = sel_entry and get_file_type_info(sel_entry) or ""
             local scroll_info = ""
             if #preview_lines > visible_rows then
-                local pct = math.floor((preview_scroll_offset / math.max(1, max_scroll)) * 100)
-                scroll_info = string.format(" (Line %d/%d · %d%%)", preview_scroll_offset + 1, #preview_lines, pct)
+                local pct = math.floor(
+                    (preview_scroll_offset / math.max(1, max_scroll)) * 100
+                )
+                scroll_info = string.format(
+                    " (Line %d/%d · %d%%)", preview_scroll_offset + 1,
+                    #preview_lines, pct
+                )
             else
                 scroll_info = string.format(" (%d lines)", #preview_lines)
             end
             if #preview_search_query > 0 then
-                local match_badge = string.format(" [%d/%d matches: '%s']", #preview_matches > 0 and preview_match_cursor or 0, #preview_matches, preview_search_query)
-                preview_title = string.format("🔍 ZOOM%s: %s %s%s", match_badge, icon, sel_entry and sel_entry.name or "Preview", scroll_info)
+                local match_badge = string.format(
+                    " [%d/%d matches: '%s']",
+                    #preview_matches > 0 and preview_match_cursor or 0,
+                    #preview_matches, preview_search_query
+                )
+                preview_title = string.format(
+                    "🔍 ZOOM%s: %s %s%s", match_badge, icon,
+                    sel_entry and sel_entry.name or "Preview",
+                    scroll_info
+                )
             else
-                preview_title = string.format("🔍 ZOOM: %s %s%s", icon, sel_entry and sel_entry.name or "Preview", scroll_info)
+                preview_title = string.format(
+                    "🔍 ZOOM: %s %s%s", icon,
+                    sel_entry and sel_entry.name or "Preview",
+                    scroll_info
+                )
             end
         elseif #preview_lines > visible_rows then
-            local pct = math.floor((preview_scroll_offset / math.max(1, max_scroll)) * 100)
+            local pct = math.floor(
+                (preview_scroll_offset / math.max(1, max_scroll)) * 100
+            )
             preview_title = string.format("%s (%d%%)", preview_title, pct)
         end
-        draw_pane(out, col3_x, start_y, col3_w, usable_h, preview_title, is_preview_zoomed)
+        draw_pane(
+            out, col3_x, start_y, col3_w, usable_h, preview_title,
+            is_preview_zoomed
+        )
 
         for i = 1, visible_rows do
             local actual_line_idx = preview_scroll_offset + i
             local pline = preview_lines[actual_line_idx] or ""
-            if is_preview_zoomed and #preview_search_query > 0 and #pline > 0 then
-                local is_curr_match = (preview_matches[preview_match_cursor] == actual_line_idx)
-                pline = highlight_search(pline, preview_search_query, is_curr_match)
+            if is_preview_zoomed
+                and #preview_search_query > 0
+                and #pline > 0 then
+                local is_curr_match = (
+                    preview_matches[preview_match_cursor] == actual_line_idx
+                )
+                pline = highlight_search(
+                    pline, preview_search_query, is_curr_match
+                )
             end
             table.insert(out, draw_row(col3_x, start_y + i, col3_w, pline))
         end
@@ -3172,50 +3726,98 @@ local function main(args)
         local status_text = ""
         local help_hint = ""
         local sel_cnt = count_selected()
-        local sel_badge = (sel_cnt > 0) and string.format("\27[1;32m(%d tagged)\27[0m ", sel_cnt) or ""
+        local sel_badge = (sel_cnt > 0)
+            and string.format("\27[1;32m(%d tagged)\27[0m ", sel_cnt)
+            or ""
         local clip_cnt = count_clipboard()
-        local clip_badge = (clip_cnt > 0) and string.format("\27[1;33m[%s %d]\27[0m ",
+        local clip_badge = (clip_cnt > 0)
+            and string.format("\27[1;33m[%s %d]\27[0m ",
             clipboard.mode == "cut" and "CUT" or "YANK", clip_cnt) or ""
         if is_searching then
-            status_text = string.format("%s/%s\27[7m \27[0m", C.status_accent or "\27[1;38;2;251;191;36m", search_query)
-            help_hint = "\27[90m[Enter] Confirm  [Esc] Cancel  [↑/↓] Select\27[0m"
+            status_text = string.format(
+                "%s/%s\27[7m \27[0m",
+                C.status_accent or "\27[1;38;2;251;191;36m",
+                search_query
+            )
+            help_hint =
+                "\27[90m[Enter] Confirm  [Esc] Cancel  [↑/↓] Select\27[0m"
         elseif preview_search_mode then
-            status_text = string.format("%s🔍 Search in preview: /%s\27[7m \27[0m", "\27[1;33m", preview_search_query)
-            help_hint = "\27[90m[Enter] Jump  [Esc] Cancel  [Backspace] Delete\27[0m"
+            status_text = string.format(
+                "%s🔍 Search in preview: /%s\27[7m \27[0m",
+                "\27[1;33m", preview_search_query
+            )
+            help_hint =
+                "\27[90m[Enter] Jump  [Esc] Cancel  [Backspace] Delete\27[0m"
         elseif is_sorting then
-            status_text = string.format("%sSORT BY:%s [n] Name  [s] Size  [m] Time  [e] Ext  [r] Reverse",
-                C.bold .. (C.status_accent or "\27[1;38;2;251;191;36m"), C.reset)
+            status_text = string.format(
+                "%sSORT BY:%s [n] Name  [s] Size  [m] Time  [e] Ext  [r] Reverse",
+                C.bold .. (C.status_accent or "\27[1;38;2;251;191;36m"),
+                C.reset)
             help_hint = "\27[90m[Esc] Cancel\27[0m"
         elseif mark_mode then
-            status_text = string.format("%sSET BOOKMARK:%s Press any letter (a-z) to mark current folder",
-                C.bold .. (C.status_accent or "\27[1;38;2;251;191;36m"), C.reset)
+            status_text = string.format(
+                "%sSET BOOKMARK:%s Press any letter (a-z) to mark current folder",
+                C.bold .. (C.status_accent or "\27[1;38;2;251;191;36m"),
+                C.reset)
             help_hint = "\27[90m[Esc] Cancel\27[0m"
         elseif jump_mode then
-            status_text = string.format("%sJUMP TO BOOKMARK:%s Press bookmark letter (a-z)",
-                C.bold .. (C.status_accent or "\27[1;38;2;251;191;36m"), C.reset)
+            status_text = string.format(
+                "%sJUMP TO BOOKMARK:%s Press bookmark letter (a-z)",
+                C.bold .. (C.status_accent or "\27[1;38;2;251;191;36m"),
+                C.reset)
             help_hint = "\27[90m[Esc] Cancel\27[0m"
         elseif #filter_query > 0 then
-            status_text = string.format("%sFilter: /%s\27[0m", C.status_accent or "\27[1;38;2;251;191;36m", filter_query)
-            help_hint = "[h/l] Nav  [Space/v] Tag  [s] Sort  [j/k] Move  [/] Filter  [f] Find  [Esc] Clear"
+            status_text = string.format(
+                "%sFilter: /%s\27[0m",
+                C.status_accent or "\27[1;38;2;251;191;36m",
+                filter_query
+            )
+            help_hint =
+                "[h/l] Nav  [Space/v] Tag  [s] Sort  [j/k] Move  [/] Filter  [f] Find  [Esc] Clear"
         elseif is_preview_zoomed and #preview_search_query > 0 then
-            status_text = string.format("🔍 Match %d of %d for '%s'", #preview_matches > 0 and preview_match_cursor or 0, #preview_matches, preview_search_query)
-            help_hint = "[n] Next  [N] Prev  [/] New Search  [Esc] Clear Search  [z] Unzoom"
+            status_text = string.format(
+                "🔍 Match %d of %d for '%s'",
+                #preview_matches > 0 and preview_match_cursor or 0,
+                #preview_matches, preview_search_query
+            )
+            help_hint =
+                "[n] Next  [N] Prev  [/] New Search  [Esc] Clear Search  [z] Unzoom"
         elseif is_preview_zoomed then
-            status_text = string.format("%s🔍 ZOOM PREVIEW: %s%s", "\27[1;93m", sel_entry and sel_entry.name or "", C.reset)
-            help_hint = "[j/k/PgDn/PgUp] Scroll  [/] Search  [n/p] Next/Prev  [z/q/Esc] Unzoom"
+            status_text = string.format(
+                "%s🔍 ZOOM PREVIEW: %s%s", "\27[1;93m",
+                sel_entry and sel_entry.name or "",
+                C.reset
+            )
+            help_hint =
+                "[j/k/PgDn/PgUp] Scroll  [/] Search  [n/p] Next/Prev  [z/q/Esc] Unzoom"
         elseif is_disk_usage_mode then
-            status_text = string.format("📊 DISK USAGE: %s total (%d items)", format_bytes(total_disk_usage), #current_entries)
+            status_text = string.format(
+                "📊 DISK USAGE: %s total (%d items)",
+                format_bytes(total_disk_usage),
+                #current_entries
+            )
             help_hint = "[U] Exit Usage Mode  [h/l] Nav  [Enter] Open  [s] Sort"
         elseif status_message then
             status_text = status_message
             local op_hint = (clip_cnt > 0) and "  [p] Paste" or ""
-            help_hint = string.format("[?] Help  [h/l] Nav  [z] Zoom  [U] Usage  [Space] Tag  [y/d] Copy/Cut%s  [a] New  [D] Del  [q] Quit", op_hint)
+            help_hint = string.format(
+                "[?] Help  [h/l] Nav  [z] Zoom  [U] Usage  [Space] Tag  [y/d] Copy/Cut%s  [a] New  [D] Del  [q] Quit",
+                op_hint
+            )
         else
-            status_text = string.format("%s%s%s%s%s", clip_badge, sel_badge, C.dim, sel_entry and sel_entry.path or current_dir, C.reset)
+            status_text = string.format(
+                "%s%s%s%s%s", clip_badge, sel_badge, C.dim,
+                sel_entry and sel_entry.path or current_dir,
+                C.reset
+            )
             local op_hint = (clip_cnt > 0) and "  [p] Paste" or ""
-            help_hint = string.format("[?] Help  [h/l] Nav  [z] Zoom  [U] Usage  [Space] Tag  [y/d] Copy/Cut%s  [a] New  [D] Del  [q] Quit", op_hint)
+            help_hint = string.format(
+                "[?] Help  [h/l] Nav  [z] Zoom  [U] Usage  [Space] Tag  [y/d] Copy/Cut%s  [a] New  [D] Del  [q] Quit",
+                op_hint
+            )
         end
-        local footer_line = string.format("\27[%d;1H\27[2K  %s \27[90m│\27[0m \27[90m%s\27[0m",
+        local footer_line = string.format(
+            "\27[%d;1H\27[2K  %s \27[90m│\27[0m \27[90m%s\27[0m",
             footer_y, status_text, help_hint)
         table.insert(out, footer_line)
         table.insert(out, "\27[?2026l")
@@ -3235,7 +3837,11 @@ local function main(args)
             page_offset = sel_index - visible_rows + 1
         end
 
-        if is_disk_usage_mode or is_preview_zoomed or page_offset ~= prev_page_offset or raw_cols ~= last_w or raw_rows ~= last_h then
+        if is_disk_usage_mode
+            or is_preview_zoomed
+            or page_offset ~= prev_page_offset
+            or raw_cols ~= last_w
+            or raw_rows ~= last_h then
             render_full_screen()
             return
         end
@@ -3251,30 +3857,52 @@ local function main(args)
         local out = { "\27[?2026h" }
 
         -- 1. Unhighlight old item in Col 2
-        if old_sel and old_sel >= page_offset and old_sel < page_offset + visible_rows then
+        if old_sel
+            and old_sel >= page_offset
+            and old_sel < page_offset + visible_rows then
             local old_r = old_sel - page_offset + 1
             local old_e = current_entries[old_sel]
             if old_e then
                 local is_tagged = selected_paths[old_e.path]
                 local icon, col = get_file_type_info(old_e)
                 local tag_badge = is_tagged and "\27[1;32m[✓]\27[0m " or ""
-                local line_content = string.format(" %s%s %-18s %s", tag_badge, icon, old_e.name, old_e.size_str)
-                table.insert(out, draw_row(col2_x, start_y + old_r, col2_w, col .. " " .. line_content .. C.reset))
+                local line_content = string.format(
+                    " %s%s %-18s %s", tag_badge, icon, old_e.name,
+                    old_e.size_str
+                )
+                table.insert(
+                    out,
+                    draw_row(
+                        col2_x, start_y + old_r, col2_w,
+                        col .. " " .. line_content .. C.reset
+                    )
+                )
             else
                 table.insert(out, draw_row(col2_x, start_y + old_r, col2_w, ""))
             end
         end
 
         -- 2. Highlight new item in Col 2
-        if new_sel and new_sel >= page_offset and new_sel < page_offset + visible_rows then
+        if new_sel
+            and new_sel >= page_offset
+            and new_sel < page_offset + visible_rows then
             local new_r = new_sel - page_offset + 1
             local new_e = current_entries[new_sel]
             if new_e then
                 local is_tagged = selected_paths[new_e.path]
                 local icon, col = get_file_type_info(new_e)
                 local tag_badge = is_tagged and "\27[1;32m[✓]\27[0m " or ""
-                local line_content = string.format(" %s%s %-18s %s", tag_badge, icon, new_e.name, new_e.size_str)
-                table.insert(out, draw_row(col2_x, start_y + new_r, col2_w, C.cursor_bg .. "▶" .. line_content .. C.reset))
+                local line_content = string.format(
+                    " %s%s %-18s %s", tag_badge, icon, new_e.name,
+                    new_e.size_str
+                )
+                table.insert(
+                    out,
+                    draw_row(
+                        col2_x, start_y + new_r, col2_w,
+                        C.cursor_bg .. "▶" .. line_content .. C.reset
+                    )
+                )
             else
                 table.insert(out, draw_row(col2_x, start_y + new_r, col2_w, ""))
             end
@@ -3283,26 +3911,36 @@ local function main(args)
         -- 3. Overwrite Col 3 (Preview)
         local sel_entry = current_entries[sel_index]
         local preview_lines
-        local can_instant = sel_entry and should_render_preview_instantly(sel_entry, visible_rows, col3_w - 4, show_hidden, false)
+        local can_instant = sel_entry
+            and should_render_preview_instantly(
+                sel_entry, visible_rows, col3_w - 4, show_hidden, false
+            )
         if preview_pending and not can_instant then
             preview_lines = {
                 C.dim .. "Loading preview..." .. C.reset,
-                C.dim .. "Pause briefly to render the selected item." .. C.reset,
+                C.dim .. "Pause briefly to render the selected item."
+                    .. C.reset,
             }
         elseif sel_entry then
             preview_pending = false
-            preview_lines = generate_preview(sel_entry, visible_rows, col3_w - 4, show_hidden, false)
+            preview_lines = generate_preview(
+                sel_entry, visible_rows, col3_w - 4, show_hidden, false
+            )
         else
             preview_pending = false
             preview_lines = { C.dim .. "(Empty Directory)" .. C.reset }
         end
 
         local max_scroll = math.max(0, #preview_lines - visible_rows)
-        preview_scroll_offset = math.max(0, math.min(preview_scroll_offset, max_scroll))
+        preview_scroll_offset = math.max(
+            0, math.min(preview_scroll_offset, max_scroll)
+        )
 
         local preview_title = sel_entry and sel_entry.name or "Preview"
         if #preview_lines > visible_rows then
-            local pct = math.floor((preview_scroll_offset / math.max(1, max_scroll)) * 100)
+            local pct = math.floor(
+                (preview_scroll_offset / math.max(1, max_scroll)) * 100
+            )
             preview_title = string.format("%s (%d%%)", preview_title, pct)
         end
         draw_pane(out, col3_x, start_y, col3_w, usable_h, preview_title, false)
@@ -3315,19 +3953,30 @@ local function main(args)
         -- 4. Overwrite Bottom Status Bar
         local footer_y = term_h - 1
         local sel_cnt = count_selected()
-        local sel_badge = (sel_cnt > 0) and string.format("\27[1;32m(%d tagged)\27[0m ", sel_cnt) or ""
+        local sel_badge = (sel_cnt > 0)
+            and string.format("\27[1;32m(%d tagged)\27[0m ", sel_cnt)
+            or ""
         local clip_cnt = count_clipboard()
-        local clip_badge = (clip_cnt > 0) and string.format("\27[1;33m[%s %d]\27[0m ",
+        local clip_badge = (clip_cnt > 0)
+            and string.format("\27[1;33m[%s %d]\27[0m ",
             clipboard.mode == "cut" and "CUT" or "YANK", clip_cnt) or ""
         local status_text
         if status_message then
             status_text = status_message
         else
-            status_text = string.format("%s%s%s%s%s", clip_badge, sel_badge, C.dim, sel_entry and sel_entry.path or current_dir, C.reset)
+            status_text = string.format(
+                "%s%s%s%s%s", clip_badge, sel_badge, C.dim,
+                sel_entry and sel_entry.path or current_dir,
+                C.reset
+            )
         end
         local op_hint = (clip_cnt > 0) and "  [p] Paste" or ""
-        local help_hint = string.format("[?] Help  [h/l] Nav  [Space] Tag  [y/d] Copy/Cut%s  [a] New  [D] Del  [q] Quit", op_hint)
-        local footer_line = string.format("\27[%d;1H\27[2K  %s \27[90m│\27[0m \27[90m%s\27[0m",
+        local help_hint = string.format(
+            "[?] Help  [h/l] Nav  [Space] Tag  [y/d] Copy/Cut%s  [a] New  [D] Del  [q] Quit",
+            op_hint
+        )
+        local footer_line = string.format(
+            "\27[%d;1H\27[2K  %s \27[90m│\27[0m \27[90m%s\27[0m",
             footer_y, status_text, help_hint)
         table.insert(out, footer_line)
 
@@ -3401,10 +4050,24 @@ local function main(args)
                     if #preview_matches > 0 then
                         preview_match_cursor = 1
                         local target_line = preview_matches[1]
-                        preview_scroll_offset = math.max(0, target_line - math.max(2, math.floor(visible_rows / 4)))
-                        set_status_message(string.format("🔍 Match 1 of %d for '%s' ([n] next, [N] prev)", #preview_matches, preview_search_query))
+                        preview_scroll_offset = math.max(
+                            0,
+                            target_line - math.max(
+                                2, math.floor(visible_rows / 4)
+                            )
+                        )
+                        set_status_message(
+                            string.format(
+                                "🔍 Match 1 of %d for '%s' ([n] next, [N] prev)",
+                                #preview_matches, preview_search_query
+                            )
+                        )
                     else
-                        set_status_message(string.format("🔍 No matches for '%s'", preview_search_query))
+                        set_status_message(
+                            string.format(
+                                "🔍 No matches for '%s'", preview_search_query
+                            )
+                        )
                     end
                 elseif k == "ESC" or k == "\3" then
                     preview_search_mode = false
@@ -3414,63 +4077,120 @@ local function main(args)
                 elseif k == "BACKSPACE" then
                     if #preview_search_query > 0 then
                         preview_search_query = preview_search_query:sub(1, -2)
-                        preview_matches = update_preview_matches(current_preview_lines, preview_search_query)
+                        preview_matches = update_preview_matches(
+                            current_preview_lines, preview_search_query
+                        )
                         preview_match_cursor = 1
                         if #preview_matches > 0 then
                             local target_line = preview_matches[1]
-                            preview_scroll_offset = math.max(0, target_line - math.max(2, math.floor(visible_rows / 4)))
+                            preview_scroll_offset = math.max(
+                                0,
+                                target_line - math.max(
+                                    2, math.floor(visible_rows / 4)
+                                )
+                            )
                         end
                     else
                         preview_search_mode = false
                     end
                 elseif #k == 1 and k:byte(1) >= 32 and k:byte(1) <= 126 then
                     preview_search_query = preview_search_query .. k
-                    preview_matches = update_preview_matches(current_preview_lines, preview_search_query)
+                    preview_matches = update_preview_matches(
+                        current_preview_lines, preview_search_query
+                    )
                     preview_match_cursor = 1
                     if #preview_matches > 0 then
                         local target_line = preview_matches[1]
-                        preview_scroll_offset = math.max(0, target_line - math.max(2, math.floor(visible_rows / 4)))
+                        preview_scroll_offset = math.max(
+                            0,
+                            target_line - math.max(
+                                2, math.floor(visible_rows / 4)
+                            )
+                        )
                     end
                 end
             elseif is_sorting then
                 is_sorting = false
                 local sk = type(k) == "string" and k:lower() or ""
                 if sk == "n" then
-                    sort_mode = (sort_mode == "name_asc") and "name_desc" or "name_asc"
+                    sort_mode = (sort_mode == "name_asc") and "name_desc"
+                        or "name_asc"
                     reload_current()
-                    set_status_message(string.format("Sort: %s", sort_labels[sort_mode] or sort_mode))
+                    set_status_message(
+                        string.format(
+                            "Sort: %s", sort_labels[sort_mode] or sort_mode
+                        )
+                    )
                 elseif sk == "s" then
-                    sort_mode = (sort_mode == "size_desc" or sort_mode == "size") and "size_asc" or "size_desc"
+                    sort_mode = (
+                        sort_mode == "size_desc" or sort_mode == "size"
+                    )
+                        and "size_asc"
+                        or "size_desc"
                     reload_current()
-                    set_status_message(string.format("Sort: %s", sort_labels[sort_mode] or sort_mode))
+                    set_status_message(
+                        string.format(
+                            "Sort: %s", sort_labels[sort_mode] or sort_mode
+                        )
+                    )
                 elseif sk == "m" or sk == "t" then
-                    sort_mode = (sort_mode == "mtime_desc" or sort_mode == "mtime") and "mtime_asc" or "mtime_desc"
+                    sort_mode = (
+                        sort_mode == "mtime_desc" or sort_mode == "mtime"
+                    )
+                        and "mtime_asc"
+                        or "mtime_desc"
                     reload_current()
-                    set_status_message(string.format("Sort: %s", sort_labels[sort_mode] or sort_mode))
+                    set_status_message(
+                        string.format(
+                            "Sort: %s", sort_labels[sort_mode] or sort_mode
+                        )
+                    )
                 elseif sk == "e" then
-                    sort_mode = (sort_mode == "ext_asc" or sort_mode == "ext") and "ext_desc" or "ext_asc"
+                    sort_mode = (sort_mode == "ext_asc" or sort_mode == "ext")
+                        and "ext_desc"
+                        or "ext_asc"
                     reload_current()
-                    set_status_message(string.format("Sort: %s", sort_labels[sort_mode] or sort_mode))
+                    set_status_message(
+                        string.format(
+                            "Sort: %s", sort_labels[sort_mode] or sort_mode
+                        )
+                    )
                 elseif sk == "r" then
                     if sort_mode == "name_asc" then sort_mode = "name_desc"
                     elseif sort_mode == "name_desc" then sort_mode = "name_asc"
-                    elseif sort_mode == "mtime_desc" or sort_mode == "mtime" then sort_mode = "mtime_asc"
-                    elseif sort_mode == "mtime_asc" then sort_mode = "mtime_desc"
-                    elseif sort_mode == "size_desc" or sort_mode == "size" then sort_mode = "size_asc"
+                    elseif sort_mode == "mtime_desc"
+                        or sort_mode == "mtime" then
+                        sort_mode = "mtime_asc"
+                    elseif sort_mode == "mtime_asc" then
+                        sort_mode = "mtime_desc"
+                    elseif sort_mode == "size_desc" or sort_mode == "size" then
+                        sort_mode = "size_asc"
                     elseif sort_mode == "size_asc" then sort_mode = "size_desc"
-                    elseif sort_mode == "ext_asc" or sort_mode == "ext" then sort_mode = "ext_desc"
+                    elseif sort_mode == "ext_asc" or sort_mode == "ext" then
+                        sort_mode = "ext_desc"
                     elseif sort_mode == "ext_desc" then sort_mode = "ext_asc"
                     else sort_mode = "name_desc"
                     end
                     reload_current()
-                    set_status_message(string.format("Sort: %s (Reversed)", sort_labels[sort_mode] or sort_mode))
+                    set_status_message(
+                        string.format(
+                            "Sort: %s (Reversed)",
+                            sort_labels[sort_mode] or sort_mode
+                        )
+                    )
                 end
             elseif mark_mode then
                 mark_mode = false
                 if k and #k == 1 and k:match("^[a-zA-Z0-9]$") then
                     local mark_key = k:lower()
                     bookmarks[mark_key] = current_dir
-                    set_status_message(string.format("\27[1;36m★ Bookmark '%s' set to %s\27[0m", mark_key, get_dir_display_name(current_dir)))
+                    set_status_message(
+                        string.format(
+                            "\27[1;36m★ Bookmark '%s' set to %s\27[0m",
+                            mark_key,
+                            get_dir_display_name(current_dir)
+                        )
+                    )
                 end
             elseif jump_mode then
                 jump_mode = false
@@ -3486,9 +4206,19 @@ local function main(args)
                         preview_pending = true
                         dir_history.push(current_dir)
                         reload_current()
-                        set_status_message(string.format("\27[1;36m★ Jumped to bookmark '%s'\27[0m", mark_key))
+                        set_status_message(
+                            string.format(
+                                "\27[1;36m★ Jumped to bookmark '%s'\27[0m",
+                                mark_key
+                            )
+                        )
                     else
-                        set_status_message(string.format("\27[1;31m✗ Bookmark '%s' is not set\27[0m", mark_key))
+                        set_status_message(
+                            string.format(
+                                "\27[1;31m✗ Bookmark '%s' is not set\27[0m",
+                                mark_key
+                            )
+                        )
                     end
                 end
             elseif k == "m" then
@@ -3498,7 +4228,8 @@ local function main(args)
             elseif k == "s" and not g_prefix then
                 is_sorting = true
             elseif k == "SPACE" or k == " " or k == "v" then
-                -- Space / v: Toggle tagging for current entry and advance cursor
+                -- Space / v: Toggle tagging for current entry and advance
+                -- cursor
                 local cur_entry = current_entries[sel_index]
                 if cur_entry then
                     if selected_paths[cur_entry.path] then
@@ -3531,7 +4262,10 @@ local function main(args)
                         preview_search_query = ""
                         preview_matches = {}
                     end
-                    set_status_message(is_preview_zoomed and "🔍 Preview Zoom: ON (100% Width)" or "🔍 Preview Zoom: OFF (Miller Columns)")
+                    set_status_message(
+                        is_preview_zoomed and "🔍 Preview Zoom: ON (100% Width)"
+                            or "🔍 Preview Zoom: OFF (Miller Columns)"
+                    )
                     needs_redraw = true
                 else
                     set_status_message("No item to preview")
@@ -3542,25 +4276,46 @@ local function main(args)
                 preview_matches = {}
                 preview_match_cursor = 1
                 needs_redraw = true
-            elseif is_preview_zoomed and #preview_search_query > 0 and (k == "n" or k == "N") then
+            elseif is_preview_zoomed
+                and #preview_search_query > 0
+                and (k == "n" or k == "N") then
                 if #preview_matches > 0 then
                     local _, term_h = get_terminal_size()
                     local usable_h = math.max(10, term_h - 3)
                     local visible_rows = usable_h - 2
                     if k == "n" then
-                        preview_match_cursor = (preview_match_cursor % #preview_matches) + 1
+                        preview_match_cursor = (
+                            preview_match_cursor % #preview_matches
+                        ) + 1
                     else
-                        preview_match_cursor = (preview_match_cursor - 2 + #preview_matches) % #preview_matches + 1
+                        preview_match_cursor = (
+                            preview_match_cursor - 2 + #preview_matches
+                        ) % #preview_matches + 1
                     end
                     local target_line = preview_matches[preview_match_cursor]
-                    preview_scroll_offset = math.max(0, target_line - math.max(2, math.floor(visible_rows / 4)))
-                    set_status_message(string.format("🔍 Match %d of %d for '%s'", preview_match_cursor, #preview_matches, preview_search_query))
+                    preview_scroll_offset = math.max(
+                        0,
+                        target_line - math.max(2, math.floor(visible_rows / 4))
+                    )
+                    set_status_message(
+                        string.format(
+                            "🔍 Match %d of %d for '%s'",
+                            preview_match_cursor, #preview_matches,
+                            preview_search_query
+                        )
+                    )
                     needs_redraw = true
                 else
-                    set_status_message(string.format("🔍 No matches for '%s'", preview_search_query))
+                    set_status_message(
+                        string.format(
+                            "🔍 No matches for '%s'", preview_search_query
+                        )
+                    )
                 end
             elseif k == "q" or k == "ESC" or k == "\3" then
-                if is_preview_zoomed and #preview_search_query > 0 and k == "ESC" then
+                if is_preview_zoomed
+                    and #preview_search_query > 0
+                    and k == "ESC" then
                     preview_search_query = ""
                     preview_matches = {}
                     set_status_message("🔍 Search cleared")
@@ -3578,14 +4333,16 @@ local function main(args)
                 else
                     break
                 end
-            elseif is_preview_zoomed and (k == "n" or k == "]" or k == "TAB") then
+            elseif is_preview_zoomed
+                and (k == "n" or k == "]" or k == "TAB") then
                 if sel_index < #current_entries then
                     sel_index = sel_index + 1
                     preview_scroll_offset = 0
                     preview_pending = true
                     needs_redraw = true
                 end
-            elseif is_preview_zoomed and (k == "p" or k == "[" or k == "SHIFT_TAB") then
+            elseif is_preview_zoomed
+                and (k == "p" or k == "[" or k == "SHIFT_TAB") then
                 if sel_index > 1 then
                     sel_index = sel_index - 1
                     preview_scroll_offset = 0
@@ -3601,7 +4358,9 @@ local function main(args)
                 end
             elseif k == "UP" or k == "k" then
                 if is_preview_zoomed then
-                    preview_scroll_offset = math.max(0, preview_scroll_offset - 1)
+                    preview_scroll_offset = math.max(
+                        0, preview_scroll_offset - 1
+                    )
                     needs_redraw = true
                 elseif sel_index > 1 then
                     sel_index = sel_index - 1
@@ -3617,15 +4376,21 @@ local function main(args)
             elseif k == "PAGE_DOWN" then
                 local _, term_h = get_terminal_size()
                 if is_preview_zoomed then
-                    preview_scroll_offset = preview_scroll_offset + math.max(4, term_h - 6)
+                    preview_scroll_offset = preview_scroll_offset + math.max(
+                        4, term_h - 6
+                    )
                     needs_redraw = true
                 else
-                    sel_index = math.min(#current_entries, sel_index + math.max(4, term_h - 6))
+                    sel_index = math.min(
+                        #current_entries, sel_index + math.max(4, term_h - 6)
+                    )
                 end
             elseif k == "PAGE_UP" then
                 local _, term_h = get_terminal_size()
                 if is_preview_zoomed then
-                    preview_scroll_offset = math.max(0, preview_scroll_offset - math.max(4, term_h - 6))
+                    preview_scroll_offset = math.max(
+                        0, preview_scroll_offset - math.max(4, term_h - 6)
+                    )
                     needs_redraw = true
                 else
                     sel_index = math.max(1, sel_index - math.max(4, term_h - 6))
@@ -3633,31 +4398,49 @@ local function main(args)
             elseif k == "\4" or k == "CTRL_D" then
                 local _, term_h = get_terminal_size()
                 if is_preview_zoomed then
-                    preview_scroll_offset = preview_scroll_offset + math.max(4, math.floor((term_h - 6) / 2))
+                    preview_scroll_offset = preview_scroll_offset + math.max(
+                        4, math.floor((term_h - 6) / 2)
+                    )
                     needs_redraw = true
                 else
-                    sel_index = math.min(#current_entries, sel_index + math.max(4, math.floor((term_h - 6) / 2)))
+                    sel_index = math.min(
+                        #current_entries,
+                        sel_index + math.max(4, math.floor((term_h - 6) / 2))
+                    )
                 end
             elseif k == "\21" or k == "CTRL_U" then
                 local _, term_h = get_terminal_size()
                 if is_preview_zoomed then
-                    preview_scroll_offset = math.max(0, preview_scroll_offset - math.max(4, math.floor((term_h - 6) / 2)))
+                    preview_scroll_offset = math.max(
+                        0,
+                        preview_scroll_offset - math.max(
+                            4, math.floor((term_h - 6) / 2)
+                        )
+                    )
                     needs_redraw = true
                 else
-                    sel_index = math.max(1, sel_index - math.max(4, math.floor((term_h - 6) / 2)))
+                    sel_index = math.max(
+                        1, sel_index - math.max(4, math.floor((term_h - 6) / 2))
+                    )
                 end
             elseif k == "\6" or k == "CTRL_F" then
                 local _, term_h = get_terminal_size()
                 if is_preview_zoomed then
-                    preview_scroll_offset = preview_scroll_offset + math.max(4, term_h - 6)
+                    preview_scroll_offset = preview_scroll_offset + math.max(
+                        4, term_h - 6
+                    )
                     needs_redraw = true
                 else
-                    sel_index = math.min(#current_entries, sel_index + math.max(4, term_h - 6))
+                    sel_index = math.min(
+                        #current_entries, sel_index + math.max(4, term_h - 6)
+                    )
                 end
             elseif k == "\2" or k == "CTRL_B" then
                 local _, term_h = get_terminal_size()
                 if is_preview_zoomed then
-                    preview_scroll_offset = math.max(0, preview_scroll_offset - math.max(4, term_h - 6))
+                    preview_scroll_offset = math.max(
+                        0, preview_scroll_offset - math.max(4, term_h - 6)
+                    )
                     needs_redraw = true
                 else
                     sel_index = math.max(1, sel_index - math.max(4, term_h - 6))
@@ -3710,7 +4493,9 @@ local function main(args)
             elseif k == "~" then
                 -- '~': Jump straight to User's Home Directory
                 g_prefix = false
-                local home_dir = os.getenv("HOME") or os.getenv("USERPROFILE") or "/"
+                local home_dir = os.getenv("HOME")
+                    or os.getenv("USERPROFILE")
+                    or "/"
                 current_dir = resolve_canonical_path(home_dir)
                 filter_query = ""
                 sel_index = 1
@@ -3734,7 +4519,8 @@ local function main(args)
                     dir_history.push(current_dir)
                     current_entries = read_dir_entries(current_dir, show_hidden)
                     parent_dir = get_parent_dir(current_dir)
-                    parent_entries = is_root_dir(current_dir) and {} or read_dir_entries(parent_dir, show_hidden)
+                    parent_entries = is_root_dir(current_dir) and {}
+                        or read_dir_entries(parent_dir, show_hidden)
 
                     -- Retain cursor on the directory we just left
                     sel_index = 1
@@ -3747,7 +4533,8 @@ local function main(args)
                 end
             end
             elseif k == "RIGHT" or k == "l" or k == "ENTER" then
-                -- Open selected directory; Enter also edits supported text files.
+                -- Open selected directory; Enter also edits supported text
+                -- files.
                 local sel = current_entries[sel_index]
                 if sel and sel.is_dir then
                     current_dir = sel.path
@@ -3758,7 +4545,10 @@ local function main(args)
                     dir_history.push(current_dir)
                     reload_current()
                 elseif k == "ENTER" and IMAGE_EXTS[sel and sel.ext] then
-                    sel_index = show_image_fullscreen(current_entries, sel_index) or sel_index
+                    sel_index = show_image_fullscreen(
+                        current_entries, sel_index
+                    )
+                        or sel_index
                     needs_redraw = true
                 elseif k == "ENTER" and is_text_file(sel) then
                     edit_text_file(sel.path)
@@ -3767,7 +4557,9 @@ local function main(args)
                     reload_current()
                     needs_redraw = true
                 end
-            elseif k == "\15" or k == "CTRL_O" or (not is_preview_zoomed and k == "[") then
+            elseif k == "\15"
+                or k == "CTRL_O"
+                or (not is_preview_zoomed and k == "[") then
                 -- Jump backward in directory history
                 local target = dir_history.back()
                 if target then
@@ -3786,13 +4578,22 @@ local function main(args)
                             break
                         end
                     end
-                    set_status_message(string.format("\27[1;36m⟲ Back: %s [%d/%d]\27[0m", get_dir_display_name(target), dir_history.get_index(), #dir_history.get_stack()))
+                    set_status_message(
+                        string.format(
+                            "\27[1;36m⟲ Back: %s [%d/%d]\27[0m",
+                            get_dir_display_name(target),
+                            dir_history.get_index(), #dir_history.get_stack()
+                        )
+                    )
                     needs_redraw = true
                 else
                     set_status_message("\27[1;33m⚠️ Already at oldest directory in history\27[0m")
                     needs_redraw = true
                 end
-            elseif k == "\9" or k == "TAB" or k == "CTRL_I" or (not is_preview_zoomed and k == "]") then
+            elseif k == "\9"
+                or k == "TAB"
+                or k == "CTRL_I"
+                or (not is_preview_zoomed and k == "]") then
                 -- Jump forward in directory history
                 local target = dir_history.forward()
                 if target then
@@ -3803,7 +4604,13 @@ local function main(args)
                     preview_pending = true
                     reload_current()
                     sel_index = 1
-                    set_status_message(string.format("\27[1;36m⟳ Forward: %s [%d/%d]\27[0m", get_dir_display_name(target), dir_history.get_index(), #dir_history.get_stack()))
+                    set_status_message(
+                        string.format(
+                            "\27[1;36m⟳ Forward: %s [%d/%d]\27[0m",
+                            get_dir_display_name(target),
+                            dir_history.get_index(), #dir_history.get_stack()
+                        )
+                    )
                     needs_redraw = true
                 else
                     set_status_message("\27[1;33m⚠️ Already at newest directory in history\27[0m")
@@ -3811,13 +4618,21 @@ local function main(args)
                 end
             elseif k == "t" then
                 cycle_theme(1)
-                set_status_message(string.format("\27[1;35m🎨 Theme: %s\27[0m", C.name or "Theme"))
+                set_status_message(
+                    string.format(
+                        "\27[1;35m🎨 Theme: %s\27[0m", C.name or "Theme"
+                    )
+                )
                 clear_preview_cache()
                 preview_pending = true
                 needs_redraw = true
             elseif k == "T" then
                 cycle_theme(-1)
-                set_status_message(string.format("\27[1;35m🎨 Theme: %s\27[0m", C.name or "Theme"))
+                set_status_message(
+                    string.format(
+                        "\27[1;35m🎨 Theme: %s\27[0m", C.name or "Theme"
+                    )
+                )
                 clear_preview_cache()
                 preview_pending = true
                 needs_redraw = true
@@ -3832,7 +4647,9 @@ local function main(args)
                 is_disk_usage_mode = not is_disk_usage_mode
                 if is_disk_usage_mode then
                     populate_disk_usage(current_entries)
-                    set_status_message("📊 Disk Usage Mode: ON (sorted by largest disk usage)")
+                    set_status_message(
+                        "📊 Disk Usage Mode: ON (sorted by largest disk usage)"
+                    )
                 else
                     reload_current()
                     set_status_message("📊 Disk Usage Mode: OFF")
@@ -3893,17 +4710,33 @@ local function main(args)
                     table.sort(tagged_list)
                 end
 
-                local cmd_input = show_command_modal(cur_file, tagged_list, current_dir)
+                local cmd_input = show_command_modal(
+                    cur_file, tagged_list, current_dir
+                )
                 if cmd_input and #cmd_input > 0 then
-                    local expanded = expand_command_macros(cmd_input, cur_file, tagged_list, current_dir)
-                    local ok, code = execute_shell_command(expanded, current_dir)
+                    local expanded = expand_command_macros(
+                        cmd_input, cur_file, tagged_list, current_dir
+                    )
+                    local ok, code = execute_shell_command(
+                        expanded, current_dir
+                    )
                     clear_preview_cache()
                     preview_pending = true
                     reload_current()
                     if code == 0 then
-                        set_status_message(string.format("\27[1;32m⚡ Done (exit 0): %s\27[0m", truncate(cmd_input, 36)))
+                        set_status_message(
+                            string.format(
+                                "\27[1;32m⚡ Done (exit 0): %s\27[0m",
+                                truncate(cmd_input, 36)
+                            )
+                        )
                     else
-                        set_status_message(string.format("\27[1;31m⚡ Exit code %d: %s\27[0m", code, truncate(cmd_input, 36)))
+                        set_status_message(
+                            string.format(
+                                "\27[1;31m⚡ Exit code %d: %s\27[0m",
+                                code, truncate(cmd_input, 36)
+                            )
+                        )
                     end
                 end
                 needs_redraw = true
@@ -3913,7 +4746,12 @@ local function main(args)
                 if #targets > 0 then
                     clipboard = { mode = "copy", items = targets }
                     selected_paths = {}
-                    set_status_message(string.format("\27[1;32m✓ Copied %d item(s) to clipboard\27[0m", #targets))
+                    set_status_message(
+                        string.format(
+                            "\27[1;32m✓ Copied %d item(s) to clipboard\27[0m",
+                            #targets
+                        )
+                    )
                     needs_redraw = true
                 end
             elseif k == "d" or k == "x" then
@@ -3922,7 +4760,12 @@ local function main(args)
                 if #targets > 0 then
                     clipboard = { mode = "cut", items = targets }
                     selected_paths = {}
-                    set_status_message(string.format("\27[1;33m✓ Cut %d item(s) to clipboard\27[0m", #targets))
+                    set_status_message(
+                        string.format(
+                            "\27[1;33m✓ Cut %d item(s) to clipboard\27[0m",
+                            #targets
+                        )
+                    )
                     needs_redraw = true
                 end
             elseif k == "p" then
@@ -3930,8 +4773,12 @@ local function main(args)
                 if clipboard.items and #clipboard.items > 0 then
                     local count = #clipboard.items
                     for _, item in ipairs(clipboard.items) do
-                        local item_name = item.name or item.path:match("([^/\\]+)$")
-                        local dst_path = (current_dir == "/" and ("/" .. item_name) or (current_dir .. "/" .. item_name))
+                        local item_name = item.name
+                            or item.path:match("([^/\\]+)$")
+                        local dst_path = (
+                            current_dir == "/" and ("/" .. item_name)
+                                or (current_dir .. "/" .. item_name)
+                        )
                         if item.path ~= dst_path then
                             if clipboard.mode == "cut" then
                                 move_file_or_dir(item.path, dst_path)
@@ -3943,31 +4790,57 @@ local function main(args)
                     if clipboard.mode == "cut" then
                         clipboard = { mode = nil, items = {} }
                     end
-                    set_status_message(string.format("\27[1;32m✓ Pasted %d item(s) into %s\27[0m", count, get_dir_display_name(current_dir)))
+                    set_status_message(
+                        string.format(
+                            "\27[1;32m✓ Pasted %d item(s) into %s\27[0m",
+                            count,
+                            get_dir_display_name(current_dir)
+                        )
+                    )
                     clear_preview_cache()
                     preview_pending = true
                     reload_current()
                 end
             elseif k == "a" then
                 -- a: Create new file or folder (ending with '/' creates folder)
-                local name = show_input_modal("CREATE NEW FILE / DIRECTORY", "Name (add / for dir):", "")
+                local name = show_input_modal(
+                    "CREATE NEW FILE / DIRECTORY", "Name (add / for dir):", ""
+                )
                 if name and #name > 0 then
                     name = name:gsub("^%s+", ""):gsub("%s+$", "")
                     if #name > 0 then
-                        local is_new_dir = (name:sub(-1) == "/" or name:sub(-1) == "\\")
+                        local is_new_dir = (
+                            name:sub(-1) == "/" or name:sub(-1) == "\\"
+                        )
                         local clean_name = name:gsub("[/\\]+$", "")
-                        local target = (current_dir == "/" and ("/" .. clean_name) or (current_dir .. "/" .. clean_name))
+                        local target = (
+                            current_dir == "/" and ("/" .. clean_name)
+                                or (current_dir .. "/" .. clean_name)
+                        )
                         if is_new_dir then
                             if is_windows then
-                                os.execute(string.format('mkdir %q >nul 2>&1', target))
+                                os.execute(
+                                    string.format('mkdir %q >nul 2>&1', target)
+                                )
                             else
-                                os.execute(string.format('mkdir -p %s 2>/dev/null', shell_quote(target)))
+                                os.execute(
+                                    string.format(
+                                        'mkdir -p %s 2>/dev/null',
+                                        shell_quote(target)
+                                    )
+                                )
                             end
                         else
                             local f = io.open(target, "a")
                             if f then f:close() end
                         end
-                        set_status_message(string.format("\27[1;32m✓ Created %s '%s'\27[0m", is_new_dir and "folder" or "file", clean_name))
+                        set_status_message(
+                            string.format(
+                                "\27[1;32m✓ Created %s '%s'\27[0m",
+                                is_new_dir and "folder" or "file",
+                                clean_name
+                            )
+                        )
                         clear_preview_cache()
                         preview_pending = true
                         reload_current()
@@ -3984,12 +4857,21 @@ local function main(args)
                 -- R: Rename selected item
                 local cur = current_entries[sel_index]
                 if cur then
-                    local new_name = show_input_modal("RENAME ITEM", "New name:", cur.name)
+                    local new_name = show_input_modal(
+                        "RENAME ITEM", "New name:", cur.name
+                    )
                     if new_name and #new_name > 0 and new_name ~= cur.name then
                         new_name = new_name:gsub("^%s+", ""):gsub("%s+$", "")
-                        local new_path = (current_dir == "/" and ("/" .. new_name) or (current_dir .. "/" .. new_name))
+                        local new_path = (
+                            current_dir == "/" and ("/" .. new_name)
+                                or (current_dir .. "/" .. new_name)
+                        )
                         move_file_or_dir(cur.path, new_path)
-                        set_status_message(string.format("\27[1;32m✓ Renamed to '%s'\27[0m", new_name))
+                        set_status_message(
+                            string.format(
+                                "\27[1;32m✓ Renamed to '%s'\27[0m", new_name
+                            )
+                        )
                         clear_preview_cache()
                         preview_pending = true
                         reload_current()
@@ -4006,14 +4888,20 @@ local function main(args)
                 -- D: Delete tagged items or current item with confirmation
                 local targets = get_targets_for_op()
                 if #targets > 0 then
-                    local prompt_msg = (#targets == 1) and string.format("Delete '%s'?", targets[1].name)
-                                                      or string.format("Delete %d selected items?", #targets)
+                    local prompt_msg = (#targets == 1)
+                        and string.format("Delete '%s'?", targets[1].name)
+                                                      or string.format(
+                                                          "Delete %d selected items?",
+                                                          #targets
+                                                      )
                     if show_confirm_modal("CONFIRM DELETION", prompt_msg) then
                         local count = #targets
                         local deleted_count = 0
                         local failed_count = 0
                         for _, item in ipairs(targets) do
-                            local ok = delete_file_or_dir(item.path, item.is_dir)
+                            local ok = delete_file_or_dir(
+                                item.path, item.is_dir
+                            )
                             if ok then
                                 deleted_count = deleted_count + 1
                                 selected_paths[item.path] = nil
@@ -4022,11 +4910,26 @@ local function main(args)
                             end
                         end
                         if failed_count == 0 then
-                            set_status_message(string.format("\27[1;32m✓ Deleted %d item(s)\27[0m", deleted_count))
+                            set_status_message(
+                                string.format(
+                                    "\27[1;32m✓ Deleted %d item(s)\27[0m",
+                                    deleted_count
+                                )
+                            )
                         elseif deleted_count > 0 then
-                            set_status_message(string.format("\27[1;33m⚠ Deleted %d item(s), %d failed\27[0m", deleted_count, failed_count))
+                            set_status_message(
+                                string.format(
+                                    "\27[1;33m⚠ Deleted %d item(s), %d failed\27[0m",
+                                    deleted_count, failed_count
+                                )
+                            )
                         else
-                            set_status_message(string.format("\27[1;31m✗ Failed to delete %d item(s)\27[0m", failed_count))
+                            set_status_message(
+                                string.format(
+                                    "\27[1;31m✗ Failed to delete %d item(s)\27[0m",
+                                    failed_count
+                                )
+                            )
                         end
                         clear_preview_cache()
                         preview_pending = true
@@ -4046,8 +4949,23 @@ local function main(args)
             elseif sel_index ~= previous_selection then
                 preview_scroll_offset = 0
                 preview_pending = true
-                if not is_preview_zoomed and (k == "DOWN" or k == "j" or k == "UP" or k == "k" or k == "SPACE" or k == " " or k == "v")
-                    and not is_searching and not preview_search_mode and not is_disk_usage_mode and not is_sorting and not mark_mode and not jump_mode and #filter_query == 0 then
+                if not is_preview_zoomed
+                    and (
+                        k == "DOWN"
+                            or k == "j"
+                            or k == "UP"
+                            or k == "k"
+                            or k == "SPACE"
+                            or k == " "
+                            or k == "v"
+                    )
+                    and not is_searching
+                        and not preview_search_mode
+                        and not is_disk_usage_mode
+                        and not is_sorting
+                        and not mark_mode
+                        and not jump_mode
+                        and #filter_query == 0 then
                     render_selection_differential(previous_selection, sel_index)
                     needs_redraw = false
                 else
@@ -4055,7 +4973,8 @@ local function main(args)
                 end
             end
         elseif preview_pending then
-            -- Wait for one quiet input interval before doing potentially expensive preview work.
+            -- Wait for one quiet input interval before doing potentially
+            -- expensive preview work.
             preview_pending = false
             needs_redraw = true
         end
@@ -4110,15 +5029,20 @@ local M = {
     move_file_or_dir                = move_file_or_dir,
     generate_text_preview           = generate_text_preview,
     generate_preview                = generate_preview,
-    get_max_preview_lines           = function() return DEFAULT_PREVIEW_LINES end,
-    set_max_preview_lines           = function(n) if n and n > 0 then DEFAULT_PREVIEW_LINES = n end end,
+    get_max_preview_lines           = function()
+        return DEFAULT_PREVIEW_LINES
+    end,
+    set_max_preview_lines           = function(n)
+        if n and n > 0 then DEFAULT_PREVIEW_LINES = n end
+    end,
     main                            = main,
 }
 
 local is_entry_point = false
 if arg and arg[0] then
     local script_name = arg[0]:match("([^/\\]+)$")
-    if script_name and (script_name == "lumina.lua" or script_name == "lumina") then
+    if script_name
+        and (script_name == "lumina.lua" or script_name == "lumina") then
         is_entry_point = true
     end
 end
@@ -4127,7 +5051,9 @@ if is_entry_point then
     local ok, err = xpcall(function() return main(arg) end, debug.traceback)
     if not ok then
         disable_raw_mode()
-        io.stderr:write("\27[1;31mLumina error:\27[0m " .. tostring(err) .. "\n")
+        io.stderr:write(
+            "\27[1;31mLumina error:\27[0m " .. tostring(err) .. "\n"
+        )
         os.exit(1)
     end
 end
