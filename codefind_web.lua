@@ -1758,7 +1758,10 @@ local function run_server(options)
                         and ws2.bind(
                             server_sock, server_addr, ffi.sizeof(server_addr)
                         )
-                               or ffi.C.bind(server_sock, server_addr, ffi.sizeof(server_addr))) == 0 then
+                        or ffi.C.bind(
+                            server_sock, server_addr, ffi.sizeof(server_addr)
+                        )
+                ) == 0 then
                     found_port = try_port
                     break
                 end

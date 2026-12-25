@@ -3146,8 +3146,12 @@ else
         original_code_page = kernel32.GetConsoleOutputCP()
         Terminal.in_raw_mode = true
 
-        local vt_ok = kernel32.SetConsoleMode(output,
-            bit.bor(original_output_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)) ~= 0
+        local vt_ok = kernel32.SetConsoleMode(
+            output,
+            bit.bor(
+                original_output_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING
+            )
+        ) ~= 0
         local raw_mode = bit.band(original_input_mode[0],
             bit.bnot(
                 bit.bor(

@@ -361,7 +361,10 @@ function Model:visible()
  for _,entry in ipairs(self.entries) do
   if (self.source==0 or entry.source==self.source) and
    (self.severity=='ALL' or entry.level==self.severity) and
-   (not self.bookmarks_only or self.bookmarks[entry.id]) and entry.text:lower():find(query,1,true) then out[#out+1]=entry end
+   (not self.bookmarks_only or self.bookmarks[entry.id]) and
+   entry.text:lower():find(query,1,true) then
+      out[#out+1]=entry
+  end
  end
  return out
 end
@@ -622,9 +625,17 @@ function M.decoder()
 end
 local function cell_width(cp)
  if (cp>=768 and cp<=879) or (cp>=65024 and cp<=65039) then return 0 end
- if cp>=4352
-     and (cp<=4447 or (cp>=11904 and cp<=42191) or (cp>=44032 and cp<=55203) or
-  (cp>=63744 and cp<=64255) or (cp>=65040 and cp<=65376) or (cp>=65504 and cp<=65510) or cp>=127744) then return 2 end
+ if cp>=4352 and (
+     cp<=4447
+     or (cp>=11904 and cp<=42191)
+     or (cp>=44032 and cp<=55203)
+     or (cp>=63744 and cp<=64255)
+     or (cp>=65040 and cp<=65376)
+     or (cp>=65504 and cp<=65510)
+     or cp>=127744
+ ) then
+     return 2
+ end
  return 1
 end
 function M.fit(text,width)

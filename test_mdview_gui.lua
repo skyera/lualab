@@ -79,7 +79,9 @@ local function write_file(path, text)
     local file = assert(io.open(path, "wb"))
     file:write(text)
     file:close()
-end    -- Writes a 24-bit BMP split into a red left half and a blue right half, so
+end
+
+    -- Writes a 24-bit BMP split into a red left half and a blue right half, so
     -- the rendered pixels can be checked without an external image tool.
     local function write_swatch_bmp(path, width, height)
         local stride = math.floor((width * 3 + 3) / 4) * 4

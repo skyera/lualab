@@ -252,8 +252,10 @@ local function new(path)
                         or not number
                         or number < 1
                         or number > 65535
-                        or
-                       number ~= math.floor(number) or type(available) ~= "boolean" then ok = false end
+                        or number ~= math.floor(number)
+                        or type(available) ~= "boolean" then
+                        ok = false
+                    end
                 end
                 if not ok then break end
                 local key = identity(device)
