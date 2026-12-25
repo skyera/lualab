@@ -3,16 +3,18 @@
 // Leaf Wiki: Palette Selection & OS Color Scheme Synchronization
 // =============================================================================
 
-// Apply the saved palette before CSS and body rendering; System follows OS changes.
+// Apply the saved palette before CSS and body rendering; System follows OS
+// changes.
 (() => {
-  'use strict';
+  "use strict";
 
-  const key = 'leaf_wiki_theme';
-  const themes = ['paper', 'midnight', 'sepia', 'ocean', 'system'];
-  const system = typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-color-scheme: dark)')
-    : null;
-  let preference = 'paper';
+  const key = "leaf_wiki_theme";
+  const themes = ["paper", "midnight", "sepia", "ocean", "system"];
+  const system =
+    typeof window.matchMedia === "function"
+      ? window.matchMedia("(prefers-color-scheme: dark)")
+      : null;
+  let preference = "paper";
 
   try {
     const saved = localStorage.getItem(key);
@@ -24,10 +26,13 @@
   }
 
   function apply() {
-    document.documentElement.dataset.theme = preference === 'system'
-      ? (system?.matches ? 'midnight' : 'paper')
-      : preference;
-    const picker = document.getElementById('theme-select');
+    document.documentElement.dataset.theme =
+      preference === "system"
+        ? system?.matches
+          ? "midnight"
+          : "paper"
+        : preference;
+    const picker = document.getElementById("theme-select");
     if (picker) {
       picker.value = preference;
     }
@@ -48,24 +53,24 @@
   }
 
   function bind() {
-    const picker = document.getElementById('theme-select');
+    const picker = document.getElementById("theme-select");
     if (!picker) {
       return;
     }
     picker.value = preference;
-    picker.addEventListener('change', () => select(picker.value));
+    picker.addEventListener("change", () => select(picker.value));
   }
 
   apply();
 
   if (system?.addEventListener) {
-    system.addEventListener('change', apply);
+    system.addEventListener("change", apply);
   } else if (system?.addListener) {
     system.addListener(apply);
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bind, { once: true });
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", bind, { once: true });
   } else {
     bind();
   }

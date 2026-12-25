@@ -3,106 +3,149 @@
 // Windows libcurl DLL Discovery, Selection & Verification Test Suite
 // =============================================================================
 
-// Real curl DLL discovery, selection and verified pins; no external network in fixtures.
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const { spawn, spawnSync } = require('node:child_process');
-const { once } = require('node:events');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
+// Real curl DLL discovery, selection and verified pins; no external network in
+// fixtures.
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { spawn, spawnSync } = require("node:child_process");
+const { once } = require("node:events");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 
-const root = path.resolve(__dirname, '..');
-const app = path.join(root, 'app.lua');
+const root = path.resolve(__dirname, "..");
+const app = path.join(root, "app.lua");
 
-test('Windows curl candidates can be selected, pinned and repaired', {
-  skip: process.platform !== 'win32'
-}, async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dict-curl-'));
-  const config = path.join(dir, 'settings', 'config.json');
-  const run = (flags, input, setup, environment = {}) => spawnSync(
-    'luajit',
-    [...(setup ? ['-e', setup] : []), app, '--config', config, ...flags],
-    {
-      encoding: 'utf8',
-      input,
-      timeout: 10000,
-      env: { ...process.env, WORDBOOK_CURL_DLL: '', WORDBOOK_SQLITE3: '', ...environment }
-    }
-  );
+test(
+  "Windows curl candidates can be selected, pinned and repaired",
+  {
+    skip: process.platform !== "win32",
+  },
+  async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dict-curl-"));
+    const config = path.join(dir, "settings", "config.json");
+    const run = (flags, input, setup, environment = {}) =>
+      spawnSync(
+        "luajit",
+        [...(setup ? ["-e", setup] : []), app, "--config", config, ...flags],
+        {
+          encoding: "utf8",
+          input,
+          timeout: 10000,
+          env: {
+            ...process.env,
+            WORDBOOK_CURL_DLL: "",
+            WORDBOOK_SQLITE3: "",
+            ...environment,
+          },
+        },
+      );
 
-  let child;
-  try {
-    let result = run(['--curl-list'], undefined, `local ffi = require('ffi')
+    let child;
+    try {
+      let result = run(
+        ["--curl-list"],
+        undefined,
+        `local ffi = require('ffi')
         local original = ffi.load
         ffi.load = function(name, ...)
             if name:lower():find('curl', 1, true) or name:find('sqlite3', 1, true) then
                 error('Listing must not load native database/network libraries')
             end
             return original(name, ...)
-        end`);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
+        end`,
+      );
+      assert.equal(result.status, 0, result.stdout + result.stderr);
 
-    const candidates = [...result.stdout.matchAll(/(\d+)\. (.+(?:libcurl(?:-4)?|curl)\.dll) \[/g)];
-    assert.ok(candidates.length >= 2, result.stdout);
+      const candidates = [
+        ...result.stdout.matchAll(
+          /(\d+)\. (.+(?:libcurl(?:-4)?|curl)\.dll) \[/g,
+        ),
+      ];
+      assert.ok(candidates.length >= 2, result.stdout);
 
-    // Pick a candidate that matches the active LuaJIT architecture
-    const lines = result.stdout.split(/\r?\n/);
-    const candidate = candidates.find(m => (
-      !lines.some(line => line.includes(m[2]) && line.includes('Architecture does not match'))
-      && m[2].endsWith('/libcurl.dll')
-    )) || candidates[candidates.length - 1];
+      // Pick a candidate that matches the active LuaJIT architecture
+      const lines = result.stdout.split(/\r?\n/);
+      const candidate =
+        candidates.find(
+          (m) =>
+            !lines.some(
+              (line) =>
+                line.includes(m[2]) &&
+                line.includes("Architecture does not match"),
+            ) && m[2].endsWith("/libcurl.dll"),
+        ) || candidates[candidates.length - 1];
 
-    fs.mkdirSync(path.dirname(config));
-    const existing = { custom: { value: 42 }, curl_dll: 'missing.dll' };
-    fs.writeFileSync(config, JSON.stringify(existing));
+      fs.mkdirSync(path.dirname(config));
+      const existing = { custom: { value: 42 }, curl_dll: "missing.dll" };
+      fs.writeFileSync(config, JSON.stringify(existing));
 
-    result = run(['--curl-select', '--tls-revoke-best-effort', '--proxy', 'auto'], candidate[1] + '\n');
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.match(result.stdout, /selected \(HTTPS/);
-    assert.match(result.stdout, /Configuration saved and verified:/);
-    assert.doesNotMatch(result.stdout, /Wordbook: http|SQLite .* selected/);
+      result = run(
+        ["--curl-select", "--tls-revoke-best-effort", "--proxy", "auto"],
+        candidate[1] + "\n",
+      );
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.match(result.stdout, /selected \(HTTPS/);
+      assert.match(result.stdout, /Configuration saved and verified:/);
+      assert.doesNotMatch(result.stdout, /Wordbook: http|SQLite .* selected/);
 
-    const saved = JSON.parse(fs.readFileSync(config));
-    assert.deepEqual(saved, {
-      ...existing,
-      curl_dll: candidate[2],
-      tls_revoke_best_effort: true,
-      proxy: 'auto',
-      http_client: 'curl'
-    });
+      const saved = JSON.parse(fs.readFileSync(config));
+      assert.deepEqual(saved, {
+        ...existing,
+        curl_dll: candidate[2],
+        tls_revoke_best_effort: true,
+        proxy: "auto",
+        http_client: "curl",
+      });
 
-    const invalidAttempts = [
-      [['--curl-select'], /Invalid curl selection/],
-      [['--curl-select', '--curl-dll', path.join(dir, 'missing.dll')], /missing or unreadable/],
-      [['--curl-select', '--curl-dll', path.join(process.env.SystemRoot, 'System32', 'kernel32.dll')], /missing curl_/]
-    ];
-    for (const [flags, pattern] of invalidAttempts) {
-      result = run(flags, '99999\n');
-      assert.equal(result.status, 1, result.stdout);
-      assert.match(result.stderr, pattern);
-      assert.deepEqual(JSON.parse(fs.readFileSync(config)), saved);
-    }
+      const invalidAttempts = [
+        [["--curl-select"], /Invalid curl selection/],
+        [
+          ["--curl-select", "--curl-dll", path.join(dir, "missing.dll")],
+          /missing or unreadable/,
+        ],
+        [
+          [
+            "--curl-select",
+            "--curl-dll",
+            path.join(process.env.SystemRoot, "System32", "kernel32.dll"),
+          ],
+          /missing curl_/,
+        ],
+      ];
+      for (const [flags, pattern] of invalidAttempts) {
+        result = run(flags, "99999\n");
+        assert.equal(result.status, 1, result.stdout);
+        assert.match(result.stderr, pattern);
+        assert.deepEqual(JSON.parse(fs.readFileSync(config)), saved);
+      }
 
-    result = run(
-      ['--curl-select', '--curl-dll', saved.curl_dll],
-      undefined,
-      undefined,
-      { WORDBOOK_CURL_DLL: path.join(dir, 'missing.dll') }
-    );
-    assert.equal(result.status, 0, result.stderr);
+      result = run(
+        ["--curl-select", "--curl-dll", saved.curl_dll],
+        undefined,
+        undefined,
+        { WORDBOOK_CURL_DLL: path.join(dir, "missing.dll") },
+      );
+      assert.equal(result.status, 0, result.stderr);
 
-    result = run(
-      ['--http-client', 'curl', '--db', path.join(dir, 'unused.db'), '--dict-db', 'none'],
-      undefined,
-      undefined,
-      { WORDBOOK_CURL_DLL: path.join(dir, 'missing.dll') }
-    );
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /missing or unreadable/);
-    assert.ok(!fs.existsSync(path.join(dir, 'unused.db')));
+      result = run(
+        [
+          "--http-client",
+          "curl",
+          "--db",
+          path.join(dir, "unused.db"),
+          "--dict-db",
+          "none",
+        ],
+        undefined,
+        undefined,
+        { WORDBOOK_CURL_DLL: path.join(dir, "missing.dll") },
+      );
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /missing or unreadable/);
+      assert.ok(!fs.existsSync(path.join(dir, "unused.db")));
 
-    const setup = `package.path = ${JSON.stringify(root.replaceAll('\\', '/') + '/?.lua;')} .. package.path
+      const setup = `package.path = ${JSON.stringify(root.replaceAll("\\", "/") + "/?.lua;")} .. package.path
         local ffi = require('ffi')
         local original = ffi.load
         ffi.load = function(name, ...)
@@ -112,77 +155,109 @@ test('Windows curl candidates can be selected, pinned and repaired', {
             return original(name, ...)
         end`;
 
-    child = spawn('luajit', [
-      '-e', setup,
-      app,
-      '--config', config,
-      '--db', path.join(dir, 'words.db'),
-      '--dict-db', 'none',
-      '--port', '0',
-      '--http-client', 'curl'
-    ], { env: { ...process.env, WORDBOOK_CURL_DLL: '' } });
+      child = spawn(
+        "luajit",
+        [
+          "-e",
+          setup,
+          app,
+          "--config",
+          config,
+          "--db",
+          path.join(dir, "words.db"),
+          "--dict-db",
+          "none",
+          "--port",
+          "0",
+          "--http-client",
+          "curl",
+        ],
+        { env: { ...process.env, WORDBOOK_CURL_DLL: "" } },
+      );
 
-    let logs = '';
-    child.stderr.on('data', b => { logs += b; });
-    const url = await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(logs)), 5000);
-      child.on('error', e => {
-        clearTimeout(timer);
-        reject(e);
-      });
-      child.on('exit', code => {
-        clearTimeout(timer);
-        reject(new Error('Exited ' + code + ': ' + logs));
-      });
-      child.stdout.on('data', b => {
+      let logs = "";
+      child.stderr.on("data", (b) => {
         logs += b;
-        const match = logs.match(/Wordbook: (http:\/\/127\.0\.0\.1:\d+)/);
-        if (match) {
-          clearTimeout(timer);
-          resolve(match[1]);
-        }
       });
-    });
+      const url = await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error(logs)), 5000);
+        child.on("error", (e) => {
+          clearTimeout(timer);
+          reject(e);
+        });
+        child.on("exit", (code) => {
+          clearTimeout(timer);
+          reject(new Error("Exited " + code + ": " + logs));
+        });
+        child.stdout.on("data", (b) => {
+          logs += b;
+          const match = logs.match(/Wordbook: (http:\/\/127\.0\.0\.1:\d+)/);
+          if (match) {
+            clearTimeout(timer);
+            resolve(match[1]);
+          }
+        });
+      });
 
-    assert.ok(logs.includes(saved.curl_dll));
-    assert.match(logs, /TLS revocation: (best effort|best-effort setting inactive)/);
-    assert.equal((await fetch(url + '/api/stats')).status, 200);
-    assert.doesNotMatch(logs, /Unpinned curl loading forbidden/);
+      assert.ok(logs.includes(saved.curl_dll));
+      assert.match(
+        logs,
+        /TLS revocation: (best effort|best-effort setting inactive)/,
+      );
+      assert.equal((await fetch(url + "/api/stats")).status, 200);
+      assert.doesNotMatch(logs, /Unpinned curl loading forbidden/);
 
-    const exited = once(child, 'exit');
-    child.kill();
-    await exited;
-
-    result = run(['--curl-select', '--curl-dll', saved.curl_dll, '--tls-revoke-strict', '--proxy', 'none']);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(JSON.parse(fs.readFileSync(config)).tls_revoke_best_effort, false);
-    assert.equal(JSON.parse(fs.readFileSync(config)).proxy, 'none');
-    assert.match(result.stdout, /HTTP proxy: direct/);
-    assert.match(result.stdout, /TLS revocation: backend defaults/);
-
-    fs.unlinkSync(config);
-    fs.rmdirSync(path.dirname(config));
-    result = run(['--curl-select', '--curl-dll', saved.curl_dll]);
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(JSON.parse(fs.readFileSync(config)).curl_dll, saved.curl_dll);
-  } finally {
-    if (child && child.exitCode === null && child.signalCode === null) {
-      const exited = once(child, 'exit');
+      const exited = once(child, "exit");
       child.kill();
       await exited;
-    }
-    fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
 
-test('Curl rejects a DLL without HTTPS and preserves detailed request errors', {
-  skip: process.platform !== 'win32'
-}, () => {
-  const script = `package.path = ${JSON.stringify(root.replaceAll('\\', '/') + '/?.lua;')} .. package.path
+      result = run([
+        "--curl-select",
+        "--curl-dll",
+        saved.curl_dll,
+        "--tls-revoke-strict",
+        "--proxy",
+        "none",
+      ]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(
+        JSON.parse(fs.readFileSync(config)).tls_revoke_best_effort,
+        false,
+      );
+      assert.equal(JSON.parse(fs.readFileSync(config)).proxy, "none");
+      assert.match(result.stdout, /HTTP proxy: direct/);
+      assert.match(result.stdout, /TLS revocation: backend defaults/);
+
+      fs.unlinkSync(config);
+      fs.rmdirSync(path.dirname(config));
+      result = run(["--curl-select", "--curl-dll", saved.curl_dll]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(
+        JSON.parse(fs.readFileSync(config)).curl_dll,
+        saved.curl_dll,
+      );
+    } finally {
+      if (child && child.exitCode === null && child.signalCode === null) {
+        const exited = once(child, "exit");
+        child.kill();
+        await exited;
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "Curl rejects a DLL without HTTPS and preserves detailed request errors",
+  {
+    skip: process.platform !== "win32",
+  },
+  () => {
+    const script = `package.path = ${JSON.stringify(root.replaceAll("\\", "/") + "/?.lua;")} .. package.path
       local ffi = require('ffi')
       local loader = require('curl_loader')
-      local root_parent = ${JSON.stringify(root.replaceAll('\\', '/') + '/..')}
-      local root_dir = ${JSON.stringify(root.replaceAll('\\', '/'))}
+      local root_parent = ${JSON.stringify(root.replaceAll("\\", "/") + "/..")}
+      local root_dir = ${JSON.stringify(root.replaceAll("\\", "/"))}
       local candidates = loader.discover(root_parent, root_dir)
       local library, info
       for _, c in ipairs(candidates) do
@@ -235,13 +310,20 @@ test('Curl rejects a DLL without HTTPS and preserves detailed request errors', {
       assert(message:find('https://example.invalid/', 1, true))
       print('HTTPS validation and detailed errors verified')`;
 
-  const result = spawnSync('luajit', ['-e', script], { encoding: 'utf8', timeout: 10000 });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /HTTPS validation and detailed errors verified/);
-});
+    const result = spawnSync("luajit", ["-e", script], {
+      encoding: "utf8",
+      timeout: 10000,
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(
+      result.stdout,
+      /HTTPS validation and detailed errors verified/,
+    );
+  },
+);
 
-test('Best-effort revocation keeps TLS verification and fails revoked certificates', () => {
-  const script = `package.path = ${JSON.stringify(root.replaceAll('\\', '/') + '/?.lua;')} .. package.path
+test("Best-effort revocation keeps TLS verification and fails revoked certificates", () => {
+  const script = `package.path = ${JSON.stringify(root.replaceAll("\\", "/") + "/?.lua;")} .. package.path
       local ffi = require('ffi')
       local net = require('net')
       local options
@@ -295,7 +377,10 @@ test('Best-effort revocation keeps TLS verification and fails revoked certificat
       assert(not ok and err:find('7.70 or newer', 1, true))
       print('Strict defaults, best effort, certificate errors and backend/version checks verified')`;
 
-  const result = spawnSync('luajit', ['-e', script], { encoding: 'utf8', timeout: 5000 });
+  const result = spawnSync("luajit", ["-e", script], {
+    encoding: "utf8",
+    timeout: 5000,
+  });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /Strict defaults, best effort/);
 });

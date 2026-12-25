@@ -3,29 +3,31 @@
 // Frontend UI Event Handlers, Navigation & State Machine Test Suite
 // =============================================================================
 
-// Execute the real browser event handlers with controlled DOM and API responses.
-const assert = require('node:assert/strict');
-const { test } = require('node:test');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+// Execute the real browser event handlers with controlled DOM and API
+// responses.
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const fs = require("node:fs");
+const path = require("node:path");
+const vm = require("node:vm");
 
 // -----------------------------------------------------------------------------
 // Minimal DOM Mock Implementation
 // -----------------------------------------------------------------------------
 
 class Node {
-  constructor(tag = 'div') {
+  constructor(tag = "div") {
     this.tagName = tag.toUpperCase();
-    this.textContent = '';
-    this.value = '';
+    this.textContent = "";
+    this.value = "";
     this.hidden = false;
     this.children = [];
     this.dataset = {};
     this.handlers = {};
     const classes = new Set();
     this.classList = {
-      toggle: (name, enabled) => (enabled ? classes.add(name) : classes.delete(name))
+      toggle: (name, enabled) =>
+        enabled ? classes.add(name) : classes.delete(name),
     };
   }
 
@@ -60,19 +62,24 @@ class Node {
   scrollIntoView() {}
 
   querySelectorAll(selector) {
-    const matches = node => selector.split(',').some(part => part.startsWith('.')
-      ? (node.className || '').split(' ').includes(part.slice(1))
-      : node.tagName.toLowerCase() === part);
-    return this.children.flatMap(node => [
+    const matches = (node) =>
+      selector
+        .split(",")
+        .some((part) =>
+          part.startsWith(".")
+            ? (node.className || "").split(" ").includes(part.slice(1))
+            : node.tagName.toLowerCase() === part,
+        );
+    return this.children.flatMap((node) => [
       ...(matches(node) ? [node] : []),
-      ...node.querySelectorAll(selector)
+      ...node.querySelectorAll(selector),
     ]);
   }
 }
 
 function harness() {
   const nodes = new Map();
-  const get = id => {
+  const get = (id) => {
     if (!nodes.has(id)) {
       nodes.set(id, new Node());
     }
@@ -86,37 +93,48 @@ function harness() {
     setTimeout,
     clearTimeout,
     document: {
-      activeElement: { tagName: 'BODY' },
+      activeElement: { tagName: "BODY" },
       getElementById: get,
-      createElement: tag => new Node(tag),
-      createDocumentFragment: () => new Node('fragment'),
+      createElement: (tag) => new Node(tag),
+      createDocumentFragment: () => new Node("fragment"),
       querySelectorAll: () => [],
-      querySelector: selector => (selector === '.review-actions'
-        ? get('review-card').querySelectorAll('.review-actions')[0] || null
-        : { value: 'all' }),
+      querySelector: (selector) =>
+        selector === ".review-actions"
+          ? get("review-card").querySelectorAll(".review-actions")[0] || null
+          : { value: "all" },
       addEventListener: (name, handler) => {
-        handlers['document:' + name] = handler;
-      }
+        handlers["document:" + name] = handler;
+      },
     },
     window: {
       addEventListener: (name, handler) => {
         handlers[name] = handler;
-      }
+      },
     },
     localStorage: {
       getItem: () => null,
-      setItem() {}
-    }
+      setItem() {},
+    },
   };
   vm.createContext(context);
-  const source = fs.readFileSync(path.join(__dirname, '..', 'static', 'app.js'), 'utf8');
-  // Skip startup network traffic, retaining all functions and actual event listeners.
-  vm.runInContext(source.slice(0, source.indexOf('Promise.all([loadDaily(), refreshCounts()])')), context);
+  const source = fs.readFileSync(
+    path.join(__dirname, "..", "static", "app.js"),
+    "utf8",
+  );
+  // Skip startup network traffic, retaining all functions and actual event
+  // listeners.
+  vm.runInContext(
+    source.slice(
+      0,
+      source.indexOf("Promise.all([loadDaily(), refreshCounts()])"),
+    ),
+    context,
+  );
   context.refreshCounts = async () => {};
-  const state = vm.runInContext('state', context);
+  const state = vm.runInContext("state", context);
   const key = (keyName, input = false) => {
     const event = { key: keyName, preventDefault() {} };
-    (input ? get('query').handlers.keydown : handlers.keydown)(event);
+    (input ? get("query").handlers.keydown : handlers.keydown)(event);
   };
   return { context, state, get, key };
 }
@@ -130,22 +148,26 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-const card = (id, collection = 'web') => ({
+const card = (id, collection = "web") => ({
   id,
   collection,
-  source: 'local',
-  word: 'word-' + id,
-  entry: { definitions: ['Meaning ' + id], examples: [] },
-  note: ''
+  source: "local",
+  word: "word-" + id,
+  entry: { definitions: ["Meaning " + id], examples: [] },
+  note: "",
 });
 
 // -----------------------------------------------------------------------------
 // Interactive Editing & Review Tests
 // -----------------------------------------------------------------------------
 
-test('personal meaning editor saves separately and review reveals it before provider text', async () => {
+test("personal meaning editor saves separately and review reveals it before provider text", async () => {
   const { context, state, get, key } = harness();
-  const word = { ...card(7), study_meaning: 'My meaning 学习', note: 'Mnemonic' };
+  const word = {
+    ...card(7),
+    study_meaning: "My meaning 学习",
+    note: "Mnemonic",
+  };
   const mutations = [];
   context.api = async (route, payload) => {
     mutations.push({ route, payload });
@@ -153,43 +175,54 @@ test('personal meaning editor saves separately and review reveals it before prov
   };
 
   const form = context.meaningForm(word);
-  const input = form.querySelectorAll('textarea')[0];
-  assert.equal(input.value, 'My meaning 学习');
-  input.value = '<script>literal own meaning</script>';
+  const input = form.querySelectorAll("textarea")[0];
+  assert.equal(input.value, "My meaning 学习");
+  input.value = "<script>literal own meaning</script>";
   await form.handlers.submit({ preventDefault() {} });
-  assert.equal(mutations[0].route, '/api/meaning');
+  assert.equal(mutations[0].route, "/api/meaning");
   assert.equal(mutations[0].payload.meaning, input.value);
-  assert.equal(word.entry.definitions[0], 'Meaning 7');
-  assert.equal(word.note, 'Mnemonic');
+  assert.equal(word.entry.definitions[0], "Meaning 7");
+  assert.equal(word.note, "Mnemonic");
 
-  state.view = 'review';
+  state.view = "review";
   state.queue = [word];
   state.total = 1;
   context.renderReview();
-  assert.equal(get('review-card').querySelectorAll('.personal-meaning').length, 0);
+  assert.equal(
+    get("review-card").querySelectorAll(".personal-meaning").length,
+    0,
+  );
 
-  key(' ');
-  assert.equal(get('review-card').querySelectorAll('.personal-meaning')[0].textContent, input.value);
+  key(" ");
+  assert.equal(
+    get("review-card").querySelectorAll(".personal-meaning")[0].textContent,
+    input.value,
+  );
 
-  input.value = '';
-  state.view = 'words';
+  input.value = "";
+  state.view = "words";
   await form.handlers.submit({ preventDefault() {} });
-  assert.equal(word.study_meaning, '');
+  assert.equal(word.study_meaning, "");
 
   state.queue = [{ ...card(8), entry: null }];
   state.revealed = true;
   context.renderReview();
-  const add = get('review-card').querySelectorAll('button').find(node => node.textContent === 'Add your meaning');
+  const add = get("review-card")
+    .querySelectorAll("button")
+    .find((node) => node.textContent === "Add your meaning");
   add.handlers.click();
-  assert.equal(get('review-card').querySelectorAll('.meaning-form').length, 1);
+  assert.equal(get("review-card").querySelectorAll(".meaning-form").length, 1);
 });
 
-test('example editor saves literal text, handles errors, and hides the sentence before review reveal', async () => {
+test("example editor saves literal text, handles errors, and hides the sentence before review reveal", async () => {
   const { context, state, get, key } = harness();
   const word = {
     ...card(9),
-    study_example: 'My sentence 学习',
-    entry: { definitions: ['Meaning'], examples: [{ en: 'Provider example', zh: '翻译' }] }
+    study_example: "My sentence 学习",
+    entry: {
+      definitions: ["Meaning"],
+      examples: [{ en: "Provider example", zh: "翻译" }],
+    },
   };
   const mutations = [];
   context.api = async (route, payload) => {
@@ -198,72 +231,84 @@ test('example editor saves literal text, handles errors, and hides the sentence 
   };
 
   const result = context.buildResultCard(word);
-  const form = result.querySelectorAll('.example-form')[0];
-  const input = form.querySelectorAll('textarea')[0];
-  assert.equal(input.value, 'My sentence 学习');
-  input.value = '<script>literal sentence</script>';
+  const form = result.querySelectorAll(".example-form")[0];
+  const input = form.querySelectorAll("textarea")[0];
+  assert.equal(input.value, "My sentence 学习");
+  input.value = "<script>literal sentence</script>";
   await form.handlers.submit({ preventDefault() {} });
-  assert.equal(mutations[0].route, '/api/example');
+  assert.equal(mutations[0].route, "/api/example");
   assert.equal(mutations[0].payload.example, input.value);
-  assert.equal(word.entry.examples[0].en, 'Provider example');
+  assert.equal(word.entry.examples[0].en, "Provider example");
 
-  state.view = 'review';
+  state.view = "review";
   state.queue = [word];
   state.total = 1;
   context.renderReview();
-  assert.equal(get('review-card').querySelectorAll('.personal-example').length, 0);
+  assert.equal(
+    get("review-card").querySelectorAll(".personal-example").length,
+    0,
+  );
 
-  key(' ');
-  assert.equal(get('review-card').querySelectorAll('.personal-example')[0].textContent, input.value);
+  key(" ");
+  assert.equal(
+    get("review-card").querySelectorAll(".personal-example")[0].textContent,
+    input.value,
+  );
 
   state.words = [word];
   context.renderWords();
-  assert.equal(get('word-list').querySelectorAll('.personal-example')[0].textContent, input.value);
+  assert.equal(
+    get("word-list").querySelectorAll(".personal-example")[0].textContent,
+    input.value,
+  );
 
-  const edit = get('word-list').querySelectorAll('button').find(node => node.textContent === 'Edit example');
-  const editor = get('word-list').querySelectorAll('.example-form')[0];
+  const edit = get("word-list")
+    .querySelectorAll("button")
+    .find((node) => node.textContent === "Edit example");
+  const editor = get("word-list").querySelectorAll(".example-form")[0];
   assert.equal(editor.hidden, true);
   edit.handlers.click();
   assert.equal(editor.hidden, false);
 
   context.api = async () => {
-    throw new Error('Save failed');
+    throw new Error("Save failed");
   };
   const previous = word.study_example;
-  input.value = 'Failed edit';
+  input.value = "Failed edit";
   await form.handlers.submit({ preventDefault() {} });
   assert.equal(word.study_example, previous);
-  assert.equal(form.querySelectorAll('button')[0].disabled, false);
-  assert.equal(form.querySelectorAll('span').at(-1).textContent, 'Save failed');
+  assert.equal(form.querySelectorAll("button")[0].disabled, false);
+  assert.equal(form.querySelectorAll("span").at(-1).textContent, "Save failed");
 
   const pending = deferred();
   context.api = async () => pending.promise;
-  input.value = 'Submitted sentence';
+  input.value = "Submitted sentence";
   const saving = form.handlers.submit({ preventDefault() {} });
-  input.value = 'Later unsaved sentence';
+  input.value = "Later unsaved sentence";
   pending.resolve({ saved: true });
   await saving;
-  assert.equal(word.study_example, 'Submitted sentence');
-  assert.match(form.querySelectorAll('span').at(-1).textContent, /latest edits/);
+  assert.equal(word.study_example, "Submitted sentence");
+  assert.match(
+    form.querySelectorAll("span").at(-1).textContent,
+    /latest edits/,
+  );
 
   state.restoring = true;
   context.api = async () => {
-    throw new Error('Restore should block example writes');
+    throw new Error("Restore should block example writes");
   };
   await form.handlers.submit({ preventDefault() {} });
-  assert.equal(word.study_example, 'Submitted sentence');
+  assert.equal(word.study_example, "Submitted sentence");
 
   state.restoring = false;
-  state.view = 'words';
+  state.view = "words";
   context.api = async () => ({ saved: true });
-  input.value = '';
+  input.value = "";
   await form.handlers.submit({ preventDefault() {} });
-  assert.equal(word.study_example, '');
+  assert.equal(word.study_example, "");
 });
 
-test(
-  'statistics render empty and populated histories, ignore stale responses and allow navigation during lookups',
-  async () => {
+test("statistics render empty and populated histories, ignore stale responses and allow navigation during lookups", async () => {
   const { context, state, get } = harness();
   const empty = {
     saved_words: 0,
@@ -275,41 +320,44 @@ test(
     period_reviews: 0,
     difficult: [],
     days: Array.from({ length: 30 }, (_, index) => ({
-      date: `2026-09-${String(index + 1).padStart(2, '0')}`,
+      date: `2026-09-${String(index + 1).padStart(2, "0")}`,
       total: 0,
-      recalled: 0
-    }))
+      recalled: 0,
+    })),
   };
 
   context.renderStatistics(empty);
-  assert.equal(get('stats-summary').children.length, 5);
-  assert.equal(get('stats-summary').children[4].children[0].textContent, '—');
-  assert.equal(get('stats-activity').children.length, 30);
+  assert.equal(get("stats-summary").children.length, 5);
+  assert.equal(get("stats-summary").children[4].children[0].textContent, "—");
+  assert.equal(get("stats-activity").children.length, 30);
 
   const populated = {
     ...empty,
     recall_rate: 66.6,
-    difficult: [{ word: '<学习>', again: 2, total: 3 }]
+    difficult: [{ word: "<学习>", again: 2, total: 3 }],
   };
   context.renderStatistics(populated);
-  assert.equal(get('stats-summary').children[4].children[0].textContent, '67%');
-  assert.equal(get('stats-difficult').querySelectorAll('h2')[0].textContent, '<学习>');
+  assert.equal(get("stats-summary").children[4].children[0].textContent, "67%");
+  assert.equal(
+    get("stats-difficult").querySelectorAll("h2")[0].textContent,
+    "<学习>",
+  );
 
   const first = deferred();
   const second = deferred();
   let calls = 0;
-  context.api = async route => {
-    assert.equal(route, '/api/stats');
+  context.api = async (route) => {
+    assert.equal(route, "/api/stats");
     return (++calls === 1 ? first : second).promise;
   };
 
   state.busy = true;
-  const oldLoad = context.showView('stats');
-  assert.equal(state.view, 'stats');
-  assert.equal(get('stats-view').hidden, false);
+  const oldLoad = context.showView("stats");
+  assert.equal(state.view, "stats");
+  assert.equal(get("stats-view").hidden, false);
 
-  await context.showView('search');
-  const newLoad = context.showView('stats');
+  await context.showView("search");
+  const newLoad = context.showView("stats");
   second.resolve(populated);
   await newLoad;
   first.resolve(empty);
@@ -317,18 +365,18 @@ test(
   assert.equal(state.statistics.recall_rate, 66.6);
 
   context.api = async () => {
-    throw new Error('Statistics unavailable');
+    throw new Error("Statistics unavailable");
   };
-  await context.showView('stats');
-  assert.equal(get('app-message').textContent, 'Statistics unavailable');
+  await context.showView("stats");
+  assert.equal(get("app-message").textContent, "Statistics unavailable");
 });
 
-test('review loading blocks mouse and keyboard grading; new queue remains intact', async () => {
+test("review loading blocks mouse and keyboard grading; new queue remains intact", async () => {
   const { context, state, get, key } = harness();
   const due = deferred();
   const reviewed = [];
   context.api = async (route, payload) => {
-    if (route.startsWith('/api/session?')) {
+    if (route.startsWith("/api/session?")) {
       return due.promise;
     }
     reviewed.push(payload.id);
@@ -338,12 +386,12 @@ test('review loading blocks mouse and keyboard grading; new queue remains intact
   const old = card(1);
   state.queue = [old];
   state.revealed = true;
-  const entering = context.showView('review');
+  const entering = context.showView("review");
   assert.equal(state.reviewLoading, true);
-  assert.equal(get('review-card').querySelectorAll('button').length, 0);
+  assert.equal(get("review-card").querySelectorAll("button").length, 0);
 
   await context.gradeWord(old, true);
-  for (const token of [' ', 'ENTER', 'Enter', '1', '2', '3', '4']) {
+  for (const token of [" ", "ENTER", "Enter", "1", "2", "3", "4"]) {
     key(token);
   }
   assert.deepEqual(reviewed, []);
@@ -352,56 +400,66 @@ test('review loading blocks mouse and keyboard grading; new queue remains intact
   await entering;
   assert.equal(state.reviewLoading, false);
 
-  await context.gradeWord(old, true); // Detached old-card callback must also be ignored.
+  // Detached old-card callback must also be ignored.
+  await context.gradeWord(old, true);
   assert.deepEqual(reviewed, []);
 
-  key(' '); // Reveal through the real key handler.
+  key(" "); // Reveal through the real key handler.
   assert.equal(state.revealed, true);
 
-  key('2');
-  await new Promise(resolve => setImmediate(resolve));
+  key("2");
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(reviewed, [2]);
-  assert.deepEqual(Array.from(state.queue, word => word.id), [1]);
+  assert.deepEqual(
+    Array.from(state.queue, (word) => word.id),
+    [1],
+  );
   assert.equal(state.reviewed, 1);
 });
 
-test('grading removes by ID and collection even if the queue changes during the request', async () => {
+test("grading removes by ID and collection even if the queue changes during the request", async () => {
   const { context, state } = harness();
   const grade = deferred();
   context.api = () => grade.promise;
-  state.view = 'review';
-  const word = card(1, 'tui');
+  state.view = "review";
+  const word = card(1, "tui");
   state.queue = [word];
   const grading = context.gradeWord(word, true, 2);
-  state.queue = [card(1, 'web'), word, card(2)];
+  state.queue = [card(1, "web"), word, card(2)];
   grade.resolve({});
   await grading;
-  assert.deepEqual(Array.from(state.queue, item => [item.id, item.collection]), [[1, 'web'], [2, 'web']]);
+  assert.deepEqual(
+    Array.from(state.queue, (item) => [item.id, item.collection]),
+    [
+      [1, "web"],
+      [2, "web"],
+    ],
+  );
 });
 
-test('review load failure and leaving a pending review restore usable state', async () => {
+test("review load failure and leaving a pending review restore usable state", async () => {
   const { context, state, get } = harness();
   state.queue = [card(1)];
   context.api = async () => {
-    throw new Error('offline');
+    throw new Error("offline");
   };
-  await context.showView('review');
+  await context.showView("review");
   assert.equal(state.reviewLoading, false);
-  assert.equal(get('app-message').textContent, 'offline');
-  assert.equal(get('review-card').querySelectorAll('button').length, 1);
+  assert.equal(get("app-message").textContent, "offline");
+  assert.equal(get("review-card").querySelectorAll("button").length, 1);
 
   const due = deferred();
   context.api = () => due.promise;
-  const pending = context.showView('review');
-  await context.showView('search');
+  const pending = context.showView("review");
+  await context.showView("search");
   due.resolve({ words: [card(2)] });
   await pending;
-  assert.equal(state.view, 'search');
+  assert.equal(state.view, "search");
   assert.equal(state.reviewLoading, false);
   assert.equal(state.queue[0].id, 1);
 });
 
-test('suggestions ignore reversed responses, clears, Escape, errors and view changes', async () => {
+test("suggestions ignore reversed responses, clears, Escape, errors and view changes", async () => {
   const { context, state, get, key } = harness();
   const requests = [];
   context.api = () => {
@@ -410,83 +468,83 @@ test('suggestions ignore reversed responses, clears, Escape, errors and view cha
     return next.promise;
   };
 
-  get('query').value = 'a';
-  const first = context.fetchSuggestions('a');
-  get('query').value = 'ab';
-  const second = context.fetchSuggestions('ab');
-  requests[1].resolve({ suggestions: [{ word: 'about' }] });
+  get("query").value = "a";
+  const first = context.fetchSuggestions("a");
+  get("query").value = "ab";
+  const second = context.fetchSuggestions("ab");
+  requests[1].resolve({ suggestions: [{ word: "about" }] });
   await second;
-  requests[0].resolve({ suggestions: [{ word: 'apple' }] });
+  requests[0].resolve({ suggestions: [{ word: "apple" }] });
   await first;
-  assert.equal(state.suggestions[0].word, 'about');
+  assert.equal(state.suggestions[0].word, "about");
 
-  key('ArrowDown', true);
+  key("ArrowDown", true);
   assert.equal(state.suggestIndex, 0);
-  key('Escape', true);
-  assert.equal(get('search-suggest').hidden, true);
+  key("Escape", true);
+  assert.equal(get("search-suggest").hidden, true);
 
-  for (const action of ['clear', 'escape', 'view', 'input']) {
-    state.view = 'search';
-    get('query').value = 'old';
-    const pending = context.fetchSuggestions('old');
-    if (action === 'clear') {
-      get('query').value = '';
+  for (const action of ["clear", "escape", "view", "input"]) {
+    state.view = "search";
+    get("query").value = "old";
+    const pending = context.fetchSuggestions("old");
+    if (action === "clear") {
+      get("query").value = "";
       context.hideSuggestions();
     }
-    if (action === 'escape') {
-      key('Escape', true);
+    if (action === "escape") {
+      key("Escape", true);
     }
-    if (action === 'view') {
-      await context.showView('words');
+    if (action === "view") {
+      await context.showView("words");
     }
-    if (action === 'input') {
-      get('query').value = 'new';
-      get('query').handlers.input();
+    if (action === "input") {
+      get("query").value = "new";
+      get("query").handlers.input();
       context.hideSuggestions();
     }
-    requests.at(-1).resolve({ suggestions: [{ word: 'old' }] });
+    requests.at(-1).resolve({ suggestions: [{ word: "old" }] });
     await pending;
-    assert.equal(get('search-suggest').hidden, true, action);
+    assert.equal(get("search-suggest").hidden, true, action);
   }
 
-  state.view = 'search';
-  get('query').value = 'a';
-  const failed = context.fetchSuggestions('a');
-  get('query').value = 'ab';
-  const current = context.fetchSuggestions('ab');
-  requests.at(-1).resolve({ suggestions: [{ word: 'about' }] });
+  state.view = "search";
+  get("query").value = "a";
+  const failed = context.fetchSuggestions("a");
+  get("query").value = "ab";
+  const current = context.fetchSuggestions("ab");
+  requests.at(-1).resolve({ suggestions: [{ word: "about" }] });
   await current;
-  requests.at(-2).reject(new Error('old request failed'));
+  requests.at(-2).reject(new Error("old request failed"));
   await failed;
-  assert.equal(get('search-suggest').hidden, false);
-  assert.equal(state.suggestions[0].word, 'about');
+  assert.equal(get("search-suggest").hidden, false);
+  assert.equal(state.suggestions[0].word, "about");
 });
 
-test('provider playback uses allowed HTTPS media and retains speech fallback', async () => {
+test("provider playback uses allowed HTTPS media and retains speech fallback", async () => {
   const { context } = harness();
   for (const url of [
-    'https://audio.dict.cn/a.mp3',
-    'https://dict.youdao.com/dictvoice?audio=hello',
-    'http://res.iciba.com/a.mp3',
-    'https://tts.iciba.com/a.mp3'
+    "https://audio.dict.cn/a.mp3",
+    "https://dict.youdao.com/dictvoice?audio=hello",
+    "http://res.iciba.com/a.mp3",
+    "https://tts.iciba.com/a.mp3",
   ]) {
-    assert.ok(context.providerAudioUrl(url).startsWith('https://'));
+    assert.ok(context.providerAudioUrl(url).startsWith("https://"));
   }
   for (const url of [
-    'javascript:alert(1)',
-    'https://evil.example/a.mp3',
-    'https://iciba.com.evil.example/a.mp3',
-    'https://user:pass@audio.dict.cn/a.mp3',
-    'https://audio.dict.cn:8443/a.mp3',
-    '/local.mp3',
-    null
+    "javascript:alert(1)",
+    "https://evil.example/a.mp3",
+    "https://iciba.com.evil.example/a.mp3",
+    "https://user:pass@audio.dict.cn/a.mp3",
+    "https://audio.dict.cn:8443/a.mp3",
+    "/local.mp3",
+    null,
   ]) {
     assert.equal(context.providerAudioUrl(url), null);
   }
 
   const audio = [];
   const spoken = [];
-  context.pronounceWord = text => spoken.push(text);
+  context.pronounceWord = (text) => spoken.push(text);
   context.Audio = class {
     constructor(url) {
       audio.push(url);
@@ -496,42 +554,45 @@ test('provider playback uses allowed HTTPS media and retains speech fallback', a
     }
   };
 
-  context.playProverbAudio('http://res.iciba.com/a.mp3', 'hello');
+  context.playProverbAudio("http://res.iciba.com/a.mp3", "hello");
   await Promise.resolve();
-  assert.deepEqual(audio, ['https://res.iciba.com/a.mp3']);
+  assert.deepEqual(audio, ["https://res.iciba.com/a.mp3"]);
   assert.deepEqual(spoken, []);
 
   context.Audio = class {
     play() {
-      return Promise.reject(new Error('unavailable'));
+      return Promise.reject(new Error("unavailable"));
     }
   };
-  context.playProverbAudio('https://audio.dict.cn/a.mp3', 'fallback');
+  context.playProverbAudio("https://audio.dict.cn/a.mp3", "fallback");
   await Promise.resolve();
-  context.playProverbAudio('https://evil.example/a.mp3', 'blocked');
-  assert.deepEqual(spoken, ['fallback', 'blocked']);
+  context.playProverbAudio("https://evil.example/a.mp3", "blocked");
+  assert.deepEqual(spoken, ["fallback", "blocked"]);
 });
 
-test('review renderers handle empty, web, shared, Unicode and long notes', () => {
+test("review renderers handle empty, web, shared, Unicode and long notes", () => {
   const { context, state, get } = harness();
   context.renderReview();
-  assert.ok(get('review-card').children.length);
+  assert.ok(get("review-card").children.length);
 
-  for (const collection of ['web', 'tui']) {
+  for (const collection of ["web", "tui"]) {
     const word = card(1, collection);
-    word.note = '学习 <script>text</script> '.repeat(100);
+    word.note = "学习 <script>text</script> ".repeat(100);
     state.queue = [word];
     state.total = 1;
     state.revealed = false;
     context.renderReview();
-    assert.equal(get('review-card').querySelectorAll('button').length, 1);
+    assert.equal(get("review-card").querySelectorAll("button").length, 1);
     state.revealed = true;
     context.renderReview();
-    assert.equal(get('review-card').querySelectorAll('button').length, collection === 'tui' ? 4 : 2);
+    assert.equal(
+      get("review-card").querySelectorAll("button").length,
+      collection === "tui" ? 4 : 2,
+    );
   }
 });
 
-test('All dictionaries keeps Iciba first when results finish out of order or fail', async () => {
+test("All dictionaries keeps Iciba first when results finish out of order or fail", async () => {
   for (const failure of [false, true]) {
     const { context, get } = harness();
     const requests = new Map();
@@ -541,47 +602,59 @@ test('All dictionaries keeps Iciba first when results finish out of order or fai
       return pending.promise;
     };
 
-    const searching = context.searchAll('hello');
-    assert.equal([...requests.keys()][0], 'local');
-    const names = () => get('result').children.map(row => row.querySelectorAll('.source-tag')[0].textContent);
-    const expected = ['Iciba · 词霸', 'Local dictionary', 'dict.cn · 海词', 'Youdao · 有道'];
+    const searching = context.searchAll("hello");
+    assert.equal([...requests.keys()][0], "local");
+    const names = () =>
+      get("result").children.map(
+        (row) => row.querySelectorAll(".source-tag")[0].textContent,
+      );
+    const expected = [
+      "Iciba · 词霸",
+      "Local dictionary",
+      "dict.cn · 海词",
+      "Youdao · 有道",
+    ];
     assert.deepEqual(names(), expected);
 
-    for (const source of ['youdao', 'local', 'dict.cn', 'iciba']) {
-      if (source === 'iciba' && failure) {
-        requests.get(source).reject(new Error('unavailable'));
+    for (const source of ["youdao", "local", "dict.cn", "iciba"]) {
+      if (source === "iciba" && failure) {
+        requests.get(source).reject(new Error("unavailable"));
       } else {
-        requests.get(source).resolve({ word: 'hello', source, entry: { definitions: ['Meaning'] } });
+        requests.get(source).resolve({
+          word: "hello",
+          source,
+          entry: { definitions: ["Meaning"] },
+        });
       }
-      await new Promise(resolve => setImmediate(resolve));
+      await new Promise((resolve) => setImmediate(resolve));
       assert.deepEqual(names(), expected);
     }
     await searching;
   }
 });
 
-test('organization filters and editors retain word identity and safely render labels', async () => {
+test("organization filters and editors retain word identity and safely render labels", async () => {
   const { context, state, get } = harness();
-  state.view = 'words';
+  state.view = "words";
   state.words = [
-    { ...card(1, 'tui'), folder: 'Books', tags: ['Travel', '<tag>'] },
-    { ...card(2), folder: 'Work', tags: ['verbs'] }
+    { ...card(1, "tui"), folder: "Books", tags: ["Travel", "<tag>"] },
+    { ...card(2), folder: "Work", tags: ["verbs"] },
   ];
 
   context.refreshOrganizationFilters();
-  assert.equal(get('word-folder').children.length, 3);
-  get('word-folder').value = 'books';
+  assert.equal(get("word-folder").children.length, 3);
+  get("word-folder").value = "books";
   context.refreshOrganizationFilters();
-  assert.equal(get('word-folder').value, 'Books');
+  assert.equal(get("word-folder").value, "Books");
 
-  get('word-tag').value = 'travel';
+  get("word-tag").value = "travel";
   context.renderWords();
-  assert.equal(get('word-list').children.length, 1);
+  assert.equal(get("word-list").children.length, 1);
 
   const editor = context.organizationForm(state.words[0]);
-  const inputs = editor.querySelectorAll('input');
-  inputs[0].value = 'Exam';
-  inputs[1].value = 'verbs, 学习';
+  const inputs = editor.querySelectorAll("input");
+  inputs[0].value = "Exam";
+  inputs[1].value = "verbs, 学习";
 
   let saved;
   context.api = async (route, payload) => {
@@ -589,66 +662,72 @@ test('organization filters and editors retain word identity and safely render la
     return { saved: true };
   };
   await editor.handlers.submit({ preventDefault() {} });
-  assert.equal(saved.route, '/api/organize');
+  assert.equal(saved.route, "/api/organize");
   assert.equal(saved.payload.id, 1);
-  assert.equal(saved.payload.collection, 'tui');
-  assert.equal(saved.payload.folder, 'Exam');
-  assert.deepEqual(Array.from(saved.payload.tags), ['verbs', '学习']);
+  assert.equal(saved.payload.collection, "tui");
+  assert.equal(saved.payload.folder, "Exam");
+  assert.deepEqual(Array.from(saved.payload.tags), ["verbs", "学习"]);
 
-  get('word-tag').value = 'missing';
+  get("word-tag").value = "missing";
   context.renderWords();
-  assert.equal(get('words-status').textContent, '0 saved entries');
-  assert.notEqual(context.organizationKey('École'), context.organizationKey('école'));
-  assert.equal(context.organizationKey('Books'), context.organizationKey('books'));
+  assert.equal(get("words-status").textContent, "0 saved entries");
+  assert.notEqual(
+    context.organizationKey("École"),
+    context.organizationKey("école"),
+  );
+  assert.equal(
+    context.organizationKey("Books"),
+    context.organizationKey("books"),
+  );
 });
 
-test('review options generate the filtered session URL and lock during loading', async () => {
+test("review options generate the filtered session URL and lock during loading", async () => {
   const { context, state, get } = harness();
   for (const [id, value] of [
-    ['review-mode', 'overdue'],
-    ['review-limit', '5'],
-    ['review-folder', 'Books & study'],
-    ['review-tag', '学习']
+    ["review-mode", "overdue"],
+    ["review-limit", "5"],
+    ["review-folder", "Books & study"],
+    ["review-tag", "学习"],
   ]) {
     get(id).value = value;
-    get(id).tagName = id === 'review-limit' ? 'INPUT' : 'SELECT';
-    get('review-options').append(get(id));
+    get(id).tagName = id === "review-limit" ? "INPUT" : "SELECT";
+    get("review-options").append(get(id));
   }
 
   const pending = deferred();
   let requested;
-  context.api = route => {
+  context.api = (route) => {
     requested = route;
     return pending.promise;
   };
 
-  const entering = context.showView('review');
-  assert.ok(get('review-options').children.every(node => node.disabled));
+  const entering = context.showView("review");
+  assert.ok(get("review-options").children.every((node) => node.disabled));
 
-  const query = new URL('http://local' + requested).searchParams;
-  assert.equal(query.get('limit'), '5');
-  assert.equal(query.get('mode'), 'overdue');
-  assert.equal(query.get('folder'), 'Books & study');
-  assert.equal(query.get('tag'), '学习');
+  const query = new URL("http://local" + requested).searchParams;
+  assert.equal(query.get("limit"), "5");
+  assert.equal(query.get("mode"), "overdue");
+  assert.equal(query.get("folder"), "Books & study");
+  assert.equal(query.get("tag"), "学习");
 
   pending.resolve({ words: [card(1)], total_matching: 12 });
   await entering;
   assert.equal(state.total, 1);
   assert.equal(state.sessionMatching, 12);
-  assert.match(get('review-progress').textContent, /12 matching words/);
-  assert.ok(get('review-options').children.every(node => !node.disabled));
+  assert.match(get("review-progress").textContent, /12 matching words/);
+  assert.ok(get("review-options").children.every((node) => !node.disabled));
 });
 
-test('restore requires confirmation, rejects invalid files and clears stale review/result IDs', async () => {
+test("restore requires confirmation, rejects invalid files and clears stale review/result IDs", async () => {
   const { context, state, get } = harness();
   const payload = {
-    format: 'wordbook',
+    format: "wordbook",
     version: 3,
-    web: { words: [], proverbs: [], word_organization: [] }
+    web: { words: [], proverbs: [], word_organization: [] },
   };
   const file = {
     size: 100,
-    text: async () => JSON.stringify(payload)
+    text: async () => JSON.stringify(payload),
   };
   let calls = 0;
   context.api = async () => {
@@ -661,9 +740,9 @@ test('restore requires confirmation, rejects invalid files and clears stale revi
   assert.equal(calls, 0);
 
   await context.restoreBackup({ size: 16777217 });
-  assert.match(get('backup-status').textContent, /16 MB/);
+  assert.match(get("backup-status").textContent, /16 MB/);
 
-  await context.restoreBackup({ size: 1, text: async () => '{bad' });
+  await context.restoreBackup({ size: 1, text: async () => "{bad" });
   assert.equal(calls, 0);
 
   context.window.confirm = () => true;
@@ -674,12 +753,12 @@ test('restore requires confirmation, rejects invalid files and clears stale revi
   assert.equal(calls, 1);
   assert.equal(state.queue.length, 0);
   assert.equal(state.revealed, false);
-  assert.equal(get('result').hidden, true);
+  assert.equal(get("result").hidden, true);
   assert.equal(state.restoring, false);
-  assert.match(get('backup-status').textContent, /Restored 2/);
+  assert.match(get("backup-status").textContent, /Restored 2/);
 });
 
-test('a pending restore blocks grading and navigation and recovers after failure', async () => {
+test("a pending restore blocks grading and navigation and recovers after failure", async () => {
   const { context, state, get } = harness();
   context.window.confirm = () => true;
   const pending = deferred();
@@ -687,163 +766,197 @@ test('a pending restore blocks grading and navigation and recovers after failure
 
   const restoring = context.restoreBackup({
     size: 50,
-    text: async () => '{"format":"wordbook","version":1}'
+    text: async () => '{"format":"wordbook","version":1}',
   });
-  await new Promise(resolve => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(state.restoring, true);
-  assert.equal(get('restore-button').disabled, true);
+  assert.equal(get("restore-button").disabled, true);
 
   const view = state.view;
-  await context.showView('review');
+  await context.showView("review");
   assert.equal(state.view, view);
 
-  pending.reject(new Error('Invalid backup'));
+  pending.reject(new Error("Invalid backup"));
   await restoring;
   assert.equal(state.restoring, false);
-  assert.equal(get('restore-button').disabled, false);
-  assert.equal(get('backup-status').textContent, 'Invalid backup');
+  assert.equal(get("restore-button").disabled, false);
+  assert.equal(get("backup-status").textContent, "Invalid backup");
 });
 
-test('My words filters by definition/meaning/example/note, filters by status, and sorts entries', () => {
+test("My words filters by definition/meaning/example/note, filters by status, and sorts entries", () => {
   const { context, state, get } = harness();
   const nowSec = Math.floor(Date.now() / 1000);
   state.words = [
     {
-      ...card(1, 'web'),
-      word: 'zeal',
+      ...card(1, "web"),
+      word: "zeal",
       lookup_count: 2,
       review_count: 0,
       streak: 0,
       due_at: nowSec - 60,
-      study_meaning: 'great energy or enthusiasm',
-      study_example: 'She worked with tireless zeal.',
-      entry: { definitions: ['fervor for a cause'], examples: [] }
+      study_meaning: "great energy or enthusiasm",
+      study_example: "She worked with tireless zeal.",
+      entry: { definitions: ["fervor for a cause"], examples: [] },
     },
     {
-      ...card(2, 'tui'),
-      word: 'alacrity',
+      ...card(2, "tui"),
+      word: "alacrity",
       lookup_count: 9,
       review_count: 6,
       interval_days: 21,
       due_at: nowSec + 86400 * 5,
-      study_meaning: '',
-      note: 'cheerful readiness',
-      entry: { definitions: ['brisk and cheerful readiness'], examples: ['She accepted with alacrity.'] }
+      study_meaning: "",
+      note: "cheerful readiness",
+      entry: {
+        definitions: ["brisk and cheerful readiness"],
+        examples: ["She accepted with alacrity."],
+      },
     },
     {
-      ...card(3, 'web'),
-      word: 'candor',
+      ...card(3, "web"),
+      word: "candor",
       lookup_count: 4,
       review_count: 5,
       streak: 4,
       due_at: nowSec + 86400 * 2,
-      study_meaning: 'frankness and honesty',
-      entry: { definitions: ['the quality of being open and honest'], examples: [] }
-    }
+      study_meaning: "frankness and honesty",
+      entry: {
+        definitions: ["the quality of being open and honest"],
+        examples: [],
+      },
+    },
   ];
 
-  const listedWords = () => get('word-list').querySelectorAll('h2').map(node => node.textContent);
+  const listedWords = () =>
+    get("word-list")
+      .querySelectorAll("h2")
+      .map((node) => node.textContent);
 
   // Full-text search across definition, note, and personal meaning
-  get('word-filter').value = 'cheerful';
+  get("word-filter").value = "cheerful";
   context.renderWords();
-  assert.deepEqual(listedWords(), ['alacrity']);
-  assert.equal(get('word-list').querySelectorAll('.word-match-snippet').length, 1);
+  assert.deepEqual(listedWords(), ["alacrity"]);
+  assert.equal(
+    get("word-list").querySelectorAll(".word-match-snippet").length,
+    1,
+  );
 
-  get('word-filter').value = 'fervor';
+  get("word-filter").value = "fervor";
   context.renderWords();
-  assert.deepEqual(listedWords(), ['zeal']);
+  assert.deepEqual(listedWords(), ["zeal"]);
 
-  get('word-filter').value = '';
+  get("word-filter").value = "";
 
   // Status filters: due, new, mastered, missing-meaning
-  get('word-status').value = 'due';
+  get("word-status").value = "due";
   context.renderWords();
-  assert.deepEqual(listedWords(), ['zeal']);
+  assert.deepEqual(listedWords(), ["zeal"]);
 
-  get('word-status').value = 'new';
+  get("word-status").value = "new";
   context.renderWords();
-  assert.deepEqual(listedWords(), ['zeal']);
+  assert.deepEqual(listedWords(), ["zeal"]);
 
-  get('word-status').value = 'mastered';
+  get("word-status").value = "mastered";
   context.renderWords();
-  assert.deepEqual(listedWords(), ['alacrity', 'candor']);
+  assert.deepEqual(listedWords(), ["alacrity", "candor"]);
 
-  get('word-status').value = 'missing-meaning';
+  get("word-status").value = "missing-meaning";
   context.renderWords();
-  assert.deepEqual(listedWords(), ['alacrity']);
+  assert.deepEqual(listedWords(), ["alacrity"]);
 
-  get('word-status').value = '';
+  get("word-status").value = "";
 
   // Sorting: alpha, lookups, due, reviews
-  get('word-sort').value = 'alpha';
+  get("word-sort").value = "alpha";
   context.renderWords();
-  assert.deepEqual(listedWords(), ['alacrity', 'candor', 'zeal']);
+  assert.deepEqual(listedWords(), ["alacrity", "candor", "zeal"]);
 
-  get('word-sort').value = 'lookups';
+  get("word-sort").value = "lookups";
   context.renderWords();
-  assert.deepEqual(listedWords(), ['alacrity', 'candor', 'zeal']);
+  assert.deepEqual(listedWords(), ["alacrity", "candor", "zeal"]);
 
-  get('word-sort').value = 'due';
+  get("word-sort").value = "due";
   context.renderWords();
-  assert.deepEqual(listedWords(), ['zeal', 'candor', 'alacrity']);
+  assert.deepEqual(listedWords(), ["zeal", "candor", "alacrity"]);
 
-  get('word-sort').value = 'reviews';
+  get("word-sort").value = "reviews";
   context.renderWords();
-  assert.deepEqual(listedWords(), ['zeal', 'candor', 'alacrity']);
+  assert.deepEqual(listedWords(), ["zeal", "candor", "alacrity"]);
 });
 
-test('active recall quiz modes mask target word, check answers, and render mastery and forecast stats', () => {
+test("active recall quiz modes mask target word, check answers, and render mastery and forecast stats", () => {
   const { context, state, get } = harness();
   const word = {
-    ...card(1, 'web'),
-    word: 'serendipity',
-    study_meaning: 'finding good things by serendipity without looking for them',
-    study_example: 'Meeting her there was pure serendipity.',
-    entry: { definitions: ['the occurrence of events by chance in a happy way'] }
+    ...card(1, "web"),
+    word: "serendipity",
+    study_meaning:
+      "finding good things by serendipity without looking for them",
+    study_example: "Meeting her there was pure serendipity.",
+    entry: {
+      definitions: ["the occurrence of events by chance in a happy way"],
+    },
   };
-  state.view = 'review';
+  state.view = "review";
   state.queue = [word];
   state.total = 1;
   state.revealed = false;
 
   // Cloze mode masks the target word in the example prompt
-  get('review-quiz').value = 'cloze';
+  get("review-quiz").value = "cloze";
   context.renderReview();
-  const promptText = get('review-card').querySelectorAll('.quiz-prompt')[0].textContent;
-  assert.equal(promptText, 'Meeting her there was pure _____.');
-  assert.equal(get('review-card').querySelectorAll('h2')[0].textContent, 'Fill in the blank');
+  const promptText =
+    get("review-card").querySelectorAll(".quiz-prompt")[0].textContent;
+  assert.equal(promptText, "Meeting her there was pure _____.");
+  assert.equal(
+    get("review-card").querySelectorAll("h2")[0].textContent,
+    "Fill in the blank",
+  );
 
   // Submit correct answer (case-insensitive)
-  const form = get('review-card').querySelectorAll('form')[0];
-  const input = get('review-card').querySelectorAll('input')[0];
-  input.value = '  Serendipity ';
+  const form = get("review-card").querySelectorAll("form")[0];
+  const input = get("review-card").querySelectorAll("input")[0];
+  input.value = "  Serendipity ";
   form.handlers.submit({ preventDefault() {} });
   assert.equal(state.revealed, true);
   assert.equal(state.quizChecked.correct, true);
-  assert.match(get('review-card').querySelectorAll('.quiz-feedback')[0].textContent, /✓ Correct!/);
+  assert.match(
+    get("review-card").querySelectorAll(".quiz-feedback")[0].textContent,
+    /✓ Correct!/,
+  );
 
   // Reverse mode with wrong answer
   state.revealed = false;
   state.quizChecked = null;
-  get('review-quiz').value = 'reverse';
+  get("review-quiz").value = "reverse";
   context.renderReview();
-  assert.equal(get('review-card').querySelectorAll('h2')[0].textContent, 'Guess the word');
-  assert.doesNotMatch(get('review-card').querySelectorAll('.quiz-prompt')[0].textContent, /serendipity/i);
-  const reverseForm = get('review-card').querySelectorAll('form')[0];
-  const reverseInput = get('review-card').querySelectorAll('input')[0];
-  reverseInput.value = 'luck';
+  assert.equal(
+    get("review-card").querySelectorAll("h2")[0].textContent,
+    "Guess the word",
+  );
+  assert.doesNotMatch(
+    get("review-card").querySelectorAll(".quiz-prompt")[0].textContent,
+    /serendipity/i,
+  );
+  const reverseForm = get("review-card").querySelectorAll("form")[0];
+  const reverseInput = get("review-card").querySelectorAll("input")[0];
+  reverseInput.value = "luck";
   reverseForm.handlers.submit({ preventDefault() {} });
   assert.equal(state.revealed, true);
   assert.equal(state.quizChecked.correct, false);
-  assert.match(get('review-card').querySelectorAll('.quiz-feedback')[0].textContent, /✗ Expected “serendipity”/);
+  assert.match(
+    get("review-card").querySelectorAll(".quiz-feedback")[0].textContent,
+    /✗ Expected “serendipity”/,
+  );
 
   // Dictation mode offers audio button
   state.revealed = false;
   state.quizChecked = null;
-  get('review-quiz').value = 'dictation';
+  get("review-quiz").value = "dictation";
   context.renderReview();
-  assert.equal(get('review-card').querySelectorAll('h2')[0].textContent, 'Audio dictation');
+  assert.equal(
+    get("review-card").querySelectorAll("h2")[0].textContent,
+    "Audio dictation",
+  );
 
   // Statistics renders mastery and 7-day forecast
   context.renderStatistics({
@@ -856,18 +969,21 @@ test('active recall quiz modes mask target word, check answers, and render maste
     recall_rate: 85,
     mastery: { new: 2, learning: 3, reviewing: 1, mastered: 4 },
     forecast: [
-      { date: '2026-10-15', due: 3 },
-      { date: '2026-10-16', due: 1 },
-      { date: '2026-10-17', due: 0 },
-      { date: '2026-10-18', due: 2 },
-      { date: '2026-10-19', due: 0 },
-      { date: '2026-10-20', due: 4 },
-      { date: '2026-10-21', due: 0 }
+      { date: "2026-10-15", due: 3 },
+      { date: "2026-10-16", due: 1 },
+      { date: "2026-10-17", due: 0 },
+      { date: "2026-10-18", due: 2 },
+      { date: "2026-10-19", due: 0 },
+      { date: "2026-10-20", due: 4 },
+      { date: "2026-10-21", due: 0 },
     ],
-    days: [{ date: '2026-10-15', total: 4, recalled: 3 }],
-    difficult: []
+    days: [{ date: "2026-10-15", total: 4, recalled: 3 }],
+    difficult: [],
   });
-  assert.equal(get('stats-mastery').children.length, 4);
-  assert.equal(get('stats-forecast').children.length, 7);
-  assert.equal(get('stats-forecast').children[0].querySelectorAll('time')[0].textContent, 'Today');
+  assert.equal(get("stats-mastery").children.length, 4);
+  assert.equal(get("stats-forecast").children.length, 7);
+  assert.equal(
+    get("stats-forecast").children[0].querySelectorAll("time")[0].textContent,
+    "Today",
+  );
 });
