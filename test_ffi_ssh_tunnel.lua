@@ -32,7 +32,8 @@ local tests = {
     },
     {
         name = "Add custom profile via CLI (add)",
-        cmd = env_prefix .. luajit_bin .. [[ ffi_ssh_tunnel.lua add '{"name":"my-db","type":"local","local_bind":"127.0.0.1","local_port":5432,"remote_host":"db.internal","remote_port":5432,"ssh_host":"gateway.net","ssh_user":"admin","proxy_jump":"jump1.corp.com"}' ]],
+        cmd = env_prefix .. luajit_bin
+            .. [[ ffi_ssh_tunnel.lua add '{"name":"my-db","type":"local","local_bind":"127.0.0.1","local_port":5432,"remote_host":"db.internal","remote_port":5432,"ssh_host":"gateway.net","ssh_user":"admin","proxy_jump":"jump1.corp.com"}' ]],
         expect = "Saved profile 'my-db'"
     },
     {
@@ -72,12 +73,14 @@ local tests = {
     },
     {
         name = "CLI connect command error on missing profile",
-        cmd = env_prefix .. luajit_bin .. " ffi_ssh_tunnel.lua connect nonexistent-target",
+        cmd = env_prefix .. luajit_bin
+            .. " ffi_ssh_tunnel.lua connect nonexistent-target",
         expect = "Profile 'nonexistent-target' not found"
     },
     {
         name = "Interactive TUI start and exit (tui)",
-        cmd = "printf 'q' | " .. env_prefix .. luajit_bin .. " ffi_ssh_tunnel.lua tui",
+        cmd = "printf 'q' | " .. env_prefix .. luajit_bin
+            .. " ffi_ssh_tunnel.lua tui",
         expect = "LuaJIT SSH Tunnel & ProxyJump Studio"
     },
     {
@@ -116,7 +119,11 @@ end
 os.remove(test_cfg)
 
 print("--------------------------------------------------------------------------------")
-print(string.format("Results: %d Passed, %d Failed (Total: %d)", passed, failed, #tests))
+print(
+    string.format(
+        "Results: %d Passed, %d Failed (Total: %d)", passed, failed, #tests
+    )
+)
 print("================================================================================")
 
 if failed > 0 then

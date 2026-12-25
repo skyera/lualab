@@ -110,10 +110,13 @@ function M.get_mounts()
     local free_ = tonumber(free_q[0].QuadPart)
     local avail = tonumber(avail_q[0].QuadPart)
 
-    -- get filesystem type (keep original casing: "NTFS", "FAT32", "FUSE-SSHFS", …)
+    -- get filesystem type (keep original casing: "NTFS", "FAT32", "FUSE-SSHFS",
+    -- …)
     local fstype = "unknown"
     local device = drive
-    if k32.GetVolumeInformationW(wdrive, vol_name, 256, nil, nil, nil, fs_name, 64) ~= 0 then
+    if k32.GetVolumeInformationW(
+        wdrive, vol_name, 256, nil, nil, nil, fs_name, 64
+    ) ~= 0 then
       fstype = from_wcs(fs_name)
       local vname = from_wcs(vol_name)
       if vname ~= "" then device = vname end

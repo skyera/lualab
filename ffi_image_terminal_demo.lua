@@ -114,8 +114,10 @@ function Image:render_to_terminal()
             local top = self:get_pixel(x, y)
             local bot = (y + 1 < h) and self:get_pixel(x, y + 1) or top
 
-            -- ANSI escape: \27[48;2;R;G;Bm (background = top), \27[38;2;R;G;Bm (foreground = bottom)
-            table.insert(line, string.format("\27[48;2;%d;%d;%dm\27[38;2;%d;%d;%dm▄",
+            -- ANSI escape: \27[48;2;R;G;Bm (background = top), \27[38;2;R;G;Bm
+            -- (foreground = bottom)
+            table.insert(
+                line, string.format("\27[48;2;%d;%d;%dm\27[38;2;%d;%d;%dm▄",
                 top.r, top.g, top.b,
                 bot.r, bot.g, bot.b
             ))
@@ -142,7 +144,8 @@ end
 -- =============================================================================
 print("=== LuaJIT FFI Image Generator & Terminal Truecolor Viewer ===")
 
-local WIDTH, HEIGHT = 76, 38 -- Fits nicely inside standard terminal (38 vertical = 19 terminal rows)
+-- Fits nicely inside standard terminal (38 vertical = 19 terminal rows)
+local WIDTH, HEIGHT = 76, 38
 
 local img = Image.new(WIDTH, HEIGHT)
 print(string.format("Allocated %dx%d pixel buffer in C memory (%d bytes)",

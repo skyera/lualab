@@ -22,7 +22,9 @@ acc1:deposit(50)
 print("Balance after deposit (BUG!):", acc1.balance)
 print("Ghost typo field created: ", acc1.balence)
 
-print("\n=====================================================================\n")
+print(
+    "\n=====================================================================\n"
+)
 print("Part 2: The Guard CLas with __newindex (Catches Typos!)")
 local GuardedAccount = {}
 GuardedAccount.__index = GuardedAccount
@@ -37,7 +39,13 @@ function GuardedAccount:new(id, balance)
         __index = GuardedAccount,
 
         __newindex = function(tbl, key, value)
-            error(string.format("Type Error: Field '%s' does not exist on GuardedAccount!", key), 2)
+            error(
+                string.format(
+                    "Type Error: Field '%s' does not exist on GuardedAccount!",
+                    key
+                ),
+                2
+            )
         end
     }
     return setmetatable(instance, mt)

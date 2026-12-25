@@ -46,7 +46,8 @@ local c2 = { val = 0 }
 
 local t1 = os.clock()
 for i = 1, ITERATIONS do
-    -- Constantly re-assigning metatables in a hot loop invalidates JIT trace guards!
+    -- Constantly re-assigning metatables in a hot loop invalidates JIT trace
+    -- guards!
     if i % 2 == 0 then
         setmetatable(c2, DynamicCounter)
     else
@@ -60,5 +61,9 @@ print(string.format("Test 2 (Dynamic Metatable):  %.4f seconds", t_dynamic))
 print(string.format("Final value: %d\n", c2.val))
 
 local speedup = t_dynamic / t_static
-print(string.format("Static OOP was %.1fx faster than Dynamic Metatable mutation!", speedup))
+print(
+    string.format(
+        "Static OOP was %.1fx faster than Dynamic Metatable mutation!", speedup
+    )
+)
 

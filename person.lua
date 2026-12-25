@@ -63,7 +63,9 @@ function ClassMeta:extend(class_name, super)
     setmetatable(sub, {
         __index    = super,
         __call     = function(cls, ...) return cls.new(...) end,
-        __tostring = function(cls) return "class " .. (cls.class_name or "?") end,
+        __tostring = function(cls)
+            return "class " .. (cls.class_name or "?")
+        end,
     })
 
     -- Constructor: sets up storage, then delegates to _init for user logic.
@@ -113,10 +115,22 @@ function Person.new(name, birth_year, opts)
 
     check(type(name) == "string", "name must be a string, got " .. type(name))
     check(#name > 0, "name must not be empty")
-    check(type(birth_year) == "number", "birth_year must be a number, got " .. type(birth_year))
-    check(birth_year % 1 == 0, "birth_year must be a whole number, got " .. tostring(birth_year))
-    check(birth_year >= 1850, "birth_year " .. birth_year .. " is implausibly early")
-    check(birth_year <= CURRENT_YEAR, "birth_year " .. birth_year .. " is in the future")
+    check(
+        type(birth_year) == "number",
+        "birth_year must be a number, got " .. type(birth_year)
+    )
+    check(
+        birth_year % 1 == 0,
+        "birth_year must be a whole number, got " .. tostring(birth_year)
+    )
+    check(
+        birth_year >= 1850,
+        "birth_year " .. birth_year .. " is implausibly early"
+    )
+    check(
+        birth_year <= CURRENT_YEAR,
+        "birth_year " .. birth_year .. " is in the future"
+    )
 
     local self = setmetatable({}, Person)
     self.name       = name

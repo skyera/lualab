@@ -188,7 +188,8 @@ local tests = {
     },
     {
         name = "TUI [?] interactive help cheat sheet modal defined",
-        cmd = "grep -n \"ELF Inspector Keybindings Help\" ffi_elf_inspector.lua",
+        cmd =
+            "grep -n \"ELF Inspector Keybindings Help\" ffi_elf_inspector.lua",
         expect = "ELF Inspector Keybindings Help"
     },
     {

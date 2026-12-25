@@ -1,7 +1,7 @@
 --------------------------------------------------------------------------------
 -- windows_args.lua
--- LuaJIT's Windows CRT argv is ANSI. Recover UTF-8 notebook/config arguments from
--- the original Unicode command line before parsing options.
+-- LuaJIT's Windows CRT argv is ANSI. Recover UTF-8 notebook/config arguments
+-- from the original Unicode command line before parsing options.
 --------------------------------------------------------------------------------
 
 local ffi = require('ffi')
@@ -27,8 +27,13 @@ function M.getenv(name)
     local count = kernel.GetEnvironmentVariableW(key, nil, 0)
     if count == 0 then return nil end
     local value = ffi.new('uint16_t[?]', count)
-    assert(kernel.GetEnvironmentVariableW(key, value, count) < count, 'Environment variable changed')
-    local size = kernel.WideCharToMultiByte(65001, 0, value, -1, nil, 0, nil, nil)
+    assert(
+        kernel.GetEnvironmentVariableW(key, value, count) < count,
+        'Environment variable changed'
+    )
+    local size = kernel.WideCharToMultiByte(
+        65001, 0, value, -1, nil, 0, nil, nil
+    )
     local buffer = ffi.new('char[?]', size)
     kernel.WideCharToMultiByte(65001, 0, value, -1, buffer, size, nil, nil)
     return ffi.string(buffer)
@@ -52,9 +57,13 @@ function M.normalize()
     assert(values ~= nil, 'Cannot read Windows command line')
     local arguments = {}
     for index = 0, count[0] - 1 do
-        local size = kernel.WideCharToMultiByte(65001, 0, values[index], -1, nil, 0, nil, nil)
+        local size = kernel.WideCharToMultiByte(
+            65001, 0, values[index], -1, nil, 0, nil, nil
+        )
         local buffer = ffi.new('char[?]', size)
-        kernel.WideCharToMultiByte(65001, 0, values[index], -1, buffer, size, nil, nil)
+        kernel.WideCharToMultiByte(
+            65001, 0, values[index], -1, buffer, size, nil, nil
+        )
         arguments[index] = ffi.string(buffer)
     end
     kernel.LocalFree(values)

@@ -5,7 +5,8 @@
 --------------------------------------------------------------------------------
 
 local root = arg[0]:gsub('\\', '/'):match('^(.*)/') .. '/../..'
-package.path = root .. '/wiki_web/?.lua;' .. root .. '/dictionary_web/?.lua;' .. root .. '/?.lua;' .. package.path
+package.path = root .. '/wiki_web/?.lua;' .. root .. '/dictionary_web/?.lua;'
+    .. root .. '/?.lua;' .. package.path
 
 local ffi = require('ffi')
 assert(ffi.os == 'Windows')
@@ -28,7 +29,8 @@ local C = ffi.load('kernel32')
 C.FreeConsole()
 assert(C.AllocConsole() ~= 0, 'Cannot allocate test console')
 
-local input = C.CreateFileW(ffi.new('uint16_t[7]', { 67, 79, 78, 73, 78, 36, 0 }),
+local input = C.CreateFileW(
+    ffi.new('uint16_t[7]', { 67, 79, 78, 73, 78, 36, 0 }),
     0x80000000 + 0x40000000, 3, nil, 3, 0, nil)
 assert(input ~= ffi.cast('void *', -1), 'Cannot open console input')
 assert(C.SetStdHandle(0xfffffff6, input) ~= 0)
@@ -44,7 +46,10 @@ http.serve = function(port, handler, ready, host, workers, options)
         event[0].kind, event[0].down, event[0].key = 1, 1, 67
         event[0].character, event[0].control = 3, 8
         local written = ffi.new('unsigned long[1]')
-        assert(C.WriteConsoleInputW(input, event, 1, written) ~= 0 and written[0] == 1)
+        assert(
+            C.WriteConsoleInputW(input, event, 1, written) ~= 0
+                and written[0] == 1
+        )
     end, host, workers, options)
 end
 
@@ -68,9 +73,14 @@ end
 require('app').run(root)
 
 local after = ffi.new('unsigned long[1]')
-assert(C.GetConsoleMode(input, after) ~= 0 and after[0] == before[0], 'Console mode was not restored')
+assert(
+    C.GetConsoleMode(input, after) ~= 0 and after[0] == before[0],
+    'Console mode was not restored'
+)
 
-local notebook = require('notebook').open(directory .. '/notebook', directory .. '/cache')
+local notebook = require('notebook').open(
+    directory .. '/notebook', directory .. '/cache'
+)
 notebook:close()
 
 C.CloseHandle(input)

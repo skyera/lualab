@@ -13,7 +13,8 @@ local tests = {
     {
         name = "Help flag (--help)",
         cmd = "./LuaJIT/src/luajit ffi_wafer_d2d_inspector.lua --help",
-        expect = "Semiconductor 300mm Wafer Die-to-Die (D2D) Inspector • LuaJIT FFI"
+        expect =
+            "Semiconductor 300mm Wafer Die-to-Die (D2D) Inspector • LuaJIT FFI"
     },
     {
         name = "CLI self-tests flag (--test)",
@@ -23,11 +24,13 @@ local tests = {
     {
         name = "Snapshot render (--snapshot)",
         cmd = "./LuaJIT/src/luajit ffi_wafer_d2d_inspector.lua --snapshot",
-        expect = "SEMICONDUCTOR 300mm WAFER DIE-TO-DIE (D2D) PHOTOLITHOGRAPHY INSPECTOR"
+        expect =
+            "SEMICONDUCTOR 300mm WAFER DIE-TO-DIE (D2D) PHOTOLITHOGRAPHY INSPECTOR"
     },
     {
         name = "KLARF export command (--klarf)",
-        cmd = "./LuaJIT/src/luajit ffi_wafer_d2d_inspector.lua --klarf _test_out.klarf",
+        cmd =
+            "./LuaJIT/src/luajit ffi_wafer_d2d_inspector.lua --klarf _test_out.klarf",
         expect = "Exported KLARF defect coordinate file: _test_out.klarf"
     }
 }
@@ -44,10 +47,18 @@ for i, t in ipairs(tests) do
     p:close()
 
     if out:find(t.expect, 1, true) then
-        print(string.format("  \27[32m✔ PASS [%d/%d]\27[0m: %s", i, total_cli, t.name))
+        print(
+            string.format(
+                "  \27[32m✔ PASS [%d/%d]\27[0m: %s", i, total_cli, t.name
+            )
+        )
         passed = passed + 1
     else
-        print(string.format("  \27[31m✘ FAIL [%d/%d]\27[0m: %s", i, total_cli, t.name))
+        print(
+            string.format(
+                "  \27[31m✘ FAIL [%d/%d]\27[0m: %s", i, total_cli, t.name
+            )
+        )
         print("    Expected substring: " .. t.expect)
         print("    Output preview: " .. out:sub(1, 200))
     end
@@ -76,13 +87,18 @@ assert_test("WaferDieInfo sizeof valid", ffi.sizeof("WaferDieInfo") > 0)
 
 local w = Wafer.new(9)
 w:inject_fab_defects()
-assert_test("Total valid dies count is exactly 57 (300mm circular geometry)", #w.defects > 0)
+assert_test(
+    "Total valid dies count is exactly 57 (300mm circular geometry)",
+    #w.defects > 0
+)
 
 local insp = D2DInspector.new({ tolerance = 25.0 })
 local d1 = w.die_images[5][5]
 local d2 = w.die_images[5][5]:clone()
 local res = insp:inspect_pair(d1, d2)
-assert_test("Zero difference on identical die inspection", res.defect_pixels == 0)
+assert_test(
+    "Zero difference on identical die inspection", res.defect_pixels == 0
+)
 
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, total_cli))
 if passed == total_cli then

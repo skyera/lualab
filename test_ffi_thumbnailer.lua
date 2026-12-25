@@ -2,7 +2,10 @@ local ffi = require("ffi")
 local thumbnailer = require("ffi_thumbnailer")
 
 local function assert_equal(actual, expected, message)
-    assert(actual == expected, string.format("%s: expected %s, got %s", message, expected, actual))
+    assert(
+        actual == expected,
+        string.format("%s: expected %s, got %s", message, expected, actual)
+    )
 end
 
 local function check_dimensions(sw, sh, mw, mh, ew, eh)

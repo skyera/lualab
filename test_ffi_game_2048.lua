@@ -49,10 +49,18 @@ for i, t in ipairs(tests) do
     p:close()
 
     if out:find(t.expect, 1, true) then
-        print(string.format("  \27[32m✔ PASS [%d/%d]\27[0m: %s", i, total_cli, t.name))
+        print(
+            string.format(
+                "  \27[32m✔ PASS [%d/%d]\27[0m: %s", i, total_cli, t.name
+            )
+        )
         passed = passed + 1
     else
-        print(string.format("  \27[31m✘ FAIL [%d/%d]\27[0m: %s", i, total_cli, t.name))
+        print(
+            string.format(
+                "  \27[31m✘ FAIL [%d/%d]\27[0m: %s", i, total_cli, t.name
+            )
+        )
         print("    Expected substring: " .. t.expect)
         print("    Output preview: " .. out:sub(1, 200))
     end
@@ -83,17 +91,27 @@ end
 
 -- 1. FFI C Struct layout checks
 assert_test("BoardCell sizeof == 8", ffi.sizeof("BoardCell") == 8)
-assert_test("BoardCell offsetof(val) == 0", ffi.offsetof("BoardCell", "val") == 0)
-assert_test("BoardCell offsetof(merged) == 4", ffi.offsetof("BoardCell", "merged") == 4)
+assert_test(
+    "BoardCell offsetof(val) == 0", ffi.offsetof("BoardCell", "val") == 0
+)
+assert_test(
+    "BoardCell offsetof(merged) == 4", ffi.offsetof("BoardCell", "merged") == 4
+)
 assert_test("Game2048Stats sizeof == 20", ffi.sizeof("Game2048Stats") == 20)
 
 -- 2. Advanced Merging Mechanics
 local v0, v1, v2, v3, pts, chg = slide_and_merge_line(4, 4, 8, 8)
-assert_test("Merging [4,4,8,8] produces [8,16,0,0]", v0 == 8 and v1 == 16 and v2 == 0 and v3 == 0)
+assert_test(
+    "Merging [4,4,8,8] produces [8,16,0,0]",
+    v0 == 8 and v1 == 16 and v2 == 0 and v3 == 0
+)
 assert_test("Merging [4,4,8,8] awards 24 points", pts == 24)
 
 v0, v1, v2, v3, pts, chg = slide_and_merge_line(0, 0, 0, 2)
-assert_test("Sliding [0,0,0,2] produces [2,0,0,0]", v0 == 2 and v1 == 0 and v2 == 0 and v3 == 0)
+assert_test(
+    "Sliding [0,0,0,2] produces [2,0,0,0]",
+    v0 == 2 and v1 == 0 and v2 == 0 and v3 == 0
+)
 assert_test("Sliding [0,0,0,2] awards 0 points", pts == 0)
 
 -- 3. Four Direction Grid Physics
@@ -117,7 +135,10 @@ assert_test("Second cell merged into 8", g.board[4].val == 8)
 
 -- 4. Multiple Undo verification
 local undo1 = g:undo()
-assert_test("Undo restored previous board configuration", undo1 == true and g.board[0].val == 2 and g.board[4].val == 2)
+assert_test(
+    "Undo restored previous board configuration",
+    undo1 == true and g.board[0].val == 2 and g.board[4].val == 2
+)
 
 -- 5. AI Evaluation and Decision Making
 local b_eval = {}
@@ -134,7 +155,10 @@ b_eval[1] = 1024
 b_eval[2] = 256
 b_eval[3] = 512
 local score_scrambled = AI.evaluate(b_eval)
-assert_test("AI heuristic prioritizes monotonic snake ordering", score_ordered > score_scrambled)
+assert_test(
+    "AI heuristic prioritizes monotonic snake ordering",
+    score_ordered > score_scrambled
+)
 
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, total_cli))
 if passed == total_cli then

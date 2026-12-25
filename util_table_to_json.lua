@@ -17,7 +17,9 @@ function tableToJson(tbl)
                 -- Object-like table (JSON object)
                 for key, value in pairs(obj) do
                     local serializedKey = '"' .. tostring(key) .. '"'
-                    table.insert(result, serializedKey .. ":" .. serialize(value))
+                    table.insert(
+                        result, serializedKey .. ":" .. serialize(value)
+                    )
                 end
                 return "{" .. table.concat(result, ",") .. "}"
             end

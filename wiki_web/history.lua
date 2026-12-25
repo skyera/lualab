@@ -1,7 +1,8 @@
 --------------------------------------------------------------------------------
 -- history.lua
 -- Durable Markdown snapshots inside the notebook; content-addressed blobs and
--- atomic per-page manifests. History writes must finish before live pages change.
+-- atomic per-page manifests. History writes must finish before live pages
+-- change.
 --------------------------------------------------------------------------------
 
 local hash = require('hash')
@@ -22,7 +23,9 @@ local function manifest_path(id)
 end
 
 local function valid_revision(value)
-    return type(value) == 'string' and #value == 64 and value:match('^[a-f0-9]+$')
+    return type(value) == 'string'
+        and #value == 64
+        and value:match('^[a-f0-9]+$')
 end
 
 function History.open(fs)
@@ -42,20 +45,34 @@ function History:list(id)
     local entries = json.decode(raw)
     assert(type(entries) == 'table', 'Invalid page history')
     for key in pairs(entries) do
-        assert(type(key) == 'number' and key >= 1 and key <= #entries and key % 1 == 0,
+        assert(
+            type(key) == 'number'
+                and key >= 1
+                and key <= #entries
+                and key % 1 == 0,
             'Invalid page history')
     end
     local seen = {}
     for _, entry in ipairs(entries) do
-        assert(type(entry) == 'table' and valid_revision(entry.revision) and links.page_id(entry.source)
+        assert(
+            type(entry) == 'table'
+                and valid_revision(entry.revision)
+                and links.page_id(entry.source)
             and type(entry.saved_at) == 'number' and entry.saved_at >= 0
-            and type(entry.bytes) == 'number' and entry.bytes >= 0 and entry.bytes <= 1024 * 1024,
+            and type(entry.bytes) == 'number'
+                and entry.bytes >= 0
+                and entry.bytes <= 1024 * 1024,
             'Invalid page history')
         assert(not seen[entry.revision], 'Duplicate history revision')
         if entry.moves then
-            assert(type(entry.moves) == 'table', 'Invalid history relocation map')
+            assert(
+                type(entry.moves) == 'table', 'Invalid history relocation map'
+            )
             for source, target in pairs(entry.moves) do
-                assert(links.page_id(source) and links.page_id(target), 'Invalid history relocation map')
+                assert(
+                    links.page_id(source) and links.page_id(target),
+                    'Invalid history relocation map'
+                )
             end
         end
         seen[entry.revision] = true
@@ -65,7 +82,10 @@ end
 
 function History:write_manifest(id, entries)
     local encoded = json.encode(entries)
-    assert(#encoded <= MAX_MANIFEST, 'Page history is too large; back it up before continuing')
+    assert(
+        #encoded <= MAX_MANIFEST,
+        'Page history is too large; back it up before continuing'
+    )
     self.fs:write(manifest_path(id), encoded)
 end
 
@@ -133,9 +153,13 @@ function History:version(id, revision)
     assert(valid_revision(revision), 'Invalid history revision')
     for _, entry in ipairs(self:list(id)) do
         if entry.revision == revision then
-            local text = assert(self.fs:read('.leaf/history/blobs/' .. revision .. '.md'),
+            local text = assert(
+                self.fs:read('.leaf/history/blobs/' .. revision .. '.md'),
                 'History snapshot is missing')
-            assert(hash.sha256(text) == revision and links.valid_utf8(text) and not text:find('%z'),
+            assert(
+                hash.sha256(text) == revision
+                    and links.valid_utf8(text)
+                    and not text:find('%z'),
                 'History snapshot is damaged; preserve it for recovery')
             return {
                 content = text,

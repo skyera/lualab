@@ -148,16 +148,28 @@ if not pcall(debug.getlocal, 4, 1) then
     print(string.format("v1 - v2 = %s", tostring(v1 - v2)))
     print(string.format("v1 * 2.5 = %s", tostring(v1 * 2.5)))
     print(string.format("v1 dot v2 = %.2f", v1:dot(v2)))
-    print(string.format("v1 normalized = %s (length: %.2f)", tostring(v1:normalized()), v1:normalized():length()))
+    print(
+        string.format(
+            "v1 normalized = %s (length: %.2f)",
+            tostring(v1:normalized()), v1:normalized():length()
+        )
+    )
 
     local p1 = vec3_type(1, 0, 0)
     local p2 = vec3_type(0, 1, 0)
     local p3 = p1:cross(p2)
-    print(string.format("\nVec3 cross product: %s x %s = %s", tostring(p1), tostring(p2), tostring(p3)))
+    print(
+        string.format(
+            "\nVec3 cross product: %s x %s = %s",
+            tostring(p1), tostring(p2), tostring(p3)
+        )
+    )
 
     -- Benchmark: Compare pure Lua table Vec vs ffi.metatype cdata Vec
     local ITERS = 1000000
-    print(string.format("\n--- Benchmark: %d Vector Additions & Scale ---", ITERS))
+    print(
+        string.format("\n--- Benchmark: %d Vector Additions & Scale ---", ITERS)
+    )
 
     -- Pure Lua table approach
     local function table_vec2(x, y) return { x = x, y = y } end
@@ -178,7 +190,11 @@ if not pcall(debug.getlocal, 4, 1) then
     end
     local time_ffi = os.clock() - t1
     print(string.format("FFI metatype C Struct: %.4f seconds", time_ffi))
-    print(string.format("FFI C Struct Speedup : %.2fx faster\n", time_lua / time_ffi))
+    print(
+        string.format(
+            "FFI C Struct Speedup : %.2fx faster\n", time_lua / time_ffi
+        )
+    )
 end
 
 return M

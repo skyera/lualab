@@ -41,7 +41,9 @@ local completed = 0
 local crash = false
 local manager = jobs.new({command = {jobs.executable(), fixture},
     input = function() return {devices = {}, crash = crash} end,
-    complete = function(result) assert(#result.devices == 0); completed = completed + 1 end})
+    complete = function(result)
+        assert(#result.devices == 0); completed = completed + 1
+    end})
 
 assert(manager.status.state == "idle")
 assert(manager:start())
@@ -52,13 +54,16 @@ local snapshot = manager.status
 assert(snapshot.phase == "devices" and snapshot.total == 10)
 local cancelled_path = snapshot.current_ip
 assert(manager:cancel())
-assert(manager:start() == false or manager.status.id == 2) -- A reaped cancellation permits a new job.
+-- A reaped cancellation permits a new job.
+assert(manager:start() == false or manager.status.id == 2)
 if manager.status.id == 2 then assert(manager:cancel()) end
 wait(manager, function(s) return s.state == "cancelled" end)
 assert(completed == 0)
 for _, suffix in ipairs({"", ".tmp", ".progress", ".result"}) do
     local leftover = io.open(cancelled_path .. suffix, "r")
-    if leftover then leftover:close(); error("Cancelled job leaked " .. suffix) end
+    if leftover then
+        leftover:close(); error("Cancelled job leaked " .. suffix)
+    end
 end
 assert(manager:cancel() == false)
 assert(manager:start())
@@ -71,18 +76,33 @@ crash = true
 assert(manager:start())
 local failed = wait(manager, function(s) return s.state == "failed" end)
 assert(failed.error == "Test worker failed" and completed == 1)
-local bad = jobs.new({command = {"/nonexistent/lan-scan-worker"}, input = function() return {} end, complete = function() error("Must not publish") end})
+local bad = jobs.new(
+    {
+        command = {"/nonexistent/lan-scan-worker"},
+        input = function() return {} end,
+        complete = function() error("Must not publish") end
+    }
+)
 local launched = bad:start()
 if launched then wait(bad, function(s) return s.state == "failed" end) end
 assert(bad.status.state == "failed")
 
-local apply_failure = jobs.new({command = {jobs.executable(), fixture}, input = function() return {devices = {}} end,
+local apply_failure = jobs.new(
+    {
+        command = {jobs.executable(), fixture},
+        input = function() return {devices = {}} end,
     complete = function() error("Could not apply scan") end})
 assert(apply_failure:start())
-assert(wait(apply_failure, function(s) return s.state == "failed" end).error:find("Could not apply scan"))
+assert(
+    wait(apply_failure, function(s)
+        return s.state == "failed"
+    end).error:find("Could not apply scan")
+)
 assert(not jobs.write_update("/nonexistent/lan-scan-progress", {}))
 
-assert(jobs.quote_windows('C:\\path with spaces\\') == '"C:\\path with spaces\\\\"')
+assert(
+    jobs.quote_windows('C:\\path with spaces\\') == '"C:\\path with spaces\\\\"'
+)
 assert(jobs.quote_windows('a"b') == '"a\\"b"')
 os.remove(fixture)
 print("Background scan jobs: progress, duplicate requests, cancellation, restart, failure, and argv quoting PASS")

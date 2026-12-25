@@ -6,10 +6,12 @@
 print("=== Running Unit Tests for ffi_3d_viewer.lua ===")
 
 local luajit = "luajit"
-local f_check = io.open("./LuaJIT/src/luajit", "rb") or io.open("./LuaJIT/src/luajit.exe", "rb")
+local f_check = io.open("./LuaJIT/src/luajit", "rb")
+    or io.open("./LuaJIT/src/luajit.exe", "rb")
 if f_check then
     f_check:close()
-    luajit = (package.config:sub(1,1) == '\\') and ".\\LuaJIT\\src\\luajit.exe" or "./LuaJIT/src/luajit"
+    luajit = (package.config:sub(1,1) == '\\') and ".\\LuaJIT\\src\\luajit.exe"
+        or "./LuaJIT/src/luajit"
 end
 
 local tests = {
@@ -54,10 +56,18 @@ for i, t in ipairs(tests) do
     local out = raw:gsub("\27%[[0-9;]*m", ""):gsub("\27%[[0-9;]*[A-Za-z]", "")
 
     if out:find(t.expect, 1, true) then
-        print(string.format("  \27[32m✔ PASS [%d/%d]\27[0m: %s", i, #tests, t.name))
+        print(
+            string.format(
+                "  \27[32m✔ PASS [%d/%d]\27[0m: %s", i, #tests, t.name
+            )
+        )
         passed = passed + 1
     else
-        print(string.format("  \27[31m✘ FAIL [%d/%d]\27[0m: %s", i, #tests, t.name))
+        print(
+            string.format(
+                "  \27[31m✘ FAIL [%d/%d]\27[0m: %s", i, #tests, t.name
+            )
+        )
         print("    Expected substring: " .. t.expect)
         print("    Output preview: " .. out:sub(1, 200))
     end

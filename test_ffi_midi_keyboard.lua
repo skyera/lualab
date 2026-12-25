@@ -2,12 +2,24 @@ local ffi = require("ffi")
 local midi_synth = require("ffi_midi_keyboard")
 
 local function assert_equal(actual, expected, message)
-    assert(actual == expected, string.format("%s: expected %s, got %s", message, tostring(expected), tostring(actual)))
+    assert(
+        actual == expected,
+        string.format(
+            "%s: expected %s, got %s", message, tostring(expected),
+            tostring(actual)
+        )
+    )
 end
 
 local function assert_near(actual, expected, tolerance, message)
     local diff = math.abs(actual - expected)
-    assert(diff <= tolerance, string.format("%s: expected ~%s, got %s (diff %s > %s)", message, expected, actual, diff, tolerance))
+    assert(
+        diff <= tolerance,
+        string.format(
+            "%s: expected ~%s, got %s (diff %s > %s)",
+            message, expected, actual, diff, tolerance
+        )
+    )
 end
 
 -- 1. Test MIDI to Frequency calculation
@@ -71,7 +83,10 @@ for i = 0, 1023 do
     if val < -32768 or val > 32767 then within_bounds = false end
 end
 assert(non_zero_found, "active note should produce audio signal")
-assert(within_bounds, "audio samples must stay within signed 16-bit range [-32768, 32767]")
+assert(
+    within_bounds,
+    "audio samples must stay within signed 16-bit range [-32768, 32767]"
+)
 
 -- Test Polyphony: trigger multiple notes simultaneously
 synth:note_on(64, 1.0) -- E4
@@ -79,14 +94,20 @@ synth:note_on(67, 1.0) -- G4
 synth:generate_samples(buffer, 1024)
 for i = 0, 1023 do
     local val = buffer[i]
-    assert(val >= -32768 and val <= 32767, "polyphonic chord samples must not overflow 16-bit")
+    assert(
+        val >= -32768 and val <= 32767,
+        "polyphonic chord samples must not overflow 16-bit"
+    )
 end
 
 -- Test Note Off & All Notes Off
 synth:all_notes_off()
 -- After all notes off, voices should be in release state or off
 for i = 1, synth.max_voices do
-    assert(synth.voices[i].adsr_state == 5 or synth.voices[i].adsr_state == 4, "voices should be off/release after panic")
+    assert(
+        synth.voices[i].adsr_state == 5 or synth.voices[i].adsr_state == 4,
+        "voices should be off/release after panic"
+    )
 end
 
 print("ffi_midi_keyboard: all tests passed")

@@ -51,7 +51,9 @@ end
 
 local function fmt_bar(pct)
   if pct < 0 then return string.rep(" ", BAR_VIS) end
-  local filled = math.max(0, math.min(BAR_W, math.floor(pct / 100 * BAR_W + 0.5)))
+  local filled = math.max(
+      0, math.min(BAR_W, math.floor(pct / 100 * BAR_W + 0.5))
+  )
   local col = pct_color(pct)
   local bar = col  .. string.rep("#", filled)
            .. A.gray .. string.rep(".", BAR_W - filled) .. A.reset
@@ -62,12 +64,14 @@ end
 -- ─── Filesystem classification ────────────────────────────────────────────
 
 -- "local" group: real block-device filesystems (Linux + macOS + Windows)
--- Keys cover both lowercase (Linux/macOS) and uppercase (Windows API) spellings.
+-- Keys cover both lowercase (Linux/macOS) and uppercase (Windows API)
+-- spellings.
 local LOCAL_FS = {
   -- Linux common
   ext2=1, ext3=1, ext4=1,
   btrfs=1, xfs=1, zfs=1, jfs=1, reiserfs=1, nilfs2=1, f2fs=1,
-  -- FAT / optical / Windows (lowercase from Linux/macOS, uppercase from Windows API)
+  -- FAT / optical / Windows (lowercase from Linux/macOS, uppercase from Windows
+  -- API)
   vfat=1, msdos=1, fat32=1, exfat=1, ntfs=1, refs=1, cdfs=1,
   FAT32=1, EXFAT=1, NTFS=1, REFS=1, CDFS=1,
   -- Optical / generic
@@ -164,7 +168,10 @@ local function render(title, entries)
 
   -- title row
   print(G..B.tl..string.rep(B.h, inner)..B.tr..A.reset)
-  print(vbar().." "..A.cyan..title..string.rep(" ", inner - #title - 1)..A.reset..vbar())
+  print(
+      vbar().." "..A.cyan..title..string.rep(" ", inner - #title - 1)..A.reset
+          ..vbar()
+  )
   print(hline(B.ml, B.mt, B.mr))
 
   -- header row

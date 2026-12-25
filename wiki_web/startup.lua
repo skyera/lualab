@@ -72,7 +72,10 @@ function M.launch(run)
     M.running = false
 
     if not ok then
-        io.stderr:write('\nLeaf Wiki failed during: ' .. phase .. '\n' .. tostring(err) .. '\n')
+        io.stderr:write(
+            '\nLeaf Wiki failed during: ' .. phase .. '\n' .. tostring(err)
+                .. '\n'
+        )
         if recovery then
             io.stderr:write('\nRecovery help:\n' .. recovery .. '\n')
         end

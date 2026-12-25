@@ -88,14 +88,17 @@ function Pool:launch(job)
             C._exit(1)
         end
         local ok, value, message = pcall(job.run)
-        local encoded, data = pcall(json.encode, ok and { value = value, error = message }
+        local encoded, data = pcall(
+            json.encode, ok and { value = value, error = message }
             or { error = 'Dictionary lookup failed. Please try again.' })
         if not encoded or #data > MAX_RESULT then
             data = '{"error":"Dictionary response is too large."}'
         end
         local offset, pointer = 0, ffi.cast('const char *', data)
         while offset < #data do
-            local bytes = tonumber(C.write(descriptors[1], pointer + offset, #data - offset))
+            local bytes = tonumber(
+                C.write(descriptors[1], pointer + offset, #data - offset)
+            )
             if bytes <= 0 then
                 C._exit(1)
             end
@@ -110,7 +113,8 @@ function Pool:launch(job)
         fail(job, 'Could not start dictionary worker.')
         return
     end
-    job.pid, job.fd, job.started = tonumber(pid), tonumber(descriptors[0]), os.time()
+    job.pid, job.fd, job.started = tonumber(pid), tonumber(descriptors[0]),
+        os.time()
     job.run, job.chunks, job.size = nil, {}, 0
     if C.fcntl(job.fd, 4, ffi.new('int', 2048)) ~= 0 then
         fail(job, 'Could not configure dictionary worker.')
@@ -162,10 +166,15 @@ function Pool:tick()
             if reaped > 0 or (reaped < 0 and ffi.errno() ~= 4) then
                 drain(job, buffer)
                 if not job.done then
-                    local ok, result = pcall(json.decode, table.concat(job.chunks))
+                    local ok, result = pcall(
+                        json.decode, table.concat(job.chunks)
+                    )
                     job.done = true
                     job.result = ok and type(result) == 'table' and result
-                        or { error = 'Dictionary worker failed. Please try again.' }
+                        or {
+                            error =
+                                'Dictionary worker failed. Please try again.'
+                        }
                 end
                 close_pipe(job)
                 job.pid = nil

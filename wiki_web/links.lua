@@ -13,9 +13,15 @@ function M.valid_utf8(text)
     local bytes = 0
     for char in text:gmatch('[%z\1-\127\194-\244][\128-\191]*') do
         local first, second = char:byte(1, 2)
-        local expected = first < 128 and 1 or first < 224 and 2 or first < 240 and 3 or 4
-        if #char ~= expected or (first == 224 and second < 160) or (first == 237 and second >= 160)
-            or (first == 240 and second < 144) or (first == 244 and second >= 144) then
+        local expected = first < 128 and 1
+            or first < 224 and 2
+            or first < 240 and 3
+            or 4
+        if #char ~= expected
+            or (first == 224 and second < 160)
+            or (first == 237 and second >= 160)
+            or (first == 240 and second < 144)
+                or (first == 244 and second >= 144) then
             return false
         end
         bytes = bytes + #char
@@ -24,8 +30,13 @@ function M.valid_utf8(text)
 end
 
 function M.page_id(value)
-    if not M.valid_utf8(value) or #value > 240 or value == '' or value:find('[%z\1-\31\127\\:#%[%]|]')
-        or value:sub(1, 1) == '/' or value:sub(-1) == '/' or value:find('//', 1, true) then
+    if not M.valid_utf8(value)
+        or #value > 240
+        or value == ''
+        or value:find('[%z\1-\31\127\\:#%[%]|]')
+        or value:sub(1, 1) == '/'
+            or value:sub(-1) == '/'
+            or value:find('//', 1, true) then
         return nil
     end
     local count = 0
@@ -37,7 +48,10 @@ function M.page_id(value)
         end
         if package.config:sub(1, 1) == '\\' then
             local stem = part:match('^([^.]*)'):upper()
-            if part:find('[<>"|?*]') or part:match('[ .]$') or stem == 'CON' or stem == 'PRN'
+            if part:find('[<>"|?*]')
+                or part:match('[ .]$')
+                or stem == 'CON'
+                or stem == 'PRN'
                 or stem == 'AUX' or stem == 'NUL' or stem:match('^COM[1-9]$')
                 or stem:match('^LPT[1-9]$') then
                 return nil
@@ -76,7 +90,8 @@ end
 function M.prose(text, transform)
     local result, fence = {}, nil
     for line in (text .. '\n'):gmatch('(.-)\n') do
-        local marker = line:match('^ ? ? ?(```+)') or line:match('^ ? ? ?(~~~+)')
+        local marker = line:match('^ ? ? ?(```+)')
+            or line:match('^ ? ? ?(~~~+)')
         if marker then
             if not fence then
                 fence = marker
@@ -137,7 +152,9 @@ function M.rename(text, source, old, new)
             elseif source ~= old then
                 return '[[' .. inner .. ']]'
             end
-            return '[[' .. target:gsub('/', ':') .. (anchor ~= '' and '#' .. anchor or '') .. (label or '') .. ']]'
+            return '[[' .. target:gsub('/', ':')
+                .. (anchor ~= '' and '#' .. anchor or '') .. (label or '')
+                .. ']]'
         end))
     end)
 end
@@ -153,7 +170,9 @@ function M.relocate(text, source, mapping)
                 return '[[' .. inner .. ']]'
             end
             target = mapping[target] or target
-            return '[[' .. target:gsub('/', ':') .. (anchor ~= '' and '#' .. anchor or '') .. (label or '') .. ']]'
+            return '[[' .. target:gsub('/', ':')
+                .. (anchor ~= '' and '#' .. anchor or '') .. (label or '')
+                .. ']]'
         end))
     end)
 end

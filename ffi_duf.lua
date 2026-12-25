@@ -35,7 +35,9 @@ local mod = BACKENDS[ffi.os] or "ffi_duf_linux"
 
 local ok, backend = pcall(require, mod)
 if not ok then
-  io.stderr:write("ffi_duf: could not load backend '"..mod.."'\n"..tostring(backend).."\n")
+  io.stderr:write(
+      "ffi_duf: could not load backend '"..mod.."'\n"..tostring(backend).."\n"
+  )
   os.exit(1)
 end
 

@@ -1,6 +1,7 @@
 --------------------------------------------------------------------------------
 -- hash.lua
--- SHA-256 revisions: native Windows CNG, OpenSSL on Linux; no network dependency.
+-- SHA-256 revisions: native Windows CNG, OpenSSL on Linux; no network
+-- dependency.
 --------------------------------------------------------------------------------
 
 local ffi = require('ffi')
@@ -22,8 +23,13 @@ if ffi.os == 'Windows' then
     local name = ffi.new('uint16_t[7]', { 83, 72, 65, 50, 53, 54, 0 })
     digest_bytes = function(text, digest)
         local provider = ffi.new('void *[1]')
-        assert(crypto.BCryptOpenAlgorithmProvider(provider, name, nil, 0) == 0, 'Cannot open SHA-256')
-        local status = crypto.BCryptHash(provider[0], nil, 0, text, #text, digest, 32)
+        assert(
+            crypto.BCryptOpenAlgorithmProvider(provider, name, nil, 0) == 0,
+            'Cannot open SHA-256'
+        )
+        local status = crypto.BCryptHash(
+            provider[0], nil, 0, text, #text, digest, 32
+        )
         crypto.BCryptCloseAlgorithmProvider(provider[0], 0)
         assert(status == 0, 'SHA-256 failed')
     end

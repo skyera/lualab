@@ -21,7 +21,10 @@ local bob = BuggyPlayer:new("Bob")
 
 print("Alice inventory address:", tostring(alice.inventory))
 print("Bob inventory address:", tostring(bob.inventory))
-print("Are they pointing to the exact same table?", alice.inventory == bob.inventory)
+print(
+    "Are they pointing to the exact same table?",
+    alice.inventory == bob.inventory
+)
 
 alice:pick_up("Excalibur")
 print("\nAfter Alice picked up Excalibur:")
@@ -50,7 +53,10 @@ local david = FixedPlayer:new("David")
 
 print("Charlie inventory address:", tostring(charlie.inventory))
 print("David inventory address:", tostring(david.inventory))
-print("Are they pointing to the exact same table", charlie.inventory == david.inventory)
+print(
+    "Are they pointing to the exact same table",
+    charlie.inventory == david.inventory
+)
 
 charlie:pick_up("Wooden Shield")
 

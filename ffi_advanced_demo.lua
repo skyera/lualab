@@ -72,7 +72,8 @@ print("After qsort:  " .. table.concat({
     nums[5], nums[6], nums[7], nums[8], nums[9]
 }, ", "))
 
--- Important: Free the callback if you created it in a loop (to avoid memory leaks)
+-- Important: Free the callback if you created it in a loop (to avoid memory
+-- leaks)
 -- In this simple script, Lua's GC handles it, but ffi.cast callbacks 
 -- are special resources.
 callback:free()

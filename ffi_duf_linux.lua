@@ -51,7 +51,9 @@ local function read_mounts()
     local dev, mp, fst = line:match("^(%S+)%s+(%S+)%s+(%S+)")
     if dev then
       -- decode kernel octal escapes: \040 = space, \011 = tab, \012 = newline
-      mp = mp:gsub("\\(%d%d%d)", function(n) return string.char(tonumber(n, 8)) end)
+      mp = mp:gsub("\\(%d%d%d)", function(n)
+          return string.char(tonumber(n, 8))
+      end)
       table.insert(mounts, { device = dev, mountpoint = mp, fstype = fst })
     end
   end

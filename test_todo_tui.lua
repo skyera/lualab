@@ -54,10 +54,18 @@ for i, t in ipairs(tests) do
     p:close()
 
     if out:find(t.expect, 1, true) then
-        print(string.format("  \27[32m✔ PASS [%d/%d]\27[0m: %s", i, #tests, t.name))
+        print(
+            string.format(
+                "  \27[32m✔ PASS [%d/%d]\27[0m: %s", i, #tests, t.name
+            )
+        )
         passed = passed + 1
     else
-        print(string.format("  \27[31m✘ FAIL [%d/%d]\27[0m: %s", i, #tests, t.name))
+        print(
+            string.format(
+                "  \27[31m✘ FAIL [%d/%d]\27[0m: %s", i, #tests, t.name
+            )
+        )
         print("    Expected substring: " .. t.expect)
         print("    Output preview: " .. out:sub(1, 200))
     end

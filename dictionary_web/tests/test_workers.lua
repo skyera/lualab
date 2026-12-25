@@ -1,7 +1,8 @@
 #!/usr/bin/env luajit
 --------------------------------------------------------------------------------
 -- test_workers.lua
--- Real fork/pipe coverage for bounded concurrency, cancellation and worker failure.
+-- Real fork/pipe coverage for bounded concurrency, cancellation and worker
+-- failure.
 --------------------------------------------------------------------------------
 
 local directory = (arg[0]:match('^(.*)/') or '.') .. '/..'
@@ -59,7 +60,9 @@ end
 -- Worker Concurrency & IPC Tests
 --------------------------------------------------------------------------------
 
-test('bounded running workers, queue overflow and complete large IPC results', function(pool)
+test(
+    'bounded running workers, queue overflow and complete large IPC results',
+    function(pool)
     local function slow()
         ffi.C.usleep(200000)
         return string.rep('字', 100000)
@@ -68,7 +71,12 @@ test('bounded running workers, queue overflow and complete large IPC results', f
     for index = 1, 4 do
         tasks[index] = start(pool, index, slow)
     end
-    assert(#pool.jobs == 3 and pool.jobs[1].pid and pool.jobs[2].pid and not pool.jobs[3].pid)
+    assert(
+        #pool.jobs == 3
+            and pool.jobs[1].pid
+            and pool.jobs[2].pid
+            and not pool.jobs[3].pid
+    )
     assert(tasks[4].output.error:find('queue is full', 1, true))
     finish(pool, tasks)
     for index = 1, 3 do
@@ -77,7 +85,9 @@ test('bounded running workers, queue overflow and complete large IPC results', f
     assert(#pool.jobs == 0)
 end)
 
-test('exceptions, abnormal child exits and oversized results become readable errors', function(pool)
+test(
+    'exceptions, abnormal child exits and oversized results become readable errors',
+    function(pool)
     for _, run in ipairs({
         function()
             error('private implementation error')
@@ -92,7 +102,9 @@ test('exceptions, abnormal child exits and oversized results become readable err
         local task = start(pool, {}, run)
         finish(pool, { task })
         assert(not task.output.value and task.output.error)
-        assert(not task.output.error:find('private implementation error', 1, true))
+        assert(
+            not task.output.error:find('private implementation error', 1, true)
+        )
     end
 end)
 
@@ -100,7 +112,9 @@ end)
 -- Timeouts & Worker Lifecycle Tests
 --------------------------------------------------------------------------------
 
-test('deadlines and owner cancellation terminate and reap children', function(pool)
+test(
+    'deadlines and owner cancellation terminate and reap children',
+    function(pool)
     local task = start(pool, 'timeout', function()
         ffi.C.usleep(5000000)
         return 'late'
@@ -134,7 +148,9 @@ test('shutdown reaps all active workers and clears queued jobs', function(pool)
     pool:close()
     assert(#pool.jobs == 0)
     for _, pid in ipairs(pids) do
-        assert(ffi.C.waitpid(pid, ffi.new('int[1]'), 1) == -1 and ffi.errno() == 10)
+        assert(
+            ffi.C.waitpid(pid, ffi.new('int[1]'), 1) == -1 and ffi.errno() == 10
+        )
     end
 end)
 

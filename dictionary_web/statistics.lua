@@ -34,7 +34,8 @@ function M.get(store, stamp)
             { (day - 29) * 86400, stamp })
         assert(rows, err)
         for _, row in ipairs(rows) do
-            local item = difficult[row.word] or { word = row.word, total = 0, again = 0 }
+            local item = difficult[row.word]
+                or { word = row.word, total = 0, again = 0 }
             item.total = item.total + row.total
             item.again = item.again + row.again
             difficult[row.word] = item
@@ -100,9 +101,11 @@ function M.get(store, stamp)
         local span = is_tui and (row.interval_days or 0) or (row.streak or 0)
         if reviews == 0 then
             mastery.new = mastery.new + 1
-        elseif (is_tui and span >= 14) or (not is_tui and (span >= 4 or reviews >= 5)) then
+        elseif (is_tui and span >= 14)
+            or (not is_tui and (span >= 4 or reviews >= 5)) then
             mastery.mastered = mastery.mastered + 1
-        elseif (is_tui and span >= 3) or (not is_tui and (span >= 2 or reviews >= 2)) then
+        elseif (is_tui and span >= 3)
+            or (not is_tui and (span >= 2 or reviews >= 2)) then
             mastery.reviewing = mastery.reviewing + 1
         else
             mastery.learning = mastery.learning + 1
@@ -117,9 +120,13 @@ function M.get(store, stamp)
         }
     end
 
-    local lifetime = store.web:query('SELECT COALESCE(sum(review_count),0) AS total FROM words')[1].total
+    local lifetime = store.web:query(
+        'SELECT COALESCE(sum(review_count),0) AS total FROM words'
+    )[1].total
     if store.shared then
-        local rows, err = store.shared:query('SELECT count(*) AS total FROM reviews')
+        local rows, err = store.shared:query(
+            'SELECT count(*) AS total FROM reviews'
+        )
         assert(rows, err)
         lifetime = lifetime + rows[1].total
     end
