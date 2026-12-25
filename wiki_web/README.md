@@ -45,7 +45,7 @@ absolute `C:/...` form for diagnostics and saved JSON; UNC prefixes are preserve
 Normalization does not create a file or folder. Missing directories are created
 only by operations that require them, such as saving config or opening a notebook.
 
-Open **http://127.0.0.1:8020** on the host computer. By default the server listens
+Open **http://127.0.0.1:8115** on the host computer. By default the server listens
 only on `127.0.0.1`, so it is accessible from this computer. The default notebook
 is `~/LeafWiki`. To enable LAN access explicitly:
 
@@ -53,11 +53,11 @@ is `~/LeafWiki`. To enable LAN access explicitly:
 luajit .\wiki_web.lua --host 0.0.0.0
 ```
 
-Then open `http://<host-LAN-IP>:8020` or `http://<host-name>:8020` from another
+Then open `http://<host-LAN-IP>:8115` or `http://<host-name>:8115` from another
 device. LAN mode listens on both IPv4 and IPv6, so names such as `nano.local`
 work when resolved to either address family. IPv6 support must be enabled on the
 server; startup reports an error if a dual-stack listener cannot be created.
-Allow inbound TCP port `8020` through the host firewall. Leaf Wiki has
+Allow inbound TCP port `8115` through the host firewall. Leaf Wiki has
 no login, so only enable LAN access on a trusted network. `--host` applies to the
 current launch and is not saved by `--save-config`. Ctrl-C closes the server and
 index on both platforms; SIGTERM also does so on Linux. Windows process termination

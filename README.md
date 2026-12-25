@@ -20,10 +20,10 @@ available Google Drive folder:
 luajit wiki_web.lua --data-dir "/path/to/Leaf Wiki" --save-config
 ```
 
-Open **http://127.0.0.1:8020** on the host computer, or use its LAN IP or
-hostname with port `8020` from another device. The server listens on all network interfaces;
-allow TCP port `8020` through the host firewall for LAN access. Leaf Wiki has
-no login, so only enable LAN access on a trusted network. See
+Open **http://127.0.0.1:8115**. The server accepts connections from this computer
+only; add `--host 0.0.0.0` and allow TCP port `8115` through the firewall for LAN
+access. Leaf Wiki has no login, so only enable LAN access on a trusted network.
+See [Web apps](#-web-apps-ports-and-how-to-run-them) for the other apps and
 [the Leaf Wiki guide](wiki_web/README.md) for details.
 
 ## 🧰 Prerequisites
@@ -414,34 +414,67 @@ content filters named in a repo's own configuration.
 Checks: `python3 gitglance/test_server.py`, `luajit gitglance/test_changes.lua` and
 the other `gitglance/test_*.lua` files.
 
-### 🌐 LuaJIT web apps on Luvit
+### 🌐 Web apps: ports and how to run them
 
-Seven web apps have their own LuaJIT FFI HTTP server. `luvit_web.lua` runs the
-same apps on [Luvit](https://luvit.io)'s event-driven server instead, with the
-same options and default ports:
+Run these from the repository root, then open `http://127.0.0.1:<port>`. Ctrl-C
+stops the server. `luvit luvit_web.lua` lists the first seven apps and their
+ports.
+
+These run on LuaJIT alone or on [Luvit](https://luvit.io):
+
+| Port | App | With LuaJIT | With Luvit |
+|---|---|---|---|
+| 8101 | Code search ¹ | `luajit codefind_web.lua` | `luvit luvit_web.lua codefind` |
+| 8103 | Wordbook and dictionary | `luajit dictionary_web/app.lua` | `luvit luvit_web.lua dictionary` |
+| 8106 | LAN device dashboard ¹ | `luajit lan_dashboard.lua` | `luvit luvit_web.lua lan` |
+| 8107 | LAN file drop and clipboard ¹ | `luajit landrop_web.lua` | `luvit luvit_web.lua landrop` |
+| 8109 | Media gallery ¹ | `luajit pix-web.lua ~/Pictures` | `luvit luvit_web.lua pix ~/Pictures` |
+| 8115 | Leaf Wiki notebook | `luajit wiki_web.lua` | `luvit luvit_web.lua wiki` |
+| 8116 | YouTube player | `luajit yt-web.lua` | `luvit luvit_web.lua yt` |
+
+These need Luvit:
+
+| Port | App | Command |
+|---|---|---|
+| 8100 | Chat (also raw TCP on 4000) | `luvit chat.lua` |
+| 8102 | Image cutline analyzer | `luvit cutline/server.lua` |
+| 8104 | Dropnote | `luvit dropnote/dropnote.lua` |
+| 8105 | HTTP request catcher | `luvit hookbin/hookbin.lua` |
+| 8108 | My Notes ¹ | `luvit notes_app/server.lua` |
+| 8110 | Shared pixel canvas | `luvit pixel_live/server.lua` |
+| 8111 | Pomodoro timer | `luvit pomodoro_live/server.lua` |
+| 8112 | Quick notes | `luvit quick_notes/server.lua` |
+| 8113 | SSH terminal | `luvit ssh_term/server.lua` |
+| 8114 | System monitor | `luvit sysmon_live/server.lua` |
+| 8117 | Git repo status | `luvit gitglance/server.lua ~/projects` |
+
+¹ Other devices on your network can reach this app by default. The rest accept
+connections from this computer only.
+
+**Port**: add `--port N`, for example `luajit wiki_web.lua --port 9000`. Chat, My
+Notes, the Pomodoro timer and Quick notes have fixed ports.
+
+**Network access**: `--host 127.0.0.1` keeps landrop, pix and every
+`luvit_web.lua` app on this computer. The LuaJIT versions of code search and the
+LAN dashboard always listen on all interfaces. To open an app to other devices,
+use `--host 0.0.0.0` for the dictionary, wiki and SSH terminal, `--lan` for the
+YouTube player, and `--public` for the other Luvit apps except Chat. Do this only
+on networks you trust.
+
+**See what is running** (Linux):
 
 ```bash
-luvit luvit_web.lua                            # list the apps
-luvit luvit_web.lua wiki                       # like: luajit wiki_web.lua
-luvit luvit_web.lua pix --port 9000 ~/Pictures # like: luajit pix-web.lua ...
+ss -ltnp | grep -E ':(4000|81[01][0-9])\b'
 ```
 
-| App | LuaJIT script | Port |
-|---|---|---|
-| `codefind` | `codefind_web.lua` | 8101 |
-| `dictionary` | `dictionary_web/app.lua` | 8103 |
-| `lan` | `lan_dashboard.lua` | 8106 |
-| `landrop` | `landrop_web.lua` | 8107 |
-| `pix` | `pix-web.lua` | 8109 |
-| `wiki` | `wiki_web.lua` | 8115 |
-| `yt` | `yt-web.lua` | 8116 |
+**LuaJIT or Luvit?** Both run the same app code with the same default port, so
+give one another `--port` to run both. Under Luvit, uploads, downloads and
+dictionary lookups do not block other clients; searches, port probes and YouTube
+lookups still do. Under Luvit the LAN dashboard takes only `--port` and `--host`;
+the other apps take the same options as their LuaJIT script.
 
-Both servers call the same route handlers, so a route is written once. To run
-both at the same time, give one of them another `--port`. Downloads, uploads and
-dictionary lookups do not block other clients under Luvit; searches, port probes
-and YouTube lookups still do.
-
-Checks: `python3 test_luvit_web.py` and `python3 test_landrop_web_http.py`.
+Checks: `python3 test_luvit_web.py`, `python3 test_landrop_web_http.py` and
+`python3 test_web_shell_safety.py`.
 
 ### 🔎 Duplicate-file finder
 
