@@ -119,7 +119,34 @@ local function test_cut_off_diff_is_still_readable()
     assert(#changes.parse_diff("") == 0)
 end
 
+local function test_parse_commits()
+    local first, second = string.rep("a", 40), string.rep("b", 40)
+    local commits = changes.parse_commits(table.concat({
+        first, "1700000000", "Ann O'Dell", "Fix <b>", "", "",
+    }, "\0") .. "\n" .. table.concat({
+        second, "1700000001", "", "", "Line one\n\nLine two\n", "",
+    }, "\0") .. "\n")
+    assert(#commits == 2)
+    assert(commits[1].id == first and commits[1].time == 1700000000)
+    assert(commits[1].author == "Ann O'Dell")
+    assert(commits[1].subject == "Fix <b>" and commits[1].body == "")
+    assert(commits[2].subject == "")
+    assert(commits[2].body == "Line one\n\nLine two")
+    assert(#changes.parse_commits("") == 0)
+end
+
+local function test_commit_ids()
+    assert(changes.is_commit_id(string.rep("a1", 20)))
+    assert(changes.is_commit_id(string.rep("a1", 32)))
+    for _, id in ipairs({ "", "HEAD", "abc123", "--all", ("g"):rep(40) }) do
+        assert(not changes.is_commit_id(id), id)
+    end
+    assert(not changes.is_commit_id(nil))
+end
+
 local TESTS = {
+    test_parse_commits,
+    test_commit_ids,
     test_edited_file,
     test_content_that_looks_like_headers,
     test_new_deleted_and_renamed_files,

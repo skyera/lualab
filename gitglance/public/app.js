@@ -2,18 +2,11 @@
 // Repo names, branches and subjects are untrusted; only textContent is used.
 
 import {
-  buildBrowseUrl, buildChangesUrl, byId, createElement, createLink,
-  fetchJson,
+  buildBrowseUrl, buildChangesUrl, byId, createAge, createElement,
+  createLink, fetchJson,
 } from "/dom.js";
 
 const REFRESH_MS = 10000;
-const AGE_UNITS = [
-  ["y", 31536000],
-  ["mo", 2592000],
-  ["d", 86400],
-  ["h", 3600],
-  ["m", 60],
-];
 const CHANGE_KINDS = [
   ["conflicts", "conflict", "bad"],
   ["staged", "staged", "attention"],
@@ -30,12 +23,6 @@ const FILTERS = {
 const state = { result: null, filter: "all", search: "" };
 let activeRequest = null;
 let refreshTimer = null;
-
-function formatAge(unixSeconds) {
-  const seconds = Date.now() / 1000 - unixSeconds;
-  const unit = AGE_UNITS.find(([, size]) => seconds >= size);
-  return unit ? `${Math.floor(seconds / unit[1])}${unit[0]}` : "now";
-}
 
 function createCell(className, ...children) {
   const cell = createElement("td", className);
@@ -76,7 +63,8 @@ function createChanges(repo) {
   return parts;
 }
 
-function createSync(status) {
+function createSync(repo) {
+  const { status } = repo;
   if (status.upstream_gone) {
     return createElement("span", "age", "upstream deleted");
   }
@@ -85,23 +73,29 @@ function createSync(status) {
   }
   const parts = [];
   if (status.ahead > 0) {
-    parts.push(`↑${status.ahead}`);
+    const url = buildChangesUrl(repo.path, { view: "unpushed" });
+    const label = `↑${status.ahead}`;
+    parts.push(canOpen(repo) ? createLink("", label, url) : label);
   }
   if (status.behind > 0) {
-    parts.push(`↓${status.behind}`);
+    parts.push(` ↓${status.behind}`);
   }
-  return parts.length > 0
-    ? createElement("span", "attention", parts.join(" "))
-    : createElement("span", "good", "✓ in sync");
+  if (parts.length === 0) {
+    return createElement("span", "good", "✓ in sync");
+  }
+  const sync = createElement("span", "attention");
+  sync.append(...parts);
+  return sync;
 }
 
 function createCommit(commit) {
   if (!commit) {
     return [];
   }
-  const age = createElement("span", "age", `${formatAge(commit.time)} `);
-  age.title = new Date(commit.time * 1000).toLocaleString();
-  return [age, createElement("span", "subject", commit.subject)];
+  return [
+    createAge(commit.time), " ",
+    createElement("span", "subject", commit.subject),
+  ];
 }
 
 function createRow(repo) {
@@ -121,7 +115,7 @@ function createRow(repo) {
   row.append(
     createCell("branch", describeBranch(repo.status)),
     createCell("", ...createChanges(repo)),
-    createCell("sync", createSync(repo.status)),
+    createCell("sync", createSync(repo)),
     createCell("", ...createCommit(repo.commit)),
   );
   return row;

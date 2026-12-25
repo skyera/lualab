@@ -110,3 +110,4 @@ h2 { font-size: 1rem; }
 .diff-added { background: light-dark(#e2f6e7, #17361f); }
 .diff-removed { background: light-dark(#fde8e6, #452022); }
 .diff-note { color: var(--muted); font-style: italic; }
+.message { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -456,6 +456,63 @@ def test_changes_edge_cases(env, scratch, root):
               and len(body) < 8_000_000, "huge diff is cut off")
 
 
+def test_unpushed_commits(env, root):
+    with RunningServer(env, root) as server:
+        view = server.browse("unpushed", root / "diverged")[1]
+        check([commit["subject"] for commit in view["commits"]]
+              == ["Local work"] and view["upstream"] == "origin/main",
+              "only local commits are unpushed")
+        commit_id = view["commits"][0]["id"]
+        status, view = server.browse(
+            "commit", root / "diverged", id=commit_id)
+        check(status == 200 and view["detail"]["subject"] == "Local work"
+              and view["files"][0]["path"] == "c.txt", "commit diff")
+        view = server.browse("unpushed", root / "clean")[1]
+        check(view["commits"] == [] and "upstream" not in view,
+              "no upstream gives no list")
+        for bad_id, expected in (
+                ("0" * 40, 404), ("HEAD", 400), ("--all", 400), ("", 400)):
+            check(server.browse(
+                "commit", root / "diverged", id=bad_id)[0] == expected,
+                f"commit id {bad_id[:8]!r} is {expected}")
+
+
+def test_unusual_commits(env, scratch):
+    base = make_repo(env, scratch / "commits-origin")
+    repo = make_clone(env, base, scratch / "commits")
+    git(env, repo, "checkout", "-b", "side")
+    commit_file(env, repo, "side.txt", "Side work")
+    git(env, repo, "checkout", "main")
+    commit_file(env, repo, "main.txt", MARKUP_NAME + "\n\nBody\ntext")
+    git(env, repo, "merge", "--no-ff", "-m", "Merge side", "side")
+    # Would run a program for each shown commit.
+    marker = scratch / "gpg-ran"
+    program = scratch / "fake-gpg.sh"
+    program.write_text(f"#!/bin/sh\ntouch '{marker}'\n")
+    program.chmod(0o755)
+    git(env, repo, "config", "log.showSignature", "true")
+    git(env, repo, "config", "gpg.program", str(program))
+    with RunningServer(env, repo) as server:
+        commits = server.browse("unpushed", repo)[1]["commits"]
+        by_subject = {commit["subject"]: commit for commit in commits}
+        check(set(by_subject) == {"Merge side", "Side work", MARKUP_NAME},
+              "merged commits are listed")
+        merge = server.browse(
+            "commit", repo, id=by_subject["Merge side"]["id"])[1]
+        check([file["path"] for file in merge["files"]] == ["side.txt"],
+              "merge shows what it brought in")
+        detail = server.browse(
+            "commit", repo, id=by_subject[MARKUP_NAME]["id"])[1]["detail"]
+        check(detail["body"] == "Body\ntext", "commit message body")
+        root_id = subprocess.run(
+            ["git", "-C", str(repo), "rev-list", "--max-parents=0", "HEAD"],
+            env=env, check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        first = server.browse("commit", repo, id=root_id)[1]
+        check(first["files"][0]["state"] == "added", "first commit has a diff")
+    check(not marker.exists(), "repo signature program does not run")
+
+
 def test_browse_without_login_is_opt_in(env, repo):
     with RunningServer(env, "--public", "--no-login", repo) as server:
         status, body = server.browse("file", repo, "first.txt")
@@ -479,7 +536,7 @@ def test_login_protects_everything(env, repo):
             check(status == 303 and headers["Location"] == "/login",
                   f"{path} redirects to the login page")
         for path in ("/api/repos", "/api/tree", "/api/file",
-                     "/api/changes"):
+                     "/api/changes", "/api/unpushed", "/api/commit"):
             status, body = server.request(path)
             check(status == 401 and "repo" not in body, f"{path} is 401")
         forged = {"Cookie": "gitglance_session=" + "0" * 64}
@@ -619,6 +676,8 @@ def main():
         test_browse_repo_without_commits(env, scratch)
         test_changes(env, scratch)
         test_changes_edge_cases(env, scratch, root)
+        test_unpushed_commits(env, root)
+        test_unusual_commits(env, scratch)
         test_browse_without_login_is_opt_in(env, repo)
         test_login_protects_everything(env, repo)
         test_log_in_browse_and_log_out(env, repo)

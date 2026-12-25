@@ -231,6 +231,7 @@ local function serve_view(res, view, repo, status)
     view.commit = status.oid
     view.branch = status.branch
     view.dirty = status_mod.is_dirty(status)
+    view.ahead = status.ahead
     send_response(res, 200, "application/json", json.stringify(view))
 end
 
@@ -249,6 +250,12 @@ local REPO_VIEWS = {
     end,
     ["/api/changes"] = function(context, repo, status, _, callback)
         context.changes.uncommitted(repo, status.oid, callback)
+    end,
+    ["/api/unpushed"] = function(context, repo, status, _, callback)
+        context.changes.unpushed(repo, status, callback)
+    end,
+    ["/api/commit"] = function(context, repo, _, query, callback)
+        context.changes.commit(repo, query.id, callback)
     end,
 }
 

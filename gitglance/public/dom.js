@@ -37,15 +37,18 @@ export function buildBrowseUrl(repo, kind, path) {
   return `/browse?${query}`;
 }
 
-export function buildChangesUrl(repo) {
-  return `/changes?${new URLSearchParams({ repo })}`;
+/** Build a /changes URL; `extra` may hold view=unpushed or commit=ID. */
+export function buildChangesUrl(repo, extra = {}) {
+  return `/changes?${new URLSearchParams({ repo, ...extra })}`;
 }
 
-/** Fill #tabs for one repo; `active` is "files" or "changes". */
+/** Fill #tabs for one repo; `active` is one of the keys below. */
 export function renderTabs(active, repo, view) {
+  const unpushed = view.ahead > 0 ? `Unpushed ${view.ahead}` : "Unpushed";
   const tabs = [
     ["files", "Files", buildBrowseUrl(repo, "folder", "")],
     ["changes", view.dirty ? "Changes •" : "Changes", buildChangesUrl(repo)],
+    ["unpushed", unpushed, buildChangesUrl(repo, { view: "unpushed" })],
   ];
   byId("tabs").replaceChildren(...tabs.map(([key, label, url]) => {
     const link = createLink("", label, url);
@@ -54,4 +57,22 @@ export function renderTabs(active, repo, view) {
     }
     return link;
   }));
+}
+
+const AGE_UNITS = [
+  ["y", 31536000],
+  ["mo", 2592000],
+  ["d", 86400],
+  ["h", 3600],
+  ["m", 60],
+];
+
+/** Create a short age such as "3d" with the full date as its tooltip. */
+export function createAge(unixSeconds) {
+  const seconds = Date.now() / 1000 - unixSeconds;
+  const unit = AGE_UNITS.find(([, size]) => seconds >= size);
+  const text = unit ? `${Math.floor(seconds / unit[1])}${unit[0]}` : "now";
+  const age = createElement("span", "age", text);
+  age.title = new Date(unixSeconds * 1000).toLocaleString();
+  return age;
 }
