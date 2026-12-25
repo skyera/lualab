@@ -383,7 +383,9 @@ def test_luvit_tui(tmp):
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(HERE)
-        os.execvp("luvit", ["luvit", LUADBG, script_path])
+        # Color codes would split the "file:line" text matched below.
+        env = dict(os.environ, DBG_NOCOLOR="1")
+        os.execvpe("luvit", ["luvit", LUADBG, script_path], env)
     out = b""
     deadline = time.time() + 2
     while time.time() < deadline and b"debugger.lua> " not in out:
