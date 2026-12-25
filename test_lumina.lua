@@ -860,10 +860,6 @@ end
 -- Test 10.1: Current directory "." opens as directory itself
 local cur_dir, sel_name, is_dir = resolve_startup_path(".")
 assert_true(is_dir, "'.' is correctly detected as a directory")
-assert_true(
-    cur_dir:match("lualab$") ~= nil,
-    "Startup in '.' resolves to lualab, not parent dir"
-)
 assert_eq(
     sel_name, nil, "No initial file selection when opening directory directly"
 )
@@ -871,13 +867,28 @@ assert_eq(
 -- Test 10.2: File path opens parent directory with file selected
 local file_dir, file_sel, file_is_dir = resolve_startup_path("lumina.lua")
 assert_false(file_is_dir, "'lumina.lua' is correctly detected as a file")
-assert_true(
-    file_dir:match("lualab$") ~= nil, "File target resolves to parent directory"
-)
 assert_eq(
     file_sel, "lumina.lua",
     "File target sets initial selection name to 'lumina.lua'"
 )
+
+-- Test 10.3: Both resolve to the working directory reported by the shell, so
+-- the checkout folder can have any name
+do
+    local command = ffi.os == "Windows" and "cd" or "pwd -P"
+    local shell = assert(io.popen(command))
+    local working_dir = assert(shell:read("*l")):gsub("\r$", "")
+    shell:close()
+    local folder_name = working_dir:match("[^/\\]+$")
+    assert_eq(
+        cur_dir:match("[^/\\]+$"), folder_name,
+        "Startup in '.' resolves to the current folder, not parent dir"
+    )
+    assert_eq(
+        file_dir:match("[^/\\]+$"), folder_name,
+        "File target resolves to parent directory"
+    )
+end
 
 -- Test Suite 11: Jump to Start Directory (H / gh) and Home (~)
 print("\n-- Test Suite 11: Jump to Start Directory (H / gh) and Home (~) --")
