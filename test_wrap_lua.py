@@ -87,6 +87,29 @@ class WrapCode(unittest.TestCase):
             wrap(f"return {LONG}({LONG}) ~= {LONG}({LONG})"),
             [f"return {LONG}({LONG})", f"    ~= {LONG}({LONG})"])
 
+    def test_several_values_split_between_values(self):
+        self.assertEqual(
+            wrap(f"a, b, c = tonumber({LONG}), tonumber({LONG}), os.time()"),
+            [f"a, b, c = tonumber({LONG}),",
+             f"    tonumber({LONG}), os.time()"])
+
+    def test_table_value_keeps_the_next_value_after_its_bracket(self):
+        self.assertEqual(
+            wrap(f"return {{ first = {LONG}, second = {LONG} }}, 400"),
+            ["return {", f"    first = {LONG},", f"    second = {LONG}",
+             "}, 400"])
+
+    def test_callback_before_brackets_of_earlier_lines(self):
+        body = f"{LONG}({LONG})"
+        self.assertEqual(
+            wrap("run({", f"    done = function() {body} end}})"),
+            ["run({", "    done = function()", f"        {body}", "    end})"])
+
+    def test_several_names_stay_with_their_call(self):
+        self.assertEqual(
+            wrap(f"local ok, result = pcall({LONG}, {LONG}, value)"),
+            ["local ok, result = pcall(", f"    {LONG}, {LONG}, value", ")"])
+
     def test_method_chain_breaks_before_a_call(self):
         line = "text = text" + ':gsub("some pattern", "x")' * 3
         self.assertEqual(
@@ -125,6 +148,9 @@ class KeepText(unittest.TestCase):
 
     def test_long_string(self):
         self.assert_untouched('"' + "word " * 30 + '"')
+
+    def test_call_whose_only_argument_can_not_fit(self):
+        self.assert_untouched('print("' + "=" * 80 + '")')
 
     def test_lines_inside_a_long_string(self):
         self.assert_untouched("x = [[", f"{LONG} = {LONG}, " * 3, "]]")

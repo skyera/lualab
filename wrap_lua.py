@@ -198,7 +198,7 @@ class Statement:
     def find_block(self):
         """Index of the first block that starts and ends here, or None."""
         for index, token in enumerate(self.tokens):
-            if (self.depths[index] == self.base
+            if (self.depths[index] in (self.base, self.level)
                     and token.code in BLOCK_STARTS
                     and index in self.closer_of):
                 return index
@@ -246,8 +246,8 @@ class LineWrapper:
             self.split_semicolons, self.split_block, self.split_clause,
             self.split_fields, self.split_logic, self.split_concat,
             self.split_comparison, self.split_method_chain,
-            self.split_group, self.split_list, self.split_arithmetic,
-            self.split_assignment,
+            self.split_values, self.split_group, self.split_list,
+            self.split_arithmetic, self.split_assignment,
         ):
             rows = split(statement, indent)
             if rows:
@@ -388,6 +388,19 @@ class LineWrapper:
             return None
         return self.pack_at(statement, indent, calls)
 
+    def split_values(self, statement, indent):
+        """Split `a, b = x, y` and `return x, y` between the values."""
+        equals = statement.find({"="})
+        if statement.tokens[0].code != "return" and len(equals) != 1:
+            return None
+        first_value = equals[0] if equals else 0
+        cuts = [comma + 1 for comma in statement.find({","})
+                if comma > first_value and comma + 1 < len(statement.tokens)]
+        parts = split_at(statement.tokens, cuts)
+        if not all(self.fits(part, indent + INDENT) for part in parts):
+            return None
+        return self.pack_at(statement, indent, cuts)
+
     def split_group(self, statement, indent):
         """Move the contents of the longest bracket pair to own rows."""
         tokens, count = statement.tokens, len(statement.tokens)
@@ -404,6 +417,8 @@ class LineWrapper:
             groups, key=lambda group: len(self.text(tokens[slice(*group)])))
         inner = tokens[start + 1:stop]
         if len(self.text(inner)) <= MIN_GROUP_CHARS:
+            return None
+        if len(inner) == 1 and not self.fits(inner, indent + INDENT):
             return None
         callback = self.find_callback(statement, start, inner, indent)
         if callback is not None:
@@ -432,9 +447,10 @@ class LineWrapper:
 
     def wrap_items(self, tokens, indent, bracket):
         """Wrap bracket contents: one row, packed, or one item per row."""
-        if self.fits(tokens, indent):
-            return [(indent, self.text(tokens))]
         nested = Statement(tokens)
+        has_named_fields = bracket == "{" and nested.find({"="}, nested.base)
+        if self.fits(tokens, indent) and not has_named_fields:
+            return [(indent, self.text(tokens))]
         cuts = nested.find({",", ";"}, nested.base)
         items = split_at(tokens, [cut + 1 for cut in cuts])
         is_short = all(len(item) <= MAX_SHORT_ITEM_TOKENS for item in items)
