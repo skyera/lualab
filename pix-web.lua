@@ -2320,6 +2320,20 @@ local function is_upload(request)
         and request.target:match("^[^?]+") == "/api/upload"
 end
 
+-- Quotes one shell argument. Request text ends up in these commands, and %q or
+-- double quotes would still let sh expand $(...) and backticks.
+local function shell_quote(value)
+    value = value:gsub("%z", "")
+    if not is_windows then
+        return "'" .. value:gsub("'", "'\\''") .. "'"
+    end
+
+    -- cmd.exe has no escape for a quote inside quotes, and a line break ends
+    -- the command. Trailing backslashes would escape the closing quote.
+    value = value:gsub('["\r\n]', " "):gsub("\\+$", "%0%0")
+    return '"' .. value .. '"'
+end
+
 local function decode_percent(text)
     return (text:gsub("%%(%x%x)", function(hex)
         return string.char(tonumber(hex, 16))
@@ -2491,15 +2505,15 @@ local function handle_request(context, request, port)
             local full_target = context.root_dir .. "/" .. safe_sub
             local spawn_cmd
             if is_windows then
+                local target = shell_quote((full_target:gsub("/", "\\")))
                 spawn_cmd = string.format(
-                    'start "" mpv "%s" 2>nul || start "" "%s"',
-                    full_target:gsub("/", "\\"),
-                    full_target:gsub("/", "\\")
+                    'start "" mpv %s 2>nul || start "" %s', target, target
                 )
             else
+                local target = shell_quote(full_target)
                 spawn_cmd = string.format(
-                    '(mpv %q >/dev/null 2>&1 || xdg-open %q >/dev/null 2>&1) &',
-                    full_target, full_target
+                    '(mpv %s >/dev/null 2>&1 || xdg-open %s >/dev/null 2>&1) &',
+                    target, target
                 )
             end
             os.execute(spawn_cmd)

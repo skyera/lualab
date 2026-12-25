@@ -82,17 +82,17 @@ test(
     local yt_spec = ytweb.build_search_spec(
         "queen", "music", 20, nil, "youtube"
     )
-    assert(yt_spec == '"ytsearch20:queen"')
+    assert(yt_spec == "'ytsearch20:queen'")
 
     local sc_spec = ytweb.build_search_spec(
         "ambient beats", "music", 15, nil, "soundcloud"
     )
-    assert(sc_spec == '"scsearch15:ambient beats"')
+    assert(sc_spec == "'scsearch15:ambient beats'")
 
     local tw_spec = ytweb.build_search_spec(
         "chess stream", "video", 10, nil, "twitch"
     )
-    assert(tw_spec == '"twsearch10:chess stream"')
+    assert(tw_spec == "'twsearch10:chess stream'")
 
     local url_spec = ytweb.build_search_spec(
         "https://www.youtube.com/watch?v=dQw4w9WgXcQ",

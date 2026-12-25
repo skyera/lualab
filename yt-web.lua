@@ -292,6 +292,20 @@ local SOL_SOCKET   = is_windows and 0xFFFF or 1
 local SO_REUSEADDR = is_windows and 0x0004 or 2
 local INVALID_SOCK = is_windows and ffi.cast("SOCKET", -1) or -1
 
+-- Quotes one shell argument. Request text ends up in these commands, and %q or
+-- double quotes would still let sh expand $(...) and backticks.
+local function shell_quote(value)
+    value = value:gsub("%z", "")
+    if not is_windows then
+        return "'" .. value:gsub("'", "'\\''") .. "'"
+    end
+
+    -- cmd.exe has no escape for a quote inside quotes, and a line break ends
+    -- the command. Trailing backslashes would escape the closing quote.
+    value = value:gsub('["\r\n]', " "):gsub("\\+$", "%0%0")
+    return '"' .. value .. '"'
+end
+
 local function cmd_exists(cmd)
     local check_cmd = is_windows and ("where " .. cmd .. " >nul 2>nul")
         or ("which " .. cmd .. " >/dev/null 2>&1")
@@ -512,13 +526,13 @@ local function scrape_youtube_search(query, max_results, proxy, insecure)
     if not query or #query == 0 then return nil end
     max_results = max_results or 20
     local encoded = url_encode(query)
-    local proxy_opt = (proxy and #proxy > 0) and string.format(" -x %q", proxy)
+    local proxy_opt = (proxy and #proxy > 0) and " -x " .. shell_quote(proxy)
         or ""
     local sec_opt = insecure and " -k --ssl-no-revoke" or ""
     local url = "https://www.youtube.com/results?search_query=" .. encoded
     local cmd = string.format(
-        'curl -s -L --max-time 8%s%s -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" %q',
-        sec_opt, proxy_opt, url)
+        'curl -s -L --max-time 8%s%s -A "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36" %s',
+        sec_opt, proxy_opt, shell_quote(url))
     local p = io.popen(cmd, POPEN_READ_BIN)
     if not p then return nil end
     local html = p:read("*a")
@@ -570,7 +584,7 @@ local function build_search_spec(query, mode, max_results, filters, site)
         or query:match("^www%.")
         or query:match("^youtu%.be/")
     if is_direct_url then
-        return string.format("%q", query)
+        return shell_quote(query)
     elseif filters
         and filters.sort
         and filters.sort ~= "relevance"
@@ -582,26 +596,21 @@ local function build_search_spec(query, mode, max_results, filters, site)
         }
         local sp = sp_map[filters.sort]
         if sp then
-            local enc_term = query:gsub("%s+", "+")
-            return string.format(
-                '"https://www.youtube.com/results?search_query=%s&sp=%s"',
-                enc_term, sp
+            return shell_quote(
+                string.format(
+                    "https://www.youtube.com/results?search_query=%s&sp=%s",
+                    url_encode(query), sp
+                )
             )
         else
-            return string.format(
-                '"ytsearch%d:%s"', max_results, query:gsub('"', '\\"')
-            )
+            return shell_quote("ytsearch" .. max_results .. ":" .. query)
         end
     elseif SITE_SEARCH_PREFIXES[site] then
-        return string.format(
-            '"%s%d:%s"',
-            SITE_SEARCH_PREFIXES[site],
-            max_results, query:gsub('"', '\\"')
+        return shell_quote(
+            SITE_SEARCH_PREFIXES[site] .. max_results .. ":" .. query
         )
     else
-        return string.format(
-            '"ytsearch%d:%s"', max_results, query:gsub('"', '\\"')
-        )
+        return shell_quote("ytsearch" .. max_results .. ":" .. query)
     end
 end
 
@@ -625,16 +634,16 @@ local function fetch_search_results(
         local extra_opts = ""
         if browser and #browser > 0 then
             extra_opts = extra_opts
-                .. string.format(" --cookies-from-browser %s", browser)
+                .. " --cookies-from-browser " .. shell_quote(browser)
         elseif cookies_file and #cookies_file > 0 then
             extra_opts = extra_opts
-                .. string.format(" --cookies %q", cookies_file)
+                .. " --cookies " .. shell_quote(cookies_file)
         end
         if insecure then
             extra_opts = extra_opts .. " --no-check-certificates"
         end
         if proxy and #proxy > 0 then
-            extra_opts = extra_opts .. string.format(" --proxy %q", proxy)
+            extra_opts = extra_opts .. " --proxy " .. shell_quote(proxy)
         end
 
         local redirect = "2>&1"
@@ -774,13 +783,13 @@ local function resolve_stream_url(
     local extra_opts = ""
     if browser and #browser > 0 then
         extra_opts = extra_opts
-            .. string.format(" --cookies-from-browser %s", browser)
+            .. " --cookies-from-browser " .. shell_quote(browser)
     elseif cookies_file and #cookies_file > 0 then
-        extra_opts = extra_opts .. string.format(" --cookies %q", cookies_file)
+        extra_opts = extra_opts .. " --cookies " .. shell_quote(cookies_file)
     end
     if insecure then extra_opts = extra_opts .. " --no-check-certificates" end
     if proxy and #proxy > 0 then
-        extra_opts = extra_opts .. string.format(" --proxy %q", proxy)
+        extra_opts = extra_opts .. " --proxy " .. shell_quote(proxy)
     end
 
     -- Audio prefers high quality AAC/M4A/Opus stream playable in browser HTML5
@@ -792,7 +801,8 @@ local function resolve_stream_url(
         or '-f "best[ext=mp4][height<=1080]/best[height<=720]/best"'
 
     local cmd = string.format(
-        'yt-dlp -g %s%s %q 2>&1', format_opt, extra_opts, target_url
+        'yt-dlp -g %s%s %s 2>&1',
+        format_opt, extra_opts, shell_quote(target_url)
     )
     local p = io.popen(cmd, POPEN_READ_BIN)
     if not p then return nil, "Failed to invoke stream resolver" end
@@ -2022,12 +2032,12 @@ local function handle_request(context, request, port)
                 and " --no-check-certificates"
                 or ""
             local prx_opt = (context.proxy and #context.proxy > 0)
-                and string.format(" --proxy %q", context.proxy)
+                and " --proxy " .. shell_quote(context.proxy)
                 or ""
             local dl_cmd = string.format(
-                'yt-dlp %s%s%s -P %q %q >/dev/null 2>&1 &',
-                fmt, sec_opt, prx_opt, context.download_dir,
-                "https://www.youtube.com/watch?v=" .. track_id
+                'yt-dlp %s%s%s -P %s %s >/dev/null 2>&1 &',
+                fmt, sec_opt, prx_opt, shell_quote(context.download_dir),
+                shell_quote("https://www.youtube.com/watch?v=" .. track_id)
             )
             os.execute(dl_cmd)
             return reply(
