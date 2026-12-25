@@ -92,6 +92,27 @@ Only open an app to other devices on networks you trust; most have no login.
 The LuaJIT versions of code search and the LAN dashboard always listen on all
 interfaces.
 
+If a Linux firewall is on, also open the app's port. For example, for the wiki on
+8115:
+
+```bash
+# ufw (Ubuntu, CachyOS)
+sudo ufw allow 8115/tcp                 # open
+sudo ufw status                         # list open ports
+sudo ufw delete allow 8115/tcp          # close
+
+# firewalld (Fedora, RHEL)
+sudo firewall-cmd --add-port=8115/tcp      # open until the next reboot
+sudo firewall-cmd --list-ports             # list open ports
+sudo firewall-cmd --remove-port=8115/tcp   # close
+```
+
+With ufw, you can allow only your own network; change the address to match yours:
+
+```bash
+sudo ufw allow from 192.168.1.0/24 to any port 8115 proto tcp
+```
+
 ### Install the Luvit versions
 
 The `luaweb` command runs the first seven apps on Luvit from any directory. It
