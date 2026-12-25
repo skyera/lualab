@@ -8,12 +8,14 @@
 local ffi = require("ffi")
 local bit = require("bit")
 
--- Ensure modules (codefind.lua, json.lua) are loaded from the script's directory
--- even when launched from an external working directory (e.g. ~/FFmpeg)
+-- Ensure modules (codefind.lua, json.lua) are loaded from the script's
+-- directory even when launched from an external working directory (e.g.
+-- ~/FFmpeg)
 local script_source = debug.getinfo(1, "S").source:gsub("^@", "")
 local script_dir = script_source:match("^(.*)[/\\][^/\\]*$")
 if script_dir and #script_dir > 0 then
-    package.path = script_dir .. "/?.lua;" .. script_dir .. "/?/init.lua;" .. package.path
+    package.path = script_dir .. "/?.lua;" .. script_dir .. "/?/init.lua;"
+        .. package.path
     package.cpath = script_dir .. "/?.so;" .. package.cpath
 end
 
@@ -114,7 +116,8 @@ else
         uint16_t ntohs(uint16_t netshort);
         int usleep(unsigned int usec);
     ]])
-    -- In case struct pollfd was already declared by codefind.lua, ensure remaining socket APIs are declared
+    -- In case struct pollfd was already declared by codefind.lua, ensure
+    -- remaining socket APIs are declared
     pcall(ffi.cdef, [[
         int socket(int af, int type, int protocol);
         int bind(int s, const void *name, unsigned int namelen);
@@ -241,7 +244,10 @@ local function read_http_request(sock, buffer)
         local _, header_end = request:find("\r\n\r\n", 1, true)
         if header_end then
             local headers = request:sub(1, header_end):lower()
-            local length = tonumber(headers:match("\r\ncontent%-length:%s*(%d+)")) or 0
+            local length = tonumber(
+                headers:match("\r\ncontent%-length:%s*(%d+)")
+            )
+                or 0
             if header_end + length > 65536 then return nil end
             if #request >= header_end + length then
                 return request:sub(1, header_end + length)
@@ -255,7 +261,10 @@ local function sanitize_path(requested_path)
     if not requested_path or #requested_path == 0 then return nil end
     requested_path = requested_path:gsub("\\", "/"):gsub("^%./", "")
     -- Block absolute path escapes and traversal
-    if requested_path:find("^/") or requested_path:find("%.%./") or requested_path:find("/%.%.") or requested_path:find("^%.%.$") then
+    if requested_path:find("^/")
+        or requested_path:find("%.%./")
+        or requested_path:find("/%.%.")
+        or requested_path:find("^%.%.$") then
         return nil
     end
     -- Also block drive letters on Windows (e.g. C:)
@@ -266,7 +275,9 @@ end
 local function get_primary_ip()
     local ip = "127.0.0.1"
     if not is_windows then
-        local p = io.popen("ip route get 1.1.1.1 2>/dev/null | awk '{print $7}'", "r")
+        local p = io.popen(
+            "ip route get 1.1.1.1 2>/dev/null | awk '{print $7}'", "r"
+        )
         if p then
             local line = p:read("*l")
             p:close()
@@ -1548,7 +1559,8 @@ end
 local function format_bytes(bytes)
     if not bytes or bytes <= 0 then return "0 B" end
     if bytes < 1024 then return string.format("%d B", bytes)
-    elseif bytes < 1024 * 1024 then return string.format("%.1f KB", bytes / 1024)
+    elseif bytes < 1024 * 1024 then
+        return string.format("%.1f KB", bytes / 1024)
     else return string.format("%.2f MB", bytes / (1024 * 1024))
     end
 end
@@ -1597,19 +1609,24 @@ local function handle_file_api(params)
     local raw_path = params.path
     local clean_path = sanitize_path(raw_path)
     if not clean_path then
-        return 403, { status = "error", message = "Access denied: invalid or forbidden file path" }
+        return 403, {
+            status = "error",
+            message = "Access denied: invalid or forbidden file path"
+        }
     end
 
     local f = io.open(clean_path, "r")
     if not f then
-        return 404, { status = "error", message = "File not found: " .. clean_path }
+        return 404,
+            { status = "error", message = "File not found: " .. clean_path }
     end
 
     local lines = {}
     local line_count = 0
     for line in f:lines() do
         line_count = line_count + 1
-        -- Cap file preview lines to 10,000 to prevent massive memory allocations
+        -- Cap file preview lines to 10,000 to prevent massive memory
+        -- allocations
         if line_count <= 10000 then
             table.insert(lines, line)
         end
@@ -1667,7 +1684,9 @@ end
 
 local function handle_reindex_api(db, root_dir)
     local t0 = os.clock()
-    local files_indexed, files_scanned = Indexer.run(db, root_dir, false, false, "auto")
+    local files_indexed, files_scanned = Indexer.run(
+        db, root_dir, false, false, "auto"
+    )
     local elapsed_sec = math.floor((os.clock() - t0) * 100) / 100
     return {
         status = "ok",
@@ -1683,7 +1702,8 @@ end
 local function run_server(options)
     options = options or {}
     local port = options.port or 8101
-    local host = options.host or "0.0.0.0" -- Bind to INADDR_ANY: accessible from any computer
+    -- Bind to INADDR_ANY: accessible from any computer
+    local host = options.host or "0.0.0.0"
     local db_path = options.db_path or ".codefind.db"
     local root_dir = options.root_dir or "."
 
@@ -1694,8 +1714,13 @@ local function run_server(options)
         return false
     end
 
-    local server_sock = is_windows and ws2.socket(2, 1, 6) or ffi.C.socket(2, 1, 6)
-    local server_sock_invalid = is_windows and (server_sock == 0 or tostring(server_sock):find("0xffffffffffffffff") ~= nil)
+    local server_sock = is_windows and ws2.socket(2, 1, 6)
+        or ffi.C.socket(2, 1, 6)
+    local server_sock_invalid = is_windows
+        and (
+            server_sock == 0
+                or tostring(server_sock):find("0xffffffffffffffff") ~= nil
+        )
                                            or (server_sock < 0)
     if server_sock_invalid then
         io.stderr:write("Error: Failed to create server socket\n")
@@ -1705,44 +1730,63 @@ local function run_server(options)
 
     if not is_windows then
         local opt = ffi.new("int[1]", 1)
-        ffi.C.setsockopt(server_sock, 1, 2, opt, ffi.sizeof(opt)) -- SO_REUSEADDR
+        -- SO_REUSEADDR
+        ffi.C.setsockopt(server_sock, 1, 2, opt, ffi.sizeof(opt))
     end
 
     local server_addr = ffi.new("struct sockaddr_in")
     server_addr.sin_family = 2
     server_addr.sin_port = is_windows and ws2.htons(port) or ffi.C.htons(port)
-    server_addr.sin_addr.s_addr = 0 -- INADDR_ANY (0.0.0.0): accessible from all interfaces / any computer
+    -- INADDR_ANY (0.0.0.0): accessible from all interfaces / any computer
+    server_addr.sin_addr.s_addr = 0
 
-    local bind_res = is_windows and ws2.bind(server_sock, server_addr, ffi.sizeof(server_addr))
-                                or ffi.C.bind(server_sock, server_addr, ffi.sizeof(server_addr))
+    local bind_res = is_windows
+        and ws2.bind(server_sock, server_addr, ffi.sizeof(server_addr))
+                                or ffi.C.bind(
+                                    server_sock, server_addr,
+                                    ffi.sizeof(server_addr)
+                                )
     if bind_res ~= 0 then
         -- Check if port is occupied, try fallback if requested
         if options.auto_port then
             local found_port = nil
             for try_port = port + 1, port + 20 do
-                server_addr.sin_port = is_windows and ws2.htons(try_port) or ffi.C.htons(try_port)
-                if (is_windows and ws2.bind(server_sock, server_addr, ffi.sizeof(server_addr))
+                server_addr.sin_port = is_windows and ws2.htons(try_port)
+                    or ffi.C.htons(try_port)
+                if (
+                    is_windows
+                        and ws2.bind(
+                            server_sock, server_addr, ffi.sizeof(server_addr)
+                        )
                                or ffi.C.bind(server_sock, server_addr, ffi.sizeof(server_addr))) == 0 then
                     found_port = try_port
                     break
                 end
             end
             if not found_port then
-                io.stderr:write(string.format("Error: Could not bind to port %d or fallback ports.\n", port))
+                io.stderr:write(
+                    string.format(
+                        "Error: Could not bind to port %d or fallback ports.\n",
+                        port
+                    )
+                )
                 close_socket(server_sock)
                 db:close()
                 return false
             end
             port = found_port
         else
-            io.stderr:write(string.format("Error: Port %d is already in use.\n", port))
+            io.stderr:write(
+                string.format("Error: Port %d is already in use.\n", port)
+            )
             close_socket(server_sock)
             db:close()
             return false
         end
     end
 
-    local listen_res = is_windows and ws2.listen(server_sock, 32) or ffi.C.listen(server_sock, 32)
+    local listen_res = is_windows and ws2.listen(server_sock, 32)
+        or ffi.C.listen(server_sock, 32)
     if listen_res ~= 0 then
         io.stderr:write("Error: Failed to listen on socket\n")
         close_socket(server_sock)
@@ -1754,15 +1798,38 @@ local function run_server(options)
     local stats = db:get_stats()
 
     print("================================================================================")
-    print("  \27[1;36mCodeFind Web v" .. CODEFIND_WEB_VERSION .. " — High-Performance Local Code Search Web UI\27[0m")
+    print(
+        "  \27[1;36mCodeFind Web v" .. CODEFIND_WEB_VERSION
+            .. " — High-Performance Local Code Search Web UI\27[0m"
+    )
     print("  \27[90mPowered by LuaJIT FFI & SQLite FTS5 (Zero External Dependencies)\27[0m")
     print("================================================================================")
-    print(string.format("  \27[1mDatabase:\27[0m        %s (%d files, %s indexed)", db_path, stats.total_files, format_bytes(stats.total_size)))
-    print(string.format("  \27[1;32mLocal Access:\27[0m    http://127.0.0.1:%d/", port))
+    print(
+        string.format(
+            "  \27[1mDatabase:\27[0m        %s (%d files, %s indexed)",
+            db_path, stats.total_files,
+            format_bytes(stats.total_size)
+        )
+    )
+    print(
+        string.format(
+            "  \27[1;32mLocal Access:\27[0m    http://127.0.0.1:%d/", port
+        )
+    )
     if primary_ip ~= "127.0.0.1" then
-        print(string.format("  \27[1;33mLAN Access:\27[0m      http://%s:%d/ \27[90m(Accessible from any computer)\27[0m", primary_ip, port))
+        print(
+            string.format(
+                "  \27[1;33mLAN Access:\27[0m      http://%s:%d/ \27[90m(Accessible from any computer)\27[0m",
+                primary_ip, port
+            )
+        )
     end
-    print(string.format("  \27[1mAPI Endpoint:\27[0m    http://127.0.0.1:%d/api/search?q=...", port))
+    print(
+        string.format(
+            "  \27[1mAPI Endpoint:\27[0m    http://127.0.0.1:%d/api/search?q=...",
+            port
+        )
+    )
     print("")
     print("  \27[90mPress [Ctrl+C] to stop web server\27[0m")
     print("--------------------------------------------------------------------------------")
@@ -1770,21 +1837,35 @@ local function run_server(options)
 
     local client_buffer = ffi.new("char[4096]")
     local client_addr = ffi.new("struct sockaddr_in")
-    local addr_len = ffi.new(is_windows and "int[1]" or "unsigned int[1]", ffi.sizeof(client_addr))
+    local addr_len = ffi.new(
+        is_windows and "int[1]" or "unsigned int[1]", ffi.sizeof(client_addr)
+    )
 
     local running = true
     while running do
         if socket_wait_readable(server_sock, 50) then
             addr_len[0] = ffi.sizeof(client_addr)
-            local client_sock = is_windows and ws2.accept(server_sock, client_addr, addr_len)
-                                           or ffi.C.accept(server_sock, client_addr, addr_len)
-            local invalid_client = is_windows and (client_sock == 0 or tostring(client_sock):find("0xffffffffffffffff") ~= nil)
+            local client_sock = is_windows
+                and ws2.accept(server_sock, client_addr, addr_len)
+                                           or ffi.C.accept(
+                                               server_sock, client_addr,
+                                               addr_len
+                                           )
+            local invalid_client = is_windows
+                and (
+                    client_sock == 0
+                        or tostring(client_sock):find("0xffffffffffffffff")
+                            ~= nil
+                )
                                                or (client_sock < 0)
 
             if not invalid_client then
                 local client_ip = "127.0.0.1"
-                local ntoa_res = is_windows and ws2.inet_ntoa(client_addr.sin_addr)
-                                            or ffi.C.inet_ntoa(client_addr.sin_addr)
+                local ntoa_res = is_windows
+                    and ws2.inet_ntoa(client_addr.sin_addr)
+                                            or ffi.C.inet_ntoa(
+                                                client_addr.sin_addr
+                                            )
                 if ntoa_res ~= nil then client_ip = ffi.string(ntoa_res) end
 
                 local raw_req = read_http_request(client_sock, client_buffer)
@@ -1811,20 +1892,33 @@ local function run_server(options)
                             resp_body = json.encode(data)
                         elseif req.path == "/api/file" then
                             local code, data = handle_file_api(req.params)
-                            status_code = (code == 200) and "200 OK" or (code == 403 and "403 Forbidden" or "404 Not Found")
+                            status_code = (code == 200) and "200 OK"
+                                or (
+                                    code == 403 and "403 Forbidden"
+                                        or "404 Not Found"
+                                )
                             resp_body = json.encode(data)
                         elseif req.path == "/api/stats" then
                             local data = handle_stats_api(db)
                             resp_body = json.encode(data)
-                        elseif req.path == "/api/reindex" and req.method == "POST" then
+                        elseif req.path == "/api/reindex"
+                            and req.method == "POST" then
                             local data = handle_reindex_api(db, root_dir)
                             stats = db:get_stats() -- refresh stats
                             resp_body = json.encode(data)
                         elseif req.path == "/api/ping" then
-                            resp_body = json.encode({ status = "ok", version = CODEFIND_WEB_VERSION, time = os.time() })
+                            resp_body = json.encode(
+                                {
+                                    status = "ok",
+                                    version = CODEFIND_WEB_VERSION,
+                                    time = os.time()
+                                }
+                            )
                         else
                             status_code = "404 Not Found"
-                            resp_body = json.encode({ status = "error", message = "Not Found" })
+                            resp_body = json.encode(
+                                { status = "error", message = "Not Found" }
+                            )
                         end
 
                         local header = string.format(
@@ -1832,7 +1926,8 @@ local function run_server(options)
                             "Content-Type: %s\r\n" ..
                             "Content-Length: %d\r\n" ..
                             "Access-Control-Allow-Origin: *\r\n" ..
-                            "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n" ..
+                            "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
+                                ..
                             "Access-Control-Allow-Headers: Content-Type\r\n" ..
                             "Connection: close\r\n\r\n",
                             status_code, content_type, #resp_body
@@ -1847,8 +1942,10 @@ local function run_server(options)
                             pcall(function() ffi.C.shutdown(client_sock, 1) end)
                         end
 
-                        print(string.format("[%s] %-15s %-4s %-32s -> %s (%d B)",
-                            os.date("%H:%M:%S"), client_ip, req.method, req.uri:sub(1, 32), status_code, #resp_body))
+                        print(
+                            string.format("[%s] %-15s %-4s %-32s -> %s (%d B)",
+                            os.date("%H:%M:%S"), client_ip, req.method,
+                            req.uri:sub(1, 32), status_code, #resp_body))
                         io.stdout:flush()
                     end
                 end
