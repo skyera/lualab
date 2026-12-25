@@ -7,7 +7,8 @@
     help/too-small/viewport transitions), CLI behavior and bytecode scoping.
 ]]
 
-local script_dir = debug.getinfo(1, "S").source:sub(2):match("^(.*[/\\])") or "./"
+local script_dir = debug.getinfo(1, "S").source:sub(2):match("^(.*[/\\])")
+    or "./"
 package.path = script_dir .. "?.lua;" .. package.path
 local mdview = require("mdview")
 local ffi = require("ffi")
@@ -118,7 +119,9 @@ end
 -- Rendering: headings and paragraphs
 -- =============================================================================
 test("ATX headings parse levels and strip closing hashes", function()
-    local blocks = mdview.parse_blocks("# One\n\n## Two ##\n\n###### Six\n\n####### Seven")
+    local blocks = mdview.parse_blocks(
+        "# One\n\n## Two ##\n\n###### Six\n\n####### Seven"
+    )
     eq(blocks[1].kind, "heading", "first block kind")
     eq(blocks[1].level, 1, "h1 level")
     eq(blocks[1].text, "One", "h1 text")
@@ -161,7 +164,8 @@ test("long words break instead of overflowing", function()
 end)
 
 test("wide and combining UTF-8 characters respect cell widths", function()
-    local markdown = string.rep("漢字テスト ", 12) .. "\n\n" .. "e\204\129" .. string.rep("界", 40)
+    local markdown = string.rep("漢字テスト ", 12) .. "\n\n" .. "e\204\129"
+        .. string.rep("界", 40)
     local lines = render_lines(markdown, 32)
     assert_widths(lines, 32, "utf8")
     eq(mdview.display_width("漢字"), 4, "CJK double width")
@@ -171,8 +175,12 @@ end)
 -- =============================================================================
 -- Rendering: inline styles, code, lists, quotes, tables, rules
 -- =============================================================================
-test("inline emphasis, code, strike and links produce styles and hrefs", function()
-    local spans = mdview.parse_inline("**bold** *italic* `code` ~~gone~~ [site](https://example.com)")
+test(
+    "inline emphasis, code, strike and links produce styles and hrefs",
+    function()
+    local spans = mdview.parse_inline(
+        "**bold** *italic* `code` ~~gone~~ [site](https://example.com)"
+    )
 
     local bold = spans_of(spans, "bold")
     eq(#bold, 1, "bold span count")
@@ -200,7 +208,10 @@ test("nested emphasis keeps parent and child styles", function()
 end)
 
 test("unmatched emphasis and code markers stay literal", function()
-    eq(mdview.parse_inline("*not closed")[1].text, "*not closed", "literal asterisk")
+    eq(
+        mdview.parse_inline("*not closed")[1].text,
+        "*not closed", "literal asterisk"
+    )
     eq(mdview.parse_inline("`open")[1].text, "`open", "literal backtick")
     eq(mdview.parse_inline("a \\* b")[1].text, "a * b", "backslash escape")
 end)
@@ -256,7 +267,8 @@ test("blockquotes prefix every line and nest recursively", function()
 end)
 
 test("tables render borders, header separator and alignment", function()
-    local markdown = "| Item | Qty |\n| :--- | ---: |\n| apple | 3 |\n| pear | 12 |\n"
+    local markdown =
+        "| Item | Qty |\n| :--- | ---: |\n| apple | 3 |\n| pear | 12 |\n"
     local lines = render_lines(markdown, 40)
     truthy(contains(lines, "┌"), "top border")
     truthy(contains(lines, "├"), "header separator")
@@ -270,7 +282,9 @@ test("tables render borders, header separator and alignment", function()
         end
     end
     truthy(apple, "apple row present")
-    truthy(apple:find("3 │$") ~= nil, "right aligned quantity: " .. tostring(apple))
+    truthy(
+        apple:find("3 │$") ~= nil, "right aligned quantity: " .. tostring(apple)
+    )
 end)
 
 test("wide table cells truncate to the requested width", function()
@@ -285,7 +299,11 @@ test("horizontal rules and empty documents are safe", function()
     local lines = render_lines("before\n\n---\n\nafter", 20)
     truthy(contains(lines, string.rep("─", 20)), "full-width rule")
     eq(#render_lines("", 40), 0, "empty document has no lines")
-    eq(#render_lines("   \n\n\t\n", 40), 0, "whitespace-only document has no lines")
+    eq(
+        #render_lines("   \n\n\t\n", 40),
+        0,
+        "whitespace-only document has no lines"
+    )
 end)
 
 -- =============================================================================
@@ -318,7 +336,9 @@ test("highlighting splits spans and marks only matched bytes", function()
 end)
 
 test("search state builds a match map and jumps to the first hit", function()
-    local lines = mdview.render(string.rep("line\n\n", 60) .. "needle here\n", 40)
+    local lines = mdview.render(
+        string.rep("line\n\n", 60) .. "needle here\n", 40
+    )
     local view = mdview.new_view("test", lines)
     local count = mdview.search(view, "needle", 12)
     eq(count, 1, "match count")
@@ -328,14 +348,20 @@ test("search state builds a match map and jumps to the first hit", function()
     truthy(view.message:find("match 1/1", 1, true) ~= nil, "status message")
 end)
 
-test("no-match search reports a warning and leaves the viewport alone", function()
-    local view = mdview.new_view("test", render_lines(string.rep("alpha\n\n", 40), 30))
+test(
+    "no-match search reports a warning and leaves the viewport alone",
+    function()
+    local view = mdview.new_view(
+        "test", render_lines(string.rep("alpha\n\n", 40), 30)
+    )
     view.top = 5
     local count = mdview.search(view, "zzz", 10)
     eq(count, 0, "no matches")
     eq(view.top, 5, "viewport unchanged")
     eq(view.message_kind, "warn", "warning kind")
-    truthy(view.message:find("pattern not found", 1, true) ~= nil, "warning text")
+    truthy(
+        view.message:find("pattern not found", 1, true) ~= nil, "warning text"
+    )
 end)
 
 -- =============================================================================
@@ -410,7 +436,9 @@ test("vim control and boundary keys scroll like a pager", function()
     eq(view.top, 1, "^ jumps to the top")
 end)
 
-test("search prompt is incremental, handles tokens, and cancels cleanly", function()
+test(
+    "search prompt is incremental, handles tokens, and cancels cleanly",
+    function()
     local lines = render_lines("needle one\n\nneedle two\n", 40)
     local view = mdview.new_view("prompt", lines)
 
@@ -434,7 +462,9 @@ test("search prompt is incremental, handles tokens, and cancels cleanly", functi
     end
     eq(view.prompt, "needle", "typed query")
     eq(#view.search.matches, 2, "matches update while typing")
-    truthy(view.message:find("match", 1, true) ~= nil, "incremental jump message")
+    truthy(
+        view.message:find("match", 1, true) ~= nil, "incremental jump message"
+    )
 
     mdview.handle_key(view, "ESC", 10)
     eq(view.mode, "normal", "escape leaves search")
@@ -458,8 +488,11 @@ test("search prompt is incremental, handles tokens, and cancels cleanly", functi
     eq(view.search.index, 2, "N wraps backwards")
 end)
 
-test("backward search starts above the viewport and n/N follow its direction", function()
-    local markdown = "needle first\n\n" .. string.rep("filler\n\n", 20) .. "needle second\n"
+test(
+    "backward search starts above the viewport and n/N follow its direction",
+    function()
+    local markdown = "needle first\n\n" .. string.rep("filler\n\n", 20)
+        .. "needle second\n"
     local lines = render_lines(markdown, 60)
     local second
     for index, line in ipairs(lines) do
@@ -530,8 +563,14 @@ test("line numbers track source lines and leave wrapped rows blank", function()
     truthy(numbered[1].text:find("Head", 1, true), "heading text")
     truthy(numbered[3], "paragraph numbered")
     truthy(numbered[3].text:find("First", 1, true), "paragraph text")
-    truthy(numbered[6] and numbered[6].text:find("local x", 1, true), "first code line")
-    truthy(numbered[7] and numbered[7].text:find("local y", 1, true), "second code line")
+    truthy(
+        numbered[6] and numbered[6].text:find("local x", 1, true),
+        "first code line"
+    )
+    truthy(
+        numbered[7] and numbered[7].text:find("local y", 1, true),
+        "second code line"
+    )
     truthy(numbered[10], "table header numbered")
     truthy(numbered[12], "table row numbered")
 
@@ -541,11 +580,17 @@ test("line numbers track source lines and leave wrapped rows blank", function()
             paragraph_index = position
         end
     end
-    eq(lines[paragraph_index + 1].number, nil, "wrapped continuation has no number")
+    eq(
+        lines[paragraph_index + 1].number,
+        nil,
+        "wrapped continuation has no number"
+    )
 end)
 
 test("footnote references become numbered links and append notes", function()
-    local lines = render_lines("Text[^a] and again[^a].\n\n[^a]: Note **body**.\n", 60)
+    local lines = render_lines(
+        "Text[^a] and again[^a].\n\n[^a]: Note **body**.\n", 60
+    )
     local paragraph
     for _, line in ipairs(lines) do
         if line.text:find("Text", 1, true) then
@@ -553,7 +598,10 @@ test("footnote references become numbered links and append notes", function()
         end
     end
     truthy(paragraph, "paragraph rendered")
-    truthy(paragraph.text:find("[1] and again[1]", 1, true), "both refs share a number")
+    truthy(
+        paragraph.text:find("[1] and again[1]", 1, true),
+        "both refs share a number"
+    )
 
     local marker
     for _, span in ipairs(paragraph.spans) do
@@ -573,12 +621,18 @@ test("footnote references become numbered links and append notes", function()
         end
     end
     eq(note.number, 3, "note keeps its source line")
-    truthy(not contains(lines, "[^a]:"), "definition line not rendered in place")
+    truthy(
+        not contains(lines, "[^a]:"), "definition line not rendered in place"
+    )
 end)
 
 test("footnotes number by first reference and append in order", function()
-    local lines = render_lines("B[^b] A[^a].\n\n[^a]: Note A.\n[^b]: Note B.\n", 60)
-    truthy(lines[1].text:find("B[1] A[2]", 1, true), "reference order numbering")
+    local lines = render_lines(
+        "B[^b] A[^a].\n\n[^a]: Note A.\n[^b]: Note B.\n", 60
+    )
+    truthy(
+        lines[1].text:find("B[1] A[2]", 1, true), "reference order numbering"
+    )
 
     local notes = {}
     for _, line in ipairs(lines) do
@@ -604,7 +658,11 @@ test("reference links resolve and definitions stay hidden", function()
     end
     eq(#links, 2, "both reference links resolved")
     eq(links[1].style.href, "https://example.com/docs", "full reference href")
-    eq(links[2].style.href, "https://example.com/docs", "collapsed reference href")
+    eq(
+        links[2].style.href,
+        "https://example.com/docs",
+        "collapsed reference href"
+    )
     truthy(not contains(lines, "[docs]:"), "definition line hidden")
 end)
 
@@ -615,7 +673,8 @@ test("undefined footnotes and reference links stay literal", function()
 end)
 
 test("code spans and code fences do not define or resolve notes", function()
-    local markdown = "Use `[^a]` literally, but real[^a].\n\n```text\n[docs]: https://example.com\n```\n\n"
+    local markdown =
+        "Use `[^a]` literally, but real[^a].\n\n```text\n[docs]: https://example.com\n```\n\n"
         .. "[^a]: Note.\n"
     local lines = render_lines(markdown, 60)
     local literal
@@ -625,7 +684,10 @@ test("code spans and code fences do not define or resolve notes", function()
         end
     end
     truthy(literal, "footnote syntax inside a code span stays literal")
-    truthy(contains(lines, "[docs]: https://example.com"), "fenced definition stays code")
+    truthy(
+        contains(lines, "[docs]: https://example.com"),
+        "fenced definition stays code"
+    )
     truthy(contains(lines, "Notes"), "real note still appended")
 end)
 
@@ -655,7 +717,10 @@ test("NO_COLOR mode drops ANSI and OSC sequences but keeps layout", function()
     local view = mdview.new_view("plain.md", lines)
     local frame = mdview.render_frame(view, 40, 8)
     for row = 1, 8 do
-        truthy(frame.rows[row]:find("\27", 1, true) == nil, "no escapes in row " .. row)
+        truthy(
+            frame.rows[row]:find("\27", 1, true) == nil,
+            "no escapes in row " .. row
+        )
         eq(mdview.display_width(frame.plain[row]), 40, "row width " .. row)
     end
     mdview.set_color(true)
@@ -686,11 +751,15 @@ test("frame fills every row to the terminal width", function()
     end
 end)
 
-test("frame renders the line-number gutter and help stays unnumbered", function()
+test(
+    "frame renders the line-number gutter and help stays unnumbered", function()
     local lines = mdview.render("# Head\n\nBody text\n", 40, { numbers = true })
     local view = mdview.new_view("numbers.md", lines)
     local frame = mdview.render_frame(view, 40, 10)
-    truthy(frame.plain[2]:match("^%s*1 Head") ~= nil, "heading row: " .. frame.plain[2])
+    truthy(
+        frame.plain[2]:match("^%s*1 Head") ~= nil,
+        "heading row: " .. frame.plain[2]
+    )
     local paragraph_row
     for row = 2, 9 do
         if frame.plain[row]:find("Body text", 1, true) then
@@ -704,7 +773,9 @@ test("frame renders the line-number gutter and help stays unnumbered", function(
 
     mdview.handle_key(view, "h", 10)
     local help = mdview.render_frame(view, 40, 10)
-    truthy(help.plain[2]:match("^mdview keys") ~= nil, "help ignores the gutter")
+    truthy(
+        help.plain[2]:match("^mdview keys") ~= nil, "help ignores the gutter"
+    )
 end)
 
 test("frame header, status bar and content are present", function()
@@ -733,7 +804,9 @@ test("frame handles empty documents and tiny terminals", function()
 end)
 
 test("help overlay renders the key table and closes cleanly", function()
-    local view = mdview.new_view("help.md", render_lines("# Doc\n\n" .. string.rep("text\n\n", 30), 40))
+    local view = mdview.new_view(
+        "help.md", render_lines("# Doc\n\n" .. string.rep("text\n\n", 30), 40)
+    )
     mdview.handle_key(view, "h", 24)
     local frame = mdview.render_frame(view, 80, 24)
     truthy(frame.plain[2]:find("mdview keys", 1, true), "help heading")
@@ -749,7 +822,9 @@ test("search highlights appear in rendered frames", function()
     local view = mdview.new_view("search.md", lines)
     mdview.search(view, "alpha", 10)
     local frame = mdview.render_frame(view, 60, 10)
-    truthy(frame.rows[2]:find("255;150;60", 1, true) ~= nil, "current match colour")
+    truthy(
+        frame.rows[2]:find("255;150;60", 1, true) ~= nil, "current match colour"
+    )
     truthy(frame.rows[4]:find("43m", 1, true) ~= nil, "other match colour")
     truthy(frame.plain[10]:find("match 1/2", 1, true), "match status")
 end)
@@ -759,7 +834,8 @@ test("current match is highlighted separately from other matches", function()
     local view = mdview.new_view("match.md", lines)
     mdview.search(view, "alpha", 10)
     local current, other = false, false
-    for _, span in ipairs(mdview.highlight_spans(lines[1].spans, view.match_map[1],
+    for _, span in ipairs(
+        mdview.highlight_spans(lines[1].spans, view.match_map[1],
         view.search.index)) do
         if span.style and span.style.search_current then
             current = true
@@ -772,7 +848,8 @@ test("current match is highlighted separately from other matches", function()
     truthy(not other, "first line only carries the current style")
 
     local second = false
-    for _, span in ipairs(mdview.highlight_spans(lines[3].spans, view.match_map[3],
+    for _, span in ipairs(
+        mdview.highlight_spans(lines[3].spans, view.match_map[3],
         view.search.index)) do
         if span.style and span.style.search then
             second = true
@@ -784,7 +861,11 @@ end)
 test("case-sensitive search can be toggled at runtime", function()
     local lines = render_lines("Alpha alpha\n", 40)
     eq(#mdview.find_matches(lines, "alpha"), 2, "case-insensitive by default")
-    eq(#mdview.find_matches(lines, "alpha", true), 1, "case-sensitive match count")
+    eq(
+        #mdview.find_matches(lines, "alpha", true),
+        1,
+        "case-sensitive match count"
+    )
 
     local view = mdview.new_view("case.md", lines)
     mdview.search(view, "alpha", 10)
@@ -792,7 +873,9 @@ test("case-sensitive search can be toggled at runtime", function()
     mdview.handle_key(view, "C", 10)
     truthy(view.case_sensitive, "toggle enables case sensitivity")
     eq(#view.search.matches, 1, "search re-runs when toggled")
-    truthy(view.message:find("case-sensitive", 1, true), "toggle status message")
+    truthy(
+        view.message:find("case-sensitive", 1, true), "toggle status message"
+    )
     mdview.handle_key(view, "C", 10)
     eq(#view.search.matches, 2, "toggle disables case sensitivity")
 end)
@@ -839,7 +922,11 @@ test("viewport transitions leave no stale content behind", function()
     local short_frame = mdview.render_frame(view, 40, 10)
     truthy(short_frame.plain[2]:find("short", 1, true), "new content")
     for row = 3, 9 do
-        eq(short_frame.plain[row]:match("^%s*$") ~= nil, true, "row " .. row .. " cleared")
+        eq(
+            short_frame.plain[row]:match("^%s*$") ~= nil,
+            true,
+            "row " .. row .. " cleared"
+        )
     end
 end)
 
@@ -847,7 +934,9 @@ end)
 -- Inline images
 -- =============================================================================
 test("standalone image syntax parses alt text and source", function()
-    local blocks = mdview.parse_blocks('![Chart](pics/chart.png "A title")\n\nAfter')
+    local blocks = mdview.parse_blocks(
+        '![Chart](pics/chart.png "A title")\n\nAfter'
+    )
     eq(blocks[1].kind, "image", "image block kind")
     eq(blocks[1].alt, "Chart", "alt text")
     eq(blocks[1].src, "pics/chart.png", "title stripped from source")
@@ -962,7 +1051,9 @@ end)
 test("CLI renders plain output without escape codes", function()
     local path = os.tmpname()
     local file = assert(io.open(path, "wb"))
-    file:write("# Heading\n\nSome **bold** text and a [link](https://example.com).\n")
+    file:write(
+        "# Heading\n\nSome **bold** text and a [link](https://example.com).\n"
+    )
     file:close()
 
     local output_path = os.tmpname()
@@ -990,7 +1081,9 @@ test("CLI snapshot prints exactly the requested number of rows", function()
     file:write("# Snapshot\n\nhello\n")
     file:close()
 
-    local command = string.format("%s mdview.lua --snapshot 60x12 %s 2>&1", luajit_bin, path)
+    local command = string.format(
+        "%s mdview.lua --snapshot 60x12 %s 2>&1", luajit_bin, path
+    )
     local handle = assert(io.popen(command))
     local output = handle:read("*a")
     local status = handle:close()
@@ -1014,7 +1107,8 @@ test("CLI search option highlights and reports matches in snapshots", function()
     file:close()
 
     local command = string.format(
-        "%s mdview.lua --color --snapshot 70x10 --search alpha %s 2>&1", luajit_bin, path)
+        "%s mdview.lua --color --snapshot 70x10 --search alpha %s 2>&1",
+        luajit_bin, path)
     local handle = assert(io.popen(command))
     local output = handle:read("*a")
     handle:close()
@@ -1042,7 +1136,8 @@ test("CLI honors --no-color, --theme and NO_COLOR", function()
     truthy(plain:find("\27", 1, true) == nil, "--no-color removes escapes")
 
     local light = run(string.format(
-        "%s mdview.lua --color --snapshot 50x8 --theme light %s", luajit_bin, path))
+        "%s mdview.lua --color --snapshot 50x8 --theme light %s", luajit_bin,
+        path))
     truthy(light:find("38;2;24;74;158", 1, true), "light theme heading color")
 
     local env_prefix = IS_WINDOWS and "set NO_COLOR=1&& " or "NO_COLOR=1 "
@@ -1114,7 +1209,8 @@ test("CLI snapshot renders images relative to the document", function()
     file:close()
 
     local handle = assert(io.popen(string.format(
-        "%s mdview.lua --snapshot 60x10 %s/doc.md 2>&1", luajit_bin, directory)))
+        "%s mdview.lua --snapshot 60x10 %s/doc.md 2>&1", luajit_bin,
+        directory)))
     local output = handle:read("*a")
     handle:close()
     os.remove(directory .. "/dot.ppm")
@@ -1143,17 +1239,25 @@ test("CLI numbers flag adds and removes the gutter", function()
     truthy(snapshot:find("1 Heading", 1, true), "pager numbers on by default")
 
     local bare = run(string.format(
-        "%s mdview.lua --snapshot 60x10 --no-numbers %s 2>&1", luajit_bin, path))
-    truthy(bare:find("1 Heading", 1, true) == nil, "--no-numbers hides the gutter")
+        "%s mdview.lua --snapshot 60x10 --no-numbers %s 2>&1", luajit_bin,
+        path))
+    truthy(
+        bare:find("1 Heading", 1, true) == nil, "--no-numbers hides the gutter"
+    )
     truthy(bare:find("Heading", 1, true), "content still rendered")
 
     local plain = run(string.format(
         "%s mdview.lua --no-pager --width 40 %s 2>&1", luajit_bin, path))
-    truthy(plain:find("^Heading") ~= nil, "plain output has no gutter by default")
+    truthy(
+        plain:find("^Heading") ~= nil, "plain output has no gutter by default"
+    )
 
     local numbered = run(string.format(
         "%s mdview.lua --no-pager -n --width 40 %s 2>&1", luajit_bin, path))
-    truthy(numbered:find("^1 Heading") ~= nil, "-n enables the gutter in plain output")
+    truthy(
+        numbered:find("^1 Heading") ~= nil,
+        "-n enables the gutter in plain output"
+    )
     os.remove(path)
 end)
 
@@ -1198,7 +1302,9 @@ test("rendering never exceeds width across a real document", function()
     local data = file:read("*a")
     file:close()
     for _, width in ipairs({ 20, 33, 48, 80, 120 }) do
-        assert_widths(mdview.render(data, width), width, "README width " .. width)
+        assert_widths(
+            mdview.render(data, width), width, "README width " .. width
+        )
     end
     truthy(#mdview.render(data, 80) > 50, "README renders many lines")
 end)
@@ -1256,14 +1362,22 @@ test("document controls are inert in plain, styled and frame output", function()
     truthy(not plain:find("\194\155", 1, true), "no Unicode C1 controls")
     truthy(plain:find("before^[", 1, true), "escape is visible text")
     local malformed = render_plain("a\194\155\12831mb\224\128\155", 100)
-    truthy(not malformed:find("\194\155", 1, true), "C1 cannot hide before a stray continuation")
-    truthy(not malformed:find("[\128-\255]"), "malformed UTF-8 becomes inert ASCII")
+    truthy(
+        not malformed:find("\194\155", 1, true),
+        "C1 cannot hide before a stray continuation"
+    )
+    truthy(
+        not malformed:find("[\128-\255]"), "malformed UTF-8 becomes inert ASCII"
+    )
     local unicode = "你好 café"
     eq(render_plain(unicode, 100), unicode, "Unicode remains intact")
     for _, color in ipairs({ false, true }) do
         mdview.set_color(color)
         local output = mdview.spans_to_ansi({
-            { text = payload, style = { href = "https://example.test/\7\27[2J" } },
+            {
+                text = payload,
+                style = { href = "https://example.test/\7\27[2J" }
+            },
         }, 100, false)
         truthy(not output:find("\27[2J", 1, true), "no injected screen clear")
         truthy(not output:find("\27]8;", 1, true), "unsafe hyperlink omitted")
@@ -1276,10 +1390,16 @@ test("document controls are inert in plain, styled and frame output", function()
     mdview.set_color(true)
 end)
 
-test("reflow retains words, source position and search through width changes", function()
-    local paragraph = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu"
-    local source = "# Title\n\n" .. paragraph .. "\n\n" .. string.rep("tail\n\n", 20)
-    local view = mdview.new_view("resize.md", mdview.render(source, 80, { numbers = true }))
+test(
+    "reflow retains words, source position and search through width changes",
+    function()
+    local paragraph =
+        "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu"
+    local source = "# Title\n\n" .. paragraph .. "\n\n"
+        .. string.rep("tail\n\n", 20)
+    local view = mdview.new_view(
+        "resize.md", mdview.render(source, 80, { numbers = true })
+    )
     mdview.search(view, "epsilon", 8)
     view.top = 4
     for _, width in ipairs({ 24, 50, 80 }) do
@@ -1296,7 +1416,10 @@ test("reflow retains words, source position and search through width changes", f
                 words[#words + 1] = word
             end
         end
-        truthy(table.concat(words, " "):find(paragraph, 1, true), "all paragraph words retained")
+        truthy(
+            table.concat(words, " "):find(paragraph, 1, true),
+            "all paragraph words retained"
+        )
         local frame = mdview.render_frame(view, width, 8)
         eq(#frame.rows, 8, "resized frame renders")
     end
@@ -1314,13 +1437,18 @@ test("reflow retains words, source position and search through width changes", f
     mdview.render_frame(empty, 24, 4)
 end)
 
-test("snapshot wraps at requested width without losing paragraph words", function()
+test(
+    "snapshot wraps at requested width without losing paragraph words",
+    function()
     local path = os.tmpname()
     local file = assert(io.open(path, "wb"))
-    file:write("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu\n")
+    file:write(
+        "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu\n"
+    )
     file:close()
     local pipe = assert(io.popen(string.format(
-        "%s mdview.lua --snapshot 24x12 --no-color --no-numbers %s", luajit_bin, path)))
+        "%s mdview.lua --snapshot 24x12 --no-color --no-numbers %s", luajit_bin,
+        path)))
     local output = pipe:read("*a")
     pipe:close()
     os.remove(path)
@@ -1329,7 +1457,9 @@ test("snapshot wraps at requested width without losing paragraph words", functio
     end
 end)
 
-test("help scrolls independently when opened from the document bottom", function()
+test(
+    "help scrolls independently when opened from the document bottom",
+    function()
     local source = string.rep("paragraph\n\n", 100)
     for _, width in ipairs({ 24, 60, 100 }) do
         local view = mdview.new_view("help.md", render_lines(source, width))
@@ -1339,7 +1469,10 @@ test("help scrolls independently when opened from the document bottom", function
         local search = view.search
         mdview.handle_key(view, "h", 12, width)
         local frame = mdview.render_frame(view, width, 12)
-        truthy(frame.plain[2]:find("mdview keys", 1, true), "help starts at its heading")
+        truthy(
+            frame.plain[2]:find("mdview keys", 1, true),
+            "help starts at its heading"
+        )
         mdview.handle_key(view, "G", 12, width)
         mdview.render_frame(view, width, 12)
         truthy(view.help_top > 1, "help scrolls to bottom")
@@ -1359,14 +1492,20 @@ test("help scrolls independently when opened from the document bottom", function
     eq(empty.top, 1, "empty document survives help round trip")
 end)
 
-test("outline indexes real headings and filters using key-reader tokens", function()
+test(
+    "outline indexes real headings and filters using key-reader tokens",
+    function()
     local source = "# Intro\n\n## **Install** Linux\n\nbody\n\n"
         .. "## Install Windows\n\n### 中文\n\n"
         .. "```md\n# not a heading\n```\n\nSetext\n======\n\n"
         .. string.rep("tail\n\n", 10)
     local view = mdview.new_view("outline.md", render_lines(source, 60))
     eq(#view.lines.headings, 5, "fenced headings excluded, setext included")
-    eq(view.lines.headings[2].text, "Install Linux", "heading inline styles removed")
+    eq(
+        view.lines.headings[2].text,
+        "Install Linux",
+        "heading inline styles removed"
+    )
     mdview.handle_key(view, "G", 10)
     local original_top = view.top
     local search = view.search
@@ -1374,7 +1513,9 @@ test("outline indexes real headings and filters using key-reader tokens", functi
     eq(view.outline.selected, 1, "first heading selected")
     local frame = mdview.render_frame(view, 60, 10)
     truthy(frame.plain[1]:find("Outline", 1, true), "outline heading")
-    for _, key in ipairs({ "/", "I", "n", "s", "t", "a", "l", "l", "SPACE", "W", "BACKSPACE" }) do
+    for _, key in ipairs(
+        { "/", "I", "n", "s", "t", "a", "l", "l", "SPACE", "W", "BACKSPACE" }
+    ) do
         mdview.handle_key(view, key, 10)
         mdview.render_frame(view, 60, 10)
     end
@@ -1400,24 +1541,40 @@ test("outline indexes real headings and filters using key-reader tokens", functi
     truthy(original_top > 1 and search ~= nil, "started from populated view")
 end)
 
-test("outline renders empty, long and special headings across viewport boundaries", function()
+test(
+    "outline renders empty, long and special headings across viewport boundaries",
+    function()
     local source = ""
     for index = 1, 30 do
-        source = source .. string.format("## Heading %d %% 中文 %s\n\n", index, string.rep("long ", 20))
+        source = source
+            .. string.format(
+                "## Heading %d %% 中文 %s\n\n", index, string.rep("long ", 20)
+            )
     end
-    for _, size in ipairs({ { 1, 1 }, { 23, 3 }, { 24, 4 }, { 40, 8 }, { 100, 30 } }) do
+    for _, size in ipairs(
+        { { 1, 1 }, { 23, 3 }, { 24, 4 }, { 40, 8 }, { 100, 30 } }
+    ) do
         local width, height = size[1], size[2]
-        local view = mdview.new_view("special % name", render_lines(source, width))
+        local view = mdview.new_view(
+            "special % name", render_lines(source, width)
+        )
         mdview.handle_key(view, "t", height)
-        for _, key in ipairs({ "G", "j", "UP", "PAGE_UP", "PAGE_DOWN", "HOME", "k", "END" }) do
+        for _, key in ipairs(
+            { "G", "j", "UP", "PAGE_UP", "PAGE_DOWN", "HOME", "k", "END" }
+        ) do
             mdview.handle_key(view, key, height)
             local frame = mdview.render_frame(view, width, height)
             eq(#frame.rows, height, "outline frame height")
             for _, row in ipairs(frame.plain) do
                 eq(mdview.display_width(row), width, "outline row width")
             end
-            truthy(view.outline.selected >= view.outline.top, "selection above lower bound")
-            truthy(view.outline.selected < view.outline.top + math.max(1, height - 2),
+            truthy(
+                view.outline.selected >= view.outline.top,
+                "selection above lower bound"
+            )
+            truthy(
+                view.outline.selected
+                    < view.outline.top + math.max(1, height - 2),
                 "selection below upper bound")
         end
         mdview.handle_key(view, "/", height)
@@ -1425,9 +1582,15 @@ test("outline renders empty, long and special headings across viewport boundarie
         local frame = mdview.render_frame(view, width, height)
         eq(view.outline.selected, 0, "no match has no selection")
         if width >= 24 and height >= 4 then
-            truthy(frame.plain[2]:find("No headings", 1, true), "visible no-match state")
+            truthy(
+                frame.plain[2]:find("No headings", 1, true),
+                "visible no-match state"
+            )
             for row = 3, height - 1 do
-                eq(frame.plain[row], string.rep(" ", width), "stale headings cleared")
+                eq(
+                    frame.plain[row], string.rep(" ", width),
+                    "stale headings cleared"
+                )
             end
         end
         mdview.handle_key(view, "ENTER", height)
@@ -1438,13 +1601,18 @@ test("outline renders empty, long and special headings across viewport boundarie
     local view = mdview.new_view("empty", render_lines("", 60))
     mdview.handle_key(view, "t", 10)
     local frame = mdview.render_frame(view, 60, 10)
-    truthy(frame.plain[2]:find("No headings in this document", 1, true), "empty document message")
+    truthy(
+        frame.plain[2]:find("No headings in this document", 1, true),
+        "empty document message"
+    )
     mdview.handle_key(view, "t", 10)
     eq(view.mode, "normal", "toggle restores empty document")
     mdview.handle_key(view, "t", 10)
     mdview.handle_key(view, "q", 10)
     eq(view.quit, true, "q quits from outline")
-    local long_prompt = mdview.new_view("long prompt", render_lines("# Heading", 24))
+    local long_prompt = mdview.new_view(
+        "long prompt", render_lines("# Heading", 24)
+    )
     mdview.handle_key(long_prompt, "t", 4)
     mdview.handle_key(long_prompt, "/", 4)
     for _ = 1, 40 do
@@ -1452,7 +1620,10 @@ test("outline renders empty, long and special headings across viewport boundarie
     end
     mdview.handle_key(long_prompt, "X", 4)
     local prompt_frame = mdview.render_frame(long_prompt, 24, 4)
-    truthy(prompt_frame.plain[4]:find("X▏", 1, true), "long filter keeps typed tail and cursor visible")
+    truthy(
+        prompt_frame.plain[4]:find("X▏", 1, true),
+        "long filter keeps typed tail and cursor visible"
+    )
 end)
 
 local function browser_fixture()
@@ -1494,8 +1665,12 @@ local function browser_fixture()
             return files[path], "read failed"
         end,
     }
-    local view = mdview.new_view("Select a file", render_lines("Choose a file", 80))
-    local browser = mdview.new_browser(view, "/docs", true, { images = false }, fs)
+    local view = mdview.new_view(
+        "Select a file", render_lines("Choose a file", 80)
+    )
+    local browser = mdview.new_browser(
+        view, "/docs", true, { images = false }, fs
+    )
     return browser, files, directories, scans
 end
 
@@ -1511,7 +1686,9 @@ local function browser_key(browser, key, width, height)
     return mdview.render_browser(browser, width, height)
 end
 
-test("file tree is lazy, sorted, icon-labelled and navigable with Vim tokens", function()
+test(
+    "file tree is lazy, sorted, icon-labelled and navigable with Vim tokens",
+    function()
     local browser, _, _, scans = browser_fixture()
     truthy(mdview.process_browser_pending(browser, 80, 10), "root loaded")
     eq(#browser.entries, 4, "only directory and visible Markdown files")
@@ -1522,14 +1699,24 @@ test("file tree is lazy, sorted, icon-labelled and navigable with Vim tokens", f
     truthy(frame.plain[2]:find("📂", 1, true), "expanded folder icon")
     truthy(frame.plain[3]:find("📁", 1, true), "closed folder icon")
     truthy(frame.plain[4]:find("📄", 1, true), "Markdown file icon")
-    truthy(frame.rows[2]:find("38;2;240;190;90", 1, true), "expanded folder icon colored")
-    truthy(frame.rows[3]:find("38;2;240;190;90", 1, true), "closed folder icon colored")
+    truthy(
+        frame.rows[2]:find("38;2;240;190;90", 1, true),
+        "expanded folder icon colored"
+    )
+    truthy(
+        frame.rows[3]:find("38;2;240;190;90", 1, true),
+        "closed folder icon colored"
+    )
     truthy(frame.rows[4]:find("38;2;120;200;230", 1, true), "file icon colored")
     browser_key(browser, "l")
     eq(scans["/docs/nested"], 1, "expanding scans once")
     eq(#browser.entries, 5, "child exposed")
     browser_key(browser, "l")
-    eq(browser.entries[browser.selected].name, "中文.md", "l enters expanded directory")
+    eq(
+        browser.entries[browser.selected].name,
+        "中文.md",
+        "l enters expanded directory"
+    )
     browser_key(browser, "h")
     eq(browser.selected, 2, "h selects parent")
     browser_key(browser, "h")
@@ -1550,7 +1737,9 @@ test("file tree is lazy, sorted, icon-labelled and navigable with Vim tokens", f
     eq(browser.focus, "tree", "closing help restores tree focus")
 end)
 
-test("file switching preserves document search and position and resolves relative images", function()
+test(
+    "file switching preserves document search and position and resolves relative images",
+    function()
     local browser = browser_fixture()
     mdview.process_browser_pending(browser, 80, 10)
     browser_key(browser, "j")
@@ -1580,10 +1769,16 @@ test("file switching preserves document search and position and resolves relativ
     browser_key(browser, "j")
     browser_key(browser, "ENTER")
     eq(browser.path, "/docs/nested/中文.md", "Unicode file opened")
-    eq(browser.view.lines.render_options.base_dir, "/docs/nested/", "image base is opened file directory")
+    eq(
+        browser.view.lines.render_options.base_dir,
+        "/docs/nested/",
+        "image base is opened file directory"
+    )
 end)
 
-test("tree failures preserve the document and can be repaired with refresh", function()
+test(
+    "tree failures preserve the document and can be repaired with refresh",
+    function()
     local browser, files, directories = browser_fixture()
     mdview.process_browser_pending(browser, 80, 10)
     local original = browser.view
@@ -1597,7 +1792,10 @@ test("tree failures preserve the document and can be repaired with refresh", fun
     browser_key(browser, "j")
     directories["/docs/nested"] = nil
     frame = browser_key(browser, "l")
-    truthy(frame.plain[10]:find("permission denied", 1, true), "visible folder failure")
+    truthy(
+        frame.plain[10]:find("permission denied", 1, true),
+        "visible folder failure"
+    )
     eq(browser.view, original, "directory failure preserves document")
     directories["/docs/nested"] = {}
     browser_key(browser, "r")
@@ -1609,11 +1807,16 @@ test("tree failures preserve the document and can be repaired with refresh", fun
     frame = browser_key(browser, "r")
     eq(#browser.entries, 1, "refresh removes stale entries")
     for row = 4, 9 do
-        eq(frame.plain[row]:sub(1, 26), string.rep(" ", 26), "stale tree rows cleared")
+        eq(
+            frame.plain[row]:sub(1, 26),
+            string.rep(" ", 26), "stale tree rows cleared"
+        )
     end
 end)
 
-test("browser frames cover tiny, narrow and wide terminals and long unsafe names", function()
+test(
+    "browser frames cover tiny, narrow and wide terminals and long unsafe names",
+    function()
     local browser, _, directories = browser_fixture()
     for index = 1, 40 do
         directories["/docs"][#directories["/docs"] + 1] = {
@@ -1622,17 +1825,29 @@ test("browser frames cover tiny, narrow and wide terminals and long unsafe names
         }
     end
     mdview.process_browser_pending(browser, 80, 10)
-    for _, size in ipairs({ { 1, 1 }, { 23, 3 }, { 24, 4 }, { 63, 10 }, { 64, 10 }, { 120, 30 } }) do
+    for _, size in ipairs(
+        { { 1, 1 }, { 23, 3 }, { 24, 4 }, { 63, 10 }, { 64, 10 }, { 120, 30 } }
+    ) do
         local width, height = size[1], size[2]
-        for _, key in ipairs({ "G", "j", "CTRL_U", "CTRL_D", "PAGE_UP", "PAGE_DOWN", "HOME" }) do
+        for _, key in ipairs(
+            { "G", "j", "CTRL_U", "CTRL_D", "PAGE_UP", "PAGE_DOWN", "HOME" }
+        ) do
             local frame = browser_key(browser, key, width, height)
             eq(#frame.rows, height, "browser frame height")
             for _, row in ipairs(frame.plain) do
                 eq(mdview.display_width(row), width, "browser frame width")
-                truthy(not row:find("\27[2J", 1, true), "filename cannot clear terminal")
+                truthy(
+                    not row:find("\27[2J", 1, true),
+                    "filename cannot clear terminal"
+                )
             end
-            truthy(browser.selected >= browser.top, "selection above scroll offset")
-            truthy(browser.selected < browser.top + math.max(1, height - 2), "selection visible")
+            truthy(
+                browser.selected >= browser.top, "selection above scroll offset"
+            )
+            truthy(
+                browser.selected < browser.top + math.max(1, height - 2),
+                "selection visible"
+            )
         end
         browser_key(browser, "TAB", width, height)
         eq(browser.focus, "document", "Tab focuses document")
@@ -1646,7 +1861,9 @@ end)
 test("direct-file browser loads its tree only when requested", function()
     local fixture = browser_fixture()
     local view = mdview.new_view("alpha.md", render_lines("# Alpha", 80))
-    local browser = mdview.new_browser(view, "/docs/alpha.md", false, {}, fixture.fs)
+    local browser = mdview.new_browser(
+        view, "/docs/alpha.md", false, {}, fixture.fs
+    )
     eq(browser.tree_visible, false, "file starts full width")
     eq(browser.pending, nil, "file startup does not scan directories")
     local frame = mdview.render_browser(browser, 80, 10)
@@ -1654,7 +1871,11 @@ test("direct-file browser loads its tree only when requested", function()
     browser_key(browser, "f")
     eq(browser.tree_visible, true, "tree opens on demand")
     eq(browser.root.path, "/docs", "tree root is document parent")
-    eq(browser.entries[browser.selected].name, "alpha.md", "direct file selected when tree opens")
+    eq(
+        browser.entries[browser.selected].name,
+        "alpha.md",
+        "direct file selected when tree opens"
+    )
 end)
 
 print(string.format("\n%d passed, %d failed", passed, failed))

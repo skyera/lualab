@@ -8,7 +8,8 @@
     need the Win32 GUI are skipped on other platforms.
 ]]
 
-local script_dir = debug.getinfo(1, "S").source:sub(2):match("^(.*[/\\])") or "./"
+local script_dir = debug.getinfo(1, "S").source:sub(2):match("^(.*[/\\])")
+    or "./"
 package.path = script_dir .. "?.lua;" .. package.path
 local mdview = require("mdview")
 local ffi = require("ffi")
@@ -102,7 +103,8 @@ end    -- Writes a 24-bit BMP split into a red left half and a blue right half, 
         local header = "BM"
             .. string.char(size % 256, math.floor(size / 256) % 256, 0, 0)
             .. string.char(0, 0, 0, 0, 54, 0, 0, 0)
-            .. string.char(40, 0, 0, 0, width % 256, math.floor(width / 256), 0, 0,
+            .. string.char(
+                40, 0, 0, 0, width % 256, math.floor(width / 256), 0, 0,
                 height % 256, math.floor(height / 256), 0, 0, 1, 0, 24, 0)
             .. string.rep("\0", 24)
         write_file(path, header .. pixels)
@@ -143,7 +145,9 @@ test("layout clamps the tree on narrow windows", function()
 end)
 
 test("layout stays valid at tiny sizes", function()
-    for _, size in ipairs({ { 1, 1 }, { 24, 10 }, { 100, 20 }, { 559, 359 } }) do
+    for _, size in ipairs(
+        { { 1, 1 }, { 24, 10 }, { 100, 20 }, { 559, 359 } }
+    ) do
         local layout = mdview.gui_layout(size[1], size[2], metrics())
         truthy(layout.doc_width >= 1, "document width at " .. size[1])
         truthy(layout.rows >= 1, "rows at " .. size[1])
@@ -162,19 +166,28 @@ test("document columns respect padding and minimum", function()
     local narrow = mdview.gui_layout(640, 480, metrics())
     eq(mdview.gui_document_columns(narrow, metrics()), 52, "narrow columns")
     local tiny = { doc_width = 100, width = 100, doc_x = 0 }
-    eq(mdview.gui_document_columns(tiny, metrics()), 20, "never below 20 columns")
+    eq(
+        mdview.gui_document_columns(tiny, metrics()),
+        20, "never below 20 columns"
+    )
 end)
 
 test("hit testing maps rows and panes", function()
     local layout = mdview.gui_layout(1120, 800, metrics())
     local m = metrics()
-    eq(mdview.gui_hit_test(layout, m, 10, 28).pane, "tree", "first tree row pane")
+    eq(
+        mdview.gui_hit_test(layout, m, 10, 28).pane,
+        "tree", "first tree row pane"
+    )
     eq(mdview.gui_hit_test(layout, m, 10, 28).row, 1, "first tree row")
     eq(mdview.gui_hit_test(layout, m, 10, 49).row, 1, "row boundary above")
     eq(mdview.gui_hit_test(layout, m, 10, 50).row, 2, "row boundary below")
     eq(mdview.gui_hit_test(layout, m, 10, 27).pane, "header", "header row")
     eq(mdview.gui_hit_test(layout, m, 10, 774).pane, "status", "status bar")
-    eq(mdview.gui_hit_test(layout, m, 400, 28).pane, "document", "document pane")
+    eq(
+        mdview.gui_hit_test(layout, m, 400, 28).pane,
+        "document", "document pane"
+    )
     eq(mdview.gui_hit_test(layout, m, 400, 28).row, 1, "first document row")
     eq(mdview.gui_hit_test(layout, m, 313, 100).pane, "separator", "separator")
     eq(mdview.gui_hit_test(layout, m, -1, 10).pane, "none", "out of bounds")
@@ -190,7 +203,11 @@ test("scrolling clamps at both ends", function()
     eq(mdview.gui_scroll_top(1, 100, 10, "bottom"), 91, "bottom")
     eq(mdview.gui_scroll_top(1, 9, 30, "up"), 1, "short document cannot scroll")
     eq(mdview.gui_scroll_top(99, 9, 30, "bottom"), 1, "short bottom is top")
-    eq(mdview.gui_scroll_top(1, 100, 10, "unknown"), 1, "unknown action is a no-op")
+    eq(
+        mdview.gui_scroll_top(1, 100, 10, "unknown"),
+        1,
+        "unknown action is a no-op"
+    )
 end)
 
 test("ensure_visible keeps the selected row in view", function()
@@ -239,7 +256,8 @@ test("CLI rejects incompatible --gui invocations", function()
     local theme_message = theme_file:read("*a")
     theme_file:close()
     os.remove(third)
-    truthy(theme_message:find("--gui always follows the Windows theme", 1, true),
+    truthy(
+        theme_message:find("--gui always follows the Windows theme", 1, true),
         "theme message: " .. theme_message)
 
     local second = os.tmpname()
@@ -259,10 +277,16 @@ if not IS_WINDOWS then
     test("GUI state reports a clear platform error", function()
         local state, err = mdview.gui_create_state({ file = "." })
         eq(state, nil, "no state")
-        truthy(tostring(err):find("--gui requires Windows", 1, true), "platform message")
+        truthy(
+            tostring(err):find("--gui requires Windows", 1, true),
+            "platform message"
+        )
         local code, run_err = mdview.gui_run(nil, nil)
         eq(code, 1, "run refuses")
-        truthy(tostring(run_err):find("--gui requires Windows", 1, true), "run message")
+        truthy(
+            tostring(run_err):find("--gui requires Windows", 1, true),
+            "run message"
+        )
     end)
 else
     local fixture = "_mdview_gui_test"
@@ -316,7 +340,9 @@ else
         item[0].hItem = ffi.cast("void *", handle)
         item[0].pszText = buffer
         item[0].cchTextMax = 260
-        user32.SendMessageW(state.tree_hwnd, TVM_GETITEMW, 0, ffi.cast("intptr_t", item))
+        user32.SendMessageW(
+            state.tree_hwnd, TVM_GETITEMW, 0, ffi.cast("intptr_t", item)
+        )
         local length = 0
         while length < 259 and buffer[length] ~= 0 do
             length = length + 1
@@ -334,7 +360,9 @@ else
         -- TreeView_GetItemRect hands the item handle to the control through
         -- the first pointer-sized field of the RECT.
         ffi.cast("void **", rect)[0] = ffi.cast("void *", handle)
-        user32.SendMessageW(state.tree_hwnd, TVM_GETITEMRECT, 1, ffi.cast("intptr_t", rect))
+        user32.SendMessageW(
+            state.tree_hwnd, TVM_GETITEMRECT, 1, ffi.cast("intptr_t", rect)
+        )
         return rect[0]
     end
 
@@ -378,7 +406,9 @@ else
         write_file(fixture .. "/notes.txt", "not markdown\n")
         local long = { "# Long\n\n" }
         for index = 1, 120 do
-            long[#long + 1] = string.format("Line %d of the long document.\n\n", index)
+            long[#long + 1] = string.format(
+                "Line %d of the long document.\n\n", index
+            )
         end
         write_file(long_path, table.concat(long))
     end
@@ -417,8 +447,14 @@ else
         eq(names[2], "guides", "folders sorted first")
         truthy(entry_index(state, "README.md"), "README in tree")
         truthy(entry_index(state, "long.md"), "long document in tree")
-        truthy(not table.concat(names, ","):find("hidden", 1, true), "hidden skipped")
-        truthy(not table.concat(names, ","):find("notes.txt", 1, true), "text skipped")
+        truthy(
+            not table.concat(names, ","):find("hidden", 1, true),
+            "hidden skipped"
+        )
+        truthy(
+            not table.concat(names, ","):find("notes.txt", 1, true),
+            "text skipped"
+        )
         truthy(state.view and #state.view.lines > 0, "placeholder document")
         eq(state.focus, "tree", "directory opens on the tree")
         mdview.gui_destroy(state)
@@ -433,18 +469,31 @@ else
             on_ready = function(state)
                 truthy(state.tree_hwnd, "tree control exists")
                 local class_name = ffi.new("uint16_t[64]")
-                local length = user32.GetClassNameW(state.tree_hwnd, class_name, 64)
+                local length = user32.GetClassNameW(
+                    state.tree_hwnd, class_name, 64
+                )
                 local actual = ffi.string(class_name, length * 2):gsub("%z", "")
                 eq(actual, "SysTreeView32", "common control class")
-                eq(tonumber(user32.SendMessageW(state.tree_hwnd, TVM_GETBKCOLOR, 0, 0)),
+                eq(
+                    tonumber(
+                        user32.SendMessageW(
+                            state.tree_hwnd, TVM_GETBKCOLOR, 0, 0
+                        )
+                    ),
                     tonumber(user32.GetSysColor(5)), "system window background")
                 local root = tree_item_info(state, state.browser.root_path)
                 truthy(root, "root item")
                 eq(root.text, state.browser.root.name, "root label")
-                local readme = tree_item_info(state, state.browser.root_path .. "/README.md")
+                local readme = tree_item_info(
+                    state, state.browser.root_path .. "/README.md"
+                )
                 truthy(readme, "README item")
-                truthy(root.image >= 0 and readme.image >= 0, "shell icon indices")
-                truthy(root.image ~= readme.image, "folder and file icons differ")
+                truthy(
+                    root.image >= 0 and readme.image >= 0, "shell icon indices"
+                )
+                truthy(
+                    root.image ~= readme.image, "folder and file icons differ"
+                )
             end,
         })
         eq(code, 0, "run exit code")
@@ -466,10 +515,16 @@ else
                     ffi.cast("intptr_t", folder.handle))
                 local expanded = tree_item_info(state, path)
                 truthy(expanded, "guides still listed")
-                truthy(bit.band(expanded.state, TVIS_EXPANDED) ~= 0, "folder expanded")
+                truthy(
+                    bit.band(expanded.state, TVIS_EXPANDED) ~= 0,
+                    "folder expanded"
+                )
                 truthy(mdview.gui_tree_item(state, path .. "/install.md"),
                     "install.md added")
-                truthy(mdview.gui_tree_item(state, path .. "/usage.md"), "usage.md added")
+                truthy(
+                    mdview.gui_tree_item(state, path .. "/usage.md"),
+                    "usage.md added"
+                )
             end,
         })
         eq(code, 0, "run exit code")
@@ -488,10 +543,14 @@ else
                 local readme = mdview.gui_tree_item(state, path)
                 truthy(readme, "README item")
                 tree_click(state, readme, false)
-                local caret = user32.SendMessageW(state.tree_hwnd, TVM_GETNEXTITEM,
+                local caret = user32.SendMessageW(
+                    state.tree_hwnd, TVM_GETNEXTITEM,
                     TVGN_CARET, 0)
                 eq(tonumber(caret), readme, "single click selects the item")
-                eq(state.title, "Select a Markdown file", "single click does not open")
+                eq(
+                    state.title, "Select a Markdown file",
+                    "single click does not open"
+                )
                 tree_click(state, readme, true)
                 eq(state.title, "README.md", "double click opens the file")
                 truthy(state.path:find("README.md", 1, true), "opened path")
@@ -526,11 +585,15 @@ else
 
     test("a file path opens its folder as the tree root", function()
         local opened = assert(mdview.gui_create_state({
-            file = fixture .. "/guides/install.md", images = false, numbers = true,
+            file = fixture .. "/guides/install.md", images = false,
+            numbers = true,
         }))
         eq(opened.title, "install.md", "document title")
         truthy(opened.view and #opened.view.lines >= 3, "document rendered")
-        eq(opened.browser.root.name, "guides", "tree rooted at the file's folder")
+        eq(
+            opened.browser.root.name, "guides",
+            "tree rooted at the file's folder"
+        )
         truthy(entry_index(opened, "install.md"), "file selected in tree")
         truthy(entry_index(opened, "usage.md"), "sibling file listed in tree")
         mdview.gui_destroy(opened)
@@ -540,7 +603,9 @@ else
         local state = assert(mdview.gui_create_state({
             file = fixture, images = false, numbers = true,
         }))
-        truthy(mdview.gui_open_path(state, fixture .. "/README.md"), "file opened")
+        truthy(
+            mdview.gui_open_path(state, fixture .. "/README.md"), "file opened"
+        )
         eq(state.title, "README.md", "title updated")
         local text = {}
         for _, line in ipairs(state.view.lines) do
@@ -548,9 +613,17 @@ else
         end
         local joined = table.concat(text, "\n")
         truthy(joined:find("Fixture", 1, true), "heading rendered")
-        truthy(joined:find("│ A", 1, true) and joined:find("┌", 1, true), "table rendered")
-        eq(mdview.gui_open_path(state, fixture .. "/missing.md"), false, "missing file")
-        truthy(state.message:find("Cannot open", 1, true), "visible error message")
+        truthy(
+            joined:find("│ A", 1, true) and joined:find("┌", 1, true),
+            "table rendered"
+        )
+        eq(
+            mdview.gui_open_path(state, fixture .. "/missing.md"),
+            false, "missing file"
+        )
+        truthy(
+            state.message:find("Cannot open", 1, true), "visible error message"
+        )
         mdview.gui_destroy(state)
     end)
 
@@ -603,7 +676,9 @@ else
     end)
 
     test("a missing image falls back to a text placeholder", function()
-        write_file(fixture .. "/broken.md", "# Broken\n\n![gone](nowhere.png)\n")
+        write_file(
+            fixture .. "/broken.md", "# Broken\n\n![gone](nowhere.png)\n"
+        )
         local state = assert(mdview.gui_create_state({
             file = fixture .. "/broken.md", numbers = true,
         }))
@@ -614,7 +689,10 @@ else
         for _, line in ipairs(state.view.lines) do
             joined[#joined + 1] = line.text
         end
-        truthy(table.concat(joined, "\n"):find("[image]", 1, true), "placeholder text")
+        truthy(
+            table.concat(joined, "\n"):find("[image]", 1, true),
+            "placeholder text"
+        )
         mdview.gui_destroy(state)
     end)
 
@@ -645,10 +723,22 @@ else
         local layout = state.layout
         local gutter = state.view.gutter_width or 0
         local text_x = layout.doc_x + metrics.padding + gutter * metrics.cell_w
-        local x = text_x + offset * metrics.cell_w + math.floor(metrics.cell_w / 2)
-        local y = layout.header_height + (row - 1) * metrics.cell_h + math.floor(metrics.cell_h / 2)
-        eq(mdview.gui_link_at(state, x, y), "https://example.com/docs", "link under the cursor")
-        eq(mdview.gui_link_at(state, text_x, y - metrics.cell_h * 2), nil, "no link on plain text")
+        local x = text_x + offset * metrics.cell_w + math.floor(
+            metrics.cell_w / 2
+        )
+        local y = layout.header_height + (row - 1) * metrics.cell_h
+            + math.floor(
+            metrics.cell_h / 2
+        )
+        eq(
+            mdview.gui_link_at(state, x, y),
+            "https://example.com/docs",
+            "link under the cursor"
+        )
+        eq(
+            mdview.gui_link_at(state, text_x, y - metrics.cell_h * 2),
+            nil, "no link on plain text"
+        )
 
         local opened = nil
         state.open_link = function(_, url)
@@ -662,12 +752,18 @@ else
                 local live_layout = live.layout
                 local live_gutter = live.view and live.view.gutter_width or 0
                 local click_x = live_layout.doc_x + live.metrics.padding
-                    + live_gutter * live.metrics.cell_w + offset * live.metrics.cell_w
+                    + live_gutter * live.metrics.cell_w
+                        + offset * live.metrics.cell_w
                     + math.floor(live.metrics.cell_w / 2)
-                local click_y = live_layout.header_height + (row - 1) * live.metrics.cell_h
+                local click_y = live_layout.header_height
+                    + (row - 1) * live.metrics.cell_h
                     + math.floor(live.metrics.cell_h / 2)
-                user32.PostMessageW(live.hwnd, 0x0201, 1, click_x + click_y * 65536)
-                user32.PostMessageW(live.hwnd, 0x0202, 0, click_x + click_y * 65536)
+                user32.PostMessageW(
+                    live.hwnd, 0x0201, 1, click_x + click_y * 65536
+                )
+                user32.PostMessageW(
+                    live.hwnd, 0x0202, 0, click_x + click_y * 65536
+                )
             end,
         })
         eq(code, 0, "run exit code")

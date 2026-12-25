@@ -101,7 +101,8 @@ local function next_char(text, pos)
     end
     local second = text:byte(pos + 1)
     if (first == 224 and second < 160) or (first == 237 and second >= 160)
-        or (first == 240 and second < 144) or (first == 244 and second > 143) then
+        or (first == 240 and second < 144)
+            or (first == 244 and second > 143) then
         return nil
     end
     return text:sub(pos, pos + length - 1)
@@ -118,7 +119,8 @@ local function sanitize_text(text, multiline)
         if multiline and (char == "\n" or char == "\t") then
             out[#out + 1] = char
         elseif byte < 32 or byte == 127 then
-            out[#out + 1] = byte == 127 and "^?" or "^" .. string.char(byte + 64)
+            out[#out + 1] = byte == 127 and "^?"
+                or "^" .. string.char(byte + 64)
         elseif char:match("^\194[\128-\159]$") then
             out[#out + 1] = string.format("<U+%04X>", char:byte(2))
         elseif #char == 1 and byte >= 128 then
@@ -144,14 +146,18 @@ local function character_width(char)
     if code == nil then
         return 1
     end
-    if (code >= 0x0300 and code <= 0x036f) or (code >= 0xfe00 and code <= 0xfe0f)
+    if (code >= 0x0300 and code <= 0x036f)
+        or (code >= 0xfe00 and code <= 0xfe0f)
         or (code >= 0x200b and code <= 0x200f) or code == 0xfeff then
         return 0
     end
     if code >= 0x1100 and (code <= 0x115f or code == 0x2329 or code == 0x232a
-        or (code >= 0x2e80 and code <= 0xa4cf) or (code >= 0xac00 and code <= 0xd7a3)
-        or (code >= 0xf900 and code <= 0xfaff) or (code >= 0xfe10 and code <= 0xfe6f)
-        or (code >= 0xff01 and code <= 0xff60) or (code >= 0xffe0 and code <= 0xffe6)
+        or (code >= 0x2e80 and code <= 0xa4cf)
+            or (code >= 0xac00 and code <= 0xd7a3)
+        or (code >= 0xf900 and code <= 0xfaff)
+            or (code >= 0xfe10 and code <= 0xfe6f)
+        or (code >= 0xff01 and code <= 0xff60)
+            or (code >= 0xffe0 and code <= 0xffe6)
         or (code >= 0x1f300 and code <= 0x1faff) or code >= 0x20000) then
         return 2
     end
@@ -500,7 +506,9 @@ local function plain_spans(spans, max_width, pad)
         if used >= max_width then
             break
         end
-        local text, width = clip_to_width(sanitize_text(span.text), max_width - used)
+        local text, width = clip_to_width(
+            sanitize_text(span.text), max_width - used
+        )
         if #text > 0 then
             parts[#parts + 1] = text
             used = used + width
@@ -522,7 +530,9 @@ local function spans_to_ansi(spans, max_width, pad)
         if used >= max_width then
             break
         end
-        local text, width = clip_to_width(sanitize_text(span.text), max_width - used)
+        local text, width = clip_to_width(
+            sanitize_text(span.text), max_width - used
+        )
         if #text > 0 then
             local ansi = style_to_ansi(span.style)
             local href = span.style and span.style.href
@@ -593,7 +603,9 @@ local function parse_inline(text, base, defs, footnote_state)
             if close_start then
                 flush()
                 local code = text:sub(index + #ticks, close_start - 1)
-                if #code > 2 and code:sub(1, 1) == " " and code:sub(-1) == " " then
+                if #code > 2
+                    and code:sub(1, 1) == " "
+                    and code:sub(-1) == " " then
                     code = code:sub(2, -2)
                 end
                 add_span(spans, code, merge_style(base, { code = true }))
@@ -609,8 +621,12 @@ local function parse_inline(text, base, defs, footnote_state)
             if close and close > index + #marker then
                 flush()
                 local inner = text:sub(index + #marker, close - 1)
-                local child = merge_style(base, double and { bold = true } or { italic = true })
-                append_children(parse_inline(inner, child, defs, footnote_state))
+                local child = merge_style(
+                    base, double and { bold = true } or { italic = true }
+                )
+                append_children(
+                    parse_inline(inner, child, defs, footnote_state)
+                )
                 index = close + #marker
             else
                 buffer[#buffer + 1] = char
@@ -621,7 +637,8 @@ local function parse_inline(text, base, defs, footnote_state)
             if close then
                 flush()
                 local inner = text:sub(index + 2, close - 1)
-                append_children(parse_inline(inner, merge_style(base, { strike = true }),
+                append_children(
+                    parse_inline(inner, merge_style(base, { strike = true }),
                     defs, footnote_state))
                 index = close + 2
             else
@@ -629,15 +646,23 @@ local function parse_inline(text, base, defs, footnote_state)
                 index = index + 1
             end
         elseif char == "!" and text:sub(index + 1, index + 1) == "[" then
-            local label, url, stop = text:match("^!%[([^%]]*)%]%(([^%)]*)%)()", index)
+            local label, url, stop = text:match(
+                "^!%[([^%]]*)%]%(([^%)]*)%)()", index
+            )
             if label then
                 flush()
                 local safe_url = url:gsub("[%z\1-\31\127]", "")
                 if #label > 0 then
-                    add_span(spans, label, merge_style(base, { underline = true, href = safe_url }))
+                    add_span(
+                        spans, label,
+                        merge_style(base, { underline = true, href = safe_url })
+                    )
                 end
                 if #safe_url > 0 then
-                    add_span(spans, " (" .. safe_url .. ")", merge_style(base, { dim = true }))
+                    add_span(
+                        spans, " (" .. safe_url .. ")",
+                        merge_style(base, { dim = true })
+                    )
                 end
                 index = stop
             else
@@ -656,7 +681,8 @@ local function parse_inline(text, base, defs, footnote_state)
                     footnote_state.used[number] = key
                 end
                 flush()
-                add_span(spans, string.format("[%d]", number), merge_style(base, {
+                add_span(
+                    spans, string.format("[%d]", number), merge_style(base, {
                     underline = true,
                     href = "#fn-" .. key,
                 }))
@@ -666,7 +692,9 @@ local function parse_inline(text, base, defs, footnote_state)
                 index = index + 1
             end
         elseif char == "[" then
-            local label, url, stop = text:match("^%[([^%]]*)%]%(([^%)]*)%)()", index)
+            local label, url, stop = text:match(
+                "^%[([^%]]*)%]%(([^%)]*)%)()", index
+            )
             if label then
                 flush()
                 local safe_url = url:gsub("[%z\1-\31\127]", "")
@@ -676,13 +704,16 @@ local function parse_inline(text, base, defs, footnote_state)
                         href = safe_url,
                     }), defs, footnote_state))
                 else
-                    append_children(parse_inline(label, base, defs, footnote_state))
+                    append_children(
+                        parse_inline(label, base, defs, footnote_state)
+                    )
                 end
                 index = stop
             else
                 local ref_label, reference, ref_stop = text:match(
                     "^%[([^%]]*)%]%[([^%]]*)%]()", index)
-                local key = ref_label and (reference == "" and ref_label or reference):lower()
+                local key = ref_label
+                    and (reference == "" and ref_label or reference):lower()
                 local definition = key and defs and defs[key]
                 if definition then
                     flush()
@@ -696,15 +727,24 @@ local function parse_inline(text, base, defs, footnote_state)
                     index = index + 1
                 end
             end
-        elseif char == "<" and text:match("^<([%w%+%-%.]+@[%w%.%-]+)>", index) then
+        elseif char == "<"
+            and text:match("^<([%w%+%-%.]+@[%w%.%-]+)>", index) then
             local address = text:match("^<([%w%+%-%.]+@[%w%.%-]+)>", index)
             flush()
-            add_span(spans, address, merge_style(base, { underline = true, href = "mailto:" .. address }))
+            add_span(
+                spans, address,
+                merge_style(
+                    base, { underline = true, href = "mailto:" .. address }
+                )
+            )
             index = index + #address + 2
-        elseif char == "<" and text:match("^<([%a][%w%+%-%.]*:[^%s<>]+)>", index) then
+        elseif char == "<"
+            and text:match("^<([%a][%w%+%-%.]*:[^%s<>]+)>", index) then
             local url = text:match("^<([%a][%w%+%-%.]*:[^%s<>]+)>", index)
             flush()
-            add_span(spans, url, merge_style(base, { underline = true, href = url }))
+            add_span(
+                spans, url, merge_style(base, { underline = true, href = url })
+            )
             index = index + #url + 2
         else
             buffer[#buffer + 1] = char
@@ -760,7 +800,8 @@ local function wrap_flow(spans, width, first_indent, next_indent)
             if char:match("%s") then
                 local stop = pos
                 while stop <= #span.text do
-                    local c = next_char(span.text, stop) or span.text:sub(stop, stop)
+                    local c = next_char(span.text, stop)
+                        or span.text:sub(stop, stop)
                     if not c:match("%s") then
                         break
                     end
@@ -771,13 +812,17 @@ local function wrap_flow(spans, width, first_indent, next_indent)
             else
                 local stop = pos
                 while stop <= #span.text do
-                    local c = next_char(span.text, stop) or span.text:sub(stop, stop)
+                    local c = next_char(span.text, stop)
+                        or span.text:sub(stop, stop)
                     if c:match("%s") then
                         break
                     end
                     stop = stop + #c
                 end
-                tokens[#tokens + 1] = { text = span.text:sub(pos, stop - 1), style = span.style }
+                tokens[#tokens + 1] = {
+                    text = span.text:sub(pos, stop - 1),
+                    style = span.style
+                }
                 pos = stop
             end
         end
@@ -794,7 +839,9 @@ local function wrap_flow(spans, width, first_indent, next_indent)
             local word_width = display_width(word)
             local need_space = has_content and pending_space
 
-            if has_content and current_width + (need_space and 1 or 0) + word_width > width then
+            if has_content
+                and current_width + (need_space and 1 or 0) + word_width
+                    > width then
                 finish_line()
                 need_space = false
             end
@@ -814,7 +861,9 @@ local function wrap_flow(spans, width, first_indent, next_indent)
                         finish_line()
                     end
                     local room = width - current_width
-                    local chunk, chunk_width = clip_to_width(word:sub(pos), room)
+                    local chunk, chunk_width = clip_to_width(
+                        word:sub(pos), room
+                    )
                     if #chunk == 0 then
                         finish_line()
                         room = width - current_width
@@ -902,7 +951,12 @@ local function match_list_item(line)
     end
     local indent2, number, text2 = line:match("^(%s*)(%d+)[%.%)]%s+(.*)$")
     if number then
-        return { ordered = true, indent = #indent2, number = tonumber(number), text = text2 }
+        return {
+            ordered = true,
+            indent = #indent2,
+            number = tonumber(number),
+            text = text2
+        }
     end
     return nil
 end
@@ -1001,7 +1055,8 @@ local function collect_definitions(text)
     local fence_length = 0
 
     for index, raw in ipairs(lines) do
-        local opening = raw:match("^%s*(`+)%s*.*$") or raw:match("^%s*(~+)%s*.*$")
+        local opening = raw:match("^%s*(`+)%s*.*$")
+            or raw:match("^%s*(~+)%s*.*$")
         if opening and #opening < 3 then
             opening = nil
         end
@@ -1030,7 +1085,11 @@ local function collect_definitions(text)
                         or url:sub(1, 2) == "./" or url:sub(1, 3) == "../"
                         or url:match("^mailto:"))
                     if is_url then
-                        defs[id:lower()] = { url = url, line = index, label = id }
+                        defs[id:lower()] = {
+                            url = url,
+                            line = index,
+                            label = id
+                        }
                         lines[index] = ""
                     end
                 end
@@ -1084,7 +1143,8 @@ local function parse_blocks(text, line_offset)
 
         if is_blank(line) then
             index = index + 1
-        elseif line:match("^%s*(```+)%s*(.*)$") or line:match("^%s*(~~~+)%s*(.*)$") then
+        elseif line:match("^%s*(```+)%s*(.*)$")
+            or line:match("^%s*(~~~+)%s*(.*)$") then
             local fence, info = line:match("^%s*(```+)%s*(.*)$")
             if not fence then
                 fence, info = line:match("^%s*(~~~+)%s*(.*)$")
@@ -1095,7 +1155,9 @@ local function parse_blocks(text, line_offset)
             local fence_line = line_offset + index
             index = index + 1
             while index <= #raw_lines do
-                local closing = raw_lines[index]:match("^%s*(" .. fence_char:rep(#fence) .. fence_char .. "-)%s*$")
+                local closing = raw_lines[index]:match(
+                    "^%s*(" .. fence_char:rep(#fence) .. fence_char .. "-)%s*$"
+                )
                 if closing then
                     index = index + 1
                     break
@@ -1186,13 +1248,17 @@ local function parse_blocks(text, line_offset)
             blocks[#blocks + 1] = {
                 kind = "quote",
                 line = line_offset + quote_start,
-                blocks = parse_blocks(table.concat(quoted, "\n"), line_offset + quote_start - 1),
+                blocks = parse_blocks(
+                    table.concat(quoted, "\n"), line_offset + quote_start - 1
+                ),
             }
         elseif line:find("|", 1, true) and index < #raw_lines
             and is_table_delimiter(raw_lines[index + 1]) then
             local headers = split_table_row(line)
             local aligns = {}
-            for cell_index, cell in ipairs(split_table_row(raw_lines[index + 1])) do
+            for cell_index, cell in ipairs(
+                split_table_row(raw_lines[index + 1])
+            ) do
                 aligns[cell_index] = table_alignment(cell)
             end
             local header_line = line_offset + index
@@ -1220,10 +1286,12 @@ local function parse_blocks(text, line_offset)
                 local current = raw_lines[index]
                 local item = match_list_item(current)
                 if item then
-                    while #indent_stack > 0 and item.indent < indent_stack[#indent_stack] do
+                    while #indent_stack > 0
+                        and item.indent < indent_stack[#indent_stack] do
                         table.remove(indent_stack)
                     end
-                    if #indent_stack == 0 or item.indent > indent_stack[#indent_stack] then
+                    if #indent_stack == 0
+                        or item.indent > indent_stack[#indent_stack] then
                         indent_stack[#indent_stack + 1] = item.indent
                     end
                     item.depth = #indent_stack
@@ -1233,12 +1301,17 @@ local function parse_blocks(text, line_offset)
                 elseif is_blank(current) then
                     local following = raw_lines[index + 1]
                     if following and (match_list_item(following)
-                        or (following:match("^%s+%S") and not starts_block(following))) then
+                        or (
+                            following:match("^%s+%S")
+                                and not starts_block(following)
+                        )) then
                         index = index + 1
                     else
                         break
                     end
-                elseif current:match("^%s+%S") and #items > 0 and not starts_block(current) then
+                elseif current:match("^%s+%S")
+                    and #items > 0
+                    and not starts_block(current) then
                     local last = items[#items]
                     last.text = last.text .. " " .. trim(current)
                     index = index + 1
@@ -1254,7 +1327,8 @@ local function parse_blocks(text, line_offset)
             while index <= #raw_lines and not is_blank(raw_lines[index])
                 and not starts_block(raw_lines[index]) do
                 local following = raw_lines[index]
-                if raw_lines[index + 1] and (raw_lines[index + 1]:match("^%s*=+%s*$")
+                if raw_lines[index + 1]
+                    and (raw_lines[index + 1]:match("^%s*=+%s*$")
                     or raw_lines[index + 1]:match("^%s*%-+%s*$")) then
                     break
                 end
@@ -1311,7 +1385,9 @@ local render_blocks
 local function render_heading(block, width, out, context)
     local level = math.max(1, math.min(6, block.level))
     local style = STYLE.heading[level]
-    local spans = parse_inline(block.text, style, context.defs, context.footnote_state)
+    local spans = parse_inline(
+        block.text, style, context.defs, context.footnote_state
+    )
     context.headings[#context.headings + 1] = {
         text = spans_text(spans),
         level = level,
@@ -1325,9 +1401,13 @@ local function render_heading(block, width, out, context)
     end
     if level <= 2 then
         local rule = level == 1 and "━" or "─"
-        local rule_width = math.min(width, math.max(display_width(block.text), 8))
+        local rule_width = math.min(
+            width, math.max(display_width(block.text), 8)
+        )
         local spans = {}
-        add_span(spans, string.rep(rule, math.max(1, rule_width)), STYLE.rule[level])
+        add_span(
+            spans, string.rep(rule, math.max(1, rule_width)), STYLE.rule[level]
+        )
         out[#out + 1] = make_line(spans)
     end
 end
@@ -1349,7 +1429,8 @@ local function render_code(block, width, out)
         if #code_line > 0 then
             add_span(content, code_line, STYLE.code_block)
         end
-        local wrapped = #code_line > 0 and wrap_pre(content, math.max(4, width - 2))
+        local wrapped = #code_line > 0
+            and wrap_pre(content, math.max(4, width - 2))
             or { make_line({}) }
         for position, line in ipairs(wrapped) do
             local spans = {}
@@ -1357,7 +1438,8 @@ local function render_code(block, width, out)
             for _, span in ipairs(line.spans) do
                 add_span(spans, span.text, span.style)
             end
-            local number = position == 1 and (block.fence_line + code_index) or nil
+            local number = position == 1 and (block.fence_line + code_index)
+                or nil
             out[#out + 1] = make_line(spans, number)
         end
     end
@@ -1365,7 +1447,9 @@ end
 
 local function render_quote(block, width, out, context)
     local inner = {}
-    render_blocks(block.blocks, math.max(8, width - 2), inner, STYLE.quote_text, context)
+    render_blocks(
+        block.blocks, math.max(8, width - 2), inner, STYLE.quote_text, context
+    )
     if #inner == 0 then
         inner[1] = make_line({})
     end
@@ -1419,7 +1503,8 @@ local function render_list(block, width, out, context)
 
         local prefix_width = display_width(indent) + display_width(marker) + 1
         local content_width = math.max(8, width - prefix_width)
-        local wrapped = wrap_flow(parse_inline(text, nil, context.defs, context.footnote_state),
+        local wrapped = wrap_flow(
+            parse_inline(text, nil, context.defs, context.footnote_state),
             content_width)
         if #wrapped == 0 then
             wrapped[1] = make_line({})
@@ -1498,7 +1583,8 @@ local function read_ppm(data)
             return nil
         end
         local start = position
-        while position <= #data and not data:sub(position, position):match("%s") do
+        while position <= #data
+            and not data:sub(position, position):match("%s") do
             position = position + 1
         end
         return data:sub(start, position - 1)
@@ -1521,7 +1607,8 @@ local function read_ppm(data)
     local count = width * height
     local pixels
     if magic == "P6" then
-        if data:sub(position, position) == "\r" and data:sub(position + 1, position + 1) == "\n" then
+        if data:sub(position, position) == "\r"
+            and data:sub(position + 1, position + 1) == "\n" then
             position = position + 2
         elseif data:sub(position, position):match("%s") then
             position = position + 1
@@ -1537,7 +1624,9 @@ local function read_ppm(data)
             if not token then
                 return nil, "truncated PPM ASCII data"
             end
-            parts[#parts + 1] = string.char(math.max(0, math.min(255, tonumber(token) or 0)))
+            parts[#parts + 1] = string.char(
+                math.max(0, math.min(255, tonumber(token) or 0))
+            )
         end
         pixels = table.concat(parts)
     end
@@ -1611,7 +1700,8 @@ end
 
 local function image_pixel(image, x, y)
     local offset = (y * image.width + x) * 3 + 1
-    return image.pixels:byte(offset), image.pixels:byte(offset + 1), image.pixels:byte(offset + 2)
+    return image.pixels:byte(offset), image.pixels:byte(offset + 1),
+        image.pixels:byte(offset + 2)
 end
 
 local function render_image(block, width, out, context)
@@ -1659,13 +1749,17 @@ local function render_image(block, width, out, context)
             fallback("cannot decode")
             return
         end
-        local columns = math.max(1, math.min(width, context.max_image_width or 60, pixel_w))
+        local columns = math.max(
+            1, math.min(width, context.max_image_width or 60, pixel_w)
+        )
         local aspect = pixel_h / pixel_w
         local rows = math.max(1, math.floor(columns * aspect * 0.5 + 0.5))
         local max_rows = math.max(1, context.max_image_height or 24)
         if rows > max_rows then
             rows = max_rows
-            columns = math.max(1, math.min(width, math.floor(rows * 2 / aspect + 0.5)))
+            columns = math.max(
+                1, math.min(width, math.floor(rows * 2 / aspect + 0.5))
+            )
         end
         local spec = {
             path = path,
@@ -1704,19 +1798,25 @@ local function render_image(block, width, out, context)
         return
     end
 
-    local columns = math.max(1, math.min(width, context.max_image_width or 48, image.width))
+    local columns = math.max(
+        1, math.min(width, context.max_image_width or 48, image.width)
+    )
     local aspect = image.height / image.width
     local rows = math.max(1, math.floor(columns * aspect * 0.5 + 0.5))
     local max_rows = math.max(1, context.max_image_height or 16)
     if rows > max_rows then
         rows = max_rows
-        columns = math.max(1, math.min(width, math.floor(rows * 2 / aspect + 0.5)))
+        columns = math.max(
+            1, math.min(width, math.floor(rows * 2 / aspect + 0.5))
+        )
     end
 
     for row = 0, rows - 1 do
         local spans = {}
         for column = 0, columns - 1 do
-            local x = math.min(image.width - 1, math.floor(column * image.width / columns))
+            local x = math.min(
+                image.width - 1, math.floor(column * image.width / columns)
+            )
             local top_y = math.min(image.height - 1,
                 math.floor(row * 2 * image.height / (rows * 2)))
             local bottom_y = math.min(image.height - 1,
@@ -1725,7 +1825,9 @@ local function render_image(block, width, out, context)
             local bottom_r, bottom_g, bottom_b = image_pixel(image, x, bottom_y)
             add_span(spans, "▀", {
                 fg = string.format("38;2;%d;%d;%d", top_r, top_g, top_b),
-                bg = string.format("48;2;%d;%d;%d", bottom_r, bottom_g, bottom_b),
+                bg = string.format(
+                    "48;2;%d;%d;%d", bottom_r, bottom_g, bottom_b
+                ),
             })
         end
         local number = row == 0 and block.line or nil
@@ -1798,7 +1900,9 @@ local function render_table(block, width, out, context)
             end
         end
         parts[#parts + 1] = right
-        return make_line({ { text = table.concat(parts), style = STYLE.table_border } })
+        return make_line(
+            { { text = table.concat(parts), style = STYLE.table_border } }
+        )
     end
 
     out[#out + 1] = border("┌", "┬", "┐")
@@ -1807,15 +1911,22 @@ local function render_table(block, width, out, context)
         local spans = {}
         add_span(spans, "│", STYLE.table_border)
         for column = 1, columns do
-            local cell = truncate_spans(ensure_cell(row_index, column), widths[column])
+            local cell = truncate_spans(
+                ensure_cell(row_index, column), widths[column]
+            )
             if header then
                 local styled = {}
                 for _, span in ipairs(cell) do
-                    add_span(styled, span.text, merge_style(span.style, STYLE.table_header))
+                    add_span(
+                        styled, span.text,
+                        merge_style(span.style, STYLE.table_header)
+                    )
                 end
                 cell = styled
             end
-            cell = pad_cell(cell, widths[column], block.aligns[column] or "left")
+            cell = pad_cell(
+                cell, widths[column], block.aligns[column] or "left"
+            )
             add_span(spans, " ", nil)
             for _, span in ipairs(cell) do
                 add_span(spans, span.text, span.style)
@@ -1876,7 +1987,9 @@ render_blocks = function(blocks, width, out, base_style, context)
             render_table(block, width, out, context)
         elseif block.kind == "hr" then
             local spans = {}
-            add_span(spans, string.rep("─", math.max(1, width)), { fg = THEME.rule2 })
+            add_span(
+                spans, string.rep("─", math.max(1, width)), { fg = THEME.rule2 }
+            )
             out[#out + 1] = make_line(spans, block.line)
         end
     end
@@ -1996,7 +2109,11 @@ local function find_matches(lines, query, case_sensitive)
             if not start_pos then
                 break
             end
-            matches[#matches + 1] = { line = line_index, start = start_pos, finish = end_pos }
+            matches[#matches + 1] = {
+                line = line_index,
+                start = start_pos,
+                finish = end_pos
+            }
             init = end_pos + 1
         end
     end
@@ -2090,7 +2207,13 @@ function M.new_view(title, lines)
         message_kind = "info",
         mode = "normal",
         help_top = 1,
-        outline = { query = "", items = {}, selected = 0, top = 1, editing = false },
+        outline = {
+            query = "",
+            items = {},
+            selected = 0,
+            top = 1,
+            editing = false
+        },
         prompt = "",
         prompt_direction = 1,
         prompt_snapshot = nil,
@@ -2223,7 +2346,10 @@ function M.reflow(view, width, height)
         local saved = M.new_view(view.title, view.lines)
         saved.case_sensitive = view.case_sensitive
         local saved_top = row_for_source(view.lines, snapshot_anchor)
-        M.search(saved, snapshot.search.query, height, snapshot.search.direction, true, saved_top)
+        M.search(
+            saved, snapshot.search.query, height, snapshot.search.direction,
+            true, saved_top
+        )
         saved.top = saved_top
         M.clamp_view(saved, height)
         view.prompt_snapshot = {
@@ -2321,7 +2447,9 @@ local function handle_outline_key(view, key, height)
         outline.selected = outline.selected + (key == "UP" and -1 or 1)
     elseif outline.editing then
         if key == "BACKSPACE" then
-            outline.query = outline.query:gsub("[%z\1-\127\194-\244][\128-\191]*$", "")
+            outline.query = outline.query:gsub(
+                "[%z\1-\127\194-\244][\128-\191]*$", ""
+            )
         elseif key == "SPACE" then
             outline.query = outline.query .. " "
         elseif is_printable_key(key) then
@@ -2410,7 +2538,12 @@ function M.handle_key(view, key, height, width)
             view.prompt = ""
             view.prompt_snapshot = nil
             if #query == 0 then
-                view.search = { query = "", matches = {}, index = 0, direction = direction }
+                view.search = {
+                    query = "",
+                    matches = {},
+                    index = 0,
+                    direction = direction
+                }
                 view.match_map = {}
                 view.message = "search cleared"
                 view.message_kind = "info"
@@ -2425,7 +2558,9 @@ function M.handle_key(view, key, height, width)
                 goto_match(view, index, height)
             end
         elseif key == "BACKSPACE" then
-            view.prompt = view.prompt:gsub("[%z\1-\127\194-\244][\128-\191]*$", "")
+            view.prompt = view.prompt:gsub(
+                "[%z\1-\127\194-\244][\128-\191]*$", ""
+            )
             preview_search(view, height)
         elseif key == "SPACE" then
             view.prompt = view.prompt .. " "
@@ -2469,14 +2604,18 @@ function M.handle_key(view, key, height, width)
         begin_search(view, -1)
     elseif key == "n" then
         if #view.search.matches > 0 then
-            goto_match(view, view.search.index + (view.search.direction or 1), height)
+            goto_match(
+                view, view.search.index + (view.search.direction or 1), height
+            )
         else
             view.message = "no active search - press / or ? to search"
             view.message_kind = "warn"
         end
     elseif key == "N" then
         if #view.search.matches > 0 then
-            goto_match(view, view.search.index - (view.search.direction or 1), height)
+            goto_match(
+                view, view.search.index - (view.search.direction or 1), height
+            )
         else
             view.message = "no active search - press / or ? to search"
             view.message_kind = "warn"
@@ -2558,14 +2697,17 @@ local function render_outline_frame(view, width, height)
         local heading = outline.items[index]
         if heading then
             local selected = index == outline.selected
-            local prefix = (selected and "> " or "  ") .. string.rep("  ", heading.level - 1)
+            local prefix = (selected and "> " or "  ")
+                .. string.rep("  ", heading.level - 1)
             local suffix = "  " .. heading.line .. " "
             local label_width = math.max(0, width - display_width(suffix))
             local label = clip_to_width(prefix .. heading.text, label_width)
-            local text = label .. string.rep(" ", label_width - display_width(label)) .. suffix
+            local text = label
+                .. string.rep(" ", label_width - display_width(label)) .. suffix
             set_row(row + 1, text, selected and { reverse = true } or nil)
         elseif row == 1 then
-            local empty = #(view.lines.headings or {}) == 0 and " No headings in this document"
+            local empty = #(view.lines.headings or {}) == 0
+                and " No headings in this document"
                 or " No headings match this filter"
             set_row(row + 1, empty, STYLE.warn)
         else
@@ -2592,7 +2734,13 @@ function M.render_frame(view, width, height)
     end
 
     if width < 24 or height < 4 then
-        set_row(1, pad_styled("terminal too small (24x4 required) - q quits", width, STYLE.warn))
+        set_row(
+            1,
+            pad_styled(
+                "terminal too small (24x4 required) - q quits",
+                width, STYLE.warn
+            )
+        )
         for row = 2, height do
             set_row(row, string.rep(" ", width))
         end
@@ -2611,7 +2759,9 @@ function M.render_frame(view, width, height)
     if view.mode == "help" then
         content = help_lines(width)
         gutter = 0
-        view.help_top = math.max(1, math.min(view.help_top, #content - rows + 1))
+        view.help_top = math.max(
+            1, math.min(view.help_top, #content - rows + 1)
+        )
         content_top = view.help_top
     end
 
@@ -2642,7 +2792,9 @@ function M.render_frame(view, width, height)
             local content_spans = line.spans
             local ranges = view.match_map[view.top + row - 1]
             if view.mode ~= "help" and ranges then
-                content_spans = highlight_spans(content_spans, ranges, view.search.index)
+                content_spans = highlight_spans(
+                    content_spans, ranges, view.search.index
+                )
             end
             for _, span in ipairs(content_spans) do
                 add_span(spans, span.text, span.style)
@@ -2664,9 +2816,11 @@ function M.render_frame(view, width, height)
     elseif view.message and #view.message > 0 then
         status_text = " " .. view.message
         status_style = merge_style(STYLE.bar,
-            view.message_kind == "warn" and { fg = THEME.warn } or { fg = THEME.info })
+            view.message_kind == "warn" and { fg = THEME.warn }
+                or { fg = THEME.info })
     else
-        status_text = " q quit  j/k scroll  / ? search  f files  Tab pane  t outline  h help"
+        status_text =
+            " q quit  j/k scroll  / ? search  f files  Tab pane  t outline  h help"
     end
 
     if view.mode == "normal" and view.search and #view.search.query > 0 then
@@ -2676,7 +2830,8 @@ function M.render_frame(view, width, height)
         if display_width(info) <= width - 8 then
             local base_width = width - display_width(info)
             local base = clip_to_width(status_text, base_width)
-            status_text = base .. string.rep(" ", base_width - display_width(base)) .. info
+            status_text = base
+                .. string.rep(" ", base_width - display_width(base)) .. info
         end
     end
     set_row(height, pad_styled(status_text, width, status_style))
@@ -2700,8 +2855,12 @@ local read_buffer
 if not IS_WINDOWS then
     local function posix_termios_cdef(def)
         if ffi.os == "OSX" or ffi.os == "BSD" then
-            def = def:gsub("unsigned%s+int(%s+[%w_]*tcflag_t)", "unsigned long%1")
-            def = def:gsub("unsigned%s+int(%s+[%w_]*speed_t)", "unsigned long%1")
+            def = def:gsub(
+                "unsigned%s+int(%s+[%w_]*tcflag_t)", "unsigned long%1"
+            )
+            def = def:gsub(
+                "unsigned%s+int(%s+[%w_]*speed_t)", "unsigned long%1"
+            )
             def = def:gsub("c_cc%[32%]", "c_cc[20]")
         end
         return def
@@ -2749,11 +2908,14 @@ if not IS_WINDOWS then
     local ECHO = 0x0008
     local ISIG = 0x0001
     local POLLIN = 0x0001
-    local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+    local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+        or 0x5413
 
     local original_termios = ffi.new("struct mdview_termios")
     local raw_termios = ffi.new("struct mdview_termios")
-    poll_fd = ffi.new("struct mdview_pollfd", { fd = STDIN, events = POLLIN, revents = 0 })
+    poll_fd = ffi.new(
+        "struct mdview_pollfd", { fd = STDIN, events = POLLIN, revents = 0 }
+    )
     read_buffer = ffi.new("char[256]")
     local original_signals = {}
 
@@ -2814,7 +2976,9 @@ if not IS_WINDOWS then
         io.write("\27[0m\27[?7h\27[?1049l\27[?25h")
         io.flush()
         if ffi.C.tcsetattr(STDIN, TCSANOW, original_termios) ~= 0 then
-            io.stderr:write("mdview: cannot restore terminal attributes; run 'stty sane'\n")
+            io.stderr:write(
+                "mdview: cannot restore terminal attributes; run 'stty sane'\n"
+            )
         end
         for number, handler in pairs(original_signals) do
             ffi.C.signal(number, handler)
@@ -2967,7 +3131,9 @@ else
             return false
         end
         if kernel32.GetConsoleMode(output, original_output_mode) == 0 then
-            io.stderr:write("mdview: standard output is not a Windows console\n")
+            io.stderr:write(
+                "mdview: standard output is not a Windows console\n"
+            )
             return false
         end
         if not pcall(function()
@@ -2983,13 +3149,18 @@ else
         local vt_ok = kernel32.SetConsoleMode(output,
             bit.bor(original_output_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)) ~= 0
         local raw_mode = bit.band(original_input_mode[0],
-            bit.bnot(bit.bor(ENABLE_PROCESSED_INPUT, ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT)))
+            bit.bnot(
+                bit.bor(
+                    ENABLE_PROCESSED_INPUT, ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT
+                )
+            ))
         local input_ok = kernel32.SetConsoleMode(input, raw_mode) ~= 0
         local page_ok = kernel32.SetConsoleOutputCP(65001) ~= 0
 
         if not (vt_ok and input_ok and page_ok) then
             Terminal.disable_raw_mode()
-            io.stderr:write("mdview: this console does not support VT sequences;"
+            io.stderr:write(
+                "mdview: this console does not support VT sequences;"
                 .. " use Windows Terminal or Windows 10+" .. "\n")
             return false
         end
@@ -3007,8 +3178,12 @@ else
         io.write("\27[0m\27[?7h\27[?1049l\27[?25h")
         io.flush()
 
-        local input_ok = kernel32.SetConsoleMode(input_handle(), original_input_mode[0])
-        local output_ok = kernel32.SetConsoleMode(output_handle(), original_output_mode[0])
+        local input_ok = kernel32.SetConsoleMode(
+            input_handle(), original_input_mode[0]
+        )
+        local output_ok = kernel32.SetConsoleMode(
+            output_handle(), original_output_mode[0]
+        )
         local page_ok = 1
         if original_code_page then
             page_ok = kernel32.SetConsoleOutputCP(original_code_page)
@@ -3072,7 +3247,8 @@ local function decode_key(pending, final)
 
     if not final then
         for sequence in pairs(KEY_SEQUENCES) do
-            if #pending < #sequence and sequence:sub(1, #pending) == pending then
+            if #pending < #sequence
+                and sequence:sub(1, #pending) == pending then
                 return nil, pending
             end
         end
@@ -3122,17 +3298,25 @@ local function read_key(timeout_ms)
     if ready > 0 and bit.band(poll_fd.revents, 0x0001) ~= 0 then
         local count = ffi.C.read(0, read_buffer, 256)
         if count > 0 then
-            pending_input = pending_input .. ffi.string(read_buffer, tonumber(count))
+            pending_input = pending_input
+                .. ffi.string(read_buffer, tonumber(count))
         elseif count == 0 then
             return "EOF"
         else
             local errno = ffi.errno()
             if errno ~= 4 then
-                error("mdview: cannot read terminal input (errno " .. errno .. ")", 0)
+                error(
+                    "mdview: cannot read terminal input (errno " .. errno
+                        .. ")",
+                    0
+                )
             end
         end
     elseif ready < 0 and ffi.errno() ~= 4 then
-        error("mdview: cannot poll terminal input (errno " .. ffi.errno() .. ")", 0)
+        error(
+            "mdview: cannot poll terminal input (errno " .. ffi.errno() .. ")",
+            0
+        )
     end
 
     if #pending_input > 0 then
@@ -3189,23 +3373,30 @@ local function filesystem()
             return "Windows error " .. tonumber(native.GetLastError())
         end
         local function wide(text)
-            local count = native.MultiByteToWideChar(65001, 8, text, #text, nil, 0)
+            local count = native.MultiByteToWideChar(
+                65001, 8, text, #text, nil, 0
+            )
             if count == 0 then
                 return nil, "invalid UTF-8 path: " .. failure()
             end
             local buffer = ffi.new("uint16_t[?]", count + 1)
-            if native.MultiByteToWideChar(65001, 8, text, #text, buffer, count) ~= count then
+            if native.MultiByteToWideChar(65001, 8, text, #text, buffer, count)
+                ~= count then
                 return nil, failure()
             end
             return buffer
         end
         local function utf8(buffer)
-            local count = native.WideCharToMultiByte(65001, 0, buffer, -1, nil, 0, nil, nil)
+            local count = native.WideCharToMultiByte(
+                65001, 0, buffer, -1, nil, 0, nil, nil
+            )
             if count == 0 then
                 return nil, failure()
             end
             local text = ffi.new("char[?]", count)
-            if native.WideCharToMultiByte(65001, 0, buffer, -1, text, count, nil, nil) ~= count then
+            if native.WideCharToMultiByte(
+                65001, 0, buffer, -1, text, count, nil, nil
+            ) ~= count then
                 return nil, failure()
             end
             return ffi.string(text, count - 1)
@@ -3229,7 +3420,9 @@ local function filesystem()
         function fs.arguments(argv)
             local shell = ffi.load("shell32")
             local count = ffi.new("int[1]")
-            local arguments = shell.CommandLineToArgvW(native.GetCommandLineW(), count)
+            local arguments = shell.CommandLineToArgvW(
+                native.GetCommandLineW(), count
+            )
             if arguments == nil then
                 return nil, "cannot read Unicode command line: " .. failure()
             end
@@ -3239,7 +3432,8 @@ local function filesystem()
             -- Recover the same trailing script arguments from the Unicode argv.
             local first = tonumber(count[0]) - #argv
             if first < 1 then
-                decode_error = "cannot locate script arguments in Unicode command line"
+                decode_error =
+                    "cannot locate script arguments in Unicode command line"
             else
                 for index = 1, #argv do
                     local value, err = utf8(arguments[first + index - 1])
@@ -3251,7 +3445,8 @@ local function filesystem()
                 end
             end
             if native.LocalFree(arguments) ~= nil then
-                decode_error = decode_error or "cannot release Unicode command line: " .. failure()
+                decode_error = decode_error
+                    or "cannot release Unicode command line: " .. failure()
             end
             if decode_error then
                 return nil, decode_error
@@ -3293,7 +3488,8 @@ local function filesystem()
         function fs.list(path)
             local directory, err = fs.kind(path)
             if directory ~= "directory" then
-                return nil, err or "not a directory (directory links are not expanded)"
+                return nil, err
+                    or "not a directory (directory links are not expanded)"
             end
             local pattern, path_error = native_path(path .. "/*")
             if not pattern then
@@ -3340,7 +3536,9 @@ local function filesystem()
             if not input then
                 return nil, err
             end
-            local handle = native.CreateFileW(input, 0x80000000, 7, nil, 3, 0x80, nil)
+            local handle = native.CreateFileW(
+                input, 0x80000000, 7, nil, 3, 0x80, nil
+            )
             if handle == invalid then
                 return nil, failure()
             end
@@ -3569,7 +3767,10 @@ local function load_tree_node(browser, node)
     local children = {}
     for _, entry in ipairs(entries) do
         if entry.name:sub(1, 1) ~= "." and not entry.hidden
-            and (entry.kind == "directory" or (entry.kind == "file" and markdown_name(entry.name))) then
+            and (
+                entry.kind == "directory"
+                    or (entry.kind == "file" and markdown_name(entry.name))
+            ) then
             children[#children + 1] = {
                 name = entry.name,
                 path = node.path:gsub("/$", "") .. "/" .. entry.name,
@@ -3613,7 +3814,9 @@ function M.process_browser_pending(browser, width, height)
     if action.kind == "root" then
         local path, err = fs.resolve(browser.root_path)
         if not path then
-            return fail("Cannot open " .. browser.root_path .. ": " .. tostring(err))
+            return fail(
+                "Cannot open " .. browser.root_path .. ": " .. tostring(err)
+            )
         end
         local root = {
             path = path,
@@ -3637,7 +3840,10 @@ function M.process_browser_pending(browser, width, height)
         local path = action.node.path
         local kind, kind_error = fs.kind(path)
         if kind ~= "file" then
-            return fail("Cannot open " .. path .. ": " .. (kind_error or "not a regular Markdown file"))
+            return fail(
+                "Cannot open " .. path .. ": "
+                    .. (kind_error or "not a regular Markdown file")
+            )
         end
         local data, err = (fs.read_document or read_document)(path)
         if not data then
@@ -3674,7 +3880,8 @@ end
 
 local function queue_browser_action(browser, kind, node)
     browser.pending = { kind = kind, node = node }
-    browser.message = "Loading " .. (node and node.path or browser.root_path) .. " ..."
+    browser.message = "Loading " .. (node and node.path or browser.root_path)
+        .. " ..."
 end
 
 function M.handle_browser_key(browser, key, width, height)
@@ -3787,17 +3994,27 @@ local function render_tree_frame(browser, width, height)
         frame.rows[row] = pad_styled(sanitize_text(text), width, style)
         frame.plain[row] = strip_ansi(frame.rows[row])
     end
-    set_row(1, " Files" .. (browser.focus == "tree" and " [active]" or ""), STYLE.bar)
+    set_row(
+        1,
+        " Files" .. (browser.focus == "tree" and " [active]" or ""),
+        STYLE.bar
+    )
     for row = 1, page_rows(height) do
         local index = browser.top + row - 1
         local node = browser.entries[index]
         if node then
             local selected = index == browser.selected
-            local icon = node.directory and (node.expanded and "📂" or "📁") or "📄"
-            local icon_style = node.directory and STYLE.folder_icon or STYLE.file_icon
-            local prefix = (selected and "> " or "  ") .. string.rep("  ", math.min(node.depth, 8))
+            local icon = node.directory and (node.expanded and "📂" or "📁")
+                or "📄"
+            local icon_style = node.directory and STYLE.folder_icon
+                or STYLE.file_icon
+            local prefix = (selected and "> " or "  ")
+                .. string.rep("  ", math.min(node.depth, 8))
             local name = sanitize_text(node.name)
-            local row_style = selected and browser.focus == "tree" and { reverse = true } or nil
+            local row_style = selected
+                and browser.focus == "tree"
+                and { reverse = true }
+                or nil
             local spans = {}
             add_span(spans, prefix, row_style)
             add_span(spans, icon, merge_style(icon_style, row_style))
@@ -3844,7 +4061,9 @@ function M.render_browser(browser, width, height)
         frame.plain[row] = tree.plain[row] .. "│" .. document.plain[row]
     end
     if browser.message ~= "" then
-        frame.rows[height] = pad_styled(sanitize_text(browser.message), width, STYLE.warn)
+        frame.rows[height] = pad_styled(
+            sanitize_text(browser.message), width, STYLE.warn
+        )
         frame.plain[height] = strip_ansi(frame.rows[height])
     end
     return frame
@@ -3901,17 +4120,23 @@ local function run_pager(browser, initial_search, settings)
                 redraw = true
             end
             if redraw then
-                draw_frame(browser, math.max(1, width - 1), height, previous_rows)
+                draw_frame(
+                    browser, math.max(1, width - 1), height, previous_rows
+                )
                 redraw = false
             end
 
             if browser.pending then
-                M.process_browser_pending(browser, math.max(1, width - 1), height)
+                M.process_browser_pending(
+                    browser, math.max(1, width - 1), height
+                )
                 redraw = true
             else
                 local key = Terminal.read_key(200)
                 if key then
-                    M.handle_browser_key(browser, key, math.max(1, width - 1), height)
+                    M.handle_browser_key(
+                        browser, key, math.max(1, width - 1), height
+                    )
                     redraw = true
                 end
             end
@@ -4308,7 +4533,9 @@ end
 
 gui_wide = function(libs, text)
     text = tostring(text or "")
-    local count = libs.kernel32.MultiByteToWideChar(65001, 0, text, #text, nil, 0)
+    local count = libs.kernel32.MultiByteToWideChar(
+        65001, 0, text, #text, nil, 0
+    )
     local buffer = ffi.new("uint16_t[?]", math.max(1, count + 1))
     if count > 0 then
         libs.kernel32.MultiByteToWideChar(65001, 0, text, #text, buffer, count)
@@ -4333,7 +4560,9 @@ local function gui_system_spec(libs, index, background)
     local red = value % 256
     local green = math.floor(value / 256) % 256
     local blue = math.floor(value / 65536) % 256
-    return string.format("%s;2;%d;%d;%d", background and "48" or "38", red, green, blue)
+    return string.format(
+        "%s;2;%d;%d;%d", background and "48" or "38", red, green, blue
+    )
 end
 
 -- The GUI follows the current Windows colors instead of the terminal palettes.
@@ -4425,7 +4654,9 @@ function M.gui_hit_test(layout, metrics, x, y)
         return { pane = "header" }
     end
     if layout.tree_width > 0 and x < layout.tree_width then
-        local row = math.floor((y - layout.header_height) / metrics.tree_row_h) + 1
+        local row = math.floor(
+            (y - layout.header_height) / metrics.tree_row_h
+        ) + 1
         if row >= 1 and row <= layout.tree_rows then
             return { pane = "tree", row = row }
         end
@@ -4536,10 +4767,14 @@ local function gui_create_fonts(libs, dpi)
             regular = gui_create_font(libs, "Consolas", doc_height, 400, false),
             bold = gui_create_font(libs, "Consolas", doc_height, 700, false),
             italic = gui_create_font(libs, "Consolas", doc_height, 400, true),
-            bold_italic = gui_create_font(libs, "Consolas", doc_height, 700, true),
+            bold_italic = gui_create_font(
+                libs, "Consolas", doc_height, 700, true
+            ),
         },
         tree = {
-            regular = gui_create_font(libs, "Segoe UI", tree_height, 400, false),
+            regular = gui_create_font(
+                libs, "Segoe UI", tree_height, 400, false
+            ),
             bold = gui_create_font(libs, "Segoe UI", tree_height, 700, false),
         },
     }
@@ -4556,7 +4791,9 @@ local function gui_create_metrics(libs, dc, dpi, fonts)
     gdi.SelectObject(dc, fonts.tree.regular)
     local probe = gui_wide(libs, "M")
     gdi.GetTextExtentPoint32W(dc, probe, 1, size)
-    local tree_row_height = math.max(cell_height, size[0].cy + gui_scale(dpi, 5))
+    local tree_row_height = math.max(
+        cell_height, size[0].cy + gui_scale(dpi, 5)
+    )
     return {
         dpi = dpi,
         cell_w = cell_width,
@@ -4721,9 +4958,12 @@ local function gui_sync_document(state)
     if state.view then
         M.reflow(state.view, columns, state.layout.rows + 2)
     else
-        local ok, lines = pcall(M.render, state.source, columns, gui_document_options(state))
+        local ok, lines = pcall(
+            M.render, state.source, columns, gui_document_options(state)
+        )
         if not ok then
-            state.message = "Cannot render " .. state.title .. ": " .. tostring(lines)
+            state.message = "Cannot render " .. state.title .. ": "
+                .. tostring(lines)
             state.message_kind = "warn"
             return
         end
@@ -4810,7 +5050,8 @@ local function gui_tree_insert(state, node, parent)
     insert[0].hInsertAfter = gui_item_pointer(TVI_LAST)
     local text, length = gui_wide(libs, sanitize_text(node.name))
     local icon = gui_icon_index(state, node.path)
-    insert[0].item.mask = TVIF_TEXT + TVIF_IMAGE + TVIF_SELECTEDIMAGE + TVIF_CHILDREN
+    insert[0].item.mask = TVIF_TEXT + TVIF_IMAGE + TVIF_SELECTEDIMAGE
+        + TVIF_CHILDREN
     insert[0].item.pszText = text
     insert[0].item.cchTextMax = length
     insert[0].item.iImage = icon
@@ -4915,7 +5156,8 @@ local function gui_tree_selected_node(state)
     if not state.tree_hwnd then
         return nil
     end
-    local result = state.libs.user32.SendMessageW(state.tree_hwnd, TVM_GETNEXTITEM,
+    local result = state.libs.user32.SendMessageW(
+        state.tree_hwnd, TVM_GETNEXTITEM,
         TVGN_CARET, 0)
     return state.tree_nodes[gui_item_key(ffi.cast("void *", result))]
 end
@@ -4950,9 +5192,11 @@ local function gui_tree_build(state)
             ffi.cast("intptr_t", key))
         local selected = browser.path and state.tree_items[browser.path]
         if selected then
-            state.libs.user32.SendMessageW(state.tree_hwnd, TVM_SELECTITEM, TVGN_CARET,
+            state.libs.user32.SendMessageW(
+                state.tree_hwnd, TVM_SELECTITEM, TVGN_CARET,
                 ffi.cast("intptr_t", selected))
-            state.libs.user32.SendMessageW(state.tree_hwnd, TVM_ENSUREVISIBLE, 0,
+            state.libs.user32.SendMessageW(
+                state.tree_hwnd, TVM_ENSUREVISIBLE, 0,
                 ffi.cast("intptr_t", selected))
         end
     end
@@ -4976,7 +5220,8 @@ local function gui_sync_tree_bounds(state)
     end
     state.libs.user32.ShowWindow(tree, SW_SHOW)
     local height = math.max(1, layout.content_height - layout.header_height)
-    state.libs.user32.MoveWindow(tree, 0, layout.header_height, layout.tree_width,
+    state.libs.user32.MoveWindow(
+        tree, 0, layout.header_height, layout.tree_width,
         height, 1)
 end
 
@@ -4992,7 +5237,8 @@ local function gui_tree_create(state)
         gui_wide(libs, ""), style, 0, state.metrics.header_h, 10, 10,
         state.hwnd, nil, libs.kernel32.GetModuleHandleW(nil), nil)
     if tree == nil then
-        return nil, "cannot create the file tree control (" .. gui_last_error(libs) .. ")"
+        return nil, "cannot create the file tree control ("
+            .. gui_last_error(libs) .. ")"
     end
     state.tree_hwnd = tree
     libs.user32.SendMessageW(tree, WM_SETFONT,
@@ -5004,8 +5250,12 @@ local function gui_tree_create(state)
         libs.user32.SendMessageW(tree, TVM_SETIMAGELIST, 0,
             ffi.cast("intptr_t", image_list))
     end
-    libs.user32.SendMessageW(tree, TVM_SETBKCOLOR, 0, gui_color(THEME.gui_bg) or 0)
-    libs.user32.SendMessageW(tree, TVM_SETTEXTCOLOR, 0, gui_color(THEME.text) or 0)
+    libs.user32.SendMessageW(
+        tree, TVM_SETBKCOLOR, 0, gui_color(THEME.gui_bg) or 0
+    )
+    libs.user32.SendMessageW(
+        tree, TVM_SETTEXTCOLOR, 0, gui_color(THEME.text) or 0
+    )
     if not gui_treeproc_ref then
         gui_treeproc_ref = ffi.cast("mdview_wndproc", gui_tree_proc)
     end
@@ -5034,7 +5284,9 @@ local function gui_handle_notify(state, hwnd, lparam)
         return true
     elseif code == NM_DBLCLK then
         local detail = ffi.cast("mdview_nmitemactivate *", lparam)
-        if detail.iItem and tonumber(detail.iItem) and tonumber(detail.iItem) >= 0 then
+        if detail.iItem
+            and tonumber(detail.iItem)
+            and tonumber(detail.iItem) >= 0 then
             -- The control already toggles folders on a double click; only
             -- files need an explicit open here.
             local node = gui_tree_selected_node(state)
@@ -5069,7 +5321,10 @@ gui_tree_proc = function(hwnd, message, wparam, lparam)
         if not libs then
             return 0
         end
-        return tonumber(libs.user32.DefWindowProcW(hwnd, message, wparam, lparam)) or 0
+        return tonumber(
+            libs.user32.DefWindowProcW(hwnd, message, wparam, lparam)
+        )
+            or 0
     end
     local ok, result = pcall(function()
         -- Mouse input is handled entirely here instead of being forwarded:
@@ -5117,12 +5372,17 @@ gui_tree_proc = function(hwnd, message, wparam, lparam)
         if original then
             return tonumber(original(hwnd, message, wparam, lparam)) or 0
         end
-        return tonumber(state.libs.user32.DefWindowProcW(hwnd, message, wparam, lparam)) or 0
+        return tonumber(
+            state.libs.user32.DefWindowProcW(hwnd, message, wparam, lparam)
+        )
+            or 0
     end)
     if ok then
         return tonumber(result) or 0
     end
-    io.stderr:write("mdview: GUI tree callback failed: " .. tostring(result) .. "\n")
+    io.stderr:write(
+        "mdview: GUI tree callback failed: " .. tostring(result) .. "\n"
+    )
     io.stderr:flush()
     state.message = "GUI tree error: " .. tostring(result)
     state.message_kind = "warn"
@@ -5170,11 +5430,13 @@ local function gui_create_state(options)
     local requested = options.file or "."
     local kind, kind_error = fs.kind(requested)
     if not kind then
-        return nil, "cannot open '" .. requested .. "': " .. tostring(kind_error)
+        return nil, "cannot open '" .. requested .. "': "
+            .. tostring(kind_error)
     end
     local path, resolve_error = fs.resolve(requested)
     if not path then
-        return nil, "cannot resolve '" .. requested .. "': " .. tostring(resolve_error)
+        return nil, "cannot resolve '" .. requested .. "': "
+            .. tostring(resolve_error)
     end
     local is_directory = kind == "directory"
     local source
@@ -5185,7 +5447,8 @@ local function gui_create_state(options)
     else
         local data, read_error = (fs.read_document or read_document)(path)
         if not data then
-            return nil, "cannot open '" .. requested .. "': " .. tostring(read_error)
+            return nil, "cannot open '" .. requested .. "': "
+                .. tostring(read_error)
         end
         source = data
         title = gui_document_title(path:match("([^/\\]+)$") or path)
@@ -5196,7 +5459,8 @@ local function gui_create_state(options)
     libs.user32.SetProcessDPIAware()
     local screen = libs.user32.GetDC(nil)
     if screen == nil then
-        return nil, "cannot query the screen device context (" .. gui_last_error(libs) .. ")"
+        return nil, "cannot query the screen device context ("
+            .. gui_last_error(libs) .. ")"
     end
     local dpi = tonumber(libs.gdi32.GetDeviceCaps(screen, 90))
     if not dpi or dpi <= 0 then
@@ -5301,7 +5565,8 @@ local function gui_draw_text(state, hdc, text, x, y, color, font)
     state.libs.gdi32.TextOutW(hdc, x, y, wide, length)
 end
 
-local function gui_draw_text_box(state, hdc, text, left, top, right, bottom, color, font,
+local function gui_draw_text_box(
+    state, hdc, text, left, top, right, bottom, color, font,
                                  align)
     local wide, length = gui_wide(state.libs, text)
     local rect = ffi.new("mdview_rect[1]")
@@ -5345,10 +5610,14 @@ local function gui_paint_tree(state, hdc)
     local metrics = state.metrics
     gui_fill(state, hdc, 0, 0, layout.tree_width, layout.header_height,
         state.brushes.bar)
-    gui_draw_text_box(state, hdc, "FILES", metrics.padding, 0, layout.tree_width - 4,
-        layout.header_height, gui_color(THEME.bar_fg), state.fonts.tree.bold, "left")
+    gui_draw_text_box(
+        state, hdc, "FILES", metrics.padding, 0, layout.tree_width - 4,
+        layout.header_height, gui_color(THEME.bar_fg), state.fonts.tree.bold,
+        "left")
     if state.focus == "tree" then
-        gui_fill(state, hdc, 0, 0, 3, layout.header_height, state.brushes.accent)
+        gui_fill(
+            state, hdc, 0, 0, 3, layout.header_height, state.brushes.accent
+        )
     end
 end
 
@@ -5389,8 +5658,13 @@ local function gui_paint_image(state, hdc, spec, x, y, metrics)
         entry.height, 0x00CC0020)
     gdi.SelectObject(memory, previous)
     gdi.DeleteDC(memory)
-    gui_fill(state, hdc, left - 1, top - 1, width + 2, 1, state.brushes.separator)
-    gui_fill(state, hdc, left - 1, top + height, width + 2, 1, state.brushes.separator)
+    gui_fill(
+        state, hdc, left - 1, top - 1, width + 2, 1, state.brushes.separator
+    )
+    gui_fill(
+        state, hdc, left - 1, top + height, width + 2, 1,
+        state.brushes.separator
+    )
     gui_fill(state, hdc, left - 1, top, 1, height, state.brushes.separator)
     gui_fill(state, hdc, left + width, top, 1, height, state.brushes.separator)
     return true
@@ -5400,18 +5674,23 @@ local function gui_paint_document(state, hdc)
     local libs = state.libs
     local layout = state.layout
     local metrics = state.metrics
-    gui_fill(state, hdc, layout.doc_x, 0, layout.doc_width, layout.content_height,
+    gui_fill(
+        state, hdc, layout.doc_x, 0, layout.doc_width, layout.content_height,
         state.brushes.background)
-    gui_fill(state, hdc, layout.doc_x, 0, layout.doc_width, layout.header_height,
+    gui_fill(
+        state, hdc, layout.doc_x, 0, layout.doc_width, layout.header_height,
         state.brushes.bar)
     if state.focus == "document" then
         gui_fill(state, hdc, layout.doc_x, 0, 3, layout.content_height,
             state.brushes.accent)
     end
     local position = gui_document_position(state)
-    local position_width = gui_measure_text(state, hdc, position, state.fonts.tree.regular)
+    local position_width = gui_measure_text(
+        state, hdc, position, state.fonts.tree.regular
+    )
     local header_right = layout.doc_x + layout.doc_width - metrics.padding
-    gui_draw_text_box(state, hdc, state.title, layout.doc_x + metrics.padding, 0,
+    gui_draw_text_box(
+        state, hdc, state.title, layout.doc_x + metrics.padding, 0,
         header_right - position_width - metrics.padding, layout.header_height,
         gui_color(THEME.bar_fg), state.fonts.tree.regular, "left")
     gui_draw_text_box(state, hdc, position, header_right - position_width, 0,
@@ -5436,9 +5715,11 @@ local function gui_paint_document(state, hdc)
         local y = layout.header_height + (row - 1) * metrics.cell_h
         if line.image then
             local block_top = y - (line.image.row or 0) * metrics.cell_h
-            if not gui_paint_image(state, hdc, line.image, text_x + gutter * metrics.cell_w,
+            if not gui_paint_image(
+                state, hdc, line.image, text_x + gutter * metrics.cell_w,
                 block_top, metrics) then
-                gui_draw_text(state, hdc, "[image] " .. (line.image.src or ""), text_x,
+                gui_draw_text(
+                    state, hdc, "[image] " .. (line.image.src or ""), text_x,
                     y + metrics.text_offset, gui_color(THEME.line_number),
                     state.fonts.doc.regular)
             end
@@ -5453,19 +5734,26 @@ local function gui_paint_document(state, hdc)
             if cells > 0 then
                 local fg_spec, bg_spec = gui_span_colors(span.style)
                 if bg_spec then
-                    gui_fill(state, hdc, x, y, cells * metrics.cell_w, metrics.cell_h,
+                    gui_fill(
+                        state, hdc, x, y, cells * metrics.cell_w,
+                        metrics.cell_h,
                         gui_brush(state, bg_spec))
                 end
                 gui_draw_text(state, hdc, span.text, x, y + metrics.text_offset,
                     gui_color(fg_spec), gui_span_font(state, span.style))
-                if span.style and (span.style.strike or span.style.underline) then
+                if span.style
+                    and (span.style.strike or span.style.underline) then
                     local line_brush = gui_brush(state, fg_spec)
                     if span.style.strike then
-                        gui_fill(state, hdc, x, y + math.floor(metrics.cell_h * 0.55),
+                        gui_fill(
+                            state, hdc, x,
+                            y + math.floor(metrics.cell_h * 0.55),
                             cells * metrics.cell_w, 1, line_brush)
                     end
                     if span.style.underline then
-                        gui_fill(state, hdc, x, y + metrics.cell_h - gui_scale(metrics.dpi, 3),
+                        gui_fill(
+                            state, hdc, x,
+                            y + metrics.cell_h - gui_scale(metrics.dpi, 3),
                             cells * metrics.cell_w, 1, line_brush)
                     end
                 end
@@ -5478,7 +5766,8 @@ end
 
 local function gui_status_text(state)
     if state.message ~= "" then
-        return state.message, state.message_kind == "warn" and THEME.warn or THEME.info
+        return state.message, state.message_kind == "warn" and THEME.warn
+            or THEME.info
     end
     if #state.browser.entries == 0 then
         return "No Markdown files or folders here", THEME.warn
@@ -5507,7 +5796,8 @@ local function gui_paint_status(state, hdc)
         gui_color(color), state.fonts.tree.regular, "left")
     if right ~= "" then
         gui_draw_text_box(state, hdc, right, status_right,
-            layout.content_height, layout.width - metrics.padding, layout.height,
+            layout.content_height, layout.width - metrics.padding,
+            layout.height,
             gui_color(THEME.bar_fg), state.fonts.tree.regular, "right")
     end
 end
@@ -5515,7 +5805,9 @@ end
 local function gui_paint(state, hdc)
     local layout = state.layout
     gui_sync_document(state)
-    gui_fill(state, hdc, 0, 0, layout.width, layout.height, state.brushes.background)
+    gui_fill(
+        state, hdc, 0, 0, layout.width, layout.height, state.brushes.background
+    )
     if layout.tree_width > 0 then
         gui_paint_tree(state, hdc)
         gui_fill(state, hdc, layout.tree_width, 0, layout.separator,
@@ -5546,10 +5838,14 @@ local function gui_present(state, hdc)
         return
     end
     local buffer = state.buffer
-    if not buffer or buffer.width ~= layout.width or buffer.height ~= layout.height then
+    if not buffer
+        or buffer.width ~= layout.width
+        or buffer.height ~= layout.height then
         gui_release_buffer(state)
         local mem = libs.gdi32.CreateCompatibleDC(hdc)
-        local bitmap = libs.gdi32.CreateCompatibleBitmap(hdc, layout.width, layout.height)
+        local bitmap = libs.gdi32.CreateCompatibleBitmap(
+            hdc, layout.width, layout.height
+        )
         if mem == nil or bitmap == nil then
             if mem then
                 libs.gdi32.DeleteDC(mem)
@@ -5570,7 +5866,9 @@ local function gui_present(state, hdc)
     end
     gui_paint(state, buffer.dc)
     state.paints = (state.paints or 0) + 1
-    libs.gdi32.BitBlt(hdc, 0, 0, layout.width, layout.height, buffer.dc, 0, 0, 0x00CC0020)
+    libs.gdi32.BitBlt(
+        hdc, 0, 0, layout.width, layout.height, buffer.dc, 0, 0, 0x00CC0020
+    )
 end
 
 local function gui_apply_layout(state, width, height)
@@ -5659,7 +5957,8 @@ local function gui_open_url(state, url)
     end
     local wide_verb = gui_wide(state.libs, "open")
     local wide_url = gui_wide(state.libs, url)
-    local result = state.libs.shell32.ShellExecuteW(state.hwnd, wide_verb, wide_url,
+    local result = state.libs.shell32.ShellExecuteW(
+        state.hwnd, wide_verb, wide_url,
         nil, nil, 1)
     if tonumber(result) <= 32 then
         state.message = "Cannot open " .. url
@@ -5684,7 +5983,9 @@ local function gui_handle_click(state, hwnd, lparam)
     if point[0].y >= 0x8000 then
         point[0].y = point[0].y - 0x10000
     end
-    local target = M.gui_hit_test(state.layout, state.metrics, point[0].x, point[0].y)
+    local target = M.gui_hit_test(
+        state.layout, state.metrics, point[0].x, point[0].y
+    )
     if target.pane == "document" then
         state.focus = "document"
         state.libs.user32.SetFocus(hwnd)
@@ -5722,7 +6023,9 @@ local function gui_handle_wheel(state, hwnd, wparam, lparam)
         point[0].y = point[0].y - 0x10000
     end
     libs.user32.ScreenToClient(hwnd, point)
-    local target = M.gui_hit_test(state.layout, state.metrics, point[0].x, point[0].y)
+    local target = M.gui_hit_test(
+        state.layout, state.metrics, point[0].x, point[0].y
+    )
     if target.pane == "tree" and state.tree_hwnd then
         libs.user32.SendMessageW(state.tree_hwnd, WM_MOUSEWHEEL, wparam, lparam)
         return
@@ -5793,9 +6096,13 @@ local function gui_handle_scrollbar(state, hwnd, wparam)
     end
     if code == 4 or code == 5 then
         local position = bit.band(bit.rshift(value, 16), 0xFFFF)
-        view.top = gui_clamp(position, 1, math.max(1, #view.lines - state.layout.rows + 1))
+        view.top = gui_clamp(
+            position, 1, math.max(1, #view.lines - state.layout.rows + 1)
+        )
     elseif action then
-        view.top = M.gui_scroll_top(view.top, #view.lines, state.layout.rows, action)
+        view.top = M.gui_scroll_top(
+            view.top, #view.lines, state.layout.rows, action
+        )
     end
     gui_sync_scrollbar(state)
     state.libs.user32.InvalidateRect(hwnd, nil, 0)
@@ -5849,7 +6156,8 @@ local function gui_dispatch(state, hwnd, message, wparam, lparam)
         libs.user32.InvalidateRect(hwnd, nil, 0)
         return 0
     end
-    return tonumber(libs.user32.DefWindowProcW(hwnd, message, wparam, lparam)) or 0
+    return tonumber(libs.user32.DefWindowProcW(hwnd, message, wparam, lparam))
+        or 0
 end
 
 local function gui_window_proc(hwnd, message, wparam, lparam)
@@ -5859,11 +6167,16 @@ local function gui_window_proc(hwnd, message, wparam, lparam)
         if not libs then
             return 0
         end
-        return tonumber(libs.user32.DefWindowProcW(hwnd, message, wparam, lparam)) or 0
+        return tonumber(
+            libs.user32.DefWindowProcW(hwnd, message, wparam, lparam)
+        )
+            or 0
     end
     local ok, result = pcall(gui_dispatch, state, hwnd, message, wparam, lparam)
     if not ok then
-        io.stderr:write("mdview: GUI callback failed: " .. tostring(result) .. "\n")
+        io.stderr:write(
+            "mdview: GUI callback failed: " .. tostring(result) .. "\n"
+        )
         io.stderr:flush()
         state.message = "GUI error: " .. tostring(result)
         state.message_kind = "warn"
@@ -5890,7 +6203,9 @@ function M.gui_run(state, options)
     wndclass[0].style = 0x0001 + 0x0002
     wndclass[0].lpfnWndProc = gui_wndproc_ref
     wndclass[0].hInstance = instance
-    wndclass[0].hCursor = libs.user32.LoadCursorW(nil, ffi.cast("const uint16_t *", 32512))
+    wndclass[0].hCursor = libs.user32.LoadCursorW(
+        nil, ffi.cast("const uint16_t *", 32512)
+    )
     wndclass[0].hbrBackground = nil
     wndclass[0].lpszClassName = class_name
     local icon = libs.user32.LoadIconW(nil, ffi.cast("const uint16_t *", 32512))
@@ -5904,14 +6219,19 @@ function M.gui_run(state, options)
             -- ERROR_CLASS_ALREADY_EXISTS: reopen a window from a previous run.
             gui_class_registered = true
         else
-            return 1, "cannot register the mdview window class (" .. gui_last_error(libs) .. ")"
+            return 1, "cannot register the mdview window class ("
+                .. gui_last_error(libs) .. ")"
         end
     end
 
     local style = 0x00CF0000 + 0x00200000 + WS_CLIPCHILDREN
     local dpi = state.metrics.dpi
-    local screen_width = math.max(640, tonumber(libs.user32.GetSystemMetrics(0)) or 1024)
-    local screen_height = math.max(480, tonumber(libs.user32.GetSystemMetrics(1)) or 768)
+    local screen_width = math.max(
+        640, tonumber(libs.user32.GetSystemMetrics(0)) or 1024
+    )
+    local screen_height = math.max(
+        480, tonumber(libs.user32.GetSystemMetrics(1)) or 768
+    )
     local rect = ffi.new("mdview_rect[1]")
     rect[0].left = 0
     rect[0].top = 0
@@ -5922,10 +6242,13 @@ function M.gui_run(state, options)
     libs.user32.AdjustWindowRectEx(rect, style, 0, 0)
     local window_title = gui_wide(libs, "mdview — " .. state.path)
     gui_state = state
-    local hwnd = libs.user32.CreateWindowExW(0, class_name, window_title, style, 100, 100,
-        rect[0].right - rect[0].left, rect[0].bottom - rect[0].top, nil, nil, instance, nil)
+    local hwnd = libs.user32.CreateWindowExW(
+        0, class_name, window_title, style, 100, 100,
+        rect[0].right - rect[0].left, rect[0].bottom - rect[0].top, nil, nil,
+        instance, nil)
     if hwnd == nil then
-        local message = "cannot create the mdview window (" .. gui_last_error(libs) .. ")"
+        local message = "cannot create the mdview window ("
+            .. gui_last_error(libs) .. ")"
         gui_state = nil
         return 1, message
     end
@@ -5956,7 +6279,9 @@ function M.gui_run(state, options)
             state.hook_error = tostring(hook_error)
             state.message = "GUI hook failed: " .. tostring(hook_error)
             state.message_kind = "warn"
-            io.stderr:write("mdview: GUI hook failed: " .. tostring(hook_error) .. "\n")
+            io.stderr:write(
+                "mdview: GUI hook failed: " .. tostring(hook_error) .. "\n"
+            )
             io.stderr:flush()
         end
     end
@@ -6007,7 +6332,8 @@ local function gui_save_bitmap(state, dc, bitmap, width, height, path)
     image[0].header.biCompression = 0
     local pixels = ffi.new("uint8_t[?]", stride * height)
     if libs.gdi32.GetDIBits(dc, bitmap, 0, height, pixels, image, 0) == 0 then
-        return nil, "cannot read the rendered pixels (" .. gui_last_error(libs) .. ")"
+        return nil, "cannot read the rendered pixels (" .. gui_last_error(libs)
+            .. ")"
     end
     local data = ffi.string(pixels, stride * height)
     local header = "BM" .. gui_le32(54 + #data) .. gui_le16(0) .. gui_le16(0)
@@ -6021,7 +6347,8 @@ local function gui_save_bitmap(state, dc, bitmap, width, height, path)
     local wrote, write_error = file:write(header, data)
     local closed, close_error = file:close()
     if not wrote or not closed then
-        return nil, "cannot write " .. path .. ": " .. tostring(write_error or close_error)
+        return nil, "cannot write " .. path .. ": "
+            .. tostring(write_error or close_error)
     end
     local check = io.open(path, "rb")
     if not check then
@@ -6030,7 +6357,8 @@ local function gui_save_bitmap(state, dc, bitmap, width, height, path)
     local size = check:seek("end")
     check:close()
     if size ~= 54 + #data then
-        return nil, string.format("incomplete image write: %s has %d of %d bytes",
+        return nil,
+            string.format("incomplete image write: %s has %d of %d bytes",
             path, size or -1, 54 + #data)
     end
     return true
@@ -6111,7 +6439,9 @@ function M.gui_capture(state, path)
     if tonumber(printed) ~= 1 then
         local window_dc = libs.user32.GetDC(state.hwnd)
         if window_dc ~= nil then
-            libs.gdi32.BitBlt(mem, 0, 0, width, height, window_dc, 0, 0, 0x00CC0020)
+            libs.gdi32.BitBlt(
+                mem, 0, 0, width, height, window_dc, 0, 0, 0x00CC0020
+            )
             libs.user32.ReleaseDC(state.hwnd, window_dc)
         end
     end
@@ -6357,7 +6687,9 @@ local function print_document(title, lines, options)
         if options.color then
             local spans = {}
             if #prefix > 0 then
-                add_span(spans, prefix, line.number and STYLE.line_number or nil)
+                add_span(
+                    spans, prefix, line.number and STYLE.line_number or nil
+                )
             end
             for _, span in ipairs(line.spans) do
                 add_span(spans, span.text, span.style)
@@ -6408,11 +6740,15 @@ local function main(argv)
     if options.gui then
         return gui.run(options)
     end
-    local interactive = options.pager and Terminal.is_tty(1) and Terminal.is_tty(0)
+    local interactive = options.pager
+        and Terminal.is_tty(1)
+        and Terminal.is_tty(0)
     local is_directory = false
     local fs
     if interactive and options.file ~= "-" then
-        io.stderr:write("mdview: inspecting " .. sanitize_text(options.file) .. "\n")
+        io.stderr:write(
+            "mdview: inspecting " .. sanitize_text(options.file) .. "\n"
+        )
         io.stderr:flush()
     end
     if options.file ~= "-" and (IS_WINDOWS or ffi.os == "Linux") then
@@ -6426,7 +6762,8 @@ local function main(argv)
     end
     local data, read_error
     if is_directory then
-        data = "# Markdown browser\n\nSelect a Markdown file in the tree and press Enter.\n\n"
+        data =
+            "# Markdown browser\n\nSelect a Markdown file in the tree and press Enter.\n\n"
             .. "Tab switches panes. f toggles the tree. Press ? in the tree for help."
     else
         data, read_error = read_document(options.file)
@@ -6446,7 +6783,8 @@ local function main(argv)
         or (not options.no_color and os.getenv("NO_COLOR") == nil)
     M.set_color(color_enabled)
 
-    local title = is_directory and "Select a Markdown file" or document_title(options.file)
+    local title = is_directory and "Select a Markdown file"
+        or document_title(options.file)
     local width = options.width
     if interactive then
         local columns = Terminal.get_size()
@@ -6485,7 +6823,9 @@ local function main(argv)
     }, fs)
     if browser.pending then
         if interactive then
-            io.stderr:write("mdview: loading directory " .. sanitize_text(path) .. "\n")
+            io.stderr:write(
+                "mdview: loading directory " .. sanitize_text(path) .. "\n"
+            )
             io.stderr:flush()
         end
         local columns, rows = width, 24
@@ -6511,7 +6851,9 @@ local function main(argv)
         end
     end
 
-    print_document(title, M.render(data, options.width, render_options), options)
+    print_document(
+        title, M.render(data, options.width, render_options), options
+    )
     return 0
 end
 
