@@ -168,7 +168,7 @@ All Lua files created or modified in the repository MUST adhere to consistent, c
    * **Table spacing**: Space inside curly braces for single-line tables: `{ id = 1, name = "app" }`.
    * **Function arguments & commas**: Always place a single space after commas: `fn(a, b, c)`.
    * **Line length**: Follow "Source Line Length (All Languages)" above: 80 characters is the hard limit.
-   * **Wrap long lines, do not shorten names**: Break after a comma or before a binary operator (`and`, `or`, `..`, `+`), and indent continuation lines by 4 spaces. Put one argument or table field per line once a call or constructor no longer fits. Pull a long sub-expression into a named local instead of wrapping it three times:
+   * **Wrap long lines, do not shorten names**: Break after a comma or before a binary operator (`and`, `or`, `..`, `+`), and indent continuation lines by 4 spaces. Once a call or constructor no longer fits, put one table field per line; short call arguments (up to about 25 characters) may share a line, longer ones get their own. Pull a long sub-expression into a named local instead of wrapping it three times:
      ```lua
      -- Good:
      local is_busy = process.state == "R"
