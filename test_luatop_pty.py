@@ -240,28 +240,29 @@ def test_modals_on_short_terminals():
 def count_gathers(keys_before, burst, settle=0.5):
     """Runs luatop, sends keys_before, then `burst` one key at a time, and
     returns (telemetry reads, burst output, exit status, seconds running)."""
-    count_path = os.path.join(tempfile.mkdtemp(prefix="luatop_pty_"), "count")
-    os.environ["LUATOP_GATHER_COUNT"] = count_path
-    started = time.time()
-    # Wide enough that the header is not cut off before its [PAUSED] marker.
-    s = Session(cols=220, argv=["luajit", "-e", COUNT_DRIVER])
-    s.read(settle)
-    if keys_before:
-        s.send(keys_before)
-        s.read(0.15)
-    out = ""
-    for key in burst:
-        s.send(key)
-        out += s.read(0.03)
-    out += s.read(0.3)
-    s.send("\x1b")
-    s.read(0.2)
-    s.send("q")
-    s.read(0.5)
-    status = s.finish()
-    elapsed = time.time() - started
-    with open(count_path) as handle:
-        return int(handle.read()), out, status, elapsed
+    with tempfile.TemporaryDirectory(prefix="luatop_pty_") as folder:
+        count_path = os.path.join(folder, "count")
+        os.environ["LUATOP_GATHER_COUNT"] = count_path
+        started = time.time()
+        # Wide enough that the header is not cut off before its [PAUSED] marker.
+        s = Session(cols=220, argv=["luajit", "-e", COUNT_DRIVER])
+        s.read(settle)
+        if keys_before:
+            s.send(keys_before)
+            s.read(0.15)
+        out = ""
+        for key in burst:
+            s.send(key)
+            out += s.read(0.03)
+        out += s.read(0.3)
+        s.send("\x1b")
+        s.read(0.2)
+        s.send("q")
+        s.read(0.5)
+        status = s.finish()
+        elapsed = time.time() - started
+        with open(count_path) as handle:
+            return int(handle.read()), out, status, elapsed
 
 
 def test_keypress_redraws_without_new_telemetry():
