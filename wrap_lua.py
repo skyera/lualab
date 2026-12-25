@@ -31,6 +31,8 @@ MIN_GROUP_CHARS = 12
 # Lists of more short items than this are packed, not put one per line.
 MAX_ITEMS_ONE_PER_LINE = 6
 MAX_SHORT_ITEM_TOKENS = 3
+# Call arguments up to this length share a row; longer ones get their own.
+MAX_SHARED_ARGUMENT_CHARS = 26
 
 OPENERS = {"(", "{", "["}
 CLOSERS = {")", "}", "]"}
@@ -372,7 +374,13 @@ class LineWrapper:
         return self.pack_at(statement, indent, statement.find({".."}))
 
     def split_comparison(self, statement, indent):
-        return self.pack_at(statement, indent, statement.find(COMPARISONS))
+        cuts = statement.find(COMPARISONS)
+        if len(cuts) == 1:
+            left = statement.tokens[:cuts[0]]
+            # A call that must be split anyway reads better as `) ~= 0`.
+            if left[-1].code == ")" and not self.fits(left, indent):
+                return None
+        return self.pack_at(statement, indent, cuts)
 
     def split_method_chain(self, statement, indent):
         calls = statement.find_method_calls()
@@ -402,7 +410,7 @@ class LineWrapper:
             return self.expand_block(statement, indent, callback)
         return (
             self.wrap(tokens[:start + 1], indent)
-            + self.wrap_items(inner, indent + INDENT)
+            + self.wrap_items(inner, indent + INDENT, tokens[start].code)
             + self.wrap(tokens[stop:], indent)
         )
 
@@ -422,7 +430,7 @@ class LineWrapper:
         header = statement.tokens[:statement.body_start(opener)]
         return opener if self.fits(header, indent) else None
 
-    def wrap_items(self, tokens, indent):
+    def wrap_items(self, tokens, indent, bracket):
         """Wrap bracket contents: one row, packed, or one item per row."""
         if self.fits(tokens, indent):
             return [(indent, self.text(tokens))]
@@ -432,7 +440,22 @@ class LineWrapper:
         is_short = all(len(item) <= MAX_SHORT_ITEM_TOKENS for item in items)
         if is_short and len(items) > MAX_ITEMS_ONE_PER_LINE:
             return self.pack(items, indent, indent)
+        if bracket == "(":
+            items = self.join_short_arguments(items, indent)
         return [row for item in items for row in self.wrap(item, indent)]
+
+    def join_short_arguments(self, items, indent):
+        """Join neighbouring short arguments that fit on one row."""
+        joined, previous_is_short = [], False
+        for item in items:
+            is_short = len(self.text(item)) <= MAX_SHARED_ARGUMENT_CHARS
+            if (is_short and previous_is_short
+                    and self.fits(joined[-1] + item, indent)):
+                joined[-1] = joined[-1] + item
+            else:
+                joined.append(item)
+            previous_is_short = is_short
+        return joined
 
     def split_list(self, statement, indent):
         cuts = [comma + 1 for comma in statement.find({","})]

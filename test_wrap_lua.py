@@ -63,6 +63,30 @@ class WrapCode(unittest.TestCase):
             ["local x = call(", f"    {LONG},", f"    {LONG},",
              f"    {LONG}", ")"])
 
+    def test_short_arguments_share_a_row(self):
+        text = '"%s: ' + "some words " * 5 + '"'
+        self.assertEqual(
+            wrap(f"local x = string.format({text}, name, pid, count or 0)"),
+            ["local x = string.format(", f"    {text},",
+             "    name, pid, count or 0", ")"])
+
+    def test_table_fields_go_one_per_row(self):
+        self.assertEqual(
+            wrap(f"local x = {{ first = {LONG}, second = 2, third = {LONG} }}"),
+            ["local x = {", f"    first = {LONG},", "    second = 2,",
+             f"    third = {LONG}", "}"])
+
+    def test_comparison_follows_the_closing_bracket(self):
+        self.assertEqual(
+            wrap(f"if call({LONG}, {LONG}, {LONG}) ~= 0 then"),
+            ["if call(", f"    {LONG},", f"    {LONG},", f"    {LONG}",
+             ") ~= 0 then"])
+
+    def test_comparison_moves_down_when_the_call_fits(self):
+        self.assertEqual(
+            wrap(f"return {LONG}({LONG}) ~= {LONG}({LONG})"),
+            [f"return {LONG}({LONG})", f"    ~= {LONG}({LONG})"])
+
     def test_method_chain_breaks_before_a_call(self):
         line = "text = text" + ':gsub("some pattern", "x")' * 3
         self.assertEqual(
