@@ -229,6 +229,26 @@ end)
 --------------------------------------------------------------------------------
 -- 8. End-to-End Zim Notebook Migration Test
 --------------------------------------------------------------------------------
+local is_windows = ffi.os == 'Windows'
+
+--- Create `path` and its parents with the platform's shell.
+local function make_directory(path)
+    if is_windows then
+        os.execute('mkdir "' .. path:gsub('/', '\\') .. '" 2>nul')
+    else
+        os.execute("mkdir -p -- '" .. path .. "'")
+    end
+end
+
+--- Delete the directory tree at `path`; a missing path is not an error.
+local function remove_directory(path)
+    if is_windows then
+        os.execute('rmdir /s /q "' .. path:gsub('/', '\\') .. '" 2>nul')
+    else
+        os.execute("rm -rf -- '" .. path .. "'")
+    end
+end
+
 test(
     'imports entire Zim notebook directory tree with attachments into Leaf Wiki',
     function()
@@ -240,7 +260,7 @@ test(
     local function write_raw(path, content)
         local dir = path:match('^(.*)/[^/]+$')
         if dir then
-            os.execute('mkdir "' .. dir:gsub('/', '\\') .. '" 2>nul')
+            make_directory(dir)
         end
         local f = assert(io.open(path, 'wb'))
         f:write(content)
@@ -313,8 +333,8 @@ test(
     )
 
     -- Cleanup test directories
-    os.execute('rmdir /s /q "' .. zim_dir:gsub('/', '\\') .. '" 2>nul')
-    os.execute('rmdir /s /q "' .. leaf_dir:gsub('/', '\\') .. '" 2>nul')
+    remove_directory(zim_dir)
+    remove_directory(leaf_dir)
 end)
 
 --------------------------------------------------------------------------------
