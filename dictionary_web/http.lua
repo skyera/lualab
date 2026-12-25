@@ -128,6 +128,11 @@ end
 -- HTTP Header Parsing & Request Intake
 --------------------------------------------------------------------------------
 
+function M.body_limit(path, body_limits)
+    return body_limits and body_limits[path]
+        or (path == '/api/restore' and 16 * 1024 * 1024 or 8192)
+end
+
 function M.parse_headers(raw, body_limits)
     local method, target, version = raw:match(
         '^(%u+) ([^%s]+) (HTTP/1%.[01])\r\n'
@@ -159,8 +164,7 @@ function M.parse_headers(raw, body_limits)
     end
     length = tonumber(length)
     local path = target:match('^([^?]*)')
-    local maximum = body_limits and body_limits[path]
-        or (path == '/api/restore' and 16 * 1024 * 1024 or 8192)
+    local maximum = M.body_limit(path, body_limits)
     if length > maximum then
         return nil, 'Request body is too large.', 413
     end
@@ -239,6 +243,19 @@ end
 -- Response Serialization & Content-Security-Policy
 --------------------------------------------------------------------------------
 
+-- Headers sent with every response; luvit_web.lua reuses them. A handler may
+-- override them by returning its own value.
+M.SECURITY_HEADERS = {
+    ['Cache-Control'] = 'no-store',
+    ['X-Content-Type-Options'] = 'nosniff',
+    ['Referrer-Policy'] = 'no-referrer',
+    ['Content-Security-Policy'] =
+        "default-src 'self'; style-src 'self'; script-src 'self'; "
+        .. "connect-src 'self' https://bible-api.com; "
+        .. "media-src 'self' https://audio.dict.cn https://dict.youdao.com https://iciba.com https://*.iciba.com; "
+        .. "frame-ancestors 'none'",
+}
+
 function M.respond(fd, status, body, content_type, head, extra_headers)
     local headers = extra_headers or {}
     local custom_csp
@@ -247,11 +264,7 @@ function M.respond(fd, status, body, content_type, head, extra_headers)
             custom_csp = value
         end
     end
-    local csp = custom_csp
-        or ("default-src 'self'; style-src 'self'; script-src 'self'; "
-        .. "connect-src 'self' https://bible-api.com; "
-        .. "media-src 'self' https://audio.dict.cn https://dict.youdao.com https://iciba.com https://*.iciba.com; "
-        .. "frame-ancestors 'none'")
+    local csp = custom_csp or M.SECURITY_HEADERS['Content-Security-Policy']
     local frame = 'HTTP/1.1 ' .. status .. ' ' .. (reasons[status] or 'Error')
         .. '\r\n'
         .. 'Content-Type: '

@@ -1922,17 +1922,217 @@ local function send_response(
     end
 end
 
-local function run_server(
-    host, port, default_mode, browser, cookies_file, proxy, insecure,
-    download_dir
-)
-    download_dir = download_dir or "./yt_downloads"
-    if is_windows then
-        C._mkdir(download_dir)
+-- Orders a response the way serve() handlers return it: body, status, content
+-- type, and optional extra headers.
+local function reply(status_code, content_type, body, extra_headers)
+    return body, status_code, content_type, extra_headers
+end
+
+-- Routes shared by the FFI server below and luvit_web.lua. `context` holds the
+-- run_server settings; `request` is { method, target }.
+local function handle_request(context, request, port)
+    local full_url = request.target
+    local url_path = full_url:match("^([^%?]+)") or full_url
+    local params = parse_query_params(full_url)
+
+    if url_path == "/" or url_path == "/index.html" then
+        return reply(
+            200,
+            "text/html; charset=utf-8",
+            get_index_html(context.lan_ip, port, context.default_mode)
+        )
+    elseif url_path == "/api/status" then
+        local resp = {
+            ok = true,
+            version = YTWEB_VERSION,
+            port = port,
+            lan_ip = context.lan_ip,
+            has_ytdlp = HAS_YTDLP,
+            has_ffmpeg = HAS_FFMPEG,
+            mode = context.default_mode,
+        }
+        return reply(
+            200, "application/json",
+            json.encode(resp)
+        )
+    elseif url_path == "/api/search" then
+        local q = params.q or ""
+        local req_mode = params.mode or context.default_mode
+        local site = params.site or "youtube"
+        local filters = {
+            duration = params.duration,
+            sort = params.sort
+        }
+        local req_insecure = context.insecure
+            or (
+                params.insecure == "1"
+                    or params.insecure == "true"
+            )
+        local items, s_err = fetch_search_results(
+            q, req_mode, context.browser, context.cookies_file, 24,
+            context.proxy, req_insecure, filters, site
+        )
+        return reply(
+            200, "application/json",
+            json.encode(items or {})
+        )
+    elseif url_path == "/api/stream" then
+        local track_id = params.id or ""
+        local req_mode = params.mode or context.default_mode
+        local req_insecure = context.insecure
+            or (
+                params.insecure == "1"
+                    or params.insecure == "true"
+            )
+        local s_data, s_err = resolve_stream_url(
+            track_id, req_mode, context.browser, context.cookies_file,
+            context.proxy, req_insecure
+        )
+        if s_data then
+            return reply(
+                200, "application/json",
+                json.encode(s_data)
+            )
+        else
+            return reply(
+                400, "application/json",
+                json.encode(
+                    {
+                        ok = false,
+                        error = s_err or "Resolution failed"
+                    }
+                )
+            )
+        end
+    elseif url_path == "/api/download" then
+        local track_id = params.id or ""
+        local req_mode = params.mode or context.default_mode
+        local req_insecure = context.insecure
+            or (
+                params.insecure == "1"
+                    or params.insecure == "true"
+            )
+        if HAS_YTDLP and #track_id > 0 then
+            local fmt = (req_mode == "music")
+                and '-x --audio-format mp3 --add-metadata'
+                or '-f "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best" --merge-output-format mp4'
+            local sec_opt = req_insecure
+                and " --no-check-certificates"
+                or ""
+            local prx_opt = (context.proxy and #context.proxy > 0)
+                and string.format(" --proxy %q", context.proxy)
+                or ""
+            local dl_cmd = string.format(
+                'yt-dlp %s%s%s -P %q %q >/dev/null 2>&1 &',
+                fmt, sec_opt, prx_opt, context.download_dir,
+                "https://www.youtube.com/watch?v=" .. track_id
+            )
+            os.execute(dl_cmd)
+            return reply(
+                200, "application/json",
+                json.encode(
+                    {
+                        ok = true,
+                        message = "Download queued in "
+                            .. context.download_dir
+                    }
+                )
+            )
+        else
+            return reply(
+                400, "application/json",
+                json.encode(
+                    {
+                        ok = false,
+                        error =
+                            "yt-dlp required for background downloads"
+                    }
+                )
+            )
+        end
     else
-        C.mkdir(download_dir, 511)
+        return reply(
+            404, "text/plain", "Not Found"
+        )
+    end
+end
+
+local function print_startup_banner(context, port)
+    local host = context.host
+    local is_localhost = (host == "127.0.0.1" or host == "localhost")
+    io.write(
+        string.format(
+            "\27[1;36m▶ YouTube Web Server v%s\27[0m\n", YTWEB_VERSION
+        )
+    )
+    io.write(
+        string.format(
+            "  * Local URL:  \27[1;32mhttp://localhost:%d\27[0m%s\n",
+            port,
+            is_localhost and " (Safe Localhost - No Firewall/Admin Required)"
+                or ""
+        )
+    )
+    if not is_localhost then
+        io.write(
+            string.format(
+                "  * Wi-Fi / LAN: \27[1;32mhttp://%s:%d\27[0m\n",
+                context.lan_ip, port
+            )
+        )
+    end
+    io.write(
+        string.format(
+            "  * Engine:     %s\n",
+            HAS_YTDLP and "\27[32myt-dlp (Installed)\27[0m"
+                or "\27[33mcurl scraper fallback\27[0m"
+        )
+    )
+    if context.insecure then
+        io.write("  * SSL Mode:   \27[1;33mInsecure (Office SSL Inspection Bypass Active)\27[0m\n")
+    end
+    io.write(string.format("  * Downloads:  %s\n", context.download_dir))
+    io.write("  * Press Ctrl+C to terminate\n\n")
+    io.flush()
+end
+
+-- Runs the routes on a caller-supplied server (luvit_web.lua passes one).
+local function run_external_server(serve, port, context)
+    local ok, err = pcall(
+        serve,
+        port,
+        function(request, actual_port)
+            return handle_request(context, request, actual_port)
+        end,
+        function(actual_port)
+            print_startup_banner(context, actual_port)
+        end,
+        context.host,
+        nil,
+        { response_headers = { ["Access-Control-Allow-Origin"] = "*" } }
+    )
+    if not ok then
+        io.stderr:write("Error: " .. tostring(err) .. "\n")
+        return 1
+    end
+    return 0
+end
+
+-- `context` is { host, default_mode, browser, cookies_file, proxy, insecure,
+-- download_dir }. `serve` optionally replaces the FFI server. Returns an exit
+-- status.
+local function run_server(port, context, serve)
+    if is_windows then
+        C._mkdir(context.download_dir)
+    else
+        C.mkdir(context.download_dir, 511)
+    end
+    context.lan_ip = get_local_lan_ip()
+    if serve then
+        return run_external_server(serve, port, context)
     end
 
+    local host = context.host
     local server_sock
     if is_windows then
         server_sock = ws2.socket(AF_INET, SOCK_STREAM, 0)
@@ -1991,41 +2191,7 @@ local function run_server(
         end
     end
 
-    local lan_ip = get_local_lan_ip()
-    local is_localhost = (host == "127.0.0.1" or host == "localhost")
-    io.write(
-        string.format(
-            "\27[1;36m▶ YouTube Web Server v%s\27[0m\n", YTWEB_VERSION
-        )
-    )
-    io.write(
-        string.format(
-            "  * Local URL:  \27[1;32mhttp://localhost:%d\27[0m%s\n",
-            port,
-            is_localhost and " (Safe Localhost - No Firewall/Admin Required)"
-                or ""
-        )
-    )
-    if not is_localhost then
-        io.write(
-            string.format(
-                "  * Wi-Fi / LAN: \27[1;32mhttp://%s:%d\27[0m\n", lan_ip, port
-            )
-        )
-    end
-    io.write(
-        string.format(
-            "  * Engine:     %s\n",
-            HAS_YTDLP and "\27[32myt-dlp (Installed)\27[0m"
-                or "\27[33mcurl scraper fallback\27[0m"
-        )
-    )
-    if insecure then
-        io.write("  * SSL Mode:   \27[1;33mInsecure (Office SSL Inspection Bypass Active)\27[0m\n")
-    end
-    io.write(string.format("  * Downloads:  %s\n", download_dir))
-    io.write("  * Press Ctrl+C to terminate\n\n")
-    io.flush()
+    print_startup_banner(context, port)
 
     local buf_size = 16384
     local buf = ffi.new("char[?]", buf_size)
@@ -2051,129 +2217,13 @@ local function run_server(
                 local method, full_url = req_line:match("^(%u+)%s+(%S+)")
 
                 if method and full_url then
-                    local url_path = full_url:match("^([^%?]+)") or full_url
-                    local params = parse_query_params(full_url)
-
-                    if url_path == "/" or url_path == "/index.html" then
-                        send_response(
-                            client_sock, 200,
-                            "text/html; charset=utf-8",
-                            get_index_html(lan_ip, port, default_mode)
-                        )
-                    elseif url_path == "/api/status" then
-                        local resp = {
-                            ok = true,
-                            version = YTWEB_VERSION,
-                            port = port,
-                            lan_ip = lan_ip,
-                            has_ytdlp = HAS_YTDLP,
-                            has_ffmpeg = HAS_FFMPEG,
-                            mode = default_mode,
-                        }
-                        send_response(
-                            client_sock, 200, "application/json",
-                            json.encode(resp)
-                        )
-                    elseif url_path == "/api/search" then
-                        local q = params.q or ""
-                        local req_mode = params.mode or default_mode
-                        local site = params.site or "youtube"
-                        local filters = {
-                            duration = params.duration,
-                            sort = params.sort
-                        }
-                        local req_insecure = insecure
-                            or (
-                                params.insecure == "1"
-                                    or params.insecure == "true"
-                            )
-                        local items, s_err = fetch_search_results(
-                            q, req_mode, browser, cookies_file, 24, proxy,
-                            req_insecure, filters, site
-                        )
-                        send_response(
-                            client_sock, 200, "application/json",
-                            json.encode(items or {})
-                        )
-                    elseif url_path == "/api/stream" then
-                        local track_id = params.id or ""
-                        local req_mode = params.mode or default_mode
-                        local req_insecure = insecure
-                            or (
-                                params.insecure == "1"
-                                    or params.insecure == "true"
-                            )
-                        local s_data, s_err = resolve_stream_url(
-                            track_id, req_mode, browser, cookies_file, proxy,
-                            req_insecure
-                        )
-                        if s_data then
-                            send_response(
-                                client_sock, 200, "application/json",
-                                json.encode(s_data)
-                            )
-                        else
-                            send_response(
-                                client_sock, 400, "application/json",
-                                json.encode(
-                                    {
-                                        ok = false,
-                                        error = s_err or "Resolution failed"
-                                    }
-                                )
-                            )
-                        end
-                    elseif url_path == "/api/download" then
-                        local track_id = params.id or ""
-                        local req_mode = params.mode or default_mode
-                        local req_insecure = insecure
-                            or (
-                                params.insecure == "1"
-                                    or params.insecure == "true"
-                            )
-                        if HAS_YTDLP and #track_id > 0 then
-                            local fmt = (req_mode == "music")
-                                and '-x --audio-format mp3 --add-metadata'
-                                or '-f "bestvideo[height<=1080]+bestaudio/best[height<=1080]/best" --merge-output-format mp4'
-                            local sec_opt = req_insecure
-                                and " --no-check-certificates"
-                                or ""
-                            local prx_opt = (proxy and #proxy > 0)
-                                and string.format(" --proxy %q", proxy)
-                                or ""
-                            local dl_cmd = string.format(
-                                'yt-dlp %s%s%s -P %q %q >/dev/null 2>&1 &',
-                                fmt, sec_opt, prx_opt, download_dir,
-                                "https://www.youtube.com/watch?v=" .. track_id
-                            )
-                            os.execute(dl_cmd)
-                            send_response(
-                                client_sock, 200, "application/json",
-                                json.encode(
-                                    {
-                                        ok = true,
-                                        message = "Download queued in "
-                                            .. download_dir
-                                    }
-                                )
-                            )
-                        else
-                            send_response(
-                                client_sock, 400, "application/json",
-                                json.encode(
-                                    {
-                                        ok = false,
-                                        error =
-                                            "yt-dlp required for background downloads"
-                                    }
-                                )
-                            )
-                        end
-                    else
-                        send_response(
-                            client_sock, 404, "text/plain", "Not Found"
-                        )
-                    end
+                    local request = { method = method, target = full_url }
+                    local body, status_code, content_type, extra_headers =
+                        handle_request(context, request, port)
+                    send_response(
+                        client_sock, status_code, content_type, body,
+                        extra_headers
+                    )
                 end
             end
             close_socket(client_sock)
@@ -2208,7 +2258,7 @@ Options:
 ]], YTWEB_VERSION))
 end
 
-local function main(args)
+local function main(args, serve)
     local port = 8116
     local host = "127.0.0.1"
     local mode = "music"
@@ -2259,13 +2309,20 @@ local function main(args)
         i = i + 1
     end
 
-    return run_server(
-        host, port, mode, browser, cookies_file, proxy, insecure, download_dir
-    )
+    return run_server(port, {
+        host = host,
+        default_mode = mode,
+        browser = browser,
+        cookies_file = cookies_file,
+        proxy = proxy,
+        insecure = insecure,
+        download_dir = download_dir,
+    }, serve)
 end
 
 -- Export module for tests & run main if executed directly
 local mod = {
+    main = main,
     sanitize_filename = sanitize_filename,
     url_decode = url_decode,
     url_encode = url_encode,

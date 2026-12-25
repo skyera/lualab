@@ -2226,12 +2226,378 @@ local function render_banner(port, lan_ip, root_dir, is_utf8)
     return table.concat(lines, "\n")
 end
 
-local function run_server(host, port, root_dir)
+-- Orders a response the way serve() handlers return it: body, status, content
+-- type, and optional extra headers.
+local function reply(status_code, content_type, body, extra_headers)
+    return body, status_code, content_type, extra_headers
+end
+
+-- Opens a file as a response body source: the server calls read(max_bytes)
+-- until nil, then close(). `length` is the exact number of bytes promised.
+local function open_file_range(file_path, mime_type, range_header, is_download)
+    local f = open_media_file(file_path, "rb")
+    if not f then
+        return reply(
+            404, "application/json",
+            json.encode({ ok = false, error = "File not found" })
+        )
+    end
+    local total_size = f:seek("end") or 0
+
+    local start_byte = 0
+    local end_byte = total_size - 1
+    local is_partial = false
+
+    if range_header then
+        local r_start, r_end = range_header:match("bytes=(%d+)%-(%d*)")
+        if r_start then
+            start_byte = tonumber(r_start) or 0
+            if r_end and #r_end > 0 then
+                end_byte = math.min(
+                    tonumber(r_end) or end_byte, total_size - 1
+                )
+            end
+            is_partial = true
+        else
+            local suffix = range_header:match("bytes=%-(%d+)")
+            if suffix then
+                local s_len = tonumber(suffix) or 0
+                start_byte = math.max(0, total_size - s_len)
+                end_byte = total_size - 1
+                is_partial = true
+            end
+        end
+    end
+
+    if start_byte > end_byte or start_byte >= total_size then
+        f:close()
+        local headers = {
+            ["Content-Range"] = string.format("bytes */%d", total_size)
+        }
+        return reply(
+            416, "text/plain",
+            "Requested Range Not Satisfiable",
+            headers
+        )
+    end
+
+    local content_length = (end_byte - start_byte) + 1
+    local headers = { ["Accept-Ranges"] = "bytes" }
+    if is_partial then
+        headers["Content-Range"] = string.format(
+            "bytes %d-%d/%d", start_byte, end_byte, total_size
+        )
+    end
+    if is_download then
+        local filename = file_path:match("[^/\\]+$") or "file"
+        headers["Content-Disposition"] = string.format(
+            'attachment; filename="%s"', filename
+        )
+    end
+
+    f:seek("set", start_byte)
+    local remaining = content_length
+    local source = {
+        length = content_length,
+        is_media = not is_download,
+        close = function()
+            f:close()
+        end,
+    }
+    function source.read(max_bytes)
+        if remaining <= 0 then
+            return nil
+        end
+        local chunk = f:read(math.min(remaining, max_bytes))
+        remaining = remaining - #(chunk or "")
+        return chunk
+    end
+    return reply(is_partial and 206 or 200, mime_type, source, headers)
+end
+
+local function is_upload(request)
+    return request.method == "POST"
+        and request.target:match("^[^?]+") == "/api/upload"
+end
+
+local function decode_percent(text)
+    return (text:gsub("%%(%x%x)", function(hex)
+        return string.char(tonumber(hex, 16))
+    end))
+end
+
+local function handle_upload(context, request, query_str)
+    local name = query_str:match("name=([^&]+)")
+    local dir_param = query_str:match("dir=([^&]+)") or ""
+    local clean_dir = sanitize_subpath(decode_percent(dir_param))
+    local target_dir = context.root_dir
+    if clean_dir ~= "" then
+        target_dir = target_dir .. "/" .. clean_dir
+    end
+    local file_name = name and decode_percent(name):match("[^/\\]+$")
+        or ("upload_" .. os.time() .. ".bin")
+
+    local out_f = open_media_file(target_dir .. "/" .. file_name, "wb")
+    if not out_f then
+        return reply(
+            500, "application/json",
+            json.encode({ ok = false, error = "Cannot write to destination" })
+        )
+    end
+    for chunk in request.read do
+        out_f:write(chunk)
+    end
+    out_f:close()
+    return reply(
+        200, "application/json",
+        json.encode({ ok = true, file = file_name })
+    )
+end
+
+-- Routes shared by the FFI server below and luvit_web.lua. `context` is
+-- { root_dir, lan_ip }. `request` is { method, target, headers }, plus read()
+-- for uploads. A body may be a string or a source from open_file_range.
+local function handle_request(context, request, port)
+    local method, path = request.method, request.target
+    local url_path, query_str = path:match("^([^?]+)%??(.*)")
+    url_path = url_path or path
+    query_str = query_str or ""
+
+    if is_upload(request) then
+        return handle_upload(context, request, query_str)
+    end
+
+    if url_path == "/" or url_path == "/index.html" then
+        return reply(
+            200,
+            "text/html; charset=utf-8",
+            get_index_html(context.lan_ip, port, context.root_dir)
+        )
+    elseif url_path == "/api/status" then
+        local disk = get_disk_space(context.root_dir)
+        local resp = {
+            lan_ip = context.lan_ip,
+            port = port,
+            root_dir = context.root_dir,
+            disk_free = disk.disk_free,
+            disk_free_fmt = disk.disk_free_fmt,
+            disk_total = disk.disk_total,
+            disk_total_fmt = disk.disk_total_fmt,
+            disk_used_percent = disk.disk_used_percent,
+            version = PIXWEB_VERSION,
+        }
+        return reply(
+            200, "application/json",
+            json.encode(resp)
+        )
+    elseif url_path == "/api/media" then
+        local dir_param = query_str:match("dir=([^&]*)") or ""
+        local sort_param = query_str:match("sort=([^&]*)")
+            or "date"
+        local order_param = query_str:match("order=([^&]*)")
+            or "desc"
+        local filter_param = query_str:match("filter=([^&]*)")
+            or ""
+        local recur_param = query_str:match("recursive=([01])")
+            == "1"
+
+        if dir_param ~= "" then
+            dir_param = dir_param:gsub("%%(%x%x)", function(hex)
+                return string.char(tonumber(hex, 16))
+            end)
+        end
+        if filter_param ~= "" then
+            filter_param = filter_param:gsub(
+                "%%(%x%x)",
+                function(hex)
+                    return string.char(tonumber(hex, 16))
+                end
+            )
+        end
+
+        local media_entries, sub_folders = scan_media_dir(
+            context.root_dir, dir_param, recur_param, filter_param
+        )
+
+        -- Sort
+        table.sort(media_entries, function(a, b)
+            if sort_param == "name" then
+                if order_param == "desc" then
+                    return a.name:lower() > b.name:lower()
+                else return a.name:lower() < b.name:lower() end
+            elseif sort_param == "size" then
+                if order_param == "desc" then
+                    return a.size > b.size
+                else return a.size < b.size end
+            else -- date
+                if order_param == "desc" then
+                    return a.mtime > b.mtime
+                else return a.mtime < b.mtime end
+            end
+        end)
+
+        table.sort(sub_folders, function(a, b)
+            return a.name:lower() < b.name:lower()
+        end)
+
+        return reply(
+            200, "application/json", json.encode({
+            media = media_entries,
+            folders = sub_folders,
+            dir = dir_param,
+        }))
+    elseif url_path:find("^/media/") then
+        local rel_file = url_path:sub(8)
+        rel_file = rel_file:gsub("%%(%x%x)", function(hex)
+            return string.char(tonumber(hex, 16))
+        end)
+        local safe_sub = sanitize_subpath(rel_file)
+        local full_target = context.root_dir .. "/" .. safe_sub
+        return open_file_range(
+            full_target, get_mime_type(safe_sub),
+            request.headers.range, false
+        )
+    elseif url_path:find("^/download/") then
+        local rel_file = url_path:sub(11)
+        rel_file = rel_file:gsub("%%(%x%x)", function(hex)
+            return string.char(tonumber(hex, 16))
+        end)
+        local safe_sub = sanitize_subpath(rel_file)
+        local full_target = context.root_dir .. "/" .. safe_sub
+        return open_file_range(
+            full_target, get_mime_type(safe_sub),
+            request.headers.range, true
+        )
+    elseif url_path == "/api/play-external"
+        and method == "POST" then
+        local target_file = query_str:match("path=([^&]+)")
+        if target_file then
+            target_file = target_file:gsub(
+                "%%(%x%x)",
+                function(hex)
+                    return string.char(tonumber(hex, 16))
+                end
+            )
+        end
+        if not target_file or #target_file == 0 then
+            return reply(
+                400, "application/json",
+                json.encode(
+                    { ok = false, error = "Path required" }
+                )
+            )
+        else
+            local safe_sub = sanitize_subpath(target_file)
+            local full_target = context.root_dir .. "/" .. safe_sub
+            local spawn_cmd
+            if is_windows then
+                spawn_cmd = string.format(
+                    'start "" mpv "%s" 2>nul || start "" "%s"',
+                    full_target:gsub("/", "\\"),
+                    full_target:gsub("/", "\\")
+                )
+            else
+                spawn_cmd = string.format(
+                    '(mpv %q >/dev/null 2>&1 || xdg-open %q >/dev/null 2>&1) &',
+                    full_target, full_target
+                )
+            end
+            os.execute(spawn_cmd)
+            return reply(
+                200, "application/json",
+                json.encode({ ok = true, player = "mpv" })
+            )
+        end
+    elseif url_path == "/api/delete" and method == "POST" then
+        local target_file = query_str:match("path=([^&]+)")
+        if target_file then
+            target_file = target_file:gsub(
+                "%%(%x%x)",
+                function(hex)
+                    return string.char(tonumber(hex, 16))
+                end
+            )
+        end
+        if not target_file or #target_file == 0 then
+            return reply(
+                400, "application/json",
+                json.encode(
+                    { ok = false, error = "Path required" }
+                )
+            )
+        else
+            local safe_sub = sanitize_subpath(target_file)
+            local full_target = context.root_dir .. "/" .. safe_sub
+            local rm_res
+            if is_windows and kernel32 then
+                local norm = full_target:gsub("/", "\\")
+                local wpath = to_win_wide(norm)
+                rm_res = (
+                    wpath and kernel32.DeleteFileW(wpath) ~= 0
+                )
+                    and 0
+                    or -1
+            else
+                rm_res = C.remove(full_target)
+            end
+            if rm_res == 0 then
+                return reply(
+                    200, "application/json",
+                    json.encode({ ok = true })
+                )
+            else
+                return reply(
+                    400, "application/json",
+                    json.encode(
+                        {
+                            ok = false,
+                            error = "Failed to remove file"
+                        }
+                    )
+                )
+            end
+        end
+    else
+        return reply(
+            404, "application/json",
+            json.encode({ error = "Not Found" })
+        )
+    end
+end
+
+-- Runs the routes on a caller-supplied server (luvit_web.lua passes one).
+local function run_external_server(serve, host, port, context)
+    local ok, err = pcall(
+        serve,
+        port,
+        function(request, actual_port)
+            return handle_request(context, request, actual_port)
+        end,
+        function(actual_port)
+            print(render_banner(actual_port, context.lan_ip, context.root_dir))
+            io.stdout:flush()
+        end,
+        host,
+        nil,
+        { is_streamed = is_upload }
+    )
+    if not ok then
+        io.stderr:write("Error: " .. tostring(err) .. "\n")
+    end
+    return ok
+end
+
+local function run_server(host, port, root_dir, serve)
     root_dir = root_dir or "."
     root_dir = root_dir:gsub("[/\\]+$", "")
     if root_dir == "" then root_dir = "." end
 
     local lan_ip = get_local_lan_ip()
+    local context = { root_dir = root_dir, lan_ip = lan_ip }
+    if serve then
+        return run_external_server(serve, host, port, context)
+    end
+
     local listen_sock = is_windows and ws2.socket(AF_INET, SOCK_STREAM, 0)
         or C.socket(AF_INET, SOCK_STREAM, 0)
     if listen_sock == INVALID_SOCK or listen_sock < 0 then
@@ -2345,108 +2711,38 @@ local function run_server(host, port, root_dir)
         end
     end
 
-    local function stream_file_range(
-        client_sock, file_path, mime_type, range_header, is_download
+    local function send_body_source(
+        client_sock, status_code, content_type, source, extra_headers
     )
-        local f = open_media_file(file_path, "rb")
-        if not f then
-            send_response(
-                client_sock, 404, "application/json",
-                json.encode({ ok = false, error = "File not found" })
-            )
-            return
-        end
-        local total_size = f:seek("end") or 0
-
-        local start_byte = 0
-        local end_byte = total_size - 1
-        local is_partial = false
-
-        if range_header then
-            local r_start, r_end = range_header:match("bytes=(%d+)%-(%d*)")
-            if r_start then
-                start_byte = tonumber(r_start) or 0
-                if r_end and #r_end > 0 then
-                    end_byte = math.min(
-                        tonumber(r_end) or end_byte, total_size - 1
-                    )
-                end
-                is_partial = true
-            else
-                local suffix = range_header:match("bytes=%-(%d+)")
-                if suffix then
-                    local s_len = tonumber(suffix) or 0
-                    start_byte = math.max(0, total_size - s_len)
-                    end_byte = total_size - 1
-                    is_partial = true
-                end
-            end
-        end
-
-        if start_byte > end_byte or start_byte >= total_size then
-            f:close()
-            local headers = {
-                ["Content-Range"] = string.format("bytes */%d", total_size)
-            }
-            send_response(
-                client_sock, 416, "text/plain",
-                "Requested Range Not Satisfiable",
-                headers
-            )
-            return
-        end
-
-        local content_length = (end_byte - start_byte) + 1
-        local status_code = is_partial and 206 or 200
-        local status_text = is_partial and "Partial Content" or "OK"
-
+        local status_text = status_code == 206 and "Partial Content" or "OK"
         local header = string.format(
-            "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nAccept-Ranges: bytes\r\nConnection: close\r\n",
-            status_code, status_text, mime_type, content_length
+            "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %d\r\nConnection: close\r\n",
+            status_code, status_text, content_type, source.length
         )
-        if is_partial then
-            header = header
-                .. string.format(
-                    "Content-Range: bytes %d-%d/%d\r\n",
-                    start_byte, end_byte, total_size
-                )
-        end
-        if is_download then
-            local filename = file_path:match("[^/\\]+$") or "file"
-            header = header
-                .. string.format(
-                    'Content-Disposition: attachment; filename="%s"\r\n',
-                    filename
-                )
+        for key, value in pairs(extra_headers) do
+            header = header .. key .. ": " .. value .. "\r\n"
         end
         header = header .. "\r\n"
 
-        if not send_all(client_sock, header, #header) then
-            f:close()
-            return
-        end
-
-        f:seek("set", start_byte)
-        local remaining = content_length
+        local sent = send_all(client_sock, header, #header)
         local chunks_sent = 0
-        while remaining > 0 do
+        while sent do
             -- Preemption check: if client is streaming media and a new request
             -- (e.g. video scrub/seek) arrives on listen_sock, yield immediately
             -- so accept() can serve the new seek without blocking!
-            if not is_download
+            if source.is_media
                 and chunks_sent >= 4
                 and socket_has_pending(listen_sock) then
                 break
             end
-            local chunk_sz = math.min(remaining, buf_size)
-            local chunk = f:read(chunk_sz)
-            if not chunk or #chunk == 0 then break end
-            local ok = send_all(client_sock, chunk, #chunk)
-            if not ok then break end
-            remaining = remaining - #chunk
+            local chunk = source.read(buf_size)
+            if not chunk or #chunk == 0 then
+                break
+            end
+            sent = send_all(client_sock, chunk, #chunk)
             chunks_sent = chunks_sent + 1
         end
-        f:close()
+        source.close()
     end
 
     while true do
@@ -2500,9 +2796,6 @@ local function run_server(host, port, root_dir)
 
                 method = method or "GET"
                 path = path or "/"
-                local url_path, query_str = path:match("^([^?]+)%??(.*)")
-                url_path = url_path or path
-                query_str = query_str or ""
 
                 local range_hdr = header_part:match("[Rr]ange:%s*([^\r\n]+)")
                 local content_length = tonumber(
@@ -2521,266 +2814,47 @@ local function run_server(host, port, root_dir)
                     end
                 end
 
-                if url_path == "/api/upload" and method == "POST" then
-                    local name = query_str:match("name=([^&]+)")
-                    local dir_param = query_str:match("dir=([^&]+)") or ""
-                    if name then
-                        name = name:gsub("%%(%x%x)", function(hex)
-                            return string.char(tonumber(hex, 16))
-                        end)
+                local request = {
+                    method = method,
+                    target = path,
+                    headers = { range = range_hdr },
+                }
+                function request.read()
+                    if #body_so_far > 0 then
+                        local first_chunk = body_so_far
+                        body_so_far = ""
+                        return first_chunk
                     end
-                    if dir_param then
-                        dir_param = dir_param:gsub("%%(%x%x)", function(hex)
-                            return string.char(tonumber(hex, 16))
-                        end)
+                    if needed <= 0 then
+                        return nil
                     end
-                    local clean_dir = sanitize_subpath(dir_param)
-                    local safe_target_dir = (clean_dir == "") and root_dir
-                        or (root_dir .. "/" .. clean_dir)
-                    local safe_file_name = (name and name:match("[^/\\]+$"))
-                        or ("upload_" .. os.time() .. ".bin")
-                    local dest_path = safe_target_dir .. "/" .. safe_file_name
+                    local to_read = math.min(needed, buf_size)
+                    local n = is_windows
+                        and ws2.recv(client_sock, buf, to_read, 0)
+                        or C.recv(client_sock, buf, to_read, 0)
+                    n = tonumber(n)
+                    if not n or n <= 0 then
+                        return nil
+                    end
+                    needed = needed - n
+                    return ffi.string(buf, n)
+                end
 
-                    local out_f = open_media_file(dest_path, "wb")
-                    if not out_f then
-                        send_response(
-                            client_sock, 500, "application/json",
-                            json.encode(
-                                {
-                                    ok = false,
-                                    error = "Cannot write to destination"
-                                }
-                            )
-                        )
-                    else
-                        if #body_so_far > 0 then out_f:write(body_so_far) end
-                        while needed > 0 do
-                            local to_read = math.min(needed, buf_size)
-                            local n = is_windows
-                                and ws2.recv(client_sock, buf, to_read, 0)
-                                or C.recv(client_sock, buf, to_read, 0)
-                            n = tonumber(n)
-                            if not n or n <= 0 then break end
-                            out_f:write(ffi.string(buf, n))
-                            needed = needed - n
-                        end
-                        out_f:close()
-                        send_response(
-                            client_sock, 200, "application/json",
-                            json.encode({ ok = true, file = safe_file_name })
-                        )
-                    end
+                local body, status_code, content_type, extra_headers =
+                    handle_request(context, request, port)
+                if type(body) == "table" then
+                    send_body_source(
+                        client_sock, status_code, content_type, body,
+                        extra_headers
+                    )
                 else
-                    -- Non-upload requests
-                    local chunks = { body_so_far }
-                    while needed > 0 do
-                        local to_read = math.min(needed, buf_size)
-                        local n = is_windows
-                            and ws2.recv(client_sock, buf, to_read, 0)
-                            or C.recv(client_sock, buf, to_read, 0)
-                        n = tonumber(n)
-                        if not n or n <= 0 then break end
-                        table.insert(chunks, ffi.string(buf, n))
-                        needed = needed - n
+                    -- Closing with unread input would reset the connection.
+                    while request.read() do
                     end
-                    local full_body = table.concat(chunks)
-
-                    if url_path == "/" or url_path == "/index.html" then
-                        send_response(
-                            client_sock, 200,
-                            "text/html; charset=utf-8",
-                            get_index_html(lan_ip, port, root_dir)
-                        )
-                    elseif url_path == "/api/status" then
-                        local disk = get_disk_space(root_dir)
-                        local resp = {
-                            lan_ip = lan_ip,
-                            port = port,
-                            root_dir = root_dir,
-                            disk_free = disk.disk_free,
-                            disk_free_fmt = disk.disk_free_fmt,
-                            disk_total = disk.disk_total,
-                            disk_total_fmt = disk.disk_total_fmt,
-                            disk_used_percent = disk.disk_used_percent,
-                            version = PIXWEB_VERSION,
-                        }
-                        send_response(
-                            client_sock, 200, "application/json",
-                            json.encode(resp)
-                        )
-                    elseif url_path == "/api/media" then
-                        local dir_param = query_str:match("dir=([^&]*)") or ""
-                        local sort_param = query_str:match("sort=([^&]*)")
-                            or "date"
-                        local order_param = query_str:match("order=([^&]*)")
-                            or "desc"
-                        local filter_param = query_str:match("filter=([^&]*)")
-                            or ""
-                        local recur_param = query_str:match("recursive=([01])")
-                            == "1"
-
-                        if dir_param ~= "" then
-                            dir_param = dir_param:gsub("%%(%x%x)", function(hex)
-                                return string.char(tonumber(hex, 16))
-                            end)
-                        end
-                        if filter_param ~= "" then
-                            filter_param = filter_param:gsub(
-                                "%%(%x%x)",
-                                function(hex)
-                                    return string.char(tonumber(hex, 16))
-                                end
-                            )
-                        end
-
-                        local media_entries, sub_folders = scan_media_dir(
-                            root_dir, dir_param, recur_param, filter_param
-                        )
-
-                        -- Sort
-                        table.sort(media_entries, function(a, b)
-                            if sort_param == "name" then
-                                if order_param == "desc" then
-                                    return a.name:lower() > b.name:lower()
-                                else return a.name:lower() < b.name:lower() end
-                            elseif sort_param == "size" then
-                                if order_param == "desc" then
-                                    return a.size > b.size
-                                else return a.size < b.size end
-                            else -- date
-                                if order_param == "desc" then
-                                    return a.mtime > b.mtime
-                                else return a.mtime < b.mtime end
-                            end
-                        end)
-
-                        table.sort(sub_folders, function(a, b)
-                            return a.name:lower() < b.name:lower()
-                        end)
-
-                        send_response(
-                            client_sock, 200, "application/json", json.encode({
-                            media = media_entries,
-                            folders = sub_folders,
-                            dir = dir_param,
-                        }))
-                    elseif url_path:find("^/media/") then
-                        local rel_file = url_path:sub(8)
-                        rel_file = rel_file:gsub("%%(%x%x)", function(hex)
-                            return string.char(tonumber(hex, 16))
-                        end)
-                        local safe_sub = sanitize_subpath(rel_file)
-                        local full_target = root_dir .. "/" .. safe_sub
-                        stream_file_range(
-                            client_sock, full_target, get_mime_type(safe_sub),
-                            range_hdr, false
-                        )
-                    elseif url_path:find("^/download/") then
-                        local rel_file = url_path:sub(11)
-                        rel_file = rel_file:gsub("%%(%x%x)", function(hex)
-                            return string.char(tonumber(hex, 16))
-                        end)
-                        local safe_sub = sanitize_subpath(rel_file)
-                        local full_target = root_dir .. "/" .. safe_sub
-                        stream_file_range(
-                            client_sock, full_target, get_mime_type(safe_sub),
-                            range_hdr, true
-                        )
-                    elseif url_path == "/api/play-external"
-                        and method == "POST" then
-                        local target_file = query_str:match("path=([^&]+)")
-                        if target_file then
-                            target_file = target_file:gsub(
-                                "%%(%x%x)",
-                                function(hex)
-                                    return string.char(tonumber(hex, 16))
-                                end
-                            )
-                        end
-                        if not target_file or #target_file == 0 then
-                            send_response(
-                                client_sock, 400, "application/json",
-                                json.encode(
-                                    { ok = false, error = "Path required" }
-                                )
-                            )
-                        else
-                            local safe_sub = sanitize_subpath(target_file)
-                            local full_target = root_dir .. "/" .. safe_sub
-                            local spawn_cmd
-                            if is_windows then
-                                spawn_cmd = string.format(
-                                    'start "" mpv "%s" 2>nul || start "" "%s"',
-                                    full_target:gsub("/", "\\"),
-                                    full_target:gsub("/", "\\")
-                                )
-                            else
-                                spawn_cmd = string.format(
-                                    '(mpv %q >/dev/null 2>&1 || xdg-open %q >/dev/null 2>&1) &',
-                                    full_target, full_target
-                                )
-                            end
-                            os.execute(spawn_cmd)
-                            send_response(
-                                client_sock, 200, "application/json",
-                                json.encode({ ok = true, player = "mpv" })
-                            )
-                        end
-                    elseif url_path == "/api/delete" and method == "POST" then
-                        local target_file = query_str:match("path=([^&]+)")
-                        if target_file then
-                            target_file = target_file:gsub(
-                                "%%(%x%x)",
-                                function(hex)
-                                    return string.char(tonumber(hex, 16))
-                                end
-                            )
-                        end
-                        if not target_file or #target_file == 0 then
-                            send_response(
-                                client_sock, 400, "application/json",
-                                json.encode(
-                                    { ok = false, error = "Path required" }
-                                )
-                            )
-                        else
-                            local safe_sub = sanitize_subpath(target_file)
-                            local full_target = root_dir .. "/" .. safe_sub
-                            local rm_res
-                            if is_windows and kernel32 then
-                                local norm = full_target:gsub("/", "\\")
-                                local wpath = to_win_wide(norm)
-                                rm_res = (
-                                    wpath and kernel32.DeleteFileW(wpath) ~= 0
-                                )
-                                    and 0
-                                    or -1
-                            else
-                                rm_res = C.remove(full_target)
-                            end
-                            if rm_res == 0 then
-                                send_response(
-                                    client_sock, 200, "application/json",
-                                    json.encode({ ok = true })
-                                )
-                            else
-                                send_response(
-                                    client_sock, 400, "application/json",
-                                    json.encode(
-                                        {
-                                            ok = false,
-                                            error = "Failed to remove file"
-                                        }
-                                    )
-                                )
-                            end
-                        end
-                    else
-                        send_response(
-                            client_sock, 404, "application/json",
-                            json.encode({ error = "Not Found" })
-                        )
-                    end
+                    send_response(
+                        client_sock, status_code, content_type, body,
+                        extra_headers
+                    )
                 end
             end
             close_socket(client_sock)
@@ -2812,13 +2886,13 @@ local function print_help()
     print("  • QR Code mobile pairing for instant LAN browsing")
 end
 
-local function main()
+-- `serve` optionally replaces the FFI server; see run_external_server.
+local function main(argv, serve)
     local host = "0.0.0.0"
     local port = 8109
     local root_dir = "."
 
     local i = 1
-    local argv = arg or {}
     while i <= #argv do
         local a = argv[i]
         if a == "-h" or a == "--help" then
@@ -2848,14 +2922,15 @@ local function main()
         i = i + 1
     end
 
-    run_server(host, port, root_dir)
+    return run_server(host, port, root_dir, serve)
 end
 
 if not pcall(debug.getlocal, 4, 1) then
-    main()
+    main(arg or {})
 end
 
 return {
+    main = main,
     scan_media_dir = scan_media_dir,
     get_mime_type = get_mime_type,
     sanitize_subpath = sanitize_subpath,

@@ -1386,10 +1386,293 @@ end
 --------------------------------------------------------------------------------
 -- 7. HTTP Server Engine
 --------------------------------------------------------------------------------
-local function run_server(host, port, storage_dir)
-    local storage = Storage.new(storage_dir)
-    local clips = ClipboardStore.new()
-    local lan_ip = get_local_lan_ip()
+-- Orders a response the way serve() handlers return it: body, status, content
+-- type, and optional extra headers.
+local function reply(status_code, content_type, body, extra_headers)
+    return body, status_code, content_type, extra_headers
+end
+
+local function reply_error(status_code, message)
+    return reply(
+        status_code, "application/json",
+        json.encode({ ok = false, error = message })
+    )
+end
+
+local function is_upload(request)
+    return request.method == "POST"
+        and request.target:match("^[^?]+") == "/api/upload"
+end
+
+-- Streams an upload to disk. request.stream stays set while the temporary file
+-- is open, so the server can discard it if the client disappears.
+local function handle_upload(context, request, query_str)
+    local name = query_str:match("name=([^&]+)")
+    if name then
+        name = name:gsub("%%(%x%x)", function(hex)
+            return string.char(tonumber(hex, 16))
+        end)
+    end
+    if not name or #name == 0 then
+        name = "upload_" .. os.time() .. ".bin"
+    end
+
+    local stream, s_err = context.storage:save_file_stream(name)
+    if not stream then
+        local status = sanitize_filename(name) and 500 or 400
+        return reply_error(status, s_err or "Save failed")
+    end
+
+    request.stream = stream
+    local received = 0
+    while received < request.length do
+        local chunk = request.read()
+        if not chunk then
+            break
+        end
+        if not stream:write(chunk) then
+            return reply_error(500, "Write failed")
+        end
+        received = received + #chunk
+    end
+
+    if received < request.length then
+        stream:abort()
+        request.stream = nil
+        return reply_error(400, "Incomplete upload")
+    end
+
+    local ok_fin, res_name = stream:finish()
+    request.stream = nil
+    if not ok_fin then
+        return reply_error(500, "Save failed")
+    end
+    return reply(
+        200, "application/json",
+        json.encode({ ok = true, file = res_name })
+    )
+end
+
+-- Routes shared by the FFI server below and luvit_web.lua. `context` holds the
+-- storage, clipboard, and LAN address. `request` is { method, target, length },
+-- plus read() for uploads or body for everything else.
+local function handle_request(context, request, port)
+    local method, path = request.method, request.target
+    local url_path, query_str = path:match("^([^?]+)%??(.*)")
+    url_path = url_path or path
+    query_str = query_str or ""
+
+    if is_upload(request) then
+        return handle_upload(context, request, query_str)
+    end
+
+    if url_path == "/" or url_path == "/index.html" then
+        return reply(
+            200,
+            "text/html; charset=utf-8",
+            get_index_html(context.lan_ip, port)
+        )
+    elseif url_path == "/api/status" then
+        local files, total_bytes, total_fmt = context.storage:list_files()
+        local disk = context.storage:disk_usage()
+        local resp = {
+            lan_ip = context.lan_ip,
+            port = port,
+            dir = context.storage.dir,
+            files_count = #files,
+            shared_size = total_bytes,
+            shared_size_fmt = total_fmt,
+            disk_free = disk.disk_free,
+            disk_free_fmt = disk.disk_free_fmt,
+            disk_total = disk.disk_total,
+            disk_total_fmt = disk.disk_total_fmt,
+            disk_used_percent = disk.disk_used_percent,
+            version = LANDROP_VERSION,
+        }
+        return reply(
+            200, "application/json", json.encode(resp)
+        )
+    elseif url_path == "/api/files" then
+        local files = context.storage:list_files()
+        return reply(
+            200, "application/json", json.encode(files)
+        )
+    elseif url_path:find("^/download/") then
+        local req_file = url_path:sub(11)
+        req_file = req_file:gsub("%%(%x%x)", function(hex)
+            return string.char(tonumber(hex, 16))
+        end)
+        local content, safe_name = context.storage:read_file(req_file)
+        if content then
+            local headers = {
+                ["Content-Disposition"] = 'attachment; filename="'
+                    .. safe_name:gsub('["\\]', '_') .. '"'
+            }
+            return reply(
+                200, get_mime_type(safe_name), content,
+                headers
+            )
+        else
+            return reply(
+                404, "application/json",
+                json.encode(
+                    { ok = false, error = "File not found" }
+                )
+            )
+        end
+    elseif url_path:find("^/view/") then
+        local req_file = url_path:sub(7)
+        req_file = req_file:gsub("%%(%x%x)", function(hex)
+            return string.char(tonumber(hex, 16))
+        end)
+        local content, safe_name = context.storage:read_file(req_file)
+        if content then
+            return reply(
+                200, get_mime_type(safe_name), content,
+                {
+                ["Content-Security-Policy"] = "sandbox",
+                ["X-Content-Type-Options"] = "nosniff",
+            })
+        else
+            return reply(
+                404, "application/json",
+                json.encode(
+                    { ok = false, error = "File not found" }
+                )
+            )
+        end
+    elseif url_path == "/api/delete" and method == "POST" then
+        local name = query_str:match("name=([^&]+)")
+        if name then
+            name = name:gsub("%%(%x%x)", function(hex)
+                return string.char(tonumber(hex, 16))
+            end)
+        end
+        if name and context.storage:delete_file(name) then
+            return reply(
+                200, "application/json",
+                json.encode({ ok = true })
+            )
+        else
+            return reply(
+                400, "application/json",
+                json.encode(
+                    { ok = false, error = "Could not delete file" }
+                )
+            )
+        end
+    elseif url_path == "/api/clipboard" then
+        if method == "GET" then
+            return reply(
+                200, "application/json",
+                json.encode(context.clips:get_data())
+            )
+        elseif method == "POST" then
+            local ok_json, payload = pcall(json.decode, request.body)
+            if not ok_json
+                or type(payload) ~= "table"
+                or type(payload.text) ~= "string" then
+                return reply(
+                    400, "application/json",
+                    json.encode(
+                        {
+                            ok = false,
+                            error = "Expected JSON with string text"
+                        }
+                    )
+                )
+            end
+            local ok, item = context.clips:set_text(payload.text)
+            if ok then
+                return reply(
+                    200, "application/json",
+                    json.encode({ ok = true, item = item })
+                )
+            else
+                return reply(
+                    400, "application/json",
+                    json.encode(
+                        { ok = false, error = "Empty text" }
+                    )
+                )
+            end
+        end
+    elseif url_path == "/api/clipboard/clear"
+        and method == "POST" then
+        context.clips:clear()
+        return reply(
+            200, "application/json",
+            json.encode({ ok = true })
+        )
+    else
+        return reply(
+            404, "application/json",
+            json.encode({ error = "Not Found" })
+        )
+    end
+end
+
+local function release_upload(request)
+    if request.stream then
+        request.stream:abort()
+        request.stream = nil
+    end
+end
+
+local function print_startup_banner(context, port)
+    print("╔═══════════════════════════════════════════════════════════════════════════╗")
+    print("║                   LAN Drop & Cross-Device Clipboard                       ║")
+    print("╠═══════════════════════════════════════════════════════════════════════════╣")
+    print(string.format("║  • Local:      http://127.0.0.1:%-43d║", port))
+    print(
+        string.format(
+            "║  • LAN WiFi:   http://%s:%-37d║", context.lan_ip, port
+        )
+    )
+    print(string.format("║  • Shared Dir: %-58s║", context.storage.dir))
+    print("║                                                                           ║")
+    print("║  Open the link on your phone, laptop, or tablet to start sharing!         ║")
+    print("╚═══════════════════════════════════════════════════════════════════════════╝")
+    io.stdout:flush()
+end
+
+-- Runs the routes on a caller-supplied server (luvit_web.lua passes one).
+local function run_external_server(serve, host, port, context)
+    local ok, err = pcall(
+        serve,
+        port,
+        function(request, actual_port)
+            return handle_request(context, request, actual_port)
+        end,
+        function(actual_port)
+            print_startup_banner(context, actual_port)
+        end,
+        host,
+        nil,
+        {
+            max_body = MAX_BODY_BYTES,
+            max_stream = MAX_UPLOAD_BYTES,
+            is_streamed = is_upload,
+            on_close = release_upload,
+            idle_timeout = IDLE_TIMEOUT * 1000,
+            max_clients = MAX_CLIENTS,
+        }
+    )
+    if not ok then
+        io.stderr:write("Error: " .. tostring(err) .. "\n")
+    end
+    return ok
+end
+
+local function run_server(host, port, storage_dir, serve)
+    local context = {
+        storage = Storage.new(storage_dir),
+        clips = ClipboardStore.new(),
+        lan_ip = get_local_lan_ip(),
+    }
+    if serve then
+        return run_external_server(serve, host, port, context)
+    end
 
     local listen_sock = is_windows and ws2.socket(AF_INET, SOCK_STREAM, 0)
         or C.socket(AF_INET, SOCK_STREAM, 0)
@@ -1434,17 +1717,7 @@ local function run_server(host, port, storage_dir)
         return false
     end
 
-    -- Startup banner
-    print("╔═══════════════════════════════════════════════════════════════════════════╗")
-    print("║                   LAN Drop & Cross-Device Clipboard                       ║")
-    print("╠═══════════════════════════════════════════════════════════════════════════╣")
-    print(string.format("║  • Local:      http://127.0.0.1:%-43d║", port))
-    print(string.format("║  • LAN WiFi:   http://%s:%-37d║", lan_ip, port))
-    print(string.format("║  • Shared Dir: %-58s║", storage.dir))
-    print("║                                                                           ║")
-    print("║  Open the link on your phone, laptop, or tablet to start sharing!         ║")
-    print("╚═══════════════════════════════════════════════════════════════════════════╝")
-    io.stdout:flush()
+    print_startup_banner(context, port)
 
     local buf_size = 65536
     local buf = ffi.new("char[?]", buf_size)
@@ -1601,85 +1874,36 @@ local function run_server(host, port, storage_dir)
                 send_all(client_sock, "HTTP/1.1 100 Continue\r\n\r\n")
             end
 
-            -- Handle file uploads via streaming write directly to disk
-            if url_path == "/api/upload" and method == "POST" then
-                local name = query_str:match("name=([^&]+)")
-                if name then
-                    name = name:gsub("%%(%x%x)", function(hex)
-                        return string.char(tonumber(hex, 16))
-                    end)
+            local request = {
+                method = method,
+                target = path,
+                length = content_length,
+            }
+            state.request = request
+            local function read_body()
+                if #body_so_far > 0 then
+                    local first_chunk = body_so_far
+                    body_so_far = ""
+                    return first_chunk
                 end
-                if not name or #name == 0 then
-                    name = "upload_" .. os.time() .. ".bin"
+                if needed <= 0 then
+                    return nil
                 end
-                local stream, s_err = storage:save_file_stream(name)
-                if not stream then
-                    local status = sanitize_filename(name) and 500 or 400
-                    send_response(
-                        client_sock, status, "application/json",
-                        json.encode(
-                            { ok = false, error = s_err or "Save failed" }
-                        )
-                    )
-                else
-                    state.stream = stream
-                    if #body_so_far > 0 and not stream:write(body_so_far) then
-                        send_response(
-                            client_sock, 500, "application/json",
-                            json.encode({ ok = false, error = "Write failed" })
-                        )
-                        return
-                    end
-                    while needed > 0 do
-                        local to_read = math.min(needed, buf_size)
-                        local n = socket_io(client_sock, buf, to_read, false)
-                        if not n or n <= 0 then break end
-                        if not stream:write(ffi.string(buf, n)) then
-                            send_response(
-                                client_sock, 500, "application/json",
-                                json.encode(
-                                    { ok = false, error = "Write failed" }
-                                )
-                            )
-                            return
-                        end
-                        needed = needed - n
-                    end
-                    if needed <= 0 then
-                        local ok_fin, res_name = stream:finish()
-                        state.stream = nil
-                        if ok_fin then
-                            send_response(
-                                client_sock, 200, "application/json",
-                                json.encode({ ok = true, file = res_name })
-                            )
-                        else
-                            send_response(
-                                client_sock, 500, "application/json",
-                                json.encode(
-                                    { ok = false, error = "Save failed" }
-                                )
-                            )
-                        end
-                    else
-                        stream:abort()
-                        send_response(
-                            client_sock, 400, "application/json",
-                            json.encode(
-                                { ok = false, error = "Incomplete upload" }
-                            )
-                        )
-                    end
+                local to_read = math.min(needed, buf_size)
+                local n = socket_io(client_sock, buf, to_read, false)
+                if not n or n <= 0 then
+                    return nil
                 end
+                needed = needed - n
+                return ffi.string(buf, n)
+            end
+
+            if is_upload(request) then
+                request.read = read_body
             else
-                -- For non-streaming endpoints, buffer body chunks
-                local chunks = { body_so_far }
-                while needed > 0 do
-                    local to_read = math.min(needed, buf_size)
-                    local n = socket_io(client_sock, buf, to_read, false)
-                    if not n or n <= 0 then break end
-                    table.insert(chunks, ffi.string(buf, n))
-                    needed = needed - n
+                local chunks = {}
+                for chunk in read_body do
+                    table.insert(chunks, chunk)
                 end
                 if needed > 0 then
                     send_response(
@@ -1688,154 +1912,15 @@ local function run_server(host, port, storage_dir)
                     )
                     return
                 end
-                local full_body = table.concat(chunks)
+                request.body = table.concat(chunks)
+            end
 
-                -- Route handling
-                if url_path == "/" or url_path == "/index.html" then
-                    send_response(
-                        client_sock, 200,
-                        "text/html; charset=utf-8",
-                        get_index_html(lan_ip, port)
-                    )
-                elseif url_path == "/api/status" then
-                    local files, total_bytes, total_fmt = storage:list_files()
-                    local disk = storage:disk_usage()
-                    local resp = {
-                        lan_ip = lan_ip,
-                        port = port,
-                        dir = storage.dir,
-                        files_count = #files,
-                        shared_size = total_bytes,
-                        shared_size_fmt = total_fmt,
-                        disk_free = disk.disk_free,
-                        disk_free_fmt = disk.disk_free_fmt,
-                        disk_total = disk.disk_total,
-                        disk_total_fmt = disk.disk_total_fmt,
-                        disk_used_percent = disk.disk_used_percent,
-                        version = LANDROP_VERSION,
-                    }
-                    send_response(
-                        client_sock, 200, "application/json", json.encode(resp)
-                    )
-                elseif url_path == "/api/files" then
-                    local files = storage:list_files()
-                    send_response(
-                        client_sock, 200, "application/json", json.encode(files)
-                    )
-                elseif url_path:find("^/download/") then
-                    local req_file = url_path:sub(11)
-                    req_file = req_file:gsub("%%(%x%x)", function(hex)
-                        return string.char(tonumber(hex, 16))
-                    end)
-                    local content, safe_name = storage:read_file(req_file)
-                    if content then
-                        local headers = {
-                            ["Content-Disposition"] = 'attachment; filename="'
-                                .. safe_name:gsub('["\\]', '_') .. '"'
-                        }
-                        send_response(
-                            client_sock, 200, get_mime_type(safe_name), content,
-                            headers
-                        )
-                    else
-                        send_response(
-                            client_sock, 404, "application/json",
-                            json.encode(
-                                { ok = false, error = "File not found" }
-                            )
-                        )
-                    end
-                elseif url_path:find("^/view/") then
-                    local req_file = url_path:sub(7)
-                    req_file = req_file:gsub("%%(%x%x)", function(hex)
-                        return string.char(tonumber(hex, 16))
-                    end)
-                    local content, safe_name = storage:read_file(req_file)
-                    if content then
-                        send_response(
-                            client_sock, 200, get_mime_type(safe_name), content,
-                            {
-                            ["Content-Security-Policy"] = "sandbox",
-                            ["X-Content-Type-Options"] = "nosniff",
-                        })
-                    else
-                        send_response(
-                            client_sock, 404, "application/json",
-                            json.encode(
-                                { ok = false, error = "File not found" }
-                            )
-                        )
-                    end
-                elseif url_path == "/api/delete" and method == "POST" then
-                    local name = query_str:match("name=([^&]+)")
-                    if name then
-                        name = name:gsub("%%(%x%x)", function(hex)
-                            return string.char(tonumber(hex, 16))
-                        end)
-                    end
-                    if name and storage:delete_file(name) then
-                        send_response(
-                            client_sock, 200, "application/json",
-                            json.encode({ ok = true })
-                        )
-                    else
-                        send_response(
-                            client_sock, 400, "application/json",
-                            json.encode(
-                                { ok = false, error = "Could not delete file" }
-                            )
-                        )
-                    end
-                elseif url_path == "/api/clipboard" then
-                    if method == "GET" then
-                        send_response(
-                            client_sock, 200, "application/json",
-                            json.encode(clips:get_data())
-                        )
-                    elseif method == "POST" then
-                        local ok_json, payload = pcall(json.decode, full_body)
-                        if not ok_json
-                            or type(payload) ~= "table"
-                            or type(payload.text) ~= "string" then
-                            send_response(
-                                client_sock, 400, "application/json",
-                                json.encode(
-                                    {
-                                        ok = false,
-                                        error = "Expected JSON with string text"
-                                    }
-                                )
-                            )
-                            return
-                        end
-                        local ok, item = clips:set_text(payload.text)
-                        if ok then
-                            send_response(
-                                client_sock, 200, "application/json",
-                                json.encode({ ok = true, item = item })
-                            )
-                        else
-                            send_response(
-                                client_sock, 400, "application/json",
-                                json.encode(
-                                    { ok = false, error = "Empty text" }
-                                )
-                            )
-                        end
-                    end
-                elseif url_path == "/api/clipboard/clear"
-                    and method == "POST" then
-                    clips:clear()
-                    send_response(
-                        client_sock, 200, "application/json",
-                        json.encode({ ok = true })
-                    )
-                else
-                    send_response(
-                        client_sock, 404, "application/json",
-                        json.encode({ error = "Not Found" })
-                    )
-                end
+            local body, status_code, content_type, extra_headers =
+                handle_request(context, request, port)
+            if body then
+                send_response(
+                    client_sock, status_code, content_type, body, extra_headers
+                )
             end
         end
     end
@@ -1876,7 +1961,9 @@ local function run_server(host, port, storage_dir)
                 state.event = event
             end
             if done then
-                if state.stream then state.stream:abort() end
+                if state.request then
+                    release_upload(state.request)
+                end
                 close_socket(state.sock)
                 table.remove(clients, i)
             end
@@ -1956,13 +2043,18 @@ local function parse_args(argv)
     return opts
 end
 
-if pcall(debug.getlocal, 4, 1) then
-    return M
-else
-    local opts = parse_args(arg)
+-- `serve` optionally replaces the FFI server; see run_external_server.
+function M.main(args, serve)
+    local opts = parse_args(args)
     if opts.test then
         print("Run test suite: luajit test_landrop_web.lua")
         os.exit(0)
     end
-    run_server(opts.host, opts.port, opts.dir)
+    return run_server(opts.host, opts.port, opts.dir, serve)
+end
+
+if pcall(debug.getlocal, 4, 1) then
+    return M
+else
+    M.main(arg)
 end

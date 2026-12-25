@@ -1706,6 +1706,158 @@ end
 --------------------------------------------------------------------------------
 -- 5. Embedded Web Server Loop
 --------------------------------------------------------------------------------
+local STATUS_LINES = {
+    [200] = "200 OK",
+    [204] = "204 No Content",
+    [403] = "403 Forbidden",
+    [404] = "404 Not Found",
+}
+
+local CORS_HEADERS = {
+    ["Access-Control-Allow-Origin"] = "*",
+    ["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS",
+    ["Access-Control-Allow-Headers"] = "Content-Type",
+}
+
+-- Returns the route handler shared by the FFI server below and luvit_web.lua.
+-- handler(request) takes { method, target } and returns the response body,
+-- status code, content type, and extra headers.
+local function create_request_handler(db, db_path, root_dir)
+    local stats = db:get_stats()
+
+    return function(request)
+        local path, query = request.target:match("^([^?]+)%??(.*)$")
+        local req = {
+            method = request.method,
+            path = path or "/",
+            params = parse_query_params(query),
+        }
+        local status_code = 200
+        local content_type = "application/json"
+        local resp_body = ""
+
+        if req.method == "OPTIONS" then
+            status_code = 204
+            resp_body = ""
+        elseif req.path == "/" or req.path == "/index.html" then
+            status_code = 200
+            content_type = "text/html; charset=utf-8"
+            resp_body = render_web_app({
+                total_files = stats.total_files,
+                total_size = format_bytes(stats.total_size),
+                db_path = db_path
+            })
+        elseif req.path == "/api/search" then
+            local data = handle_search_api(db, req.params)
+            resp_body = json.encode(data)
+        elseif req.path == "/api/file" then
+            local code, data = handle_file_api(req.params)
+            status_code = code
+            resp_body = json.encode(data)
+        elseif req.path == "/api/stats" then
+            local data = handle_stats_api(db)
+            resp_body = json.encode(data)
+        elseif req.path == "/api/reindex"
+            and req.method == "POST" then
+            local data = handle_reindex_api(db, root_dir)
+            stats = db:get_stats() -- refresh stats
+            resp_body = json.encode(data)
+        elseif req.path == "/api/ping" then
+            resp_body = json.encode(
+                {
+                    status = "ok",
+                    version = CODEFIND_WEB_VERSION,
+                    time = os.time()
+                }
+            )
+        else
+            status_code = 404
+            resp_body = json.encode(
+                { status = "error", message = "Not Found" }
+            )
+        end
+        return resp_body, status_code, content_type, CORS_HEADERS
+    end
+end
+
+local function log_request(client_ip, request, status_code, body_length)
+    print(
+        string.format(
+            "[%s] %-15s %-4s %-32s -> %s (%d B)",
+            os.date("%H:%M:%S"),
+            client_ip,
+            request.method,
+            request.target:sub(1, 32),
+            STATUS_LINES[status_code] or status_code,
+            body_length
+        )
+    )
+    io.stdout:flush()
+end
+
+local function print_startup_banner(db, db_path, port)
+    local primary_ip = get_primary_ip()
+    local stats = db:get_stats()
+
+    print("================================================================================")
+    print(
+        "  \27[1;36mCodeFind Web v" .. CODEFIND_WEB_VERSION
+            .. " — High-Performance Local Code Search Web UI\27[0m"
+    )
+    print("  \27[90mPowered by LuaJIT FFI & SQLite FTS5 (Zero External Dependencies)\27[0m")
+    print("================================================================================")
+    print(
+        string.format(
+            "  \27[1mDatabase:\27[0m        %s (%d files, %s indexed)",
+            db_path, stats.total_files,
+            format_bytes(stats.total_size)
+        )
+    )
+    print(
+        string.format(
+            "  \27[1;32mLocal Access:\27[0m    http://127.0.0.1:%d/", port
+        )
+    )
+    if primary_ip ~= "127.0.0.1" then
+        print(
+            string.format(
+                "  \27[1;33mLAN Access:\27[0m      http://%s:%d/ \27[90m(Accessible from any computer)\27[0m",
+                primary_ip, port
+            )
+        )
+    end
+    print(
+        string.format(
+            "  \27[1mAPI Endpoint:\27[0m    http://127.0.0.1:%d/api/search?q=...",
+            port
+        )
+    )
+    print("")
+    print("  \27[90mPress [Ctrl+C] to stop web server\27[0m")
+    print("--------------------------------------------------------------------------------")
+    io.stdout:flush()
+end
+
+-- Runs the routes on a caller-supplied server (luvit_web.lua passes one).
+local function run_external_server(options, db, db_path, handle_request)
+    local ok, err = pcall(
+        options.serve,
+        options.port or 8101,
+        handle_request,
+        function(actual_port)
+            print_startup_banner(db, db_path, actual_port)
+        end,
+        options.host or "0.0.0.0",
+        nil,
+        { max_body = 65536, on_response = log_request }
+    )
+    db:close()
+    if not ok then
+        io.stderr:write("Error: " .. tostring(err) .. "\n")
+    end
+    return ok
+end
+
 local function run_server(options)
     options = options or {}
     local port = options.port or 8101
@@ -1719,6 +1871,11 @@ local function run_server(options)
     if not db then
         io.stderr:write("Error: Could not open database " .. db_path .. "\n")
         return false
+    end
+
+    local handle_request = create_request_handler(db, db_path, root_dir)
+    if options.serve then
+        return run_external_server(options, db, db_path, handle_request)
     end
 
     local server_sock = is_windows and ws2.socket(2, 1, 6)
@@ -1804,46 +1961,7 @@ local function run_server(options)
         return false
     end
 
-    local primary_ip = get_primary_ip()
-    local stats = db:get_stats()
-
-    print("================================================================================")
-    print(
-        "  \27[1;36mCodeFind Web v" .. CODEFIND_WEB_VERSION
-            .. " — High-Performance Local Code Search Web UI\27[0m"
-    )
-    print("  \27[90mPowered by LuaJIT FFI & SQLite FTS5 (Zero External Dependencies)\27[0m")
-    print("================================================================================")
-    print(
-        string.format(
-            "  \27[1mDatabase:\27[0m        %s (%d files, %s indexed)",
-            db_path, stats.total_files,
-            format_bytes(stats.total_size)
-        )
-    )
-    print(
-        string.format(
-            "  \27[1;32mLocal Access:\27[0m    http://127.0.0.1:%d/", port
-        )
-    )
-    if primary_ip ~= "127.0.0.1" then
-        print(
-            string.format(
-                "  \27[1;33mLAN Access:\27[0m      http://%s:%d/ \27[90m(Accessible from any computer)\27[0m",
-                primary_ip, port
-            )
-        )
-    end
-    print(
-        string.format(
-            "  \27[1mAPI Endpoint:\27[0m    http://127.0.0.1:%d/api/search?q=...",
-            port
-        )
-    )
-    print("")
-    print("  \27[90mPress [Ctrl+C] to stop web server\27[0m")
-    print("--------------------------------------------------------------------------------")
-    io.stdout:flush()
+    print_startup_banner(db, db_path, port)
 
     local client_buffer = ffi.new("char[4096]")
     local client_addr = ffi.new("struct sockaddr_in")
@@ -1882,55 +2000,11 @@ local function run_server(options)
                 if raw_req then
                     local req = parse_http_request(raw_req)
                     if req then
-                        local status_code = "200 OK"
-                        local content_type = "application/json"
-                        local resp_body = ""
-
-                        if req.method == "OPTIONS" then
-                            status_code = "204 No Content"
-                            resp_body = ""
-                        elseif req.path == "/" or req.path == "/index.html" then
-                            status_code = "200 OK"
-                            content_type = "text/html; charset=utf-8"
-                            resp_body = render_web_app({
-                                total_files = stats.total_files,
-                                total_size = format_bytes(stats.total_size),
-                                db_path = db_path
+                        local resp_body, status_code, content_type =
+                            handle_request({
+                                method = req.method,
+                                target = req.uri,
                             })
-                        elseif req.path == "/api/search" then
-                            local data = handle_search_api(db, req.params)
-                            resp_body = json.encode(data)
-                        elseif req.path == "/api/file" then
-                            local code, data = handle_file_api(req.params)
-                            status_code = (code == 200) and "200 OK"
-                                or (
-                                    code == 403 and "403 Forbidden"
-                                        or "404 Not Found"
-                                )
-                            resp_body = json.encode(data)
-                        elseif req.path == "/api/stats" then
-                            local data = handle_stats_api(db)
-                            resp_body = json.encode(data)
-                        elseif req.path == "/api/reindex"
-                            and req.method == "POST" then
-                            local data = handle_reindex_api(db, root_dir)
-                            stats = db:get_stats() -- refresh stats
-                            resp_body = json.encode(data)
-                        elseif req.path == "/api/ping" then
-                            resp_body = json.encode(
-                                {
-                                    status = "ok",
-                                    version = CODEFIND_WEB_VERSION,
-                                    time = os.time()
-                                }
-                            )
-                        else
-                            status_code = "404 Not Found"
-                            resp_body = json.encode(
-                                { status = "error", message = "Not Found" }
-                            )
-                        end
-
                         local header = string.format(
                             "HTTP/1.1 %s\r\n" ..
                             "Content-Type: %s\r\n" ..
@@ -1940,7 +2014,8 @@ local function run_server(options)
                                 ..
                             "Access-Control-Allow-Headers: Content-Type\r\n" ..
                             "Connection: close\r\n\r\n",
-                            status_code, content_type, #resp_body
+                            STATUS_LINES[status_code], content_type,
+                            #resp_body
                         )
 
                         local full_resp = header .. resp_body
@@ -1952,11 +2027,12 @@ local function run_server(options)
                             pcall(function() ffi.C.shutdown(client_sock, 1) end)
                         end
 
-                        print(
-                            string.format("[%s] %-15s %-4s %-32s -> %s (%d B)",
-                            os.date("%H:%M:%S"), client_ip, req.method,
-                            req.uri:sub(1, 32), status_code, #resp_body))
-                        io.stdout:flush()
+                        log_request(
+                            client_ip,
+                            { method = req.method, target = req.uri },
+                            status_code,
+                            #resp_body
+                        )
                     end
                 end
                 close_socket(client_sock)
@@ -2002,7 +2078,8 @@ Examples:
 ]])
 end
 
-local function main(args)
+-- `serve` optionally replaces the FFI server; see run_external_server.
+local function main(args, serve)
     local port = 8101
     local host = "0.0.0.0"
     local db_path = ".codefind.db"
@@ -2033,7 +2110,8 @@ local function main(args)
         i = i + 1
     end
 
-    run_server({
+    return run_server({
+        serve = serve,
         port = port,
         host = host,
         db_path = db_path,
@@ -2045,6 +2123,7 @@ end
 -- Export module or run main
 if pcall(debug.getlocal, 4, 1) then
     return {
+        main = main,
         run_server = run_server,
         handle_search_api = handle_search_api,
         handle_file_api = handle_file_api,

@@ -3023,9 +3023,371 @@ local function read_http_request(sock, buffer)
     end
 end
 
-local function run_web_server(port, options)
-    port = port or 8106
-    options = options or {}
+local STATUS_LINES = {
+    [200] = "200 OK",
+    [202] = "202 Accepted",
+    [400] = "400 Bad Request",
+    [404] = "404 Not Found",
+    [409] = "409 Conflict",
+    [500] = "500 Internal Server Error",
+}
+
+local CORS_HEADERS = {
+    ["Access-Control-Allow-Origin"] = "*",
+    ["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS",
+}
+
+-- Routes shared by the FFI server below and luvit_web.lua. `server` holds the
+-- scan and probe jobs; `request` is { method, target, body }. Returns the
+-- response body, status code, content type, and extra headers.
+local function handle_dashboard_request(server, request)
+    local method, raw_uri = request.method, request.target
+    -- Some routes accept their fields in either the query or the body.
+    local req = raw_uri .. "\r\n\r\n" .. request.body
+    local path = raw_uri:match("^([^%?]+)") or raw_uri
+
+    local resp_body = ""
+    local content_type = "text/html; charset=utf-8"
+    local status_code = 200
+
+    if path == "/" then
+        resp_body = DASHBOARD_HTML
+        content_type = "text/html; charset=utf-8"
+    elseif path == "/api/events" and method == "GET" then
+        resp_body = to_json(
+            {status = "ok", events = INVENTORY.events}
+        )
+        content_type = "application/json"
+    elseif path == "/api/device/meta" and method == "POST" then
+        local body = req:match("\r\n\r\n(.*)") or ""
+        local decoded, data = pcall(json.decode, body)
+        local device, err, reason
+        if decoded and type(data) == "table" then
+            device, err, reason = INVENTORY:update_metadata(
+                data.id, data.trusted, data.tags
+            )
+        else err, reason = "Invalid JSON request", "invalid" end
+        if device then
+            resp_body = to_json(
+                {status = "ok", device = device}
+            )
+        else
+            status_code = reason == "missing"
+                and 404
+                or
+                (
+                    reason == "storage"
+                        and 500
+                        or 400
+                )
+            resp_body = to_json(
+                {status = "error", message = err}
+            )
+        end
+        content_type = "application/json"
+    elseif path == "/api/devices" then
+        resp_body = to_json({
+            status = "ok",
+            subnet = STATE.subnet,
+            scanned_at = STATE.last_scanned > 0
+                and os.date("%H:%M:%S", STATE.last_scanned)
+                or "Not yet",
+            devices = STATE.devices,
+            scan = server.jobs.status
+        })
+        content_type = "application/json"
+    elseif path == "/api/scan/cancel" and method == "POST" then
+        server.last_auto_rescan = os.time()
+        local cancelled, cancel_error = server.jobs:cancel()
+        if cancelled == nil then
+            status_code = 500
+            resp_body = to_json(
+                {
+                    status = "error",
+                    message = cancel_error,
+                    scan = server.jobs.status
+                }
+            )
+        else
+            resp_body = to_json(
+                {status = "ok", scan = server.jobs.status}
+            )
+        end
+        content_type = "application/json"
+    elseif path == "/api/scan"
+        and (method == "POST" or method == "GET") then
+        local started = true
+        if method == "POST" then
+            server.last_auto_rescan = os.time()
+            started = server.jobs:start()
+        end
+        if started == nil then
+            status_code = 500
+        elseif method == "POST" then
+            status_code = 202
+        end
+        resp_body = to_json({
+            status = started == nil and "error" or "ok",
+            scan = server.jobs.status
+        })
+        content_type = "application/json"
+    elseif path:match("^/api/ping") then
+        local target_ip = req:match("ip=([%d%.]+)")
+        local is_alive, rtt = false, 0
+        if target_ip then
+            is_alive, rtt = ping_host(target_ip, 25)
+        end
+        resp_body = to_json(
+            {
+                status = "ok",
+                ip = target_ip,
+                alive = is_alive,
+                rtt = rtt
+            }
+        )
+        content_type = "application/json"
+    elseif path == "/api/probe/status" and method == "GET" then
+        resp_body = to_json(
+            {status = "ok", probe = server.probes.status}
+        )
+        content_type = "application/json"
+    elseif path == "/api/probe/cancel" and method == "POST" then
+        local stopped, err = server.probes:cancel()
+        if stopped == nil then
+            status_code = 500
+        end
+        resp_body = to_json(
+            {
+                status = stopped == nil and "error" or "ok",
+                message = err,
+                probe = server.probes.status
+            }
+        )
+        content_type = "application/json"
+    elseif path == "/api/probe" then
+        local target_ip = raw_uri:match("[?&]ip=([^&]*)")
+        if not target_ip
+            or not target_ip:match("^%d+%.%d+%.%d+%.%d+$") then
+            target_ip = nil
+        else
+            for octet in target_ip:gmatch("%d+") do
+                if tonumber(octet) > 255 then
+                    target_ip = nil; break
+                end
+            end
+        end
+        local custom_ports_str = raw_uri:match(
+            "[?&]ports=([^&]*)"
+        )
+        if custom_ports_str then
+            custom_ports_str = custom_ports_str:gsub("+", " ")
+                :gsub("%%(%x%x)", function(hex)
+                    return string.char(tonumber(hex, 16))
+                end)
+        end
+        local port_list, parse_error
+        if custom_ports_str ~= nil then
+            port_list, parse_error = port_module.parse(
+                custom_ports_str
+            )
+        else port_list = KNOWN_PORTS end
+        local probed_ports, updated_device = {}, nil
+        if not port_list or not target_ip then
+            status_code = 400
+            resp_body = to_json(
+                {
+                    status = "error",
+                    message = parse_error
+                        or "A valid IPv4 address is required"
+                }
+            )
+        elseif #port_list > 64 then
+            if server.probes.status.state == "running"
+                or server.probes.status.state == "cancelling" then
+                status_code = 409
+                resp_body = to_json(
+                    {
+                        status = "error",
+                        message =
+                            "A port probe is already running",
+                        probe = server.probes.status
+                    }
+                )
+            else
+                local device_id
+                for _, device in ipairs(STATE.devices) do
+                    if device.ip == target_ip
+                        and (
+                            device.status == "online"
+                                or device.status == "offline"
+                        ) then
+                        device_id =
+                            inventory_module.identity(device)
+                        break
+                    end
+                end
+                local started = server.probes:start(
+                    {
+                        kind = "ports",
+                        ip = target_ip,
+                        device_id = device_id,
+                        ports = port_list,
+                        subnet = STATE.subnet
+                    }
+                )
+                status_code = started and 202
+                    or 500
+                resp_body = to_json(
+                    {
+                        status = started and "ok" or "error",
+                        message = server.probes.status.error,
+                        probe = server.probes.status
+                    }
+                )
+            end
+        else
+            for _, kp in ipairs(port_list) do
+                if check_tcp_port(target_ip, kp.port, 25) then
+                    local service_name = kp.name
+                    for _, standard in ipairs(KNOWN_PORTS) do
+                        if standard.port == kp.port then
+                            service_name = standard.name; break
+                        end
+                    end
+                    table.insert(
+                        probed_ports,
+                        { port = kp.port, name = service_name }
+                    )
+                end
+            end
+            -- Update device in memory STATE
+            for _, d in ipairs(STATE.devices) do
+                if d.ip == target_ip
+                    and (
+                        d.status == "online"
+                            or d.status == "offline"
+                    ) then
+                    INVENTORY:update_ports(
+                        d, probed_ports, port_list, os.time()
+                    )
+                    updated_device = d
+                    -- Re-profile hardware banner if port 22 or
+                    -- 80 discovered
+                    if not d.hardware
+                        or not d.hardware.banner then
+                        for _, p in ipairs(d.ports) do
+                            if p.port == 22 then
+                                local banner =
+                                    grab_ssh_banner(target_ip)
+                                if banner then
+                                    d.hardware = d.hardware
+                                        or {}
+                                    d.hardware.banner = banner
+                                end
+                            end
+                        end
+                    end
+                    break
+                end
+            end
+            local saved, save_error = save_inventory()
+            if not saved then
+                status_code = 500
+            end
+            resp_body = to_json(
+                {
+                    status = saved and "ok" or "error",
+                    message = save_error,
+                    ip = target_ip,
+                ports = probed_ports, device = updated_device,
+                custom = (custom_ports_str ~= nil) })
+        end
+        content_type = "application/json"
+    elseif path == "/api/rename" and method == "POST" then
+        local target_ip = req:match(
+            '["\']?ip["\']?%s*[:=]%s*["\']?([%d%.]+)["\']?'
+        )
+        local new_name = req:match(
+            '["\']?name["\']?%s*[:=]%s*["\']([^"\']+)["\']'
+        )
+            or req:match('name=([^&%s\r\n]+)')
+        if target_ip and new_name then
+            CUSTOM_NAMES[target_ip] = new_name
+            HOSTNAME_CACHE[target_ip] = new_name
+            save_custom_names()
+            for _, d in ipairs(STATE.devices) do
+                if d.ip == target_ip
+                    and (
+                        d.status == "online"
+                            or d.status == "offline"
+                    ) then
+                    d.hostname = new_name
+                    d.is_custom = true
+                end
+            end
+            save_inventory()
+            resp_body = to_json(
+                {
+                    status = "ok",
+                    ip = target_ip,
+                    name = new_name
+                }
+            )
+        else
+            resp_body = to_json(
+                {
+                    status = "error",
+                    message = "Missing ip or name"
+                }
+            )
+        end
+        content_type = "application/json"
+    elseif path == "/api/stats" then
+        local counts = {
+            total = #STATE.devices,
+            windows = 0,
+            linux = 0,
+            phone = 0,
+            camera = 0,
+            router = 0,
+            iot = 0
+        }
+        for _, d in ipairs(STATE.devices) do
+            if counts[d.category] then
+                counts[d.category] = counts[d.category] + 1
+            end
+        end
+        resp_body = to_json({
+            status = "ok",
+            counts = counts,
+            subnet = STATE.subnet
+        })
+        content_type = "application/json"
+    else
+        status_code = 404
+        resp_body = "<h1>404 Not Found</h1>"
+    end
+
+    return resp_body, status_code, content_type, CORS_HEADERS
+end
+
+local function log_request(client_ip, request, status_code, body_length)
+    print(
+        string.format(
+            "[%s] %-15s %-4s %-28s -> %s (%d B)",
+            os.date("%H:%M:%S"),
+            client_ip,
+            request.method,
+            request.target:sub(1, 28),
+            STATUS_LINES[status_code] or status_code,
+            body_length
+        )
+    )
+    io.stdout:flush()
+end
+
+-- Creates the background scan and port-probe jobs behind the dashboard API.
+local function create_dashboard_server(options)
     local jobs = scan_job_module.new({
         command = options.worker_command
             or {scan_job_module.executable(), SCRIPT_PATH, "--scan-worker"},
@@ -3059,6 +3421,129 @@ local function run_web_server(port, options)
             probes.status.ports = result.ports
         end
     })
+    return {
+        jobs = jobs,
+        probes = probes,
+        last_auto_rescan = os.time(),
+        last_reported_job = 0,
+    }
+end
+
+local function print_startup_banner(port)
+    print(
+        string.format("\n==================================================================")
+    )
+    print(string.format("  🌐 LAN Radar Dashboard Web Server Running"))
+    print(
+        string.format("  ------------------------------------------------------------------")
+    )
+    print(string.format("  Local URL:    http://localhost:%d/", port))
+    local local_ip = get_local_ip()
+    if local_ip then
+        print(
+            string.format(
+                "  Network URL:  http://%s:%d/  (from phone / other PCs)",
+                local_ip, port
+            )
+        )
+    end
+    print(
+        string.format("  REST API:     http://localhost:%d/api/devices", port)
+    )
+    print(string.format("  Subnet:       %s", STATE.subnet))
+    print(string.format("  Ready for incoming connections..."))
+    print(
+        string.format("==================================================================\n")
+    )
+    io.stdout:flush()
+end
+
+local function start_scan(server)
+    server.jobs:start()
+    STATE.scanning = server.jobs.status.state == "running"
+end
+
+local function report_finished_scan(server, job)
+    local finished = job.state == "completed"
+        or job.state == "cancelled"
+        or job.state == "failed"
+    if job.id == server.last_reported_job or not finished then
+        return
+    end
+
+    server.last_reported_job = job.id
+    print(
+        string.format(
+            "[%s] [Scan %d] %s: %d known devices%s",
+            os.date("%H:%M:%S"),
+            job.id,
+            job.state,
+            #STATE.devices,
+            job.error and (" — " .. job.error) or ""
+        )
+    )
+    io.stdout:flush()
+end
+
+-- Collects finished background jobs and starts the periodic rescan. Both
+-- servers call this many times per second.
+local function update_background_jobs(server)
+    local job = server.jobs:poll()
+    server.probes:poll()
+    STATE.scanning = job.state == "running" or job.state == "cancelling"
+    report_finished_scan(server, job)
+
+    if STATE.scanning or os.time() - server.last_auto_rescan <= 60 then
+        return
+    end
+
+    server.last_auto_rescan = os.time()
+    server.jobs:start()
+    print(
+        string.format(
+            "[%s] [Auto-Rescan] Background scan started",
+            os.date("%H:%M:%S")
+        )
+    )
+    io.stdout:flush()
+end
+
+-- Runs the routes on a caller-supplied server (luvit_web.lua passes one).
+local function run_external_server(options, port, server)
+    local ok, err = pcall(
+        options.serve,
+        port,
+        function(request)
+            return handle_dashboard_request(server, request)
+        end,
+        function(actual_port)
+            print_startup_banner(actual_port)
+            start_scan(server)
+        end,
+        options.host or "0.0.0.0",
+        nil,
+        {
+            max_body = 8192,
+            on_response = log_request,
+            on_tick = function()
+                update_background_jobs(server)
+            end,
+        }
+    )
+    if not ok then
+        io.stderr:write("Error: " .. tostring(err) .. "\n")
+    end
+    return ok
+end
+
+local function run_web_server(port, options)
+    port = port or 8106
+    options = options or {}
+    local server = create_dashboard_server(options)
+    if options.serve then
+        return run_external_server(options, port, server)
+    end
+
     local server_sock = is_windows and ws2.socket(2, 1, 6)
         or ffi.C.socket(2, 1, 6)
     if server_sock == -1 or server_sock == ffi.cast("SOCKET", -1) then
@@ -3108,38 +3593,9 @@ local function run_web_server(port, options)
         ffi.C.fcntl(server_sock, 4, 0x800) -- F_SETFL, O_NONBLOCK
     end
 
-    print(
-        string.format("\n==================================================================")
-    )
-    print(string.format("  🌐 LAN Radar Dashboard Web Server Running"))
-    print(
-        string.format("  ------------------------------------------------------------------")
-    )
-    print(string.format("  Local URL:    http://localhost:%d/", port))
-    local local_ip = get_local_ip()
-    if local_ip then
-        print(
-            string.format(
-                "  Network URL:  http://%s:%d/  (from phone / other PCs)",
-                local_ip, port
-            )
-        )
-    end
-    print(
-        string.format("  REST API:     http://localhost:%d/api/devices", port)
-    )
-    print(string.format("  Subnet:       %s", STATE.subnet))
-    print(string.format("  Ready for incoming connections..."))
-    print(
-        string.format("==================================================================\n")
-    )
-    io.stdout:flush()
+    print_startup_banner(port)
+    start_scan(server)
 
-    jobs:start()
-    STATE.scanning = jobs.status.state == "running"
-
-    local last_auto_rescan = os.time()
-    local last_reported_job = 0
     local client_addr = ffi.new("struct sockaddr_in")
     local addrlen = ffi.new(
         is_windows and "int[1]" or "unsigned int[1]", ffi.sizeof(client_addr)
@@ -3147,24 +3603,7 @@ local function run_web_server(port, options)
     local recv_buf = ffi.new("char[4096]")
 
     while true do
-        local job = jobs:poll()
-        probes:poll()
-        STATE.scanning = job.state == "running" or job.state == "cancelling"
-        if job.id ~= last_reported_job
-            and (
-                job.state == "completed"
-                    or job.state == "cancelled"
-                    or job.state == "failed"
-            ) then
-            last_reported_job = job.id
-            print(
-                string.format(
-                    "[%s] [Scan %d] %s: %d known devices%s",
-                    os.date("%H:%M:%S"), job.id,
-                job.state, #STATE.devices,
-                job.error and (" — " .. job.error) or ""))
-            io.stdout:flush()
-        end
+        update_background_jobs(server)
         addrlen[0] = ffi.sizeof(client_addr)
         local client_sock
         if is_windows then
@@ -3198,331 +3637,13 @@ local function run_web_server(port, options)
                         end
                     end
                     local method, raw_uri = req:match("^(%a+)%s+([^%s]+)")
-                    method = method or "GET"
-                    raw_uri = raw_uri or "/"
-                    local path = raw_uri:match("^([^%?]+)") or raw_uri
-
-                    local resp_body = ""
-                    local content_type = "text/html; charset=utf-8"
-                    local status_code = "200 OK"
-
-                    if path == "/" then
-                        resp_body = DASHBOARD_HTML
-                        content_type = "text/html; charset=utf-8"
-                    elseif path == "/api/events" and method == "GET" then
-                        resp_body = to_json(
-                            {status = "ok", events = INVENTORY.events}
-                        )
-                        content_type = "application/json"
-                    elseif path == "/api/device/meta" and method == "POST" then
-                        local body = req:match("\r\n\r\n(.*)") or ""
-                        local decoded, data = pcall(json.decode, body)
-                        local device, err, reason
-                        if decoded and type(data) == "table" then
-                            device, err, reason = INVENTORY:update_metadata(
-                                data.id, data.trusted, data.tags
-                            )
-                        else err, reason = "Invalid JSON request", "invalid" end
-                        if device then
-                            resp_body = to_json(
-                                {status = "ok", device = device}
-                            )
-                        else
-                            status_code = reason == "missing"
-                                and "404 Not Found"
-                                or
-                                (
-                                    reason == "storage"
-                                        and "500 Internal Server Error"
-                                        or "400 Bad Request"
-                                )
-                            resp_body = to_json(
-                                {status = "error", message = err}
-                            )
-                        end
-                        content_type = "application/json"
-                    elseif path == "/api/devices" then
-                        resp_body = to_json({
-                            status = "ok",
-                            subnet = STATE.subnet,
-                            scanned_at = STATE.last_scanned > 0
-                                and os.date("%H:%M:%S", STATE.last_scanned)
-                                or "Not yet",
-                            devices = STATE.devices,
-                            scan = jobs.status
-                        })
-                        content_type = "application/json"
-                    elseif path == "/api/scan/cancel" and method == "POST" then
-                        last_auto_rescan = os.time()
-                        local cancelled, cancel_error = jobs:cancel()
-                        if cancelled == nil then
-                            status_code = "500 Internal Server Error"
-                            resp_body = to_json(
-                                {
-                                    status = "error",
-                                    message = cancel_error,
-                                    scan = jobs.status
-                                }
-                            )
-                        else
-                            resp_body = to_json(
-                                {status = "ok", scan = jobs.status}
-                            )
-                        end
-                        content_type = "application/json"
-                    elseif path == "/api/scan"
-                        and (method == "POST" or method == "GET") then
-                        local started = true
-                        if method == "POST" then
-                            last_auto_rescan = os.time()
-                            started = jobs:start()
-                        end
-                        if started == nil then
-                            status_code = "500 Internal Server Error"
-                        elseif method == "POST" then
-                            status_code = "202 Accepted"
-                        end
-                        resp_body = to_json({
-                            status = started == nil and "error" or "ok",
-                            scan = jobs.status
-                        })
-                        content_type = "application/json"
-                    elseif path:match("^/api/ping") then
-                        local target_ip = req:match("ip=([%d%.]+)")
-                        local is_alive, rtt = false, 0
-                        if target_ip then
-                            is_alive, rtt = ping_host(target_ip, 25)
-                        end
-                        resp_body = to_json(
-                            {
-                                status = "ok",
-                                ip = target_ip,
-                                alive = is_alive,
-                                rtt = rtt
-                            }
-                        )
-                        content_type = "application/json"
-                    elseif path == "/api/probe/status" and method == "GET" then
-                        resp_body = to_json(
-                            {status = "ok", probe = probes.status}
-                        )
-                        content_type = "application/json"
-                    elseif path == "/api/probe/cancel" and method == "POST" then
-                        local stopped, err = probes:cancel()
-                        if stopped == nil then
-                            status_code = "500 Internal Server Error"
-                        end
-                        resp_body = to_json(
-                            {
-                                status = stopped == nil and "error" or "ok",
-                                message = err,
-                                probe = probes.status
-                            }
-                        )
-                        content_type = "application/json"
-                    elseif path == "/api/probe" then
-                        local target_ip = raw_uri:match("[?&]ip=([^&]*)")
-                        if not target_ip
-                            or not target_ip:match("^%d+%.%d+%.%d+%.%d+$") then
-                            target_ip = nil
-                        else
-                            for octet in target_ip:gmatch("%d+") do
-                                if tonumber(octet) > 255 then
-                                    target_ip = nil; break
-                                end
-                            end
-                        end
-                        local custom_ports_str = raw_uri:match(
-                            "[?&]ports=([^&]*)"
-                        )
-                        if custom_ports_str then
-                            custom_ports_str = custom_ports_str:gsub("+", " ")
-                                :gsub("%%(%x%x)", function(hex)
-                                    return string.char(tonumber(hex, 16))
-                                end)
-                        end
-                        local port_list, parse_error
-                        if custom_ports_str ~= nil then
-                            port_list, parse_error = port_module.parse(
-                                custom_ports_str
-                            )
-                        else port_list = KNOWN_PORTS end
-                        local probed_ports, updated_device = {}, nil
-                        if not port_list or not target_ip then
-                            status_code = "400 Bad Request"
-                            resp_body = to_json(
-                                {
-                                    status = "error",
-                                    message = parse_error
-                                        or "A valid IPv4 address is required"
-                                }
-                            )
-                        elseif #port_list > 64 then
-                            if probes.status.state == "running"
-                                or probes.status.state == "cancelling" then
-                                status_code = "409 Conflict"
-                                resp_body = to_json(
-                                    {
-                                        status = "error",
-                                        message =
-                                            "A port probe is already running",
-                                        probe = probes.status
-                                    }
-                                )
-                            else
-                                local device_id
-                                for _, device in ipairs(STATE.devices) do
-                                    if device.ip == target_ip
-                                        and (
-                                            device.status == "online"
-                                                or device.status == "offline"
-                                        ) then
-                                        device_id =
-                                            inventory_module.identity(device)
-                                        break
-                                    end
-                                end
-                                local started = probes:start(
-                                    {
-                                        kind = "ports",
-                                        ip = target_ip,
-                                        device_id = device_id,
-                                        ports = port_list,
-                                        subnet = STATE.subnet
-                                    }
-                                )
-                                status_code = started and "202 Accepted"
-                                    or "500 Internal Server Error"
-                                resp_body = to_json(
-                                    {
-                                        status = started and "ok" or "error",
-                                        message = probes.status.error,
-                                        probe = probes.status
-                                    }
-                                )
-                            end
-                        else
-                            for _, kp in ipairs(port_list) do
-                                if check_tcp_port(target_ip, kp.port, 25) then
-                                    local service_name = kp.name
-                                    for _, standard in ipairs(KNOWN_PORTS) do
-                                        if standard.port == kp.port then
-                                            service_name = standard.name; break
-                                        end
-                                    end
-                                    table.insert(
-                                        probed_ports,
-                                        { port = kp.port, name = service_name }
-                                    )
-                                end
-                            end
-                            -- Update device in memory STATE
-                            for _, d in ipairs(STATE.devices) do
-                                if d.ip == target_ip
-                                    and (
-                                        d.status == "online"
-                                            or d.status == "offline"
-                                    ) then
-                                    INVENTORY:update_ports(
-                                        d, probed_ports, port_list, os.time()
-                                    )
-                                    updated_device = d
-                                    -- Re-profile hardware banner if port 22 or
-                                    -- 80 discovered
-                                    if not d.hardware
-                                        or not d.hardware.banner then
-                                        for _, p in ipairs(d.ports) do
-                                            if p.port == 22 then
-                                                local banner =
-                                                    grab_ssh_banner(target_ip)
-                                                if banner then
-                                                    d.hardware = d.hardware
-                                                        or {}
-                                                    d.hardware.banner = banner
-                                                end
-                                            end
-                                        end
-                                    end
-                                    break
-                                end
-                            end
-                            local saved, save_error = save_inventory()
-                            if not saved then
-                                status_code = "500 Internal Server Error"
-                            end
-                            resp_body = to_json(
-                                {
-                                    status = saved and "ok" or "error",
-                                    message = save_error,
-                                    ip = target_ip,
-                                ports = probed_ports, device = updated_device,
-                                custom = (custom_ports_str ~= nil) })
-                        end
-                        content_type = "application/json"
-                    elseif path == "/api/rename" and method == "POST" then
-                        local target_ip = req:match(
-                            '["\']?ip["\']?%s*[:=]%s*["\']?([%d%.]+)["\']?'
-                        )
-                        local new_name = req:match(
-                            '["\']?name["\']?%s*[:=]%s*["\']([^"\']+)["\']'
-                        )
-                            or req:match('name=([^&%s\r\n]+)')
-                        if target_ip and new_name then
-                            CUSTOM_NAMES[target_ip] = new_name
-                            HOSTNAME_CACHE[target_ip] = new_name
-                            save_custom_names()
-                            for _, d in ipairs(STATE.devices) do
-                                if d.ip == target_ip
-                                    and (
-                                        d.status == "online"
-                                            or d.status == "offline"
-                                    ) then
-                                    d.hostname = new_name
-                                    d.is_custom = true
-                                end
-                            end
-                            save_inventory()
-                            resp_body = to_json(
-                                {
-                                    status = "ok",
-                                    ip = target_ip,
-                                    name = new_name
-                                }
-                            )
-                        else
-                            resp_body = to_json(
-                                {
-                                    status = "error",
-                                    message = "Missing ip or name"
-                                }
-                            )
-                        end
-                        content_type = "application/json"
-                    elseif path == "/api/stats" then
-                        local counts = {
-                            total = #STATE.devices,
-                            windows = 0,
-                            linux = 0,
-                            phone = 0,
-                            camera = 0,
-                            router = 0,
-                            iot = 0
-                        }
-                        for _, d in ipairs(STATE.devices) do
-                            if counts[d.category] then
-                                counts[d.category] = counts[d.category] + 1
-                            end
-                        end
-                        resp_body = to_json({
-                            status = "ok",
-                            counts = counts,
-                            subnet = STATE.subnet
-                        })
-                        content_type = "application/json"
-                    else
-                        status_code = "404 Not Found"
-                        resp_body = "<h1>404 Not Found</h1>"
-                    end
+                    local request = {
+                        method = method or "GET",
+                        target = raw_uri or "/",
+                        body = req:match("\r\n\r\n(.*)") or "",
+                    }
+                    local resp_body, status_code, content_type =
+                        handle_dashboard_request(server, request)
 
                     local header = string.format(
                         "HTTP/1.1 %s\r\n" ..
@@ -3532,7 +3653,7 @@ local function run_web_server(port, options)
                         "Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
                             ..
                         "Connection: close\r\n\r\n",
-                        status_code, content_type, #resp_body
+                        STATUS_LINES[status_code], content_type, #resp_body
                     )
 
                     local full_resp = header .. resp_body
@@ -3543,27 +3664,12 @@ local function run_web_server(port, options)
                         ffi.C.send(client_sock, full_resp, #full_resp, 0)
                         pcall(function() ffi.C.shutdown(client_sock, 1) end)
                     end
-                    print(string.format("[%s] %-15s %-4s %-28s -> %s (%d B)",
-                        os.date("%H:%M:%S"), client_ip, method,
-                        raw_uri:sub(1, 28), status_code, #resp_body))
-                    io.stdout:flush()
+                    log_request(client_ip, request, status_code, #resp_body)
                 end
             end
             close_socket(client_sock)
         else
             ffi_sleep_ms(20)
-        end
-
-        if os.time() - last_auto_rescan > 60 and not STATE.scanning then
-            last_auto_rescan = os.time()
-            jobs:start()
-            print(
-                string.format(
-                    "[%s] [Auto-Rescan] Background scan started",
-                    os.date("%H:%M:%S")
-                )
-            )
-            io.stdout:flush()
         end
     end
 end

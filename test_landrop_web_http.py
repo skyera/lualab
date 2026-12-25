@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Live HTTP regressions for LAN Drop framing, concurrency, and cleanup."""
+from concurrent.futures import ThreadPoolExecutor
 import http.client
 import json
 from pathlib import Path
@@ -11,14 +12,20 @@ import time
 ROOT = Path(__file__).resolve().parent
 
 
-def main():
+SERVERS = {
+    "luajit": ["luajit", str(ROOT / "landrop_web.lua")],
+    "luvit": ["luvit", str(ROOT / "luvit_web.lua"), "landrop"],
+}
+
+
+def check_server(command):
     with tempfile.TemporaryDirectory(prefix="landrop_http_") as directory:
         with socket.socket() as reservation:
             reservation.bind(("127.0.0.1", 0))
             port = reservation.getsockname()[1]
         process = subprocess.Popen(
-            ["luajit", str(ROOT / "landrop_web.lua"), "--host", "127.0.0.1",
-             "--port", str(port), "--dir", directory],
+            command + ["--host", "127.0.0.1", "--port", str(port),
+                       "--dir", directory],
             cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
         )
         clients = []
@@ -109,14 +116,14 @@ def main():
                         b"POST /api/upload?name=bad.txt HTTP/1.1\r\n" + header
                         + b"\r\n\r\n"
                     )[0]
-                    == 400
+                    in (400, 413)
                 )
             assert (
                 raw(
                     b"POST /api/clipboard HTTP/1.1\r\n"
                     b"Content-Length: 1048577\r\n\r\n"
                 )[0]
-                == 400
+                in (400, 413)
             )
             assert (
                 raw(b"POST /api/upload?name=bad.txt HTTP/1.1\r\n\r\n")[0] == 400
@@ -202,6 +209,18 @@ def main():
                 client.close()
             process.terminate()
             process.communicate(timeout=5)
+
+
+def main():
+    # The idle-timeout check takes about 15 seconds, so run both at once.
+    with ThreadPoolExecutor() as pool:
+        checks = {
+            name: pool.submit(check_server, command)
+            for name, command in SERVERS.items()
+        }
+        for name, check in checks.items():
+            check.result()
+            print(f"PASS - {name} server")
 
 
 if __name__ == "__main__":

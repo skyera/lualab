@@ -47,7 +47,7 @@ PY_SUITES = test_hwinfo_tui_pty.py test_termkit_pty.py test_luatop_pty.py \
     test_ffi_duplicates_tui_pty.py test_mdview_pty.py test_lazygit_lite.py \
     test_lan_dashboard_scan.py test_landrop_web_http.py \
     test_luadbg_tui_pty.py test_cutline_server.py test_wrap_lua.py \
-    gitglance/test_server.py test_mdview_browser.py \
+    gitglance/test_server.py test_mdview_browser.py test_luvit_web.py \
     wiki_web/tests/test_linux_http.py
 
 SHELL_SUITES = test_battery_cli.sh

@@ -414,6 +414,35 @@ content filters named in a repo's own configuration.
 Checks: `python3 gitglance/test_server.py`, `luajit gitglance/test_changes.lua` and
 the other `gitglance/test_*.lua` files.
 
+### 🌐 LuaJIT web apps on Luvit
+
+Seven web apps have their own LuaJIT FFI HTTP server. `luvit_web.lua` runs the
+same apps on [Luvit](https://luvit.io)'s event-driven server instead, with the
+same options and default ports:
+
+```bash
+luvit luvit_web.lua                            # list the apps
+luvit luvit_web.lua wiki                       # like: luajit wiki_web.lua
+luvit luvit_web.lua pix --port 9000 ~/Pictures # like: luajit pix-web.lua ...
+```
+
+| App | LuaJIT script | Port |
+|---|---|---|
+| `codefind` | `codefind_web.lua` | 8101 |
+| `dictionary` | `dictionary_web/app.lua` | 8103 |
+| `lan` | `lan_dashboard.lua` | 8106 |
+| `landrop` | `landrop_web.lua` | 8107 |
+| `pix` | `pix-web.lua` | 8109 |
+| `wiki` | `wiki_web.lua` | 8115 |
+| `yt` | `yt-web.lua` | 8116 |
+
+Both servers call the same route handlers, so a route is written once. To run
+both at the same time, give one of them another `--port`. Downloads, uploads and
+dictionary lookups do not block other clients under Luvit; searches, port probes
+and YouTube lookups still do.
+
+Checks: `python3 test_luvit_web.py` and `python3 test_landrop_web_http.py`.
+
 ### 🔎 Duplicate-file finder
 
 `ffi_duplicates.lua` is a standalone script that recursively scans files or
