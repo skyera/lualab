@@ -1842,6 +1842,62 @@ local function render_image(block, width, out, context)
     end
 end
 
+--- Copies a header cell's spans into `spans` with the table header style.
+local function add_header_spans(spans, cell)
+    for _, span in ipairs(cell) do
+        add_span(
+            spans, span.text, merge_style(span.style, STYLE.table_header)
+        )
+    end
+end
+
+--- Renders a table that has no rows as one wrapped list of its headers.
+local function render_header_list(block, width, out, get_cell)
+    local spans = {}
+    for column = 1, #block.headers do
+        if column > 1 then
+            add_span(spans, ", ", nil)
+        end
+        add_header_spans(spans, get_cell(0, column))
+    end
+    for position, line in ipairs(wrap_flow(spans, width)) do
+        line.number = position == 1 and block.line or nil
+        out[#out + 1] = line
+    end
+end
+
+--- Renders a table too narrow for columns: each row becomes "Header: value"
+--- lines, with a blank line between rows. `get_cell(row, column)` returns a
+--- cell's spans; row 0 is the header.
+local function render_stacked_table(block, width, out, get_cell)
+    if #block.rows == 0 then
+        render_header_list(block, width, out, get_cell)
+        return
+    end
+
+    for row_index = 1, #block.rows do
+        if row_index > 1 then
+            out[#out + 1] = make_line({})
+        end
+
+        local number = block.row_lines[row_index]
+        for column = 1, #block.headers do
+            local spans = {}
+            add_header_spans(spans, get_cell(0, column))
+            add_span(spans, ": ", STYLE.table_header)
+            for _, span in ipairs(get_cell(row_index, column)) do
+                add_span(spans, span.text, span.style)
+            end
+
+            for _, line in ipairs(wrap_flow(spans, width)) do
+                line.number = number
+                number = nil
+                out[#out + 1] = line
+            end
+        end
+    end
+end
+
 local function render_table(block, width, out, context)
     local columns = math.max(1, #block.headers)
     local parsed = {}
@@ -1891,6 +1947,10 @@ local function render_table(block, width, out, context)
         widths[widest] = widths[widest] - 1
         total = total - 1
     end
+    if total > width then
+        render_stacked_table(block, width, out, ensure_cell)
+        return
+    end
 
     local function border(left, middle, right)
         local parts = { left }
@@ -1917,12 +1977,7 @@ local function render_table(block, width, out, context)
             )
             if header then
                 local styled = {}
-                for _, span in ipairs(cell) do
-                    add_span(
-                        styled, span.text,
-                        merge_style(span.style, STYLE.table_header)
-                    )
-                end
+                add_header_spans(styled, cell)
                 cell = styled
             end
             cell = pad_cell(

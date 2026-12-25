@@ -295,6 +295,26 @@ test("wide table cells truncate to the requested width", function()
     truthy(contains(lines, "…"), "ellipsis on truncated cell")
 end)
 
+test("tables too narrow for columns list each row's cells", function()
+    local markdown = "| Port | App | Lua | Luvit |\n| --- | --- | --- | --- |\n"
+        .. "| 8101 | Code search | `codefind_web.lua` | |\n"
+        .. "| 8103 | Wordbook | app | dictionary |\n"
+    local lines = render_lines(markdown, 20)
+    assert_widths(lines, 20, "stacked table")
+    truthy(not contains(lines, "│"), "no column borders")
+    truthy(not contains(lines, "…"), "no truncated cells")
+    eq(lines[1].text, "Port: 8101", "first cell with its header")
+    eq(lines[1].number, 3, "source line of the first row")
+    truthy(contains(lines, "App: Code search"), "second cell")
+    truthy(contains(lines, "Luvit: dictionary"), "last cell")
+    eq(lines[#lines - 3].text, "Port: 8103", "second row")
+    eq(lines[#lines - 4].text, "", "blank line between rows")
+
+    truthy(contains(render_lines(markdown, 25), "┌"), "columns when they fit")
+    local empty = "| A | B | C | D |\n| --- | --- | --- | --- |\n"
+    eq(render_lines(empty, 20)[1].text, "A, B, C, D", "table without rows")
+end)
+
 test("horizontal rules and empty documents are safe", function()
     local lines = render_lines("before\n\n---\n\nafter", 20)
     truthy(contains(lines, string.rep("─", 20)), "full-width rule")
