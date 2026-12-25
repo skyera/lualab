@@ -6,9 +6,12 @@ loud."""
 import os
 from pathlib import Path
 import shutil
+import socket
 import subprocess
 import tempfile
+import time
 import unittest
+import urllib.error
 import urllib.request
 
 ROOT = Path(__file__).resolve().parent
@@ -391,6 +394,136 @@ class DeployLuvitApp(unittest.TestCase):
         self.assertIn(r"gitglance_app\gitglance\server.lua", launcher)
         self.assertIn("GITGLANCE_LUVIT", launcher)
         self.assertNotIn("luajit", launcher.lower())
+
+
+def free_port():
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        return reservation.getsockname()[1]
+
+
+@unittest.skipUnless(LUAJIT, "LuaJIT is required")
+class DeployLuaweb(unittest.TestCase):
+    """luaweb runs plain LuaJIT apps under Luvit from one installed folder."""
+
+    APP_OPTIONS = {
+        "codefind": ["--host", "127.0.0.1", "--db", "code.db"],
+        "dictionary": ["--dict-db", "none", "--db", "words.db"],
+        "lan": ["--host", "127.0.0.1"],
+        "landrop": ["--host", "127.0.0.1"],
+        "pix": ["--host", "127.0.0.1"],
+        "wiki": ["--config", "wiki.json", "--data-dir", "notes",
+                 "--cache-dir", "cache", "--dict-db", "none"],
+        "yt": [],
+    }
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="deploy-luaweb-")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.target = self.root / "install dir 中文"
+        self.app_dir = self.target / "luaweb_app"
+        self.elsewhere = self.root / "elsewhere"
+        self.elsewhere.mkdir()
+
+    def deploy(self, *args, source=ROOT):
+        return run([LUAJIT, str(source / "deploy.lua"), "--app", "luaweb",
+                    "--dir", str(self.target), *args], cwd=self.root)
+
+    def test_installs_every_module_and_page_file(self):
+        result = self.deploy()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        installed = {path.relative_to(self.app_dir).as_posix()
+                     for path in self.app_dir.rglob("*") if path.is_file()}
+        expected = {"luvit_web.lua", "luvit_serve.lua", "json.lua",
+                    "codefind.lua", "lan_scan_job.lua", "download_dict.lua",
+                    "dictionary_web/schema.sql"}
+        for folder in ("dictionary_web", "wiki_web"):
+            expected |= {f"{folder}/{path.name}"
+                         for path in (ROOT / folder).glob("*.lua")}
+            expected |= {f"{folder}/static/{path.name}"
+                         for path in (ROOT / folder / "static").iterdir()}
+        self.assertEqual(expected - installed, set())
+        for name in installed:
+            self.assertFalse(Path(name).name.startswith("test_"), name)
+            self.assertEqual((self.app_dir / name).read_bytes(),
+                             (ROOT / name).read_bytes(), name)
+
+    def fetch(self, port, path, server):
+        for _ in range(200):
+            self.assertIsNone(server.poll(), "the server exited")
+            try:
+                url = f"http://127.0.0.1:{port}{path}"
+                with urllib.request.urlopen(url, timeout=10) as reply:
+                    return reply.status
+            except urllib.error.HTTPError as error:
+                return error.code
+            except urllib.error.URLError:
+                time.sleep(0.05)
+        self.fail("the server did not start")
+
+    @unittest.skipUnless(shutil.which("luvit") and os.name != "nt",
+                         "luvit on a POSIX system is required")
+    def test_every_app_serves_pages_from_any_directory(self):
+        self.assertEqual(self.deploy().returncode, 0)
+        for app, options in self.APP_OPTIONS.items():
+            with self.subTest(app=app):
+                port = free_port()
+                server = subprocess.Popen(
+                    [str(self.target / "luaweb"), app, *options,
+                     "--port", str(port)],
+                    cwd=self.elsewhere, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
+                try:
+                    self.assertEqual(self.fetch(port, "/", server), 200)
+                    if app in ("dictionary", "wiki"):
+                        script = self.fetch(port, "/app.js", server)
+                        self.assertEqual(script, 200)
+                finally:
+                    server.terminate()
+                    server.wait(timeout=10)
+
+    def test_redeploy_keeps_user_databases(self):
+        self.assertEqual(self.deploy().returncode, 0)
+        databases = [self.app_dir / "dictionary_web/wordbook.db",
+                     self.app_dir / ".dict.db"]
+        for database in databases:
+            database.write_bytes(b"user data")
+        self.assertEqual(self.deploy().returncode, 0)
+        for database in databases:
+            self.assertEqual(database.read_bytes(), b"user data")
+
+    def test_missing_files_fail_before_writing(self):
+        for lost in ("wiki_web/notebook.lua", "lan_ports.lua",
+                     "dictionary_web/static/app.js", "pix-web.lua"):
+            source = self.root / "source"
+            source.mkdir()
+            for path in [*ROOT.glob("*.lua"), ROOT / "dictionary_web",
+                         ROOT / "wiki_web"]:
+                copy = shutil.copytree if path.is_dir() else shutil.copy
+                copy(path, source / path.name)
+            (source / lost).unlink()
+            result = self.deploy(source=source)
+            self.assertEqual(result.returncode, 1, lost)
+            self.assertIn(Path(lost).stem, result.stderr)
+            self.assertFalse(self.target.exists(), "nothing may be written")
+            shutil.rmtree(source)
+
+    @unittest.skipIf(os.name == "nt", "POSIX launcher")
+    def test_launcher_explains_a_missing_luvit(self):
+        self.assertEqual(self.deploy().returncode, 0)
+        env = dict(os.environ, LUAWEB_LUVIT="/nonexistent/luvit")
+        result = run([str(self.target / "luaweb")], cwd=self.elsewhere, env=env)
+        self.assertEqual(result.returncode, 127)
+        self.assertIn("luvit not found", result.stderr)
+
+    def test_windows_launcher_uses_luvit(self):
+        result = self.deploy("--os", "windows")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        launcher = (self.target / "luaweb.cmd").read_text()
+        self.assertIn(r"luaweb_app\luvit_web.lua", launcher)
+        self.assertIn("LUAWEB_LUVIT", launcher)
 
 
 if __name__ == "__main__":

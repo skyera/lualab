@@ -45,7 +45,9 @@ local bit = require("bit")
 -- its modules load each other with require("./name") and
 -- require("../folder/name"). Modules loaded with require("name") or
 -- pcall(require, "name") are discovered automatically from the script's source
--- (see discover_dependencies).
+-- (see discover_dependencies). A Luvit app may also run plain LuaJIT scripts:
+-- list them in lua_scripts, and the folders on their package.path in
+-- module_dirs.
 local APPS = {
     pix = {
         id = "pix",
@@ -184,6 +186,39 @@ local APPS = {
             "uv",
         },
     },
+    luaweb = {
+        id = "luaweb",
+        name = "luaweb",
+        script = "luvit_web.lua",
+        desc = "LuaJIT Web Apps on Luvit's HTTP Server",
+        env_var = "LUAWEB_LUVIT",
+        runtime = "luvit",
+        folder = "luaweb_app",
+        lua_scripts = {
+            "codefind_web.lua",
+            "dictionary_web/app.lua",
+            "lan_dashboard.lua",
+            "landrop_web.lua",
+            "pix-web.lua",
+            "wiki_web.lua",
+            "yt-web.lua",
+        },
+        module_dirs = { "", "dictionary_web/", "wiki_web/" },
+        deps = {
+            "dictionary_web/schema.sql",
+            "dictionary_web/static/app.js",
+            "dictionary_web/static/index.html",
+            "dictionary_web/static/style.css",
+            "dictionary_web/static/theme.js",
+            "wiki_web/static/app.js",
+            "wiki_web/static/export.js",
+            "wiki_web/static/index.html",
+            "wiki_web/static/markdown.js",
+            "wiki_web/static/style.css",
+            "wiki_web/static/theme.js",
+        },
+        system_modules = { "http", "net", "path", "timer", "uv" },
+    },
 }
 
 -- Deployment order for `--app all`.
@@ -191,7 +226,7 @@ local APP_ORDER = {
     "pix", "lumina", "yt", "weblite", "luatop", "hwtui",
     "codefind", "codefind_web",
     "landrop", "ytweb", "pixweb", "logexplorer", "mdview", "binscope",
-    "luadbg", "gitglance",
+    "luadbg", "gitglance", "luaweb",
 }
 
 --- Find an app by its id or one of its launcher aliases; nil when unknown.
@@ -944,6 +979,59 @@ local function resolve_relative_module(file, name)
     return table.concat(segments, "/")
 end
 
+--- Files of the plain LuaJIT scripts that a Luvit app runs: the scripts and
+--- every module they load by name, transitively. Two folders may hold modules
+--- of the same name (backup.lua), and package.path picks one at run time, so
+--- every match is returned. Also returns the missing modules.
+local function discover_lua_scripts(app, source_dir)
+    local found, ordered, missing, pending = {}, {}, {}, {}
+
+    local function add(file)
+        if not found[file] then
+            found[file] = true
+            ordered[#ordered + 1] = file
+            pending[#pending + 1] = file
+        end
+    end
+
+    local function add_module(name)
+        local is_found = false
+        for _, module_dir in ipairs(app.module_dirs) do
+            local file = module_dir .. name .. ".lua"
+            if file_exists(source_dir .. SEP .. file) then
+                is_found = true
+                add(file)
+            end
+        end
+        return is_found
+    end
+
+    for _, file in ipairs(app.lua_scripts) do
+        add(file)
+    end
+    while #pending > 0 do
+        local file = table.remove(pending)
+        local source = read_file(source_dir .. SEP .. file)
+        if not source then
+            missing[#missing + 1] = file .. " (required by the app registry)"
+        end
+
+        local required, optional = required_modules(source or "")
+        for _, name in ipairs(required) do
+            if not BUILTIN_MODULES[name] and not add_module(name) then
+                missing[#missing + 1] =
+                    string.format("%s (required by %s)", name, file)
+            end
+        end
+        for _, name in ipairs(optional) do
+            if not name:match("^test_") then
+                add_module(name)
+            end
+        end
+    end
+    return ordered, missing
+end
+
 --- Like discover_dependencies, for an app that runs under Luvit. Paths are
 --- relative to deploy.lua. A plain require("name") must be one of the app's
 --- system_modules: Luvit has its own json, unlike the json.lua found here.
@@ -951,6 +1039,10 @@ local function discover_luvit_files(app, source_dir)
     local system_modules = {}
     for _, name in ipairs(app.system_modules) do
         system_modules[name] = true
+    end
+    -- discover_lua_scripts installs these.
+    for _, file in ipairs(app.lua_scripts or {}) do
+        system_modules[file:gsub("%.lua$", "")] = true
     end
     local found, ordered, missing = { [app.script] = true }, {}, {}
     local pending = { app.script }
@@ -986,6 +1078,16 @@ local function discover_luvit_files(app, source_dir)
                 missing[#missing + 1] =
                     string.format("%s (required by %s)", name, file)
             end
+        end
+    end
+
+    if app.lua_scripts then
+        local files, missing_modules = discover_lua_scripts(app, source_dir)
+        for _, file in ipairs(files) do
+            ordered[#ordered + 1] = file
+        end
+        for _, name in ipairs(missing_modules) do
+            missing[#missing + 1] = name
         end
     end
     return ordered, missing

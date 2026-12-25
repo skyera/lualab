@@ -432,6 +432,20 @@ These run on LuaJIT alone or on [Luvit](https://luvit.io):
 | 8115 | Leaf Wiki notebook | `luajit wiki_web.lua` | `luvit luvit_web.lua wiki` |
 | 8116 | YouTube player | `luajit yt-web.lua` | `luvit luvit_web.lua yt` |
 
+To run the Luvit versions from any directory, install the `luaweb` command. It
+needs `luvit` on `PATH`; the LAN dashboard's scans also need `luajit`.
+
+```bash
+luajit deploy.lua --app luaweb   # installs to ~/bin; choose another with --dir
+luaweb                           # list the apps and their ports
+luaweb wiki                      # same as: luvit luvit_web.lua wiki
+luaweb pix --port 9000 ~/Pictures
+```
+
+The installed dictionary keeps its own word list in
+`~/bin/luaweb_app/dictionary_web/wordbook.db`; use `--db PATH` to share an
+existing one. Deploying again updates the apps and keeps that file.
+
 These need Luvit:
 
 | Port | App | Command |

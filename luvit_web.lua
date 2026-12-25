@@ -4,6 +4,7 @@
 -- options, and their default ports are the same as with `luajit <app>.lua`.
 --
 -- Run: luvit luvit_web.lua <app> [app options]
+--      luaweb <app> [app options]     after `luajit deploy.lua --app luaweb`
 --------------------------------------------------------------------------------
 
 local path = require("path")
@@ -83,8 +84,7 @@ local function run_lan_dashboard(app_arguments)
         elseif flag == "--host" and app_arguments[index + 1] then
             host = app_arguments[index + 1]
         elseif flag == "--help" or flag == "-h" then
-            print("Usage: luvit luvit_web.lua lan [--port 8106] "
-                .. "[--host 0.0.0.0]")
+            print("Usage: luaweb lan [--port 8106] [--host 0.0.0.0]")
             return
         else
             error(
@@ -158,7 +158,8 @@ local APPS = {
 --------------------------------------------------------------------------------
 
 local function print_usage(output)
-    output:write("Usage: luvit luvit_web.lua <app> [app options]\n\nApps:\n")
+    output:write("Usage: luaweb <app> [app options]\n"
+        .. "   or: luvit luvit_web.lua <app> [app options]\n\nApps:\n")
     for _, app in ipairs(APPS) do
         output:write(
             string.format(
