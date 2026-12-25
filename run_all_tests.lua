@@ -77,6 +77,10 @@ local test_suites = {
         file = "gitglance/test_auth.lua",
         description = "gitglance login and sessions",
     },
+    {
+        file = "gitglance/test_changes.lua",
+        description = "gitglance diff parser",
+    },
 }
 
 local luajit_bin = "luajit"

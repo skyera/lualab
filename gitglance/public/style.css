@@ -94,3 +94,19 @@ a { color: inherit; text-decoration-color: var(--muted); }
 }
 .login p { margin: 0; }
 .login p:empty { display: none; }
+#tabs { display: flex; gap: 1rem; margin-bottom: 1rem; }
+#tabs a { padding-bottom: 0.2rem; text-decoration: none; }
+#tabs a[aria-current] { border-bottom: 2px solid; font-weight: 600; }
+h2 { font-size: 1rem; }
+.diff-file { margin-bottom: 1.25rem; }
+.file-title {
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.hunk + .hunk { border-top: 1px solid var(--line); }
+.hunk-context { color: var(--muted); padding-left: 6.5ch; white-space: pre; }
+.diff-added { background: light-dark(#e2f6e7, #17361f); }
+.diff-removed { background: light-dark(#fde8e6, #452022); }
+.diff-note { color: var(--muted); font-style: italic; }

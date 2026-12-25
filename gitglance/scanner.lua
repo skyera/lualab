@@ -93,15 +93,20 @@ local function close_handle(handle)
     end
 end
 
---- Collect everything `pipe` sends into `chunks`, then call `on_end`.
-local function collect_output(pipe, chunks, on_end)
+--- Collect what `pipe` sends into `buffer.chunks`, then call `on_end`.
+--- `buffer.on_full` runs once more than `buffer.max_bytes` have arrived.
+local function collect_output(pipe, buffer, on_end)
     pipe:read_start(function(err, chunk)
         if chunk then
-            chunks[#chunks + 1] = chunk
+            buffer.chunks[#buffer.chunks + 1] = chunk
+            buffer.size = buffer.size + #chunk
+            if buffer.max_bytes and buffer.size > buffer.max_bytes then
+                buffer.on_full()
+            end
             return
         end
         if err then
-            chunks[#chunks + 1] = "read error: " .. tostring(err)
+            buffer.chunks[#buffer.chunks + 1] = "read error: " .. tostring(err)
         end
         close_handle(pipe)
         on_end()
@@ -114,11 +119,11 @@ local function describe_failure(command, exit_code, stderr_text)
     return string.format("git %s failed: %s", command, detail)
 end
 
---- Return `finish(output, err)`, which closes `handles` and calls
+--- Return a function that closes `handles` and passes its arguments to
 --- `callback`, but only the first time it is called.
 local function create_finisher(handles, callback)
     local finished = false
-    return function(output, err)
+    return function(...)
         if finished then
             return
         end
@@ -126,7 +131,7 @@ local function create_finisher(handles, callback)
         for _, handle in ipairs(handles) do
             close_handle(handle)
         end
-        callback(output, err)
+        callback(...)
     end
 end
 
@@ -147,12 +152,15 @@ local function spawn_git(folder, git_args, stdout, stderr, on_exit)
 end
 
 --- Run git in `folder` and call `callback(output)` or `callback(nil, err)`
---- exactly once. After `timeout_seconds` git is killed.
-function M.run_git(folder, git_args, timeout_seconds, callback)
+--- exactly once. Git is killed after `limits.timeout` seconds, or after
+--- `limits.max_bytes` (optional) of output; the latter calls
+--- `callback(partial_output, nil, true)`.
+function M.run_git(folder, git_args, limits, callback)
     local stdout, stderr = uv.new_pipe(false), uv.new_pipe(false)
     local timer = uv.new_timer()
     local finish = create_finisher({ stdout, stderr, timer }, callback)
-    local out_chunks, err_chunks = {}, {}
+    local output = { chunks = {}, size = 0, max_bytes = limits.max_bytes }
+    local errors = { chunks = {}, size = 0 }
     local pending, exit_code = 3, nil
 
     -- Runs for the exit and for the end of each pipe, in any order.
@@ -162,10 +170,10 @@ function M.run_git(folder, git_args, timeout_seconds, callback)
             return
         end
         if exit_code == 0 then
-            finish(table.concat(out_chunks))
+            finish(table.concat(output.chunks))
             return
         end
-        local err_text = table.concat(err_chunks)
+        local err_text = table.concat(errors.chunks)
         finish(nil, describe_failure(git_args[1], exit_code, err_text))
     end
 
@@ -179,13 +187,20 @@ function M.run_git(folder, git_args, timeout_seconds, callback)
         return
     end
 
-    collect_output(stdout, out_chunks, complete_one)
-    collect_output(stderr, err_chunks, complete_one)
-    timer:start(timeout_seconds * MS_PER_SECOND, 0, function()
-        -- Finish now: a grandchild may keep the pipes open after the kill.
+    -- Finish at once: a grandchild may keep the pipes open after the kill.
+    local function stop_git(...)
         process:kill("sigkill")
-        finish(nil, string.format(
-            "git %s timed out after %d s", git_args[1], timeout_seconds))
+        finish(...)
+    end
+    function output.on_full()
+        local text = table.concat(output.chunks)
+        stop_git(text:sub(1, limits.max_bytes), nil, true)
+    end
+    collect_output(stdout, output, complete_one)
+    collect_output(stderr, errors, complete_one)
+    timer:start(limits.timeout * MS_PER_SECOND, 0, function()
+        stop_git(nil, string.format(
+            "git %s timed out after %d s", git_args[1], limits.timeout))
     end)
 end
 
@@ -298,7 +313,8 @@ local function mark_failed(repo, err)
 end
 
 local function load_last_commit(repo, timeout_seconds, callback)
-    M.run_git(repo.path, LOG_ARGS, timeout_seconds, function(output, err)
+    local limits = { timeout = timeout_seconds }
+    M.run_git(repo.path, LOG_ARGS, limits, function(output, err)
         local commit
         if output then
             commit, err = status_mod.parse_commit(output)
@@ -315,7 +331,8 @@ end
 --- Read the status of one work tree and call `callback(status)` or
 --- `callback(nil, err)`.
 function M.read_status(path, timeout_seconds, callback)
-    M.run_git(path, STATUS_ARGS, timeout_seconds, function(output, err)
+    local limits = { timeout = timeout_seconds }
+    M.run_git(path, STATUS_ARGS, limits, function(output, err)
         if not output then
             callback(nil, err)
             return

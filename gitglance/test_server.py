@@ -191,9 +191,9 @@ class RunningServer:
         status, _, body = self.send(path, method, headers)
         return status, body
 
-    def browse(self, kind, repo, path=""):
-        """Return the status and body of /api/tree or /api/file."""
-        query = urlencode({"repo": repo, "path": path})
+    def browse(self, kind, repo, path="", **extra):
+        """Return the status and body of a repo view such as /api/tree."""
+        query = urlencode({"repo": repo, "path": path, **extra})
         status, body = self.request(f"/api/{kind}?{query}")
         return status, json.loads(body) if status == 200 else body
 
@@ -310,7 +310,7 @@ def test_slow_git_times_out(env, scratch):
 def test_routes(env, root):
     with RunningServer(env, root) as server:
         for path in ("/", "/app.js", "/style.css", "/browse?repo=x",
-                     "/browse.js", "/dom.js"):
+                     "/browse.js", "/dom.js", "/changes", "/changes.js"):
             check(server.request(path)[0] == 200, f"GET {path}")
         check(server.request("/nope")[0] == 404, "unknown path is 404")
         check(server.request("/../server.lua")[0] == 404, "no traversal")
@@ -393,11 +393,76 @@ def test_browse_repo_without_commits(env, scratch):
     check(status == 404 and "no commits" in body, "browse without commits")
 
 
+def make_changed_repo(env, scratch):
+    repo = make_repo(env, scratch / "changed")
+    for name in ("staged.txt", "gone.txt", "old name.txt"):
+        (repo / name).write_text(f"line in {name}\n" * 5)
+    git(env, repo, "add", ".")
+    git(env, repo, "commit", "-m", "Base")
+    (repo / "first.txt").write_text("<b>edited</b>\n")
+    (repo / "staged.txt").write_text("staged\n")
+    git(env, repo, "add", "staged.txt")
+    (repo / "gone.txt").unlink()
+    git(env, repo, "mv", "old name.txt", MARKUP_NAME)
+    (repo / "secret idea.txt").write_text("do not show me\n")
+    (repo / "folder").mkdir()
+    (repo / "folder" / "a").write_text("a\n")
+    return repo
+
+
+def test_changes(env, scratch):
+    repo = make_changed_repo(env, scratch)
+    # Settings that would change the output or start a program.
+    marker = scratch / "external-diff-ran"
+    git(env, repo, "config", "diff.external", f"touch '{marker}'; true")
+    git(env, repo, "config", "diff.noprefix", "true")
+    git(env, repo, "config", "color.ui", "always")
+    with RunningServer(env, repo) as server:
+        status, view = server.browse("changes", repo)
+        raw = json.dumps(view)
+    files = {file["path"]: file for file in view["files"]}
+    check(status == 200 and set(files) == {
+        "first.txt", "staged.txt", "gone.txt", MARKUP_NAME,
+    }, "changed files are listed")
+    lines = files["first.txt"]["hunks"][0]["lines"]
+    check([line["text"] for line in lines]
+          == ["First commit", "<b>edited</b>"], "diff lines")
+    check(files["gone.txt"]["state"] == "deleted", "deleted file")
+    check(files[MARKUP_NAME].get("old_path") == "old name.txt",
+          "renamed file")
+    check(view["new_files"] == ["folder/", "secret idea.txt"],
+          "new files are named")
+    check("do not show me" not in raw, "new file content stays private")
+    check(not marker.exists(), "repo external diff program does not run")
+
+
+def test_changes_edge_cases(env, scratch, root):
+    with RunningServer(env, root) as server:
+        view = server.browse("changes", root / "conflict")[1]
+        check([file["path"] for file in view["files"]] == ["first.txt"],
+              "conflicted file has a diff")
+        view = server.browse("changes", root / "clean")[1]
+        check(view["files"] == [] and view["new_files"] == [], "clean repo")
+        check(server.browse("changes", root / "unborn")[0] == 404,
+              "changes without commits")
+        check(server.browse("changes", scratch / "x")[0] == 404,
+              "changes of an unknown repo")
+    huge = make_repo(env, scratch / "huge")
+    (huge / "first.txt").write_text("a line of text\n" * 400000)
+    with RunningServer(env, huge) as server:
+        status, body = server.request(
+            "/api/changes?" + urlencode({"repo": huge}))
+        check(status == 200 and json.loads(body)["is_cut_off"]
+              and len(body) < 8_000_000, "huge diff is cut off")
+
+
 def test_browse_without_login_is_opt_in(env, repo):
     with RunningServer(env, "--public", "--no-login", repo) as server:
         status, body = server.browse("file", repo, "first.txt")
         check(status == 403 and "--browse" in body,
               "--no-login turns browsing off")
+        check(server.browse("changes", repo)[0] == 403,
+              "--no-login turns changes off")
         check(not server.scan()["can_browse"], "page is told browsing is off")
         check(not server.scan()["can_log_out"], "no log out without login")
         check(server.log_in("x")[0] == 405, "no login route without login")
@@ -413,7 +478,8 @@ def test_login_protects_everything(env, repo):
             status, headers, _ = server.send(path)
             check(status == 303 and headers["Location"] == "/login",
                   f"{path} redirects to the login page")
-        for path in ("/api/repos", "/api/tree", "/api/file"):
+        for path in ("/api/repos", "/api/tree", "/api/file",
+                     "/api/changes"):
             status, body = server.request(path)
             check(status == 401 and "repo" not in body, f"{path} is 401")
         forged = {"Cookie": "gitglance_session=" + "0" * 64}
@@ -551,6 +617,8 @@ def main():
         test_browse_files(env, repo)
         test_browse_rejections(env, repo, scratch)
         test_browse_repo_without_commits(env, scratch)
+        test_changes(env, scratch)
+        test_changes_edge_cases(env, scratch, root)
         test_browse_without_login_is_opt_in(env, repo)
         test_login_protects_everything(env, repo)
         test_log_in_browse_and_log_out(env, repo)

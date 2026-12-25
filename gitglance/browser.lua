@@ -233,7 +233,7 @@ end
 --- a path, then call `callback(result)` or `callback(nil, err, http_status)`.
 function M.new(run_git, timeout_seconds)
     local function git(repo, git_args, callback)
-        run_git(repo, git_args, timeout_seconds, callback)
+        run_git(repo, git_args, { timeout = timeout_seconds }, callback)
     end
 
     return {

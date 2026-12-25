@@ -18,6 +18,7 @@ local uv = require("uv")
 local logger_mod = require("../pixel_live/logger")
 local auth_mod = require("./auth")
 local browser_mod = require("./browser")
+local changes_mod = require("./changes")
 local scanner = require("./scanner")
 local status_mod = require("./status")
 
@@ -66,6 +67,11 @@ local SCRIPT_MIME = "application/javascript; charset=utf-8"
 local STATIC_ROUTES = {
     ["/"] = { file = "index.html", mime = "text/html; charset=utf-8" },
     ["/browse"] = { file = "browse.html", mime = "text/html; charset=utf-8" },
+    ["/changes"] = {
+        file = "changes.html",
+        mime = "text/html; charset=utf-8",
+    },
+    ["/changes.js"] = { file = "changes.js", mime = SCRIPT_MIME },
     ["/app.js"] = { file = "app.js", mime = SCRIPT_MIME },
     ["/browse.js"] = { file = "browse.js", mime = SCRIPT_MIME },
     ["/dom.js"] = { file = "dom.js", mime = SCRIPT_MIME },
@@ -219,7 +225,7 @@ local function serve_repos(res, context)
     end)
 end
 
---- Send one folder or file view, with the commit it belongs to.
+--- Send one view of a repo, with the commit it belongs to.
 local function serve_view(res, view, repo, status)
     view.name = scanner.base_name(repo)
     view.commit = status.oid
@@ -228,56 +234,70 @@ local function serve_view(res, view, repo, status)
     send_response(res, 200, "application/json", json.stringify(view))
 end
 
---- Load "folder" or "file" `kind` at the repo's current commit.
-local function serve_source(res, context, kind, query)
-    local repo, source_path = query.repo, query.path or ""
-    if not context.options.browse then
-        send_text(res, 403, "source browsing is off; restart with --browse")
-        return
-    end
-    -- A repeated query parameter arrives as a table.
-    if type(repo) ~= "string" or not context.known_repos[repo] then
-        send_text(res, 404, "unknown repository; open it from the main page")
-        return
-    end
-    if type(source_path) ~= "string" then
-        send_text(res, 400, "invalid path")
-        return
-    end
-
-    local function send_result(status, result, err, http_status)
-        if not result then
-            context.log:debug("event=browse_failed " .. err)
-            send_text(res, http_status, err)
-            return
-        end
-        local view = kind == "folder" and { entries = result } or result
-        serve_view(res, view, repo, status)
-    end
-
-    scanner.read_status(repo, context.options.timeout, function(status, err)
-        if not status then
-            send_text(res, 500, err)
-        elseif status.unborn then
-            send_text(res, 404, "this repository has no commits yet")
-        else
-            context.browser[kind](repo, status.oid, source_path,
-                function(...)
-                    send_result(status, ...)
-                end)
-        end
-    end)
-end
-
-local API_ROUTES = {
-    ["/api/repos"] = serve_repos,
-    ["/api/tree"] = function(res, context, query)
-        serve_source(res, context, "folder", query)
+--- Loaders for the pages about one repo. Each calls `callback(view)` or
+--- `callback(nil, err, http_status)`. All text in `query` is a string.
+local REPO_VIEWS = {
+    ["/api/tree"] = function(context, repo, status, query, callback)
+        context.browser.folder(repo, status.oid, query.path or "",
+            function(entries, err, http_status)
+                local view = entries and { entries = entries }
+                callback(view, err, http_status)
+            end)
     end,
-    ["/api/file"] = function(res, context, query)
-        serve_source(res, context, "file", query)
+    ["/api/file"] = function(context, repo, status, query, callback)
+        context.browser.file(repo, status.oid, query.path or "", callback)
+    end,
+    ["/api/changes"] = function(context, repo, status, _, callback)
+        context.changes.uncommitted(repo, status.oid, callback)
     end,
 }
+
+--- Check whether this repo may be shown. Returns nil, or an HTTP status and
+--- the reason it may not.
+local function find_view_rejection(context, query)
+    if not context.options.browse then
+        return 403, "source browsing is off; restart with --browse"
+    end
+    -- A repeated query parameter arrives as a table.
+    for _, value in pairs(query) do
+        if type(value) ~= "string" then
+            return 400, "repeated query parameter"
+        end
+    end
+    if not query.repo or not context.known_repos[query.repo] then
+        return 404, "unknown repository; open it from the main page"
+    end
+end
+
+--- Answer a REPO_VIEWS request for the repo's current commit.
+local function serve_repo_view(res, context, load_view, query)
+    local rejection, reason = find_view_rejection(context, query)
+    if rejection then
+        send_text(res, rejection, reason)
+        return
+    end
+
+    local repo = query.repo
+    local function load_at_commit(status, status_err)
+        if not status then
+            send_text(res, 500, status_err)
+            return
+        end
+        if status.unborn then
+            send_text(res, 404, "this repository has no commits yet")
+            return
+        end
+        load_view(context, repo, status, query, function(view, err, code)
+            if not view then
+                context.log:debug("event=view_failed " .. err)
+                send_text(res, code, err)
+                return
+            end
+            serve_view(res, view, repo, status)
+        end)
+    end
+    scanner.read_status(repo, context.options.timeout, load_at_commit)
+end
 
 local function is_loopback_host(host)
     return host == "localhost"
@@ -435,6 +455,7 @@ local function create_context(options, paths, log)
         log = log,
         scan = scanner.new(options),
         browser = browser_mod.new(scanner.run_git, options.timeout),
+        changes = changes_mod.new(scanner.run_git, options.timeout),
         known_repos = {},
         auth = options.login and create_auth(options.password) or nil,
     }
@@ -464,9 +485,13 @@ local function create_server(context)
             send_text(res, status, reason)
             return
         end
-        local serve_api = API_ROUTES[pathname]
-        if serve_api then
-            serve_api(res, context, querystring.parse(parsed.query or ""))
+        if pathname == "/api/repos" then
+            serve_repos(res, context)
+            return
+        end
+        if REPO_VIEWS[pathname] then
+            local query = querystring.parse(parsed.query or "")
+            serve_repo_view(res, context, REPO_VIEWS[pathname], query)
             return
         end
         if STATIC_ROUTES[pathname] then
@@ -612,7 +637,7 @@ local function main()
     local options = load_options()
     local log = logger_mod.new({ verbose = options.verbose })
     local version_args = { "--version" }
-    scanner.run_git(options.roots[1], version_args, options.timeout,
+    scanner.run_git(options.roots[1], version_args, options,
         function(version, git_err)
             if not version then
                 fail(git_err .. "; is git installed and on PATH?",

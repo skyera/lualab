@@ -36,3 +36,22 @@ export function buildBrowseUrl(repo, kind, path) {
   }
   return `/browse?${query}`;
 }
+
+export function buildChangesUrl(repo) {
+  return `/changes?${new URLSearchParams({ repo })}`;
+}
+
+/** Fill #tabs for one repo; `active` is "files" or "changes". */
+export function renderTabs(active, repo, view) {
+  const tabs = [
+    ["files", "Files", buildBrowseUrl(repo, "folder", "")],
+    ["changes", view.dirty ? "Changes •" : "Changes", buildChangesUrl(repo)],
+  ];
+  byId("tabs").replaceChildren(...tabs.map(([key, label, url]) => {
+    const link = createLink("", label, url);
+    if (key === active) {
+      link.setAttribute("aria-current", "page");
+    }
+    return link;
+  }));
+}

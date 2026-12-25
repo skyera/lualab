@@ -2,7 +2,8 @@
 // All names and file contents are untrusted; dom.js only sets text.
 
 import {
-  buildBrowseUrl, byId, createElement, createLink, fetchJson,
+  buildBrowseUrl, buildChangesUrl, byId, createElement, createLink, fetchJson,
+  renderTabs,
 } from "/dom.js";
 
 const SHORT_COMMIT_LENGTH = 8;
@@ -103,12 +104,12 @@ async function loadPage() {
     const view = await fetchView();
     document.title = `${path || view.name} - gitglance`;
     renderCrumbs(view.name);
+    renderTabs("files", repo, view);
     const summary = isFile ? renderFile(view) : renderFolder(view);
     const branch = view.branch ?? "(detached)";
     const commit = view.commit.slice(0, SHORT_COMMIT_LENGTH);
     byId("summary").textContent = `${branch} @ ${commit} · ${summary}`;
-    byId("note").textContent =
-      "This repo has uncommitted changes, which are not shown here.";
+    byId("changes-link").href = buildChangesUrl(repo);
     byId("note").hidden = !view.dirty;
     showTargetLine();
   } catch (error) {

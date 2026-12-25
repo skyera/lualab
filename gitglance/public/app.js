@@ -2,7 +2,8 @@
 // Repo names, branches and subjects are untrusted; only textContent is used.
 
 import {
-  buildBrowseUrl, byId, createElement, createLink, fetchJson,
+  buildBrowseUrl, buildChangesUrl, byId, createElement, createLink,
+  fetchJson,
 } from "/dom.js";
 
 const REFRESH_MS = 10000;
@@ -49,11 +50,23 @@ function describeBranch(status) {
   return status.unborn ? `${status.branch} (no commits)` : status.branch;
 }
 
+function canOpen(repo) {
+  return state.result.can_browse && Boolean(repo.status?.oid);
+}
+
+/** Create a line of text that links to `url` when the repo can be opened. */
+function createRepoLine(repo, className, text, url) {
+  const line = createElement("div", className);
+  line.append(canOpen(repo) ? createLink("", text, url) : text);
+  return line;
+}
+
 function createChanges(repo) {
+  const url = buildChangesUrl(repo.path);
   const parts = CHANGE_KINDS
     .filter(([key]) => repo.status[key] > 0)
     .map(([key, label, className]) =>
-      createElement("div", className, `${repo.status[key]} ${label}`));
+      createRepoLine(repo, className, `${repo.status[key]} ${label}`, url));
   if (parts.length === 0) {
     parts.push(createElement("div", "good", "clean"));
   }
@@ -91,20 +104,12 @@ function createCommit(commit) {
   return [age, createElement("span", "subject", commit.subject)];
 }
 
-function createRepoName(repo) {
-  const canOpen = state.result.can_browse && repo.status?.oid;
-  if (!canOpen) {
-    return createElement("div", "name", repo.name);
-  }
-  const url = buildBrowseUrl(repo.path, "folder", "");
-  return createLink("name", repo.name, url);
-}
-
 function createRow(repo) {
   const row = document.createElement("tr");
   row.append(createCell(
     "",
-    createRepoName(repo),
+    createRepoLine(
+      repo, "name", repo.name, buildBrowseUrl(repo.path, "folder", "")),
     createElement("div", "path", repo.path),
   ));
   if (repo.error) {
