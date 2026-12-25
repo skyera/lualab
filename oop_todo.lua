@@ -1,7 +1,7 @@
 #!/usr/bin/env luajit
--- ============================================================================
+-- =============================================================================
 -- OOP Todo List Manager (Task & Todo Classes)
--- ============================================================================
+-- =============================================================================
 
 local string_format = string.format
 local table_insert = table.insert
@@ -12,7 +12,7 @@ local tostring = tostring
 local type = type
 local setmetatable = setmetatable
 
--- ===========================================================================
+-- =============================================================================
 -- Class 1: Task (Represents a single to do item)
 
 local Task = {}
@@ -50,7 +50,7 @@ function Task:__tostring()
     return string_format("%s %s", status, self.text)
 end
 
--- ============================================================================
+-- =============================================================================
 -- Class 2: Todo (Manages a collection of Task objects & persistence)
 local Todo = {}
 Todo.__index = Todo
@@ -178,7 +178,7 @@ function Todo:list()
     end
 end
 
--- ============================================================================
+-- =============================================================================
 -- Step 3: Standalone Interactive CLI & Module Export
 -- Run the CLI only when this file is the script being run. When it is
 -- loaded with require, arg[0] names the requiring script instead. The

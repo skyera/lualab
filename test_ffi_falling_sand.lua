@@ -75,9 +75,9 @@ for i, t in ipairs(tests) do
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- In-Depth Physics Engine, Thermodynamics & FFI Unit Tests
--- =========================================================================
+-- =============================================================================
 print("\n--- In-Depth Physics Engine, Thermodynamics & FFI Unit Tests ---")
 
 local function assert_test(condition, msg)

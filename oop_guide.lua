@@ -1,16 +1,16 @@
 #!/usr/bin/env luajit
--- ============================================================================
+-- =============================================================================
 -- OOP Guide in Lua: Modern Idioms & Design Patterns
--- ============================================================================
+-- =============================================================================
 
--- ============================================================================
+-- =============================================================================
 -- Chapter 1: The Modern Idiomatic Class
 -- Key Concepts
 --   1. Metatables & __index for prototype delegation
 --   2. Colon syntax (:) for implict 'self'
 --   3 Class-level __call to allow Counter(start_val) syntax
 --   4. Method chaining (return 'self')
--- ===========================================================================
+-- =============================================================================
 print("=== Chapter 1: The Modern Idiomtic Class ===")
 
 local Counter = {}
@@ -122,13 +122,13 @@ local p = Player("Hero", 0, 0, 150)
 p:move(3, 4)
 print(p)
 
--- ============================================================================
+-- =============================================================================
 -- Chapter 3: Single-Pass Polymorphic Inheritance
 -- Key Concepts:
 --   1. Dynamic 'self' in base constructor prevents double-blessing
 --   2. Explicit parent delegation via Character.new(self, ...)
 --   3. Method overriding with polymorphic behavior
--- ============================================================================
+-- =============================================================================
 print("\n=== Chapter 3: Single-Pass Polymorphic Inheritance ===")
 
 local Character = {}
@@ -215,14 +215,14 @@ thorin:display_status()
 thorin:take_damage(35)
 thorin:shield_bash()
 
--- ============================================================================
+-- =============================================================================
 -- Chapter 4: Dynamic Properties & Geometric Metamethods
 -- Key Concepts:
 --   1. Clean constructor arguments (no dummy 'nil')
 --   2. Dynamically computed properties vs stale cached fields
 --   3. Subclassing with geometric invariants (Square is a Rectangle)
 --   4. Metamethods: __tostring and __eq
--- ============================================================================
+-- =============================================================================
 print("\n=== Chapter 4: Dynamic Properties & Metamethods ===")
 
 local Rectangle = {}
@@ -295,14 +295,14 @@ print("Square perimeter (inherited):", s1:perimeter())
 local r2 = Rectangle(30, 20)
 print("r1 == r2:", r1 == r2)
 
--- ============================================================================
+-- =============================================================================
 -- Chapter 5: The Universal Class:extend() Pattern
 -- Key Concepts:
 --   1. Reusable inheritance factory: Class:extend(name)
 --   2. Automatic metamethod inheritance (__call, __tostring, __eq)
 --   3. The 'super' reference: sub.super = self
 --   4. Universal type inspection: instance:is_a(Class)
--- ============================================================================
+-- =============================================================================
 print("\n=== Chapter 5: The Universal Class:extend() Pattern ===")
 
 local Object = {}

@@ -26,9 +26,9 @@ local ffi = require("ffi")
 local is_windows = (ffi.os == "Windows")
 local POPEN_READ_BIN = is_windows and "rb" or "r"
 
--- =========================================================================
+-- =============================================================================
 -- 1. Platform FFI Declarations (POSIX vs. Windows)
--- =========================================================================
+-- =============================================================================
 local get_terminal_size
 local enable_raw_mode
 local disable_raw_mode
@@ -465,9 +465,9 @@ ffi.cdef(posix_termios_cdef[[
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- 2. Dependencies Detection & Utilities
--- =========================================================================
+-- =============================================================================
 local function cmd_exists(cmd)
     local null_dev = is_windows and "nul" or "/dev/null"
     local check_cmd = is_windows and ("where " .. cmd .. " >nul 2>nul") or ("which " .. cmd .. " >/dev/null 2>&1")
@@ -1106,9 +1106,9 @@ local function format_duration(sec)
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- 3. YouTube Search & Extraction Engine
--- =========================================================================
+-- =============================================================================
 local function scrape_youtube_search(query, max_results, proxy, insecure)
     if not query or #query == 0 then return nil end
     max_results = max_results or 20
@@ -1334,9 +1334,9 @@ local function fetch_youtube_results(query, mode, browser, cookies_file, max_res
     return nil, "No results found for '" .. query .. "'.", insecure
 end
 
--- =========================================================================
+-- =============================================================================
 -- 4. Thumbnail & Preview Renderer
--- =========================================================================
+-- =============================================================================
 local function render_thumbnail_art(thumb_url, box_w, box_h)
     if not thumb_url or box_w < 10 or box_h < 4 then return nil end
     local cache_dir = get_cache_dir()
@@ -1470,9 +1470,9 @@ local function render_mini_player_lines(cur, is_paused, volume, pos, dur, sub_te
     return lines
 end
 
--- =========================================================================
+-- =============================================================================
 -- 5. Background Mini-Player & Foreground Playback Controller
--- =========================================================================
+-- =============================================================================
 local function make_sockaddr_un(path)
     local addr = ffi.new("struct sockaddr_un")
     if ffi.os == "OSX" or ffi.os == "BSD" then
@@ -1910,9 +1910,9 @@ local function play_item(item, mode, browser, cookies_file, use_external_window,
     return exit_code
 end
 
--- =========================================================================
+-- =============================================================================
 -- 6. Interactive Modals (Download, Queue, Filters, Search & Help)
--- =========================================================================
+-- =============================================================================
 local function ensure_downloads_dir()
     if is_windows then
         safe_execute('if not exist downloads mkdir downloads')
@@ -2321,9 +2321,9 @@ local function show_help_modal()
     read_key()
 end
 
--- =========================================================================
+-- =============================================================================
 -- 7. Main Interactive TUI Application
--- =========================================================================
+-- =============================================================================
 local function run_app(init_query, init_mode, browser, cookies_file, is_liked, use_window, proxy, insecure, init_show_cc, init_sub_lang, init_filters, init_site, init_sub_font_size, init_sub_color, init_is_fav)
     local current_query = init_query or ""
     local mode = init_mode or "music"
@@ -2926,9 +2926,9 @@ local function run_app(init_query, init_mode, browser, cookies_file, is_liked, u
     disable_raw_mode()
 end
 
--- =========================================================================
+-- =============================================================================
 -- 8. CLI Entrypoint & Argument Parsing
--- =========================================================================
+-- =============================================================================
 local function run_self_tests()
     print("=== Running yt.lua Internal Self-Tests ===")
     -- 1. codepoint_to_utf8

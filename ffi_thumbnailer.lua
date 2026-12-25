@@ -44,9 +44,9 @@ local IS_WIN  = (ffi.os == "Windows")
 local DEVNULL = IS_WIN and "NUL"  or "/dev/null"
 local POPEN_R = IS_WIN and "rb"   or "r"
 
--- ============================================================
+-- =============================================================================
 -- 1. Platform: terminal size · raw mode · key reading
--- ============================================================
+-- =============================================================================
 local get_terminal_size, enable_raw_mode, disable_raw_mode, read_key, is_stdin_tty
 do
     if IS_WIN then
@@ -282,9 +282,9 @@ do
     end
 end
 
--- ============================================================
+-- =============================================================================
 -- 2. Directory scanner — POSIX opendir/readdir + ls fallback
--- ============================================================
+-- =============================================================================
 local IMAGE_EXTS = { png=true, jpg=true, jpeg=true, ppm=true, webp=true, gif=true, bmp=true }
 
 local function get_file_size(path)
@@ -392,9 +392,9 @@ do
     end
 end
 
--- ============================================================
+-- =============================================================================
 -- 3. PPM reader · Universal image loader
--- ============================================================
+-- =============================================================================
 local function read_ppm(stream)
     local function token()
         local chars, c = {}, nil
@@ -436,9 +436,9 @@ local function load_image(path)
     return img
 end
 
--- ============================================================
+-- =============================================================================
 -- 4. Core image processing   (exported module API)
--- ============================================================
+-- =============================================================================
 local function dimensions_for(sw, sh, mw, mh)
     local s = math.min(mw / sw, mh / sh, 1)
     return math.max(1, math.floor(sw * s + 0.5)),
@@ -484,11 +484,11 @@ local function save_ppm(image, path)
     f:close(); return true
 end
 
--- ============================================================
+-- =============================================================================
 -- 5. ANSI truecolor half-block renderer
 --    Each two pixel rows → one text row using '▄'
 --    top pixel = BG color · bottom pixel = FG color
--- ============================================================
+-- =============================================================================
 local function render_halfblock(image)
     local lines, px, iw = {}, image.pixels, image.width
     for y = 0, image.height - 1, 2 do
@@ -506,9 +506,9 @@ local function render_halfblock(image)
     return lines
 end
 
--- ============================================================
+-- =============================================================================
 -- 6. Helpers
--- ============================================================
+-- =============================================================================
 
 -- Visual column width of a UTF-8 string (box-drawing & emoji each = 1 col here)
 local function vlen(s)
@@ -562,13 +562,13 @@ local EXT_COLORS = {
     PPM  = "\27[1;97m",  -- bright white
 }
 
--- ============================================================
+-- =============================================================================
 -- 7. Card row renderer  (shared by TUI + flat fallback)
 --
 --   row_cards  = list of { idx, file={name,ext,path,size} }
 --   cache[i]   = nil (unloaded) | { lines, cw, ch, orig_w, orig_h, ok }
 --   out        = string accumulator table
--- ============================================================
+-- =============================================================================
 local function render_card_row(out, row_cards, cache, tw, th, margin, gap, selected_idx)
     local trows = math.floor(th / 2)  -- target text rows for pixel canvas
 
@@ -691,9 +691,9 @@ local function render_card_row(out, row_cards, cache, tw, th, margin, gap, selec
     out[#out+1] = table.concat(lbl) .. "\27[K\n"
 end
 
--- ============================================================
+-- =============================================================================
 -- 8. Layout calculator
--- ============================================================
+-- =============================================================================
 local function compute_layout(files, tw, th, force_cols, term_w, term_h)
     local gap      = 2
     local margin   = 2
@@ -710,9 +710,9 @@ local function compute_layout(files, tw, th, force_cols, term_w, term_h)
              vis_rows=vis_rows, tot_rows=tot_rows }
 end
 
--- ============================================================
+-- =============================================================================
 -- 9. Help overlay modal (? key)
--- ============================================================
+-- =============================================================================
 local function show_help()
     local term_w, term_h = get_terminal_size()
     local box_w = math.min(68, math.max(40, term_w - 4))
@@ -782,9 +782,9 @@ local function show_help()
     read_key(-1)
 end
 
--- ============================================================
+-- =============================================================================
 -- 10. Full-screen image viewer (Enter key from thumbnail browser)
--- ============================================================
+-- =============================================================================
 local function view_fullscreen(files, initial_idx)
     local cur_idx = initial_idx
     local loaded_idx, full_lines, img_info = nil, nil, nil
@@ -869,9 +869,9 @@ local function view_fullscreen(files, initial_idx)
     return cur_idx
 end
 
--- ============================================================
+-- =============================================================================
 -- 10. TUI thumbnail browser  (interactive, lazy-load + cache)
--- ============================================================
+-- =============================================================================
 local function browse_tui(dir_path, tw, th, force_cols)
     dir_path = (dir_path or "."):gsub("[/\\]+$", "")
     if dir_path == "" then dir_path = "." end
@@ -1142,9 +1142,9 @@ local function browse_tui(dir_path, tw, th, force_cols)
     return true
 end
 
--- ============================================================
+-- =============================================================================
 -- 11. Flat browser  (non-TTY fallback: load all, print grid)
--- ============================================================
+-- =============================================================================
 local function browse_flat(dir_path, tw, th, force_cols)
     dir_path = (dir_path or "."):gsub("[/\\]+$", "")
     if dir_path == "" then dir_path = "." end
@@ -1205,9 +1205,9 @@ local function browse_flat(dir_path, tw, th, force_cols)
     return true
 end
 
--- ============================================================
+-- =============================================================================
 -- 12. Module API  (preserved for test_ffi_thumbnailer.lua)
--- ============================================================
+-- =============================================================================
 local module = {
     dimensions_for  = dimensions_for,
     resize_bilinear = resize_bilinear,
@@ -1217,9 +1217,9 @@ local module = {
 }
 if ... == "ffi_thumbnailer" then return module end
 
--- ============================================================
+-- =============================================================================
 -- 13. CLI entry point
--- ============================================================
+-- =============================================================================
 local dir_path   = nil
 local thumb_w    = 48
 local thumb_h    = 30

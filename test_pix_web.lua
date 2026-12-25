@@ -1,5 +1,5 @@
 #!/usr/bin/env luajit
--- =========================================================================
+-- =============================================================================
 -- test_pix_web.lua
 -- Comprehensive Test Suite for pix-web.lua
 --
@@ -13,7 +13,7 @@
 -- 7. Adaptive Startup Banner & Mojibake Prevention (UTF-8 & ASCII)
 -- 8. Bytecode Scoping Assertion (Zero Undeclared Globals)
 -- 9. Live HTTP Server Headless Integration (Port 8079)
--- =========================================================================
+-- =============================================================================
 
 local ffi = require("ffi")
 local is_windows = (ffi.os == "Windows")

@@ -328,9 +328,9 @@ ffi.cdef(posix_termios_cdef[[
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- 3. Image Class (C Pixel Memory & Resampling)
--- =========================================================================
+-- =============================================================================
 local Image = {}
 Image.__index = Image
 
@@ -487,9 +487,9 @@ function Image:save_png(png_path)
     return false, "ImageMagick/ffmpeg not found; saved as PPM format instead."
 end
 
--- =========================================================================
+-- =============================================================================
 -- 4. Universal Image File Loader (Netpbm PPM, PNG, JPG, WEBP)
--- =========================================================================
+-- =============================================================================
 local function parse_ppm_stream(f)
     local function next_token()
         while true do
@@ -559,9 +559,9 @@ local function load_resized_image(filepath, target_w, target_h)
     return nil
 end
 
--- =========================================================================
+-- =============================================================================
 -- 5. Procedural Lady Portrait Generators (Dynamic Variety)
--- =========================================================================
+-- =============================================================================
 
 -- Procedural Lady 1: Traditional Hanfu Lady (Updo, hairpins, porcelain skin, silk collar)
 local function gen_lady_hanfu(img, seed)
@@ -957,9 +957,9 @@ local PROCEDURAL_LADY_STYLES = {
     {id = "boho",        name = "Bohemian Floral Lady",          gen = gen_lady_boho,        desc = "Wildflower Daisy Crown & Sunset Meadows"},
 }
 
--- =========================================================================
+-- =============================================================================
 -- 6. Lady Portrait Catalog & Items Setup
--- =========================================================================
+-- =============================================================================
 local THUMB_W = 20
 local THUMB_H = 28 -- 14 terminal character rows
 local DETAIL_W = 44
@@ -1062,9 +1062,9 @@ local function load_lady_catalog(force_procedural)
     return items
 end
 
--- =========================================================================
+-- =============================================================================
 -- 7. Gallery Grid Renderer
--- =========================================================================
+-- =============================================================================
 local function render_gallery_screen(portraits, selected_idx, msg)
     local term_w, term_h = get_terminal_size()
     local card_inner_w = THUMB_W
@@ -1189,9 +1189,9 @@ local function render_gallery_screen(portraits, selected_idx, msg)
     io.flush()
 end
 
--- =========================================================================
+-- =============================================================================
 -- 8. Detail View Renderer ("Select one and display")
--- =========================================================================
+-- =============================================================================
 local function render_detail_screen(item, msg)
     local term_w, term_h = get_terminal_size()
     local out = {}
@@ -1356,9 +1356,9 @@ local function render_detail_screen(item, msg)
     return high_res
 end
 
--- =========================================================================
+-- =============================================================================
 -- 9. HTML Export Function
--- =========================================================================
+-- =============================================================================
 local function export_html_gallery(portraits, filename)
     filename = filename or "gallery.html"
     local f = io.open(filename, "w")
@@ -1504,9 +1504,9 @@ local function export_html_gallery(portraits, filename)
     return true
 end
 
--- =========================================================================
+-- =============================================================================
 -- 10. Main Controller & CLI Loop
--- =========================================================================
+-- =============================================================================
 local function main()
     local args = {}
     local i = 1

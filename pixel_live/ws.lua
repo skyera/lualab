@@ -3,7 +3,7 @@
 --
 -- Pure-Lua WebSocket handshake calculation (via Luavit's built-in openssl)
 -- and binary frame encoder/decoder supporting masked and unmasked frames.
--- ============================================================================
+-- =============================================================================
 
 local bit = require("bit")
 local openssl = require("openssl")

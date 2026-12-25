@@ -31,9 +31,9 @@ local bit = require("bit")
 
 local is_windows = (ffi.os == "Windows")
 
--- =========================================================================
+-- =============================================================================
 -- Wall clock
--- =========================================================================
+-- =============================================================================
 -- os.clock() is CPU time on POSIX, which barely advances while the monitor sleeps, so refresh
 -- timing and every rate (CPU%, disk, network, I/O) would be wrong. Windows os.clock() is wall time.
 local CLOCK_MONOTONIC_IDS = { Linux = 1, OSX = 6, BSD = 4 }
@@ -70,9 +70,9 @@ local enable_raw_mode, disable_raw_mode, suspend_raw_mode, resume_raw_mode, get_
 local in_raw_mode = false
 local kernel32, psapi
 
--- =========================================================================
+-- =============================================================================
 -- 1. FFI & OS Terminal Management (POSIX / Win32)
--- =========================================================================
+-- =============================================================================
 if is_windows then
     kernel32 = ffi.load("kernel32")
     psapi = ffi.load("psapi")
@@ -542,9 +542,9 @@ else
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- 2. Theme Engine & Color Palettes
--- =========================================================================
+-- =============================================================================
 local THEMES = {
     tokyo_night = {
         name         = "Tokyo Night",
@@ -688,9 +688,9 @@ local function cycle_theme()
     return theme_order[next_idx]
 end
 
--- =========================================================================
+-- =============================================================================
 -- 3. Visual Meters, Sparklines, & String Measurement
--- =========================================================================
+-- =============================================================================
 local SPARK_CHARS = { " ", "▂", "▃", "▄", "▅", "▆", "▇", "█" }
 
 local function visual_len(str)
@@ -1039,9 +1039,9 @@ local function get_category_tab_at_x(click_x, categories, counts, active_idx, ma
     return nil
 end
 
--- =========================================================================
+-- =============================================================================
 -- 4. Cross-Platform Telemetry Engine (Hardware, /proc, FFI)
--- =========================================================================
+-- =============================================================================
 local read_cpu_stats, read_cpu_sensors, read_memory_stats
 local read_network_stats, read_storage_stats, read_loadavg, read_gpu_stats
 local read_os_info, read_cpu_model
@@ -2599,9 +2599,9 @@ else
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- 5. Smart Process Filter Engine
--- =========================================================================
+-- =============================================================================
 local function parse_bytes_or_num(str)
     local num, unit = str:match("^(%d+%.?%d*)([kKmMgGtT]?[bB]?)$")
     if not num then return tonumber(str) or 0 end
@@ -2694,9 +2694,9 @@ local function match_smart_filter(pr, query)
     return true
 end
 
--- =========================================================================
+-- =============================================================================
 -- 5.5 Process Sorting & Table Columns
--- =========================================================================
+-- =============================================================================
 -- Numeric process field read by each sort mode.
 local NUMERIC_SORT_FIELDS = {
     cpu = "cpu_pct",
@@ -2801,9 +2801,9 @@ local function format_sort_header(name, mode_key, width, sort_mode, sort_reverse
     return C.border_focus .. text .. padding .. C.table_hdr
 end
 
--- =========================================================================
+-- =============================================================================
 -- 6. Process Tree Construction Engine
--- =========================================================================
+-- =============================================================================
 local function build_process_tree(procs, sort_mode, sort_reverse, collapsed_pids)
     collapsed_pids = collapsed_pids or {}
     local by_pid = {}
@@ -2892,9 +2892,9 @@ local function build_process_tree(procs, sort_mode, sort_reverse, collapsed_pids
     return ordered
 end
 
--- =========================================================================
+-- =============================================================================
 -- 6. TUI Layout & Drawing Engine
--- =========================================================================
+-- =============================================================================
 local function draw_box_row(x, y, w, text)
     local clr = truncate(text, w - 2)
     local vlen = visual_len(clr)
@@ -2995,9 +2995,9 @@ local function render_modal_frame(modal, term_w, term_h)
     return table.concat(out)
 end
 
--- =========================================================================
+-- =============================================================================
 -- 7. Signals & Modal Subsystems
--- =========================================================================
+-- =============================================================================
 local SIGNALS = {
     { sig = 15, name = "SIGTERM", desc = "Graceful termination request (Recommended)" },
     { sig = 9,  name = "SIGKILL", desc = "Immediate forced kill (Uncatchable)" },
@@ -3192,9 +3192,9 @@ local function build_help_modal()
     }
 end
 
--- =========================================================================
+-- =============================================================================
 -- 7.2 Process Diagnostic Command Runner Engine (Proposal 3)
--- =========================================================================
+-- =============================================================================
 local LINUX_DIAGNOSTIC_PRESETS = {
     { key = "1", name = "Open Files & Sockets",    cmd = "lsof -p %p 2>/dev/null || ls -la /proc/%p/fd", desc = "Inspect open file descriptors, pipes, and network sockets" },
     { key = "2", name = "Live Syscall Trace",      cmd = "strace -f -p %p", desc = "Attach strace to follow all threads and syscalls" },
@@ -3379,9 +3379,9 @@ local function execute_diagnostic_command(cmd_template, proc)
     resume_raw_mode()
 end
 
--- =========================================================================
+-- =============================================================================
 -- 7.5 Maximized Zoom View Engine (Proposal 1)
--- =========================================================================
+-- =============================================================================
 local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
     state = state or {}
     local zh = term_h - 2
@@ -3793,9 +3793,9 @@ local function render_zoomed_pane_frame(pane_idx, state, term_w, term_h)
     return table.concat(out)
 end
 
--- =========================================================================
+-- =============================================================================
 -- 8. Main Interactive Application Loop
--- =========================================================================
+-- =============================================================================
 local MIN_INTERVAL_MS = 250
 local MAX_INTERVAL_MS = 5000
 
@@ -5194,9 +5194,9 @@ local function run_protected(args)
     return 1
 end
 
--- =========================================================================
+-- =============================================================================
 -- 8.5 CPU & Disk Diagnostic Test Engines
--- =========================================================================
+-- =============================================================================
 local function test_cpu_performance(duration_sec)
     duration_sec = duration_sec or 0.05
     local start_t = monotonic_now()
@@ -5267,9 +5267,9 @@ local function test_disk_performance(target_dir, test_size_mb)
     }
 end
 
--- =========================================================================
+-- =============================================================================
 -- 9. Self-Test Mode (Headless CI / Automated Verification)
--- =========================================================================
+-- =============================================================================
 local function run_self_test()
     print("=== Running luatop.lua Headless Self-Test ===")
 
@@ -5502,9 +5502,9 @@ local function run_self_test()
     return true
 end
 
--- =========================================================================
+-- =============================================================================
 -- 10. Module Export & CLI Entry Point
--- =========================================================================
+-- =============================================================================
 local M = {
     version                       = "2.3.0",
     read_os_info                  = read_os_info,

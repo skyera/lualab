@@ -1,5 +1,5 @@
 #!/usr/bin/env luajit
--- =========================================================================
+-- =============================================================================
 -- pix-web.lua
 -- Standalone In-Browser Media Gallery & Streaming Server in LuaJIT FFI
 --
@@ -20,7 +20,7 @@
 --    - Lightbox image viewer: Pan, Zoom, Rotate (90°), Slideshow, Fullscreen
 --    - Native HTML5 Video & Audio players with playback speed and loop controls
 --    - Mobile QR Pairing modal for one-tap LAN access
--- =========================================================================
+-- =============================================================================
 
 local ffi = require("ffi")
 local bit = require("bit")
@@ -166,9 +166,9 @@ local PIXWEB_VERSION = "0.1.0"
 local is_windows = (ffi.os == "Windows")
 local ws2
 
--- =========================================================================
+-- =============================================================================
 -- 1. Sockets & System FFI Declarations
--- =========================================================================
+-- =============================================================================
 if is_windows then
     ffi.cdef[[
         typedef uintptr_t SOCKET;
@@ -482,9 +482,9 @@ local function open_media_file(path, mode)
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- 2. Media Formats & Extension Categories
--- =========================================================================
+-- =============================================================================
 local IMAGE_EXTENSIONS = {
     png = true, jpg = true, jpeg = true, ppm = true,
     webp = true, gif = true, bmp = true, svg = true,
@@ -634,9 +634,9 @@ local function is_animated_webp(path)
     return false
 end
 
--- =========================================================================
+-- =============================================================================
 -- 3. Path & Security Utilities
--- =========================================================================
+-- =============================================================================
 local function sanitize_subpath(raw_path)
     if not raw_path or raw_path == "" or raw_path == "." then return "" end
     local p = raw_path:gsub("\\", "/"):gsub("^/+", "")
@@ -734,9 +734,9 @@ local function get_disk_space(dir)
     }
 end
 
--- =========================================================================
+-- =============================================================================
 -- 4. Media Scanner Engine
--- =========================================================================
+-- =============================================================================
 local function posix_stat(path, st)
     if pcall(function() return C.stat end) then
         return C.stat(path, st)
@@ -911,9 +911,9 @@ local function scan_media_dir(root_dir, sub_dir, recursive, filter_query)
     return entries, folders
 end
 
--- =========================================================================
+-- =============================================================================
 -- 5. Embedded HTML5 / CSS / Vanilla JavaScript Frontend
--- =========================================================================
+-- =============================================================================
 local function get_index_html(lan_ip, port, default_dir)
     return [===[<!DOCTYPE html>
 <html lang="en">
@@ -2086,9 +2086,9 @@ local function get_index_html(lan_ip, port, default_dir)
 </html>]===]
 end
 
--- =========================================================================
+-- =============================================================================
 -- 6. HTTP Server Engine & Request Handler
--- =========================================================================
+-- =============================================================================
 local function render_banner(port, lan_ip, root_dir, is_utf8)
     if is_utf8 == nil then
         is_utf8 = not is_windows or (kernel32 and kernel32.GetConsoleOutputCP() == 65001)
@@ -2519,9 +2519,9 @@ local function run_server(host, port, root_dir)
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- 7. CLI Entry Point
--- =========================================================================
+-- =============================================================================
 local function print_help()
     print("pix-web — Standalone Media Gallery & Streaming Server in LuaJIT FFI")
     print("Usage:")

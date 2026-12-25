@@ -65,9 +65,9 @@ for i, t in ipairs(tests) do
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- In-Depth 3D Raycasting Engine, DDA, Textures & FFI Unit Tests
--- =========================================================================
+-- =============================================================================
 print("\n--- In-Depth 3D Raycasting Engine, DDA, Textures & FFI Unit Tests ---")
 
 local function assert_test(condition, msg)

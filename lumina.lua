@@ -49,10 +49,10 @@
 
 local ffi = require("ffi")
 
--- =========================================================================
--- =========================================================================
+-- =============================================================================
+-- =============================================================================
 -- 1. FFI Definitions: Terminal, Polling, Dirent, and Stat
--- =========================================================================
+-- =============================================================================
 local is_windows = (ffi.os == "Windows")
 local posix_stat
 local devnull = is_windows and "nul" or "/dev/null"
@@ -487,9 +487,9 @@ ffi.cdef(posix_termios_cdef[[
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- 2. Styling Palettes, Theme Engine & String Measurement
--- =========================================================================
+-- =============================================================================
 local THEMES = {
     tokyo_night = {
         name          = "Tokyo Night",
@@ -814,11 +814,11 @@ local function update_preview_matches(preview_lines, query)
 end
 
 
--- =========================================================================
+-- =============================================================================
 -- Fuzzy Search Algorithm
 -- Computes case-insensitive fuzzy matching with word-boundary, acronym, and
 -- consecutive-character bonus scoring.
--- =========================================================================
+-- =============================================================================
 local function fuzzy_score(pattern, str)
     if not pattern or #pattern == 0 then return true, 0 end
     if not str or #str == 0 then return false, 0 end
@@ -890,9 +890,9 @@ local function fuzzy_score(pattern, str)
     return false, 0
 end
 
--- =========================================================================
+-- =============================================================================
 -- 3. File System & Directory Inspection via FFI
--- =========================================================================
+-- =============================================================================
 local IMAGE_EXTS = { png = true, jpg = true, jpeg = true, gif = true, webp = true, bmp = true, ppm = true }
 local ARCHIVE_EXTS = {
     zip = true, tar = true, gz = true, bz2 = true, xz = true, ["7z"] = true, rar = true,
@@ -1419,11 +1419,11 @@ local function is_root_dir(p)
     return false
 end
 
--- =========================================================================
+-- =============================================================================
 -- Recursive Directory Scanner for Global Fuzzy Search
 -- Uses native 'fd' or 'find' when available, ignoring .git, node_modules, etc.,
 -- with no artificial max_files limits.
--- =========================================================================
+-- =============================================================================
 local function create_file_entry_from_path(full_path, root_dir)
     local name = full_path:match("([^/\\]+)[/\\]?$") or full_path
     local ext = name:match("%.([^.]+)$")
@@ -1566,9 +1566,9 @@ local function get_dir_display_name(p)
     return (name and #name > 0) and name or p
 end
 
--- =========================================================================
+-- =============================================================================
 -- 4. Content Preview Generators (Text, Code, Hex, and Image)
--- =========================================================================
+-- =============================================================================
 local function highlight_code_line(line, ext)
     if ext == "lua" or ext == "py" or ext == "sh" then
         if line:find("^%s*%-%-") or line:find("^%s*#") then
@@ -2102,10 +2102,10 @@ local function show_image_fullscreen(images, selected_idx)
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- Modal Interactive Fuzzy File Finder
 -- Recursive fuzzy file search across project tree with live ranking and instant preview
--- =========================================================================
+-- =============================================================================
 local function show_fuzzy_finder(root_dir, show_hidden)
     local ENGINES = { "fd", "find", "lua" }
     local engine_idx = 1
@@ -2288,9 +2288,9 @@ local function show_fuzzy_finder(root_dir, show_hidden)
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- Generic Modal Dialogs (Text Input & Confirmation)
--- =========================================================================
+-- =============================================================================
 local function show_input_modal(title, prompt_label, default_text)
     local text = default_text or ""
     local term_w, term_h = get_terminal_size()
@@ -2703,9 +2703,9 @@ local function generate_preview(entry, max_lines, max_cols, show_hidden, is_zoom
     return lines
 end
 
--- =========================================================================
+-- =============================================================================
 -- 5. Screen Layout & Rendering Engine (Miller Columns)
--- =========================================================================
+-- =============================================================================
 local function draw_pane(out, x, y, w, h, title, is_focused)
     local bcol = is_focused and C.border_focus or C.border_col
     local title_str = title and string.format(" %s%s%s ", C.bold .. (C.header_path or "\27[38;2;241;245;249m"), title, bcol) or ""
@@ -2784,9 +2784,9 @@ local function create_history_tracker(initial_dir, max_size)
     }
 end
 
--- =========================================================================
+-- =============================================================================
 -- 6. Main Interactive Application Loop
--- =========================================================================
+-- =============================================================================
 local function main(args)
     args = args or arg or {}
     local requested_path = "."

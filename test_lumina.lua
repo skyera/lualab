@@ -1828,9 +1828,9 @@ do
     assert_true(l_code30:find('key%s*=%s*"Ctrl%+I,%s*%]"') ~= nil, "show_help_modal documents Ctrl+I under NAVIGATION")
 end
 
--- =========================================================================
+-- =============================================================================
 -- Test Suite 31: Quick Shell Command Runner (`:`, `!`) & Macro Expansion (`%f`, `%s`, `%d`, `%%`)
--- =========================================================================
+-- =============================================================================
 do
     print("\n-- Test Suite 31: Quick Shell Command Runner (`:`, `!`) & Macro Expansion (`%f`, `%s`, `%d`, `%%`) --")
 
@@ -1960,9 +1960,9 @@ do
         "lumina.lua defines Windows is_stdin_tty with GetConsoleMode")
 end
 
--- =========================================================================
+-- =============================================================================
 -- Test Suite 32: File Deletion, Copy & Move Operations & D Key Status Accuracy
--- =========================================================================
+-- =============================================================================
 (function()
     print("\n-- Test Suite 32: File Deletion, Copy & Move Operations & D Key Status Accuracy --")
 
@@ -2076,9 +2076,9 @@ end
         "lumina.lua reports partial deletion failure accurately")
 end)()
 
--- =========================================================================
+-- =============================================================================
 -- Test Suite 33: Extended Preview Lines Buffer & Truncation Banner
--- =========================================================================
+-- =============================================================================
 local function test_suite_33()
     print("\n-- Test Suite 33: Extended Preview Lines Buffer & Truncation Banner --")
     assert_true(type(Lumina.generate_text_preview) == "function", "Lumina exports generate_text_preview")

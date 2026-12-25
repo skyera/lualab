@@ -22,9 +22,9 @@ local function test(name, fn)
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- 1. Filename Sanitization & Security Tests
--- =========================================================================
+-- =============================================================================
 test("Filename sanitization strips paths and blocks traversal", function()
     assert(landrop.sanitize_filename("hello.txt") == "hello.txt")
     assert(landrop.sanitize_filename("../../etc/passwd") == "passwd")
@@ -36,9 +36,9 @@ test("Filename sanitization strips paths and blocks traversal", function()
     assert(landrop.sanitize_filename(nil) == nil)
 end)
 
--- =========================================================================
+-- =============================================================================
 -- 2. Byte Formatting & MIME Types
--- =========================================================================
+-- =============================================================================
 test("Byte formatting converts to human-readable units", function()
     assert(landrop.format_bytes(500) == "500 B")
     assert(landrop.format_bytes(1024) == "1.0 KB")
@@ -57,9 +57,9 @@ test("MIME types resolve correctly for media, docs, and code", function()
     assert(landrop.get_mime_type("unknown.xyz"):find("application/octet-stream", 1, true))
 end)
 
--- =========================================================================
+-- =============================================================================
 -- 3. Storage Unit Tests
--- =========================================================================
+-- =============================================================================
 test("Storage manager saves, reads, lists, and deletes files safely", function()
     local test_dir = "./test_shared_tmp"
     local s = landrop.Storage.new(test_dir)
@@ -98,9 +98,9 @@ test("Storage manager saves, reads, lists, and deletes files safely", function()
     os.remove(test_dir)
 end)
 
--- =========================================================================
+-- =============================================================================
 -- 4. Host Disk Storage Monitor Tests
--- =========================================================================
+-- =============================================================================
 test("Host disk storage monitor queries filesystem capacity safely", function()
     local s = landrop.Storage.new("./test_shared_disk")
     local du = s:disk_usage()
@@ -113,9 +113,9 @@ test("Host disk storage monitor queries filesystem capacity safely", function()
     os.remove("./test_shared_disk")
 end)
 
--- =========================================================================
+-- =============================================================================
 -- 5. Media & File Type Classification Tests
--- =========================================================================
+-- =============================================================================
 test("Media classification identifies videos, images, audios, and documents", function()
     local test_dir = "./test_shared_media"
     local s = landrop.Storage.new(test_dir)
@@ -136,9 +136,9 @@ test("Media classification identifies videos, images, audios, and documents", fu
     os.execute("rm -rf " .. test_dir .. " 2>/dev/null")
 end)
 
--- =========================================================================
+-- =============================================================================
 -- 6. Clipboard Store Tests
--- =========================================================================
+-- =============================================================================
 test("Clipboard store captures clips, detects URLs, and bounds history", function()
     local c = landrop.ClipboardStore.new()
     assert(c:get_data().current == nil)
@@ -164,18 +164,18 @@ test("Clipboard store captures clips, detects URLs, and bounds history", functio
     assert(#c:get_data().history == 0)
 end)
 
--- =========================================================================
+-- =============================================================================
 -- 5. LAN IP Detection Test
--- =========================================================================
+-- =============================================================================
 test("Local LAN IP detection returns valid IPv4 address", function()
     local ip = landrop.get_local_lan_ip()
     assert(type(ip) == "string")
     assert(ip:match("^%d+%.%d+%.%d+%.%d+$"), "Invalid IP format: " .. tostring(ip))
 end)
 
--- =========================================================================
+-- =============================================================================
 -- 6. End-to-End Live HTTP Integration Test
--- =========================================================================
+-- =============================================================================
 test("Live HTTP server serves UI, uploads, downloads, and syncs clipboard", function()
     local test_port = 8942
     local test_dir = "./test_shared_http"
@@ -272,9 +272,9 @@ test("Live HTTP server serves UI, uploads, downloads, and syncs clipboard", func
     if not ok then error(err) end
 end)
 
--- =========================================================================
+-- =============================================================================
 -- 8. Streaming Multi-Megabyte Upload Test
--- =========================================================================
+-- =============================================================================
 test("Streaming upload handles multi-megabyte payloads without memory limits", function()
     local test_port = 8943
     local test_dir = "./test_shared_stream"

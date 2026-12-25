@@ -39,9 +39,9 @@
 local ffi = require("ffi")
 local posix_stat
 
--- =========================================================================
+-- =============================================================================
 -- 1. C Declarations for Windows / POSIX, Terminal Window, Input, & Directory
--- =========================================================================
+-- =============================================================================
 local is_windows = (ffi.os == "Windows")
 
 -- POSIX popen() only accepts exactly "r" or "w" (glibc >= 2.34 rejects "rb" with EINVAL),
@@ -328,9 +328,9 @@ local function delete_file_from_disk(filepath)
     return false, err
 end
 
--- -------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 -- Text helpers: what the OS gives us vs what the terminal expects
--- -------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 -- Windows hands pix ANSI filenames (CP_ACP, e.g. GBK/CP936 on a Chinese install) from the
 -- FindFirstFileA/argv side, while the console output code page is switched to UTF-8 below.
 -- to_display_text bridges that gap; it is assigned per platform and is the identity on POSIX
@@ -1590,9 +1590,9 @@ ffi.cdef(posix_termios_cdef[[
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- 3b. EXIF & Timestamp Parser (Zero-dependency pure LuaJIT parser)
--- =========================================================================
+-- =============================================================================
 local function parse_tiff_exif(data)
     if not data or #data < 14 then return nil end
     local order = data:sub(1, 2)
@@ -1809,9 +1809,9 @@ local function get_image_timestamp(img_entry)
     return "-", "None", 0
 end
 
--- =========================================================================
+-- =============================================================================
 -- 4. Netpbm PPM & Streaming Image Decoder
--- =========================================================================
+-- =============================================================================
 local function parse_ppm_stream(f)
     local function next_token()
         while true do
@@ -1873,9 +1873,9 @@ local function parse_ppm_stream(f)
     }
 end
 
--- =========================================================================
+-- =============================================================================
 -- 4b. Zero-Dependency & Dynamic FFI Image Decoders (BMP, PNG, JPEG, WebP)
--- =========================================================================
+-- =============================================================================
 local function load_first_lib(names)
     for _, name in ipairs(names) do
         local ok, lib = pcall(ffi.load, name)
@@ -2404,9 +2404,9 @@ local function decode_gdiplus_ffi(filepath)
     return nil, tostring(res or "GDI+ decode error")
 end
 
--- =========================================================================
+-- =============================================================================
 -- 4c. Native Video Decoding via LuaJIT FFI (libavformat, libavcodec, libswscale)
--- =========================================================================
+-- =============================================================================
 local function format_video_time(sec)
     sec = math.max(0, math.floor(sec or 0))
     local m = math.floor(sec / 60)
@@ -2921,19 +2921,19 @@ local function load_image(filepath)
     return img, err
 end
 
--- =========================================================================
+-- =============================================================================
 -- 5. timg-style UnicodeBlockCanvas — Native LuaJIT Port
 --    Implements timg's half-block and quarter-block rendering algorithms:
 --      * framebuffer.h  → LinearColor (γ≈x²/sqrt), avd()
 --      * unicode-block-canvas.cc → FindBestGlyph<1> (half), FindBestGlyph<2> (quarter)
 --      * image-source.cc → CalcScaleToFitDisplay
 --    Area-averaging (box filter) downscale in linear space = libswscale equivalent.
--- =========================================================================
+-- =============================================================================
 
--- ---------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 -- 5a.  Linear-light colour helpers  (timg: LinearColor in framebuffer.h)
 --      Approximates γ=2.2 with γ=2  (v² linearize, sqrt de-gamma).
--- ---------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 ffi.metatype("LinearRGB", {
     __index = function(t, k)
         if k == 1 then return t.r
@@ -2977,12 +2977,12 @@ local function px_to_lin(p)
     return { lin(p.r), lin(p.g), lin(p.b) }
 end
 
--- ---------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 -- 5b.  Area-averaging (box-filter) downscale in linear space
 --      timg uses libswscale with SWS_AREA / SWS_BILINEAR. We implement a
 --      pixel-exact box-filter: for each output pixel, average all source
 --      pixels whose projection overlaps the output pixel area.
--- ---------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 local function area_average_scale(img, out_w, out_h, zoom, pan_x, pan_y)
     zoom = zoom or 1.0
     pan_x = pan_x or 0
@@ -3037,12 +3037,12 @@ local function area_average_scale(img, out_w, out_h, zoom, pan_x, pan_y)
     return out  -- LinearRGB FFI array, indexed [oy*out_w + ox]  (0-based)
 end
 
--- ---------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 -- 5c.  CalcScaleToFitDisplay  (timg: ImageSource::CalcScaleToFitDisplay)
 --      Returns out_w, out_h in PIXELS (not character-cells).
 --      For half-block:    cell_x=1, cell_y=2   → 1 pixel/col, 2 pixels/row
 --      For quarter-block: cell_x=2, cell_y=2   → 2 pixels/col, 2 pixels/row
--- ---------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 local function calc_scale_to_fit(img_w, img_h, term_cols, term_rows, cell_x, cell_y)
     cell_x = cell_x or 1;  cell_y = cell_y or 2
     -- In quarter-block mode (2x2 subpixels in an ~8x16 char cell), each subpixel is 4x8 px (1:2 aspect).
@@ -3061,7 +3061,7 @@ local function calc_scale_to_fit(img_w, img_h, term_cols, term_rows, cell_x, cel
     return out_w, out_h
 end
 
--- ---------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 -- 5d.  Unicode block glyph table  (timg: kBlockGlyphs[], BlockChoice enum)
 --
 --      Half-block (N=1): one pixel wide, two pixels tall per cell.
@@ -3072,7 +3072,7 @@ end
 --      Quarter-block (N=2): two pixels wide, two pixels tall per cell.
 --        16 possible glyphs.  Each glyph is described by a 4-bit FG mask:
 --          bit0=TL  bit1=TR  bit2=BL  bit3=BR   (1 = filled by FG colour)
--- ---------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 local GLYPH_LOWER = "\xE2\x96\x84"   -- ▄  U+2584  lower half block   (timg default)
 local GLYPH_UPPER = "\xE2\x96\x80"   -- ▀  U+2580  upper half block
 
@@ -3098,11 +3098,11 @@ local QUARTER_GLYPHS = {
     { " ",            0x0 },  -- space     all BG          (kBackground)
 }
 
--- ---------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 -- 5e.  FindBestGlyph<1>  — half-block  (timg: FindBestGlyph<1>)
 --      top_lin, bot_lin: linear-float triples.
 --      Returns: fg_lin, bg_lin, glyph_string  (nil glyph = emit space)
--- ---------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 local function find_best_glyph_half(top_lin, bot_lin)
     -- If top == bottom (same colour): emit space — only BG colour needed.
     -- timg: if (*top == *bottom) return {*top, *bottom, kBackground}
@@ -3113,13 +3113,13 @@ local function find_best_glyph_half(top_lin, bot_lin)
     return bot_lin, top_lin, GLYPH_LOWER
 end
 
--- ---------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 -- 5f.  FindBestGlyph<2>  — quarter-block  (timg: FindBestGlyph<2>)
 --      Tries every glyph, picks the one that minimises the total sum of
 --      squared perceptual distances from each quadrant pixel to its
 --      assigned fg/bg average colour.  (timg: avd() minimisation loop)
 --      tl, tr, bl, br: linear-float triples for the four quadrant pixels.
--- ---------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 local bit_at = { 0x1, 0x2, 0x4, 0x8 }   -- bit mask for TL, TR, BL, BR
 
 -- Precomputed static partition masks (eliminates table churn in inner rendering loop)
@@ -3182,11 +3182,11 @@ local function find_best_glyph_quarter(tl, tr, bl, br)
     return best_fg, best_bg, best_glyph
 end
 
--- ---------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 -- 5g.  render_image_unicode_block  — unified timg-style renderer
 --      use_quarter=false → half-block  (timg -p h)
 --      use_quarter=true  → quarter-block (timg -p q)
--- ---------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 local function render_image_unicode_block(img_entry, current_idx, total_count, term_w, term_h, use_quarter, cur_e, total_e, zoom, pan_x, pan_y)
     local img, err = load_image(img_entry.filepath)
     if not img then return false, err end
@@ -3244,12 +3244,12 @@ local function render_image_unicode_block(img_entry, current_idx, total_count, t
 
     if pad_top > 0 then table.insert(out, string.rep("\n", pad_top)) end
 
-    -- -----------------------------------------------------------------------
+    ----------------------------------------------------------------------------
     -- Main rendering loop  (timg: AppendDoubleRow)
     -- Process two pixel rows at once → one character row.
     -- Track last fg/bg colour to avoid redundant escape sequences.
     -- (timg: last_foreground, last_bg_unknown tracking in AppendDoubleRow)
-    -- -----------------------------------------------------------------------
+    ----------------------------------------------------------------------------
     local last_fg = nil    -- last emitted fg colour {r,g,b} or nil
     local last_bg = nil    -- last emitted bg colour {r,g,b} or nil
 
@@ -3260,10 +3260,10 @@ local function render_image_unicode_block(img_entry, current_idx, total_count, t
         local line = { pad }
 
         if use_quarter then
-            -- ---------------------------------------------------------------
+            --------------------------------------------------------------------
             -- Quarter-block mode: 2×2 pixels → 1 character cell
             -- (timg: AppendDoubleRow<N=2, colorbits=24>)
-            -- ---------------------------------------------------------------
+            --------------------------------------------------------------------
             for cx = 0, char_w - 1 do
                 local px_l = cx * cell_x          -- left pixel column
                 local px_r = px_l + 1             -- right pixel column
@@ -3292,10 +3292,10 @@ local function render_image_unicode_block(img_entry, current_idx, total_count, t
                 table.insert(line, glyph)
             end
         else
-            -- ---------------------------------------------------------------
+            --------------------------------------------------------------------
             -- Half-block mode  (timg: AppendDoubleRow<N=1, colorbits=24>)
             -- FG = bottom pixel (▄ lower half), BG = top pixel (upper half).
-            -- ---------------------------------------------------------------
+            --------------------------------------------------------------------
             for cx = 0, char_w - 1 do
                 local top_lin = scaled[py_top*out_w + cx] or {0,0,0}
                 local bot_lin = scaled[py_bot*out_w + cx] or {0,0,0}
@@ -3338,12 +3338,12 @@ local function render_image_unicode_block(img_entry, current_idx, total_count, t
     return true
 end
 
--- =========================================================================
+-- =============================================================================
 -- 5h. Chafa Terminal Graphics Engine (Multi-Tier Architecture)
 --     Tier 1: Direct FFI binding to libchafa.so.0 / chafa.dll (SIMD accelerated)
 --     Tier 2: CLI chafa pipe fallback if binary is in $PATH
 --     Tier 3: Pure LuaJIT Native 2x4 Braille & Smooth-Block engine (Zero Dependencies)
--- =========================================================================
+-- =============================================================================
 
 local libchafa_instance = nil
 local libchafa_attempted = false
@@ -3621,10 +3621,10 @@ local function render_image_chafa(img_entry, current_idx, total_count, term_w, t
     return true
 end
 
--- =========================================================================
+-- =============================================================================
 -- 5i. External CLI Render Engines (timg & chafa)
 --     Dynamically available when the respective binaries exist in $PATH.
--- =========================================================================
+-- =============================================================================
 
 local function is_cmd_available(cmd)
     local devnull = is_windows and "nul" or "/dev/null"
@@ -3866,9 +3866,9 @@ local function render_image_chafa_cli_direct(img_entry, current_idx, total_count
     return true
 end
 
--- =========================================================================
+-- =============================================================================
 -- 6. Kitty Graphics Protocol & Fallback Truecolor Renderer
--- =========================================================================
+-- =============================================================================
 local b64_chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local function base64_encode(data, len)
     len = len or #data
@@ -4564,9 +4564,9 @@ local function render_image_screen(img_entry, current_idx, total_count, protocol
     return render_image_halfblock(img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e, zoom, pan_x, pan_y)
 end
 
--- =========================================================================
+-- =============================================================================
 -- 5j. Video Player Engine (LuaJIT FFI In-Memory & FFmpeg Stream Pipeline)
--- =========================================================================
+-- =============================================================================
 local function render_video_progress_bar(cur_sec, total_sec, bar_w)
     bar_w = math.max(10, bar_w or 30)
     local frac = (total_sec > 0) and math.min(1.0, math.max(0.0, cur_sec / total_sec)) or 0
@@ -5447,9 +5447,9 @@ local function play_music_screen(audio_entry, current_idx, total_count)
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- 6. File List Selector Screen & Help Popup
--- =========================================================================
+-- =============================================================================
 local function render_help_modal(term_w, term_h, active_protocol)
     local avail = get_available_engines()
     local cur_p = normalize_protocol(active_protocol)
@@ -6067,9 +6067,9 @@ render_file_list = function(dir_path, images, total_unfiltered, selected_idx, pa
     write_frame()
 end
 
--- =========================================================================
+-- =============================================================================
 -- 7. Main Interactive Loop & CLI Controller
--- =========================================================================
+-- =============================================================================
 local function sort_images(images, mode, desc)
     table.sort(images, function(a, b)
         -- '..' parent entry is always at the very top

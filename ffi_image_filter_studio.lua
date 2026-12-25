@@ -25,9 +25,9 @@
 
 local ffi = require("ffi")
 
--- =====================================
+-- =============================================================================
 -- 1. FFI C Definitions & POSIX Terminal
--- =====================================
+-- =============================================================================
 local is_windows = (ffi.os == "Windows")
 
 ffi.cdef[[
@@ -281,9 +281,9 @@ ffi.cdef(posix_termios_cdef[[
     end
 end
 
--- =====================================
+-- =============================================================================
 -- 2. Image Buffer Representation
--- =====================================
+-- =============================================================================
 local function create_image(w, h)
     local pixels = ffi.new("PixelRGB[?]", w * h)
     return {
@@ -351,9 +351,9 @@ local function generate_procedural_test_image(w, h)
     return img
 end
 
--- =====================================
+-- =============================================================================
 -- 3. Universal Image Loader & Exporter
--- =====================================
+-- =============================================================================
 local function parse_ppm_stream(f)
     local function next_token()
         while true do
@@ -458,9 +458,9 @@ local function save_image_file(img, filepath)
     return true
 end
 
--- =====================================
+-- =============================================================================
 -- 4. Convolution & Image Processing Kernels
--- =====================================
+-- =============================================================================
 local FILTERS = {
     { id = "none",        name = "Original (No Filter)" },
     { id = "cartoon",     name = "Cartoon / Comic Cel-Shading" },
@@ -683,9 +683,9 @@ local function apply_filter(src, filter_id)
     return clone_image(src)
 end
 
--- =====================================
+-- =============================================================================
 -- 5. Color Adjustments Pipeline
--- =====================================
+-- =============================================================================
 local function apply_color_adjustments(src, params)
     local dst = create_image(src.width, src.height)
     local total_pixels = src.width * src.height
@@ -759,9 +759,9 @@ local function apply_color_adjustments(src, params)
     return dst
 end
 
--- =====================================
+-- =============================================================================
 -- 6. RGB & Luminance Histogram Generator
--- =====================================
+-- =============================================================================
 local function compute_histogram(img, buckets)
     buckets = buckets or 16
     local hist_r = {}
@@ -821,9 +821,9 @@ local function format_sparkline(values, max_val)
     return table.concat(result)
 end
 
--- =====================================
+-- =============================================================================
 -- 7. High-Performance Terminal Viewport
--- =====================================
+-- =============================================================================
 local function render_to_terminal_string(img, view_w, view_h, show_histogram, state)
     local render_pixel_h = view_h * 2
     local render_pixel_w = view_w
@@ -908,9 +908,9 @@ local function render_to_terminal_string(img, view_w, view_h, show_histogram, st
     return table.concat(out)
 end
 
--- =====================================
+-- =============================================================================
 -- 8. Main Studio Application State
--- =====================================
+-- =============================================================================
 local function create_studio_state()
     return {
         filter_idx = 1,
@@ -947,9 +947,9 @@ local function process_pipeline(base_img, state)
     return final_img
 end
 
--- =====================================
+-- =============================================================================
 -- 9. CLI Banner & Argument Parser
--- =====================================
+-- =============================================================================
 local function print_help()
     print([[
 Interactive Image Processing & Filter Studio (LuaJIT FFI)
@@ -991,9 +991,9 @@ Interactive Keys:
 ]])
 end
 
--- =====================================
+-- =============================================================================
 -- 10. Main Interactive Loop
--- =====================================
+-- =============================================================================
 local function main(...)
     local args = { ... }
     local image_path = nil

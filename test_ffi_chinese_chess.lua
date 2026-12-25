@@ -54,9 +54,9 @@ for i, t in ipairs(tests) do
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- In-Depth Engine, Rules & FFI API Tests
--- =========================================================================
+-- =============================================================================
 print("\n--- In-Depth Xiangqi Engine, Rules & FFI API Unit Tests ---")
 local cc = require("ffi_chinese_chess")
 local XiangqiGame = cc.XiangqiGame

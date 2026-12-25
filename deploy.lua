@@ -29,9 +29,9 @@
 local ffi = require("ffi")
 local bit = require("bit")
 
--- =========================================================================
+-- =============================================================================
 -- 1. Options & Registry
--- =========================================================================
+-- =============================================================================
 -- Registry fields: id, name, script, desc, env_var, aliases (extra launcher names) and
 -- deps (extra files the script loads WITHOUT a literal require, e.g. via dofile or a
 -- computed name) and system_modules (required modules installed system-wide, so no file
@@ -228,9 +228,9 @@ local function print_usage()
     print("  --check         Show what would be installed without writing anything")
 end
 
--- =========================================================================
+-- =============================================================================
 -- 1b. Platform layer (Windows wide-character APIs)
--- =========================================================================
+-- =============================================================================
 -- LuaJIT on Windows hands `arg` and io.open the ANSI code page, which turns characters
 -- such as CJK into "?" and cannot open such paths. So on Windows every path and argument
 -- is kept as UTF-8 and converted to UTF-16 for the Win32 / CRT wide-character APIs.
@@ -423,9 +423,9 @@ end
 -- decides which launchers to write and which PATH syntax to advise.
 local target_is_windows = (target_os == "windows")
 
--- =========================================================================
+-- =============================================================================
 -- 2. Filesystem & path helpers
--- =========================================================================
+-- =============================================================================
 local function file_exists(path)
     local f = open_file(path, "rb")
     if f then
@@ -702,9 +702,9 @@ local function display_path(path)
     return path
 end
 
--- =========================================================================
+-- =============================================================================
 -- 3. Launcher templates
--- =========================================================================
+-- =============================================================================
 --- Build the launcher of a Luvit app. Luvit must be on PATH, or named by
 --- the app's env_var.
 local function posix_luvit_launcher(app, script_path)
@@ -790,9 +790,9 @@ local function windows_cmd_launcher(app, luajit_path)
     }, "\r\n")
 end
 
--- =========================================================================
+-- =============================================================================
 -- 3b. Dependency discovery
--- =========================================================================
+-- =============================================================================
 local function read_file(path)
     local f = open_file(path, "rb")
     if not f then
@@ -938,9 +938,9 @@ local function discover_luvit_files(app, source_dir)
     return ordered, missing
 end
 
--- =========================================================================
+-- =============================================================================
 -- 4. Deploy
--- =========================================================================
+-- =============================================================================
 local kind = target_is_windows and "Windows" or "Linux/POSIX"
 local script_dir = get_script_dir()
 local target_dir = normalize_dir(opts.dir or default_target_dir())
@@ -1005,9 +1005,9 @@ if #skipped_apps > 0 then
 end
 apps_to_deploy = available_apps
 
--- -------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 -- --check: report the planned actions and stop
--- -------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 if opts.check then
     for _, app in ipairs(apps_to_deploy) do
         print(string.format("[%s] %s", app.name, app.desc))
@@ -1164,9 +1164,9 @@ for _, app in ipairs(apps_to_deploy) do
     print("")
 end
 
--- -------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 -- 3. PATH advice
--- -------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 local try_apps = table.concat(deployed_names, "  or  ")
 if dir_in_path(target_dir) then
     print(string.format("  [ok] %s is in PATH - try:  %s", display_path(target_dir), try_apps))

@@ -1300,10 +1300,10 @@ TestRunner.describe("10. Path Normalization, Deduplication and Monorepo Disambig
     end)
 end)
 
--- ============================================================
+-- =============================================================================
 -- Suite 11: @ext / files: filter coverage
 -- (#16 test @ext filtering, #6 test files: prefix search, #4 meta table)
--- ============================================================
+-- =============================================================================
 TestRunner.describe("11. Extension Filter and files: Prefix Search", function()
     TestRunner.it("should filter search results by extension", function()
         local fdb_path = tmp_base .. "/_test_cf_extfil_" .. os.time() .. ".db"
@@ -1393,9 +1393,9 @@ TestRunner.describe("11. Extension Filter and files: Prefix Search", function()
     end)
 end)
 
--- ============================================================
+-- =============================================================================
 -- Suite 12: Performance / Benchmark Regression (#15)
--- ============================================================
+-- =============================================================================
 TestRunner.describe("12. Performance Regression Benchmarks", function()
     TestRunner.it("indexing 200 synthetic files should complete in <5s", function()
         local tmpdir = make_tmpdir("bench")

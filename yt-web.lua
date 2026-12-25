@@ -1,5 +1,5 @@
 #!/usr/bin/env luajit
--- =========================================================================
+-- =============================================================================
 -- yt-web.lua
 -- Cross-Platform YouTube & YouTube Music Web Server & Browser in LuaJIT FFI
 --
@@ -18,7 +18,7 @@
 --    - QR Code modal encoding local Wi-Fi IP for one-tap phone connect.
 -- 5. Offline Download Center:
 --    - Download tracks as MP3 (audio) or MP4 (video) via yt-dlp.
--- =========================================================================
+-- =============================================================================
 
 local ffi = require("ffi")
 
@@ -165,9 +165,9 @@ local is_windows = (ffi.os == "Windows")
 local POPEN_READ_BIN = is_windows and "rb" or "r"
 local ws2
 
--- =========================================================================
+-- =============================================================================
 -- 1. Sockets & Networking FFI (POSIX & Windows)
--- =========================================================================
+-- =============================================================================
 if is_windows then
     ffi.cdef[[
         typedef uintptr_t SOCKET;
@@ -283,9 +283,9 @@ local function close_socket(sock)
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- 2. Encoding, Decoding & Text Normalization Helpers
--- =========================================================================
+-- =============================================================================
 local function sanitize_filename(name)
     if not name or type(name) ~= "string" or #name == 0 then return nil end
     local clean = name:gsub("^.*[/\\]", ""):gsub("[^%w%._%- ]", "_")
@@ -456,9 +456,9 @@ local function get_local_lan_ip()
     return "127.0.0.1"
 end
 
--- =========================================================================
+-- =============================================================================
 -- 3. YouTube Search Engine (yt-dlp + Direct Scrape Fallback)
--- =========================================================================
+-- =============================================================================
 local SITE_SEARCH_PREFIXES = {
     youtube = "ytsearch",
     soundcloud = "scsearch",
@@ -652,9 +652,9 @@ local function fetch_search_results(query, mode, browser, cookies_file, max_resu
     return {}, err_msg
 end
 
--- =========================================================================
+-- =============================================================================
 -- 4. Stream & Direct Media URL Resolver
--- =========================================================================
+-- =============================================================================
 local function resolve_stream_url(id_or_url, mode, browser, cookies_file, proxy, insecure)
     if not id_or_url or #id_or_url == 0 then return nil, "Invalid track identifier" end
     local target_url = id_or_url
@@ -721,9 +721,9 @@ local function resolve_stream_url(id_or_url, mode, browser, cookies_file, proxy,
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- 5. Embedded Web UI (HTML5, Responsive CSS, Vanilla JS)
--- =========================================================================
+-- =============================================================================
 local function get_index_html(lan_ip, port, default_mode)
     return [===[<!DOCTYPE html>
 <html lang="en">
@@ -1776,9 +1776,9 @@ local function get_index_html(lan_ip, port, default_mode)
 </html>]===]
 end
 
--- =========================================================================
+-- =============================================================================
 -- 6. HTTP Server & Connection Handler
--- =========================================================================
+-- =============================================================================
 local function send_response(sock, status_code, content_type, body, extra_headers)
     local status_text = ({
         [200] = "OK",
@@ -1967,9 +1967,9 @@ local function run_server(host, port, default_mode, browser, cookies_file, proxy
     return 0
 end
 
--- =========================================================================
+-- =============================================================================
 -- 7. Command-Line Interface & Entry Point
--- =========================================================================
+-- =============================================================================
 local function print_help()
     print(string.format([[
 yt-web.lua v%s — YouTube & YouTube Music Web Server & Browser

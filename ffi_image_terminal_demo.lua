@@ -137,9 +137,9 @@ function Image:save_ppm(filename)
     f:close()
 end
 
--- =========================================================================
+-- =============================================================================
 -- Main Execution
--- =========================================================================
+-- =============================================================================
 print("=== LuaJIT FFI Image Generator & Terminal Truecolor Viewer ===")
 
 local WIDTH, HEIGHT = 76, 38 -- Fits nicely inside standard terminal (38 vertical = 19 terminal rows)

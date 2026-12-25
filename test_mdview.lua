@@ -114,9 +114,9 @@ if arg and arg[-1] and #arg[-1] > 0 then
     luajit_bin = arg[-1]
 end
 
--- =========================================================================
+-- =============================================================================
 -- Rendering: headings and paragraphs
--- =========================================================================
+-- =============================================================================
 test("ATX headings parse levels and strip closing hashes", function()
     local blocks = mdview.parse_blocks("# One\n\n## Two ##\n\n###### Six\n\n####### Seven")
     eq(blocks[1].kind, "heading", "first block kind")
@@ -168,9 +168,9 @@ test("wide and combining UTF-8 characters respect cell widths", function()
     eq(mdview.display_width("e\204\129"), 1, "combining mark zero width")
 end)
 
--- =========================================================================
+-- =============================================================================
 -- Rendering: inline styles, code, lists, quotes, tables, rules
--- =========================================================================
+-- =============================================================================
 test("inline emphasis, code, strike and links produce styles and hrefs", function()
     local spans = mdview.parse_inline("**bold** *italic* `code` ~~gone~~ [site](https://example.com)")
 
@@ -288,9 +288,9 @@ test("horizontal rules and empty documents are safe", function()
     eq(#render_lines("   \n\n\t\n", 40), 0, "whitespace-only document has no lines")
 end)
 
--- =========================================================================
+-- =============================================================================
 -- Search and highlighting
--- =========================================================================
+-- =============================================================================
 test("search is case-insensitive and counts every occurrence", function()
     local lines = render_lines("Alpha beta\n\nalpha BETA\n\ngamma", 40)
     local matches = mdview.find_matches(lines, "alpha")
@@ -338,9 +338,9 @@ test("no-match search reports a warning and leaves the viewport alone", function
     truthy(view.message:find("pattern not found", 1, true) ~= nil, "warning text")
 end)
 
--- =========================================================================
+-- =============================================================================
 -- Pager navigation and key handling
--- =========================================================================
+-- =============================================================================
 test("navigation clamps at first and last page", function()
     local lines = render_lines(string.rep("row\n\n", 100), 40)
     local view = mdview.new_view("nav", lines)
@@ -499,9 +499,9 @@ test("help mode round trip restores the previous viewport", function()
     eq(view.top, 21, "viewport preserved")
 end)
 
--- =========================================================================
+-- =============================================================================
 -- Source line numbers
--- =========================================================================
+-- =============================================================================
 test("line numbers track source lines and leave wrapped rows blank", function()
     local markdown = table.concat({
         "# Head",
@@ -670,9 +670,9 @@ test("search ignores the line-number gutter", function()
     eq(mdview.search(view, "beta", 10), 15, "content search still works")
 end)
 
--- =========================================================================
+-- =============================================================================
 -- Frame rendering
--- =========================================================================
+-- =============================================================================
 test("frame fills every row to the terminal width", function()
     local lines = render_lines(string.rep("A paragraph of text.\n\n", 40), 60)
     local view = mdview.new_view("frame.md", lines)
@@ -843,9 +843,9 @@ test("viewport transitions leave no stale content behind", function()
     end
 end)
 
--- =========================================================================
+-- =============================================================================
 -- Inline images
--- =========================================================================
+-- =============================================================================
 test("standalone image syntax parses alt text and source", function()
     local blocks = mdview.parse_blocks('![Chart](pics/chart.png "A title")\n\nAfter')
     eq(blocks[1].kind, "image", "image block kind")
@@ -956,9 +956,9 @@ test("PNG images decode through ImageMagick or ffmpeg", function()
     os.remove(png)
 end)
 
--- =========================================================================
+-- =============================================================================
 -- CLI behavior
--- =========================================================================
+-- =============================================================================
 test("CLI renders plain output without escape codes", function()
     local path = os.tmpname()
     local file = assert(io.open(path, "wb"))
@@ -1203,9 +1203,9 @@ test("rendering never exceeds width across a real document", function()
     truthy(#mdview.render(data, 80) > 50, "README renders many lines")
 end)
 
--- =========================================================================
+-- =============================================================================
 -- Scoping and terminal safety
--- =========================================================================
+-- =============================================================================
 test("bytecode analysis finds no undeclared globals", function()
     local handle = assert(io.popen(luajit_bin .. " -bl mdview.lua 2>&1"))
     local output = handle:read("*a")

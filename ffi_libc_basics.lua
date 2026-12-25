@@ -73,9 +73,9 @@ print(string.format("   %s•%s Struct layout : %sstruct Point { int x; int y; }
     C.cyan, C.reset, C.dim, C.reset, C.yellow, pt_size, C.reset))
 print(string.format("   %s•%s Field access  : Point(x = %s%d%s, y = %s%d%s)\n",
     C.cyan, C.reset, C.yellow, p.x, C.reset, C.yellow, p.y, C.reset))
--- =========================================================================
+-- =============================================================================
 -- Helper Functions for Formatted Terminal Output
--- =========================================================================
+-- =============================================================================
 local function visual_length(str)
     local clean = tostring(str):gsub("\27%[[%d;]*[mK]", "")
     local _, count = clean:gsub("[%z\1-\127\194-\244][\128-\191]*", "")
@@ -161,15 +161,15 @@ local function render_bench_table(time_lua, tp_lua, ram_lua, ram_lua_lbl,
     print(btm)
 end
 
--- =========================================================================
+-- =============================================================================
 -- Part 2: Multi-Domain A/B Performance Benchmark Suite
--- =========================================================================
+-- =============================================================================
 print_box_banner("COMPREHENSIVE A/B BENCHMARK SUITE: Pure Lua vs. LuaJIT FFI",
                  "Testing Memory Locality, Struct Access, and Bulk Buffer Transfers")
 
--- -------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 -- Benchmark 1: 2D Image Grayscale (Array of Structs & Cache Locality)
--- -------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 print("\n" .. C.bold .. C.yellow .. "▶ BENCHMARK 1: 2D Image Grayscale (Array-of-Structs & Cache Locality)" .. C.reset)
 local N1 = 400 * 400
 local ITERS1 = 200
@@ -232,9 +232,9 @@ print("                  FFI      [" .. make_bar(time_ffi_1 / time_lua_1, C.gree
 print("  Memory Footprint: Pure Lua [" .. make_bar(1.0, C.slate, 28) .. "] " .. string.format("%.2f MB", ram_lua_1))
 print("                    FFI      [" .. make_bar(ram_ffi_1 / ram_lua_1, C.cyan, 28) .. "] " .. C.cyan .. string.format("%.2f MB", ram_ffi_1) .. C.reset .. " (" .. C.bold .. C.cyan .. string.format("%.1fx less RAM", ram_ratio_1) .. C.reset .. ")")
 
--- -------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 -- Benchmark 2: 3D Particle Kinematics (6-DOF Float Physics Simulation)
--- -------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 print("\n" .. C.bold .. C.yellow .. "▶ BENCHMARK 2: 3D Particle Kinematics (6-DOF Float Physics)" .. C.reset)
 local N2 = 100000
 local ITERS2 = 100
@@ -294,9 +294,9 @@ print("                  FFI      [" .. make_bar(time_ffi_2 / time_lua_2, C.gree
 print("  Memory Footprint: Pure Lua [" .. make_bar(1.0, C.slate, 28) .. "] " .. string.format("%.2f MB", ram_lua_2))
 print("                    FFI      [" .. make_bar(ram_ffi_2 / ram_lua_2, C.cyan, 28) .. "] " .. C.cyan .. string.format("%.2f MB", ram_ffi_2) .. C.reset .. " (" .. C.bold .. C.cyan .. string.format("%.1fx less RAM", ram_ratio_2) .. C.reset .. ")")
 
--- -------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 -- Benchmark 3: Bulk Memory Block Transfer (Hardware memcpy vs Table Loop)
--- -------------------------------------------------------------------------
+--------------------------------------------------------------------------------
 print("\n" .. C.bold .. C.yellow .. "▶ BENCHMARK 3: Bulk Memory Block Transfer (Hardware memcpy vs Table Loop)" .. C.reset)
 local N3 = 4 * 1024 * 1024
 local ITERS3 = 80
@@ -344,9 +344,9 @@ print("                  FFI      [" .. make_bar(time_ffi_3 / time_lua_3, C.gree
 print("  Memory Footprint: Pure Lua [" .. make_bar(1.0, C.slate, 28) .. "] " .. string.format("%.2f MB", ram_lua_3))
 print("                    FFI      [" .. make_bar(ram_ffi_3 / ram_lua_3, C.cyan, 28) .. "] " .. C.cyan .. string.format("%.2f MB", ram_ffi_3) .. C.reset .. " (" .. C.bold .. C.cyan .. string.format("%.1fx less RAM", ram_ratio_3) .. C.reset .. ")")
 
--- =========================================================================
+-- =============================================================================
 -- Part 3: Executive Summary Scorecard
--- =========================================================================
+-- =============================================================================
 local sc_cols = { 36, 14, 14, 16, 14 }
 local top_sc = "  " .. make_border("┌", "┬", "┐", "─", sc_cols)
 local mid_sc = "  " .. make_border("├", "┼", "┤", "─", sc_cols)
@@ -412,9 +412,9 @@ print(sc_row(
 
 print(btm_sc)
 
--- =========================================================================
+-- =============================================================================
 -- Part 4: Architectural Takeaways
--- =========================================================================
+-- =============================================================================
 print("\n  " .. C.bold .. C.white .. "✦ Key Architectural Takeaways:" .. C.reset)
 print(string.format("    %s•%s %sContiguous Packed Memory:%s Flat C structs avoid pointer indirection and saturate CPU cache lines.", C.cyan, C.reset, C.bold, C.reset))
 print(string.format("    %s•%s %sZero GC Pressure:%s Replaces hundreds of thousands of heap-tracked Lua tables with single raw allocations.", C.cyan, C.reset, C.bold, C.reset))

@@ -30,9 +30,9 @@ local bit = require("bit")
 local script_dir = (arg[0] or ""):match("^(.*[/\\])") or "./"
 local process = dofile(script_dir .. "lazygit_process.lua")
 
--- =========================================================================
+-- =============================================================================
 -- 1. FFI C Definitions for Terminal, Polling, and Window
--- =========================================================================
+-- =============================================================================
 local is_windows = (ffi.os == "Windows")
 
 local enable_raw_mode, disable_raw_mode, get_terminal_size, read_key
@@ -373,9 +373,9 @@ else
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- 2. Styling, Colors, and Unicode Box Characters
--- =========================================================================
+-- =============================================================================
 local C = {
     reset        = "\27[0m",
     bold         = "\27[1m",
@@ -538,9 +538,9 @@ local function compose_rows(chunks, width, height)
     return rows
 end
 
--- =========================================================================
+-- =============================================================================
 -- 3. Git Querying Engine
--- =========================================================================
+-- =============================================================================
 local function exec_git(args, allowed_exit)
     local argv = { "git", "--no-pager", "--literal-pathspecs", "-c", "color.ui=false" }
     for _, value in ipairs(args) do
@@ -699,9 +699,9 @@ local function get_commit_details(hash)
     return lines
 end
 
--- =========================================================================
+-- =============================================================================
 -- 4. TUI Screen Drawing & Layout Engine
--- =========================================================================
+-- =============================================================================
 local function draw_box_row(x, y, w, text)
     -- Position cursor at x, y and print formatted row
     local clr = truncate(text, w - 2)
@@ -733,9 +733,9 @@ local function draw_border_rect(x, y, w, h, title, is_focused)
     return table.concat(out)
 end
 
--- =========================================================================
+-- =============================================================================
 -- 5. Application State & Interactive Loop
--- =========================================================================
+-- =============================================================================
 local function main()
     -- Ensure we are in a Git repository
     local is_repo = query_git({ "rev-parse", "--is-inside-work-tree" }):match("true")

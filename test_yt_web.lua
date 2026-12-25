@@ -22,9 +22,9 @@ local function test(name, fn)
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- 1. Parameter Parsing & Utility Tests
--- =========================================================================
+-- =============================================================================
 test("Query parameter parser decodes URL components and handles empty values", function()
     local params = ytweb.parse_query_params("/api/search?q=bohemian+rhapsody&mode=music&dur=short")
     assert(params.q == "bohemian rhapsody", "Expected decoded query")
@@ -60,9 +60,9 @@ test("Unicode unescape and display text sanitization cleanse entities and format
     assert(ytweb.sanitize_filename("..") == nil)
 end)
 
--- =========================================================================
+-- =============================================================================
 -- 2. Search Specification Builder Tests
--- =========================================================================
+-- =============================================================================
 test("Search spec builder routes correctly for YouTube, SoundCloud, Twitch, and direct URLs", function()
     local yt_spec = ytweb.build_search_spec("queen", "music", 20, nil, "youtube")
     assert(yt_spec == '"ytsearch20:queen"')
@@ -80,9 +80,9 @@ test("Search spec builder routes correctly for YouTube, SoundCloud, Twitch, and 
     assert(sort_spec:find("sp=CAI%253D", 1, true))
 end)
 
--- =========================================================================
+-- =============================================================================
 -- 3. JSON Field Parsing Tests
--- =========================================================================
+-- =============================================================================
 test("parse_json_field extracts fields robustly from yt-dlp dump-json lines", function()
     local sample_json = '{"id": "dQw4w9WgXcQ", "title": "Never Gonna Give You Up", "duration": 214, "uploader": "Rick Astley"}'
     assert(ytweb.parse_json_field(sample_json, "id") == "dQw4w9WgXcQ")
@@ -91,18 +91,18 @@ test("parse_json_field extracts fields robustly from yt-dlp dump-json lines", fu
     assert(ytweb.parse_json_field(sample_json, "uploader") == "Rick Astley")
 end)
 
--- =========================================================================
+-- =============================================================================
 -- 4. LAN IP Detection Test
--- =========================================================================
+-- =============================================================================
 test("Local LAN IP detection returns valid IPv4 format", function()
     local ip = ytweb.get_local_lan_ip()
     assert(type(ip) == "string")
     assert(ip:match("^%d+%.%d+%.%d+%.%d+$"), "Invalid IP format: " .. tostring(ip))
 end)
 
--- =========================================================================
+-- =============================================================================
 -- 5. Direct Web Scrape Fallback Test
--- =========================================================================
+-- =============================================================================
 test("Direct curl web scraper extracts videos without yt-dlp", function()
     local items = ytweb.scrape_youtube_search("rick astley", 5, nil, false)
     assert(type(items) == "table" and #items > 0, "Expected search results from web scraper")
@@ -112,9 +112,9 @@ test("Direct curl web scraper extracts videos without yt-dlp", function()
     assert(first.url:find("youtube.com/watch?v=", 1, true))
 end)
 
--- =========================================================================
+-- =============================================================================
 -- 6. Live HTTP Server Integration Tests
--- =========================================================================
+-- =============================================================================
 test("Live HTTP server responds to UI, status, search, stream, and download APIs", function()
     local test_port = 8955
     local test_dir = "./test_yt_downloads"

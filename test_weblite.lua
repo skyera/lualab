@@ -1191,9 +1191,9 @@ print(string.format("\n========================================="))
 print(string.format("Test Results: %d passed, %d failed", TestRunner.passed, TestRunner.failed))
 print(string.format("=========================================\n"))
 
--- =========================================================================
+-- =============================================================================
 -- Search Panel Tests
--- =========================================================================
+-- =============================================================================
 TestRunner.describe("Search Panel: parse_ddg_lite_results", function()
     TestRunner.it("should return empty table for nil input", function()
         local results = web.parse_ddg_lite_results(nil)

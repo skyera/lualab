@@ -202,9 +202,9 @@ function M.decoder()
         return keys
     end
 end
--- ============================================================================
+-- =============================================================================
 -- Terminal backends: POSIX (Linux) and Win32 console
--- ============================================================================
+-- =============================================================================
 -- Each backend provides:
 --   is_interactive() -> bool   stdin and stdout are both a real terminal
 --   open()                     enter raw input mode (errors if impossible)
@@ -462,9 +462,9 @@ local function create_backend()
     error('Interactive Asteroids supports Linux and Windows; --snapshot works headlessly on ' .. ffi.os)
 end
 
--- ============================================================================
+-- =============================================================================
 -- Interactive loop
--- ============================================================================
+-- =============================================================================
 local function launch()
     local backend = create_backend()
     if not backend.is_interactive() then

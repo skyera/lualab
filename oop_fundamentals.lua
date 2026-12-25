@@ -109,7 +109,7 @@ print(obj:get_value())
 obj:set_value(3)
 print(obj:get_value())
 
--------------------------------------------
+--------------------------------------------------------------------------------
 --- Class
 print('\nDog class')
 local Dog = {}
@@ -124,7 +124,7 @@ end
 function Dog:make_sound()
     print('I say '..self.sound)
 end
--------------------------------------------
+--------------------------------------------------------------------------------
 -- create object
 local mr_dog = Dog:new()
 mr_dog:make_sound()

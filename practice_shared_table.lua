@@ -1,5 +1,5 @@
 #!/usr/bin/env luajit
--- ============================================================================
+-- =============================================================================
 -- Practice: The Shared Table Prototype Trap
 print("Part 1: The Buggy version (Shared Prototype Table)")
 local BuggyPlayer = {

@@ -1,5 +1,5 @@
 #!/usr/bin/env luajit
--- ============================================================================
+-- =============================================================================
 -- Practice: LuaJIT OOP Performance & Metatable Invariants
 local ITERATIONS = 10000000
 print(string.format("Running %d iteration benchmark..\n", ITERATIONS))

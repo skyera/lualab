@@ -67,9 +67,9 @@ for i, t in ipairs(tests) do
     end
 end
 
--- =========================================================================
+-- =============================================================================
 -- In-Depth Module, Cryptographic & FFI Tests
--- =========================================================================
+-- =============================================================================
 print("\n--- In-Depth Cryptographic & State Verification Tests ---")
 local enigma = require("ffi_enigma")
 local EnigmaMachine   = enigma.EnigmaMachine
