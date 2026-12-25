@@ -48,7 +48,9 @@ ffi.cdef[[
     int sqlite3_bind_int(sqlite3_stmt *pStmt, int idx, int val);
     int sqlite3_bind_int64(sqlite3_stmt *pStmt, int idx, int64_t val);
     int sqlite3_bind_double(sqlite3_stmt *pStmt, int idx, double val);
-    int sqlite3_bind_text(sqlite3_stmt *pStmt, int idx, const char *val, int len, void(*destructor)(void*));
+    int sqlite3_bind_text(
+        sqlite3_stmt *pStmt, int idx, const char *val, int len,
+        void(*destructor)(void*));
 
     int sqlite3_column_count(sqlite3_stmt *pStmt);
     int sqlite3_column_type(sqlite3_stmt *pStmt, int iCol);
@@ -64,7 +66,12 @@ if is_windows then
     ffi.cdef[[
         typedef void *HANDLE;
         typedef struct _COORD { short X; short Y; } COORD;
-        typedef struct _SMALL_RECT { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct _SMALL_RECT {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct _CONSOLE_SCREEN_BUFFER_INFO {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -74,7 +81,9 @@ if is_windows then
         } CONSOLE_SCREEN_BUFFER_INFO;
 
         HANDLE GetStdHandle(uint32_t nStdHandle);
-        int GetConsoleScreenBufferInfo(HANDLE hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
+        int GetConsoleScreenBufferInfo(
+            HANDLE hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
         int GetConsoleMode(HANDLE hConsoleHandle, uint32_t *lpMode);
         int SetConsoleMode(HANDLE hConsoleHandle, uint32_t dwMode);
         int SetConsoleOutputCP(uint32_t wCodePageID);
@@ -82,7 +91,10 @@ if is_windows then
         int _kbhit(void);
         int _getch(void);
 
-        typedef struct _FILETIME { uint32_t dwLowDateTime; uint32_t dwHighDateTime; } FILETIME;
+        typedef struct _FILETIME {
+            uint32_t dwLowDateTime;
+            uint32_t dwHighDateTime;
+        } FILETIME;
         typedef struct _WIN32_FIND_DATAA {
             uint32_t dwFileAttributes;
             FILETIME ftCreationTime;
@@ -96,14 +108,16 @@ if is_windows then
             char     cAlternateFileName[14];
         } WIN32_FIND_DATAA;
 
-        void* FindFirstFileA(const char* lpFileName, WIN32_FIND_DATAA* lpFindFileData);
+        void* FindFirstFileA(
+            const char* lpFileName, WIN32_FIND_DATAA* lpFindFileData);
         int   FindNextFileA(void* hFindFile, WIN32_FIND_DATAA* lpFindFileData);
         int   FindClose(void* hFindFile);
         char* _fullpath(char *absPath, const char *relPath, size_t maxLength);
         unsigned long long GetTickCount64(void);
     ]]
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -142,7 +156,8 @@ ffi.cdef(posix_termios_cdef[[
         };
 
         int tcgetattr(int fd, struct termios *termios_p);
-        int tcsetattr(int fd, int optional_actions, const struct termios *termios_p);
+        int tcsetattr(
+            int fd, int optional_actions, const struct termios *termios_p);
 
         struct pollfd {
             int   fd;
@@ -228,19 +243,27 @@ end
 --------------------------------------------------------------------------------
 -- SQLite3 discovery & validation
 --------------------------------------------------------------------------------
--- Windows commonly has SEVERAL sqlite3 DLLs installed at once (conda, chocolatey,
+-- Windows commonly has SEVERAL sqlite3 DLLs installed at once (conda,
+-- chocolatey,
 -- MSYS2, hand-dropped copies). ffi.load("sqlite3") silently takes whichever the
--- Windows loader reaches first, so the version you actually get is invisible and
--- can differ from the one you think you have. So we enumerate real files,
+-- Windows loader reaches first, so the version you actually get is invisible
+-- and can differ from the one you think you have. So we enumerate real files,
 -- validate each one, and let the user choose.
 
-local SQLITE_CANDIDATES  = { "sqlite3", "sqlite3.dll", "libsqlite3.so.0", "libsqlite3.so", "libsqlite3.dylib" }
+local SQLITE_CANDIDATES  = {
+    "sqlite3",
+    "sqlite3.dll",
+    "libsqlite3.so.0",
+    "libsqlite3.so",
+    "libsqlite3.dylib"
+}
 local SQLITE_FILE_NAMES  = { "sqlite3.dll", "sqlite3-3.dll", "libsqlite3.dll" }
 local SQLITE_ENV_OVERRIDE = "CODEFIND_SQLITE3"
 
 -- Symbols codefind actually calls. These are ALREADY declared in the cdef
 -- above, which is load-bearing: lib[sym] raises "undefined symbol" for any name
--- that is not declared, so probing an undeclared symbol yields a false negative.
+-- that is not declared, so probing an undeclared symbol yields a false
+-- negative.
 local SQLITE_REQUIRED_SYMBOLS = {
     "sqlite3_open", "sqlite3_close", "sqlite3_errmsg", "sqlite3_exec",
     "sqlite3_prepare_v2", "sqlite3_step", "sqlite3_finalize", "sqlite3_reset",
@@ -258,14 +281,17 @@ local function is_tty_fd(fd)
         local ok, handle = pcall(function() return kernel32.GetStdHandle(h) end)
         if not ok or handle == nil or handle == ffi.NULL then return false end
         local mode = ffi.new("uint32_t[1]")
-        local ok2, r = pcall(function() return kernel32.GetConsoleMode(handle, mode) end)
+        local ok2, r = pcall(function()
+            return kernel32.GetConsoleMode(handle, mode)
+        end)
         return ok2 and r ~= 0
     end
     local ok, r = pcall(function() return ffi.C.isatty(fd) ~= 0 end)
     return ok and r
 end
 
--- Windows PATH is ';'-separated even under Git Bash, where $PATH looks ':'-separated.
+-- Windows PATH is ';'-separated even under Git Bash, where $PATH looks
+-- ':'-separated.
 local function split_path_list(p)
     local out = {}
     for d in tostring(p or ""):gmatch("[^;]+") do
@@ -298,14 +324,17 @@ local function version_key(v)
     return tonumber(a) * 1000000 + tonumber(b) * 1000 + tonumber(c)
 end
 
--- Validate a single candidate. Returns a record; ok==true means genuinely usable.
+-- Validate a single candidate. Returns a record; ok==true means genuinely
+-- usable.
 -- Shared by file validation and the bare-soname fallback. Probing lib[sym] is
 -- safe only because every name here is already declared in the cdef above;
 -- an undeclared name raises "undefined symbol" regardless of what is exported.
 local function missing_symbols(lib)
     local missing = {}
     for _, sym in ipairs(SQLITE_REQUIRED_SYMBOLS) do
-        if not pcall(function() return lib[sym] end) then missing[#missing + 1] = sym end
+        if not pcall(function() return lib[sym] end) then
+            missing[#missing + 1] = sym
+        end
     end
     return missing
 end
@@ -319,7 +348,10 @@ local function validate_sqlite_lib(path)
     f:seek("set")
     local magic = f:read(2)
     f:close()
-    if not magic or #magic < 2 or magic:byte(1) ~= 77 or magic:byte(2) ~= 90 then
+    if not magic
+        or #magic < 2
+        or magic:byte(1) ~= 77
+        or magic:byte(2) ~= 90 then
         res.reason = "not a PE image"
         return res
     end
@@ -336,7 +368,9 @@ local function validate_sqlite_lib(path)
         return res
     end
 
-    local vok, v = pcall(function() return ffi.string(lib.sqlite3_libversion()) end)
+    local vok, v = pcall(function()
+        return ffi.string(lib.sqlite3_libversion())
+    end)
     if not vok or not v or #v == 0 then
         res.reason = "sqlite3_libversion() not callable"
         return res
@@ -344,14 +378,17 @@ local function validate_sqlite_lib(path)
     res.version = v
 
     -- Final gate: a library can load, export everything, and still be built
-    -- without FTS5 -- which codefind needs for indexing. Probe the real feature.
+    -- without FTS5 -- which codefind needs for indexing. Probe the real
+    -- feature.
     local db = ffi.new("sqlite3*[1]")
     if lib.sqlite3_open(":memory:", db) ~= 0 then
         res.reason = "sqlite3_open(':memory:') failed"
         return res
     end
     local err = ffi.new("char*[1]")
-    local rc = lib.sqlite3_exec(db[0], "CREATE VIRTUAL TABLE t USING fts5(body)", nil, nil, err)
+    local rc = lib.sqlite3_exec(
+        db[0], "CREATE VIRTUAL TABLE t USING fts5(body)", nil, nil, err
+    )
     if rc ~= 0 then
         local msg = (err[0] ~= nil) and ffi.string(err[0]) or ("code " .. rc)
         pcall(function() lib.sqlite3_free(err[0]) end)
@@ -396,13 +433,17 @@ local function scan_sqlite_candidates()
                     found[#found + 1] = {
                         path = p, source = source, size = sz,
                         is_pe = (magic and #magic == 2
-                                 and magic:byte(1) == 77 and magic:byte(2) == 90) or false,
+                                 and magic:byte(1) == 77
+                                     and magic:byte(2) == 90)
+                                     or false,
                     }
                 end
             end
         end
     end
-    for _, dir in ipairs(split_path_list(os.getenv("PATH"))) do consider(dir, "PATH") end
+    for _, dir in ipairs(split_path_list(os.getenv("PATH"))) do
+        consider(dir, "PATH")
+    end
     consider(current_script_dir(), "script dir")
     consider(os.getenv("CD") or os.getenv("PWD"), "cwd")
     return found
@@ -423,7 +464,8 @@ local SQLITE_TIERS = {
     { tier = 40, label = "conda",      match = "miniforge" },
     { tier = 40, label = "conda",      match = "anaconda" },
     { tier = 40, label = "conda",      match = "[/\\]conda" },
-    { tier = 30, label = "local",      match = nil },        -- filled in per-source below
+    -- filled in per-source below
+    { tier = 30, label = "local",      match = nil },
     { tier = 20, label = "msys2",      match = "msys64" },
     { tier = 20, label = "mingw",      match = "mingw" },
     { tier = 10, label = "chocolatey", match = "chocolatey" },
@@ -511,7 +553,8 @@ local function write_config_key(key, val)
     cfg[key:lower()] = val
     local f = io.open(config_path(), "w")
     if not f then
-        return false, "could not write " .. config_path() .. " (is that location writable?)"
+        return false, "could not write " .. config_path()
+            .. " (is that location writable?)"
     end
     f:write("# codefind configuration\n")
     for k, v in pairs(cfg) do
@@ -590,10 +633,14 @@ do
         if ok then
             local ts = ffi.new("struct codefind_timespec[1]")
             local CLOCK_MONOTONIC = 1
-            if pcall(function() return ffi.C.clock_gettime(CLOCK_MONOTONIC, ts) end) then
+            if pcall(function()
+                return ffi.C.clock_gettime(CLOCK_MONOTONIC, ts)
+            end) then
                 wall_now = function()
                     ffi.C.clock_gettime(CLOCK_MONOTONIC, ts)
-                    return tonumber(ts[0].tv_sec) + tonumber(ts[0].tv_nsec) / 1e9
+                    return tonumber(ts[0].tv_sec) + tonumber(
+                        ts[0].tv_nsec
+                    ) / 1e9
                 end
                 resolved = true
             end
@@ -608,7 +655,9 @@ local function init_console()
         local orig_mode = ffi.new("uint32_t[1]")
         if kernel32.GetConsoleMode(hOut, orig_mode) ~= 0 then
             local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-            kernel32.SetConsoleMode(hOut, bit.bor(orig_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            kernel32.SetConsoleMode(
+                hOut, bit.bor(orig_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            )
         end
         kernel32.SetConsoleOutputCP(65001)
     end
@@ -629,7 +678,11 @@ local function get_term_size(fallback_w, fallback_h)
         end
     else
         local ws = ffi.new("struct winsize")
-        if ffi.C.ioctl(1, (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413, ws) == 0 and ws.ws_col > 0 and ws.ws_row > 0 then
+        if ffi.C.ioctl(
+            1, (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413, ws
+        ) == 0
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
     end
@@ -642,7 +695,9 @@ local function visual_len(str)
     for c in clean:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
         if #c == 1 then
             w = w + 1
-        elseif (c >= "─" and c <= "╿") or (c >= "┌" and c <= "▟") or c == "▶" then
+        elseif (c >= "─" and c <= "╿")
+            or (c >= "┌" and c <= "▟")
+            or c == "▶" then
             w = w + 1
         else
             w = w + 2
@@ -669,7 +724,12 @@ local function truncate(str, max_w)
             local c = raw:match("^[%z\1-\127\194-\244][\128-\191]*", pos)
             if c then
                 local cw = 1
-                if #c > 1 and not ((c >= "─" and c <= "╿") or (c >= "┌" and c <= "▟") or c == "▶") then
+                if #c > 1
+                    and not (
+                        (c >= "─" and c <= "╿")
+                            or (c >= "┌" and c <= "▟")
+                            or c == "▶"
+                    ) then
                     cw = 2
                 end
                 if curr + cw > max_w - 3 then break end
@@ -685,7 +745,9 @@ local function truncate(str, max_w)
     return table.concat(out) .. "..." .. (has_ansi and "\27[0m" or "")
 end
 
-local function format_indexer_progress(current_idx, total_files, total_bytes, elapsed, term_cols)
+local function format_indexer_progress(
+    current_idx, total_files, total_bytes, elapsed, term_cols
+)
     total_files = math.max(1, total_files or 1)
     current_idx = math.max(0, math.min(current_idx or 0, total_files))
     elapsed = math.max(0.001, elapsed or 0.001)
@@ -700,12 +762,16 @@ local function format_indexer_progress(current_idx, total_files, total_bytes, el
     local elapsed_str = string.format("%02d:%02d", elap_m, elap_s)
 
     local remaining_files = total_files - current_idx
-    local eta_seconds = (rate > 0) and math.max(0, math.floor(remaining_files / rate)) or 0
+    local eta_seconds = (rate > 0)
+        and math.max(0, math.floor(remaining_files / rate))
+        or 0
     local eta_str
     if current_idx >= total_files then
         eta_str = "Done"
     elseif eta_seconds >= 60 then
-        eta_str = string.format("ETA: %02dm%02ds", math.floor(eta_seconds / 60), eta_seconds % 60)
+        eta_str = string.format(
+            "ETA: %02dm%02ds", math.floor(eta_seconds / 60), eta_seconds % 60
+        )
     else
         eta_str = string.format("ETA: %02ds", eta_seconds)
     end
@@ -715,7 +781,8 @@ local function format_indexer_progress(current_idx, total_files, total_bytes, el
 
     local info
     if max_w >= 100 then
-        local time_full = (current_idx >= total_files) and string.format("Elapsed: %s │ Done", elapsed_str)
+        local time_full = (current_idx >= total_files)
+            and string.format("Elapsed: %s │ Done", elapsed_str)
             or string.format("Elapsed: %s │ %s", elapsed_str, eta_str)
         info = string.format("%3d%% │ %d/%d files │ %.1f MB │ %d f/s │ %s",
             pct, current_idx, total_files, mb, math.floor(rate), time_full)
@@ -737,25 +804,33 @@ local function format_indexer_progress(current_idx, total_files, total_bytes, el
     end
 
     if visual_len(info) + 9 > max_w then
-        info = string.format("%3d%% │ %d/%d files", pct, current_idx, total_files)
+        info = string.format(
+            "%3d%% │ %d/%d files", pct, current_idx, total_files
+        )
     end
 
     local available_bar = max_w - visual_len(info) - 3
     local bar_w = math.max(6, math.min(24, available_bar))
     local filled = math.min(bar_w, math.floor(progress_ratio * bar_w))
-    local bar = "\27[32m" .. string.rep("█", filled) .. "\27[90m" .. string.rep("░", bar_w - filled) .. "\27[0m"
+    local bar = "\27[32m" .. string.rep("█", filled) .. "\27[90m"
+        .. string.rep("░", bar_w - filled) .. "\27[0m"
 
     return string.format("[%s] %s", bar, info)
 end
 
 local function format_duration(sec)
     if sec < 60 then return string.format("%.2fs", sec) end
-    if sec < 3600 then return string.format("%dm%02ds", math.floor(sec / 60), math.floor(sec % 60)) end
+    if sec < 3600 then
+        return string.format(
+            "%dm%02ds", math.floor(sec / 60), math.floor(sec % 60)
+        )
+    end
     return string.format("%dh%02dm%02ds", math.floor(sec / 3600),
                          math.floor((sec % 3600) / 60), math.floor(sec % 60))
 end
 
--- Every library we looked at, whether validated or rejected by the soname probe.
+-- Every library we looked at, whether validated or rejected by the soname
+-- probe.
 local function all_scan_entries()
     local out = {}
     for _, c in ipairs(SQLITE_SCAN.candidates) do out[#out + 1] = c end
@@ -827,18 +902,23 @@ local function choose_candidate(cands, interactive, read_fn, write_fn)
 end
 
 local function select_sqlite_lib()
-    -- 1. An explicit request must be honoured or reported, never silently ignored.
+    -- 1. An explicit request must be honoured or reported, never silently
+    -- ignored.
     local forced = os.getenv(SQLITE_ENV_OVERRIDE)
     if forced and #forced > 0 then
         local r = validate_sqlite_lib(forced)
         if r.ok then
             SQLITE_SCAN.chosen = r
             SQLITE_SCAN.forced = forced
-            SQLITE_SCAN.candidates = { { path = forced, source = "env", size = r.size,
+            SQLITE_SCAN.candidates = {
+                { path = forced, source = "env", size = r.size,
                                           is_pe = true, result = r } }
             return r.lib, forced
         end
-        io.write("\n  " .. SQLITE_ENV_OVERRIDE .. "=" .. forced .. " is not usable:\n")
+        io.write(
+            "\n  " .. SQLITE_ENV_OVERRIDE .. "=" .. forced
+                .. " is not usable:\n"
+        )
         io.write("    " .. tostring(r.reason) .. "\n")
         io.write("  Fix the variable or unset it to auto-select.\n\n")
         io.flush()
@@ -865,15 +945,23 @@ local function select_sqlite_lib()
             end
             -- Stale pin: say so plainly, then carry on with the normal rules
             -- rather than failing over a setting the user can trivially re-set.
-            io.write(string.format("\n  \27[33m!\27[0m Pinned sqlite3 is unusable: %s\n", pinned))
+            io.write(
+                string.format(
+                    "\n  \27[33m!\27[0m Pinned sqlite3 is unusable: %s\n",
+                    pinned
+                )
+            )
             io.write(string.format("      %s\n", tostring(pr.reason)))
-            io.write(string.format("      Re-pin with: codefind pin     (config: %s)\n\n",
+            io.write(
+                string.format(
+                    "      Re-pin with: codefind pin     (config: %s)\n\n",
                                    config_path()))
             io.flush()
             SQLITE_SCAN.pin_broken = pinned
         end
 
-        local picked = choose_candidate(SQLITE_SCAN.candidates, is_tty_fd(0), io.read,
+        local picked = choose_candidate(
+            SQLITE_SCAN.candidates, is_tty_fd(0), io.read,
                                         function(s) io.write(s); io.flush() end)
         if picked then
             -- Only the selected library is ever loaded.
@@ -889,9 +977,10 @@ local function select_sqlite_lib()
     end
 
     -- POSIX, or a Windows layout the scan could not see: fall back to plain
-    -- soname probing. This MUST still validate -- on Windows ffi.load("sqlite3")
-    -- happily resolves to a broken ./sqlite3.dll sitting in the cwd, and
-    -- returning that unchecked crashes later at the first real API call.
+    -- soname probing. This MUST still validate -- on Windows
+    -- ffi.load("sqlite3") happily resolves to a broken ./sqlite3.dll sitting in
+    -- the cwd, and returning that unchecked crashes later at the first real API
+    -- call.
     for _, name in ipairs(SQLITE_CANDIDATES) do
         local ok, lib = pcall(ffi.load, name)
         if ok and lib then
@@ -899,14 +988,20 @@ local function select_sqlite_lib()
             if #missing == 0 then
                 local v = "unknown"
                 pcall(function() v = ffi.string(lib.sqlite3_libversion()) end)
-                SQLITE_SCAN.chosen = { ok = true, path = name, version = v, size = nil }
+                SQLITE_SCAN.chosen = {
+                    ok = true,
+                    path = name,
+                    version = v,
+                    size = nil
+                }
                 return lib, name
             end
             SQLITE_SCAN.rejected = SQLITE_SCAN.rejected or {}
             SQLITE_SCAN.rejected[#SQLITE_SCAN.rejected + 1] = {
                 path = name, source = "soname",
                 result = { path = name, size = nil,
-                           reason = "missing symbols: " .. table.concat(missing, ", ") },
+                           reason = "missing symbols: "
+                               .. table.concat(missing, ", ") },
             }
         end
     end
@@ -917,8 +1012,9 @@ local function load_sqlite_lib()
     local lib, label = select_sqlite_lib()
     if lib then return lib, label end
 
-    -- Nothing usable anywhere: fail loudly. This runs at module load, before any
-    -- command dispatch, so a bare error() leaves an empty terminal and no clue.
+    -- Nothing usable anywhere: fail loudly. This runs at module load, before
+    -- any command dispatch, so a bare error() leaves an empty terminal and no
+    -- clue.
     local L = {}
     local function say(s) L[#L + 1] = s end
 
@@ -945,7 +1041,9 @@ local function load_sqlite_lib()
         end
         say("")
     else
-        say("  No sqlite3 DLL was found in PATH, the script folder, or the cwd.")
+        say(
+            "  No sqlite3 DLL was found in PATH, the script folder, or the cwd."
+        )
         say("")
     end
     if is_windows then
@@ -955,7 +1053,11 @@ local function load_sqlite_lib()
         say("      conda install sqlite            (if you use miniforge/anaconda)")
         say("      .. or drop a sqlite3.dll beside codefind.lua")
         say("  .. or pin a specific one you already have:")
-        say(string.format("      set %s=C:\\path\\to\\sqlite3.dll", SQLITE_ENV_OVERRIDE))
+        say(
+            string.format(
+                "      set %s=C:\\path\\to\\sqlite3.dll", SQLITE_ENV_OVERRIDE
+            )
+        )
     elseif ffi.os == "OSX" then
         say("  Fix on macOS:   brew install sqlite")
     else
@@ -991,7 +1093,9 @@ local SQLITE_TRANSIENT = ffi.cast("void(*)(void*)", -1)
 -- WHICH copy of the script is executing -- so the cases are distinguishable.
 
 local function sqlite_version()
-    local ok, v = pcall(function() return ffi.string(sqlite.sqlite3_libversion()) end)
+    local ok, v = pcall(function()
+        return ffi.string(sqlite.sqlite3_libversion())
+    end)
     if ok and v and #v > 0 then return v end
     return "unknown"
 end
@@ -1004,13 +1108,19 @@ end
 -- the shell's idea of the cwd so we still print something useful.
 local function resolve_path(p)
     if type(p) ~= "string" or #p == 0 then return "?" end
-    if p:match("^/") or p:match("^%a:[/\\]") or p:match("^\\\\") then return p end
+    if p:match("^/") or p:match("^%a:[/\\]") or p:match("^\\\\") then
+        return p
+    end
     local buf = ffi.new("char[4096]")
     if is_windows then
-        local ok, res = pcall(function() return ffi.string(ffi.C._fullpath(buf, p, 4096)) end)
+        local ok, res = pcall(function()
+            return ffi.string(ffi.C._fullpath(buf, p, 4096))
+        end)
         if ok and res then return res end
     else
-        local ok, res = pcall(function() return ffi.string(ffi.C.realpath(p, buf)) end)
+        local ok, res = pcall(function()
+            return ffi.string(ffi.C.realpath(p, buf))
+        end)
         if ok and res then return res end
     end
     local cwd = os.getenv("CD") or os.getenv("PWD") or "?"
@@ -1036,8 +1146,11 @@ local function diagnostics_lines(db_path, target_dir, allow_all, finder_mode)
 
     local size = file_size(db_path)
     local db_desc = resolve_path(db_path)
-    db_desc = db_desc .. string.format("  (%s%s)", size and "exists, " .. human_size(size) or "new",
-                                       (db_path:match("%.db$")) and "" or "  [UNEXPECTED EXT]")
+    db_desc = db_desc
+        .. string.format(
+            "  (%s%s)", size and "exists, " .. human_size(size) or "new",
+                                       (db_path:match("%.db$")) and ""
+                                           or "  [UNEXPECTED EXT]")
 
     local active_f = resolve_finder(finder_mode)
     local f_label
@@ -1055,28 +1168,51 @@ local function diagnostics_lines(db_path, target_dir, allow_all, finder_mode)
     local function add(k, v) L[#L + 1] = string.format("  %-11s %s", k, v) end
     add("codefind", "v" .. CODEFIND_VERSION)
     add("interpreter", interp)
-    add("platform", string.format("%s / %s   ffi.os=%s", is_windows and "Windows" or ffi.os, ffi.arch, ffi.os))
-    add("sqlite3", string.format("v%s  %s", sqlite_version(), tostring(sqlite_lib_name)))
+    add(
+        "platform",
+        string.format(
+            "%s / %s   ffi.os=%s",
+            is_windows and "Windows" or ffi.os,
+            ffi.arch, ffi.os
+        )
+    )
+    add(
+        "sqlite3",
+        string.format("v%s  %s", sqlite_version(), tostring(sqlite_lib_name))
+    )
     add("crawler", f_label)
-    add("tty", is_stdout_tty() and "yes" or "no  (output redirected or buffered)")
+    add(
+        "tty",
+        is_stdout_tty() and "yes" or "no  (output redirected or buffered)"
+    )
     add("script", running_script_path())
     add("db", db_desc)
-    add("target", string.format("%s  ->  %s", target_dir, resolve_path(target_dir)))
-    add("mode", allow_all and "ALL files" or "SOURCE ONLY (use --all to include everything)")
+    add(
+        "target",
+        string.format("%s  ->  %s", target_dir, resolve_path(target_dir))
+    )
+    add(
+        "mode",
+        allow_all and "ALL files"
+            or "SOURCE ONLY (use --all to include everything)"
+    )
     return L
 end
 
 -- Always shown, even when there is only one candidate: seeing the number and
--- the resolved path is what makes "which sqlite3 am I actually using?" answerable
--- at a glance instead of by guesswork.
+-- the resolved path is what makes "which sqlite3 am I actually using?"
+-- answerable at a glance instead of by guesswork.
 -- `validate` is used by `doctor` only. Normal runs never load a library the
 -- user did not pick; doctor is an explicit request to inspect them all, so it
 -- is the one place where loading every candidate is the point.
 local function print_sqlite_candidates(validate)
     local entries = all_scan_entries()
-    io.write("\n  \27[1m-- sqlite3 libraries \27[0m" .. string.rep("-", 40) .. "\n")
+    io.write(
+        "\n  \27[1m-- sqlite3 libraries \27[0m" .. string.rep("-", 40) .. "\n"
+    )
     if #entries == 0 then
-        io.write(string.format("      (no sqlite3 file found by path; loaded %s)\n",
+        io.write(
+            string.format("      (no sqlite3 file found by path; loaded %s)\n",
                                tostring(sqlite_lib_name)))
         return
     end
@@ -1086,7 +1222,11 @@ local function print_sqlite_candidates(validate)
         end
     end
     for i, c in ipairs(entries) do
-        local inuse = (SQLITE_SCAN.chosen and c.result and same_path(c.result.path, SQLITE_SCAN.chosen.path))
+        local inuse = (
+            SQLITE_SCAN.chosen
+                and c.result
+                and same_path(c.result.path, SQLITE_SCAN.chosen.path)
+        )
         io.write(describe_candidate(c, i))
         if inuse then
             io.write("   \27[1m<- IN USE\27[0m")
@@ -1096,25 +1236,38 @@ local function print_sqlite_candidates(validate)
     end
     if #entries > 1 then
         if SQLITE_SCAN.tier_picked then
-            io.write(string.format("      (chose the %s build: highest preference tier)\n",
+            io.write(
+                string.format(
+                    "      (chose the %s build: highest preference tier)\n",
                                    SQLITE_SCAN.tier_picked))
         elseif SQLITE_SCAN.auto_picked then
             io.write("      (stdin is not a terminal, so the first on PATH was used)\n")
         end
         io.write(string.format("\n  Choose a different one:\n"))
-        io.write(string.format("      codefind pin                (remember the choice)\n"))
-        io.write(string.format("      set %s=C:\\path\\to\\sqlite3.dll   (this session)\n",
+        io.write(
+            string.format(
+                "      codefind pin                (remember the choice)\n"
+            )
+        )
+        io.write(
+            string.format(
+                "      set %s=C:\\path\\to\\sqlite3.dll   (this session)\n",
                                SQLITE_ENV_OVERRIDE))
     end
 end
 
 local function print_diagnostics(db_path, target_dir, allow_all, finder_mode)
     -- The library list comes first: which sqlite3 is in play is the fact that
-    -- most often explains a missing, wrong or shadowed library, so it should not
-    -- sit buried underneath the environment block.
+    -- most often explains a missing, wrong or shadowed library, so it should
+    -- not sit buried underneath the environment block.
     print_sqlite_candidates()
     io.write("\n  \27[1m-- environment \27[0m" .. string.rep("-", 46) .. "\n")
-    io.write(table.concat(diagnostics_lines(db_path, target_dir, allow_all, finder_mode), "\n"), "\n")
+    io.write(
+        table.concat(
+            diagnostics_lines(db_path, target_dir, allow_all, finder_mode), "\n"
+        ),
+        "\n"
+    )
     io.flush()
 end
 
@@ -1214,7 +1367,9 @@ function Database.open(db_path)
     local db_p = ffi.new("sqlite3*[1]")
     local rc = sqlite.sqlite3_open(self.path, db_p)
     if rc ~= SQLITE_OK then
-        local err = db_p[0] ~= nil and ffi.string(sqlite.sqlite3_errmsg(db_p[0])) or "Unknown error"
+        local err = db_p[0] ~= nil
+            and ffi.string(sqlite.sqlite3_errmsg(db_p[0]))
+            or "Unknown error"
         error("Failed to open database: " .. err)
     end
     self.db = db_p[0]
@@ -1253,7 +1408,8 @@ function Database:exec(sql)
     local err_p = ffi.new("char*[1]")
     local rc = sqlite.sqlite3_exec(self.db, sql, nil, nil, err_p)
     if rc ~= SQLITE_OK then
-        -- Copy error string to Lua BEFORE freeing the C pointer (prevents use-after-free)
+        -- Copy error string to Lua BEFORE freeing the C pointer (prevents
+        -- use-after-free)
         local err
         if err_p[0] ~= nil then
             err = ffi.string(err_p[0])
@@ -1295,7 +1451,8 @@ function Database:init_schema()
     ]])
     -- non-fatal if it already exists or fails
 
-    -- Full-Text Search 5 virtual table (unicode61 tokenchars to match symbols like _, .)
+    -- Full-Text Search 5 virtual table (unicode61 tokenchars to match symbols
+    -- like _, .)
     local sql_fts = [[
         CREATE VIRTUAL TABLE IF NOT EXISTS code_idx USING fts5(
             filepath UNINDEXED,
@@ -1306,8 +1463,10 @@ function Database:init_schema()
     ]]
     local ok_fts, err_fts = self:exec(sql_fts)
     if not ok_fts then
-        -- Fallback to default tokenizer if custom tokenchars syntax not supported by older sqlite
-        local sql_fts_fallback = "CREATE VIRTUAL TABLE IF NOT EXISTS code_idx USING fts5(filepath UNINDEXED, filename, content);"
+        -- Fallback to default tokenizer if custom tokenchars syntax not
+        -- supported by older sqlite
+        local sql_fts_fallback =
+            "CREATE VIRTUAL TABLE IF NOT EXISTS code_idx USING fts5(filepath UNINDEXED, filename, content);"
         local ok_fb, err_fb = self:exec(sql_fts_fallback)
         if not ok_fb then error("Failed to create FTS5 index: " .. err_fb) end
     end
@@ -1333,8 +1492,10 @@ function Database:get_file_info(filepath)
     local stmt = self._stmt_get_file_info
     if not stmt then
         local stmt_p = ffi.new("sqlite3_stmt*[1]")
-        local sql = "SELECT id, size, mtime, filepath FROM files WHERE filepath = ? OR filepath = ? LIMIT 1;"
-        if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil) ~= SQLITE_OK then
+        local sql =
+            "SELECT id, size, mtime, filepath FROM files WHERE filepath = ? OR filepath = ? LIMIT 1;"
+        if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil)
+            ~= SQLITE_OK then
             return nil
         end
         stmt = stmt_p[0]
@@ -1344,7 +1505,9 @@ function Database:get_file_info(filepath)
     end
 
     sqlite.sqlite3_bind_text(stmt, 1, canon, #canon, SQLITE_TRANSIENT)
-    sqlite.sqlite3_bind_text(stmt, 2, dot_variant, #dot_variant, SQLITE_TRANSIENT)
+    sqlite.sqlite3_bind_text(
+        stmt, 2, dot_variant, #dot_variant, SQLITE_TRANSIENT
+    )
     local res = nil
     if sqlite.sqlite3_step(stmt) == SQLITE_ROW then
         res = {
@@ -1365,7 +1528,8 @@ function Database:remove_file(filepath)
     if not stmt_del_fts then
         local stmt_p = ffi.new("sqlite3_stmt*[1]")
         local sql = "DELETE FROM code_idx WHERE filepath = ? OR filepath = ?;"
-        if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil) == SQLITE_OK then
+        if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil)
+            == SQLITE_OK then
             stmt_del_fts = stmt_p[0]
             self._stmt_del_fts = stmt_del_fts
         end
@@ -1373,8 +1537,12 @@ function Database:remove_file(filepath)
         sqlite.sqlite3_reset(stmt_del_fts)
     end
     if stmt_del_fts then
-        sqlite.sqlite3_bind_text(stmt_del_fts, 1, canon, #canon, SQLITE_TRANSIENT)
-        sqlite.sqlite3_bind_text(stmt_del_fts, 2, dot_variant, #dot_variant, SQLITE_TRANSIENT)
+        sqlite.sqlite3_bind_text(
+            stmt_del_fts, 1, canon, #canon, SQLITE_TRANSIENT
+        )
+        sqlite.sqlite3_bind_text(
+            stmt_del_fts, 2, dot_variant, #dot_variant, SQLITE_TRANSIENT
+        )
         sqlite.sqlite3_step(stmt_del_fts)
     end
 
@@ -1382,7 +1550,8 @@ function Database:remove_file(filepath)
     if not stmt_del_files then
         local stmt_p = ffi.new("sqlite3_stmt*[1]")
         local sql = "DELETE FROM files WHERE filepath = ? OR filepath = ?;"
-        if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil) == SQLITE_OK then
+        if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil)
+            == SQLITE_OK then
             stmt_del_files = stmt_p[0]
             self._stmt_del_files = stmt_del_files
         end
@@ -1390,8 +1559,12 @@ function Database:remove_file(filepath)
         sqlite.sqlite3_reset(stmt_del_files)
     end
     if stmt_del_files then
-        sqlite.sqlite3_bind_text(stmt_del_files, 1, canon, #canon, SQLITE_TRANSIENT)
-        sqlite.sqlite3_bind_text(stmt_del_files, 2, dot_variant, #dot_variant, SQLITE_TRANSIENT)
+        sqlite.sqlite3_bind_text(
+            stmt_del_files, 1, canon, #canon, SQLITE_TRANSIENT
+        )
+        sqlite.sqlite3_bind_text(
+            stmt_del_files, 2, dot_variant, #dot_variant, SQLITE_TRANSIENT
+        )
         sqlite.sqlite3_step(stmt_del_files)
     end
 end
@@ -1400,15 +1573,18 @@ function Database:index_file(filepath, filename, ext, size, mtime, content)
     filepath = normalize_path(filepath)
     filename = filename or get_filename(filepath)
 
-    -- 1. Remove previous FTS and file entry if updating (cleans both canon and ./ variants)
+    -- 1. Remove previous FTS and file entry if updating (cleans both canon and
+    -- ./ variants)
     self:remove_file(filepath)
 
     -- 2. Insert into files table
     local stmt_ins_f = self._stmt_ins_f
     if not stmt_ins_f then
         local stmt_p = ffi.new("sqlite3_stmt*[1]")
-        local sql = "INSERT INTO files (filepath, filename, extension, size, mtime) VALUES (?, ?, ?, ?, ?);"
-        if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil) == SQLITE_OK then
+        local sql =
+            "INSERT INTO files (filepath, filename, extension, size, mtime) VALUES (?, ?, ?, ?, ?);"
+        if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil)
+            == SQLITE_OK then
             stmt_ins_f = stmt_p[0]
             self._stmt_ins_f = stmt_ins_f
         end
@@ -1416,9 +1592,15 @@ function Database:index_file(filepath, filename, ext, size, mtime, content)
         sqlite.sqlite3_reset(stmt_ins_f)
     end
     if stmt_ins_f then
-        sqlite.sqlite3_bind_text(stmt_ins_f, 1, filepath, #filepath, SQLITE_TRANSIENT)
-        sqlite.sqlite3_bind_text(stmt_ins_f, 2, filename, #filename, SQLITE_TRANSIENT)
-        sqlite.sqlite3_bind_text(stmt_ins_f, 3, ext or "", #(ext or ""), SQLITE_TRANSIENT)
+        sqlite.sqlite3_bind_text(
+            stmt_ins_f, 1, filepath, #filepath, SQLITE_TRANSIENT
+        )
+        sqlite.sqlite3_bind_text(
+            stmt_ins_f, 2, filename, #filename, SQLITE_TRANSIENT
+        )
+        sqlite.sqlite3_bind_text(
+            stmt_ins_f, 3, ext or "", #(ext or ""), SQLITE_TRANSIENT
+        )
         sqlite.sqlite3_bind_int64(stmt_ins_f, 4, size)
         sqlite.sqlite3_bind_int64(stmt_ins_f, 5, mtime)
         sqlite.sqlite3_step(stmt_ins_f)
@@ -1428,8 +1610,10 @@ function Database:index_file(filepath, filename, ext, size, mtime, content)
     local stmt_ins_fts = self._stmt_ins_fts
     if not stmt_ins_fts then
         local stmt_p = ffi.new("sqlite3_stmt*[1]")
-        local sql = "INSERT INTO code_idx (filepath, filename, content) VALUES (?, ?, ?);"
-        if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil) == SQLITE_OK then
+        local sql =
+            "INSERT INTO code_idx (filepath, filename, content) VALUES (?, ?, ?);"
+        if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil)
+            == SQLITE_OK then
             stmt_ins_fts = stmt_p[0]
             self._stmt_ins_fts = stmt_ins_fts
         end
@@ -1437,9 +1621,15 @@ function Database:index_file(filepath, filename, ext, size, mtime, content)
         sqlite.sqlite3_reset(stmt_ins_fts)
     end
     if stmt_ins_fts then
-        sqlite.sqlite3_bind_text(stmt_ins_fts, 1, filepath, #filepath, SQLITE_TRANSIENT)
-        sqlite.sqlite3_bind_text(stmt_ins_fts, 2, filename, #filename, SQLITE_TRANSIENT)
-        sqlite.sqlite3_bind_text(stmt_ins_fts, 3, content, #content, SQLITE_TRANSIENT)
+        sqlite.sqlite3_bind_text(
+            stmt_ins_fts, 1, filepath, #filepath, SQLITE_TRANSIENT
+        )
+        sqlite.sqlite3_bind_text(
+            stmt_ins_fts, 2, filename, #filename, SQLITE_TRANSIENT
+        )
+        sqlite.sqlite3_bind_text(
+            stmt_ins_fts, 3, content, #content, SQLITE_TRANSIENT
+        )
         sqlite.sqlite3_step(stmt_ins_fts)
     end
 end
@@ -1447,7 +1637,8 @@ end
 function Database:get_all_filepaths()
     local stmt_p = ffi.new("sqlite3_stmt*[1]")
     local sql = "SELECT filepath FROM files;"
-    if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil) ~= SQLITE_OK then
+    if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil)
+        ~= SQLITE_OK then
         return {}
     end
     local stmt = stmt_p[0]
@@ -1463,24 +1654,41 @@ end
 function Database:search(query_str, options)
     options = options or {}
     local limit = options.limit
-    local limit_clause = (limit and limit > 0) and string.format(" LIMIT %d", limit * 3) or ""
+    local limit_clause = (limit and limit > 0)
+        and string.format(" LIMIT %d", limit * 3)
+        or ""
     local ext_filter = options.extension
 
     -- Handle "files:<pattern>" prefix — searches by filename, not content
     local files_prefix = query_str:match("^[Ff]iles?:(.*)$")
     if files_prefix then
-        local pattern = files_prefix:gsub("%*", "%%"):gsub("^%%", ""):gsub("%%$", "")
+        local pattern = files_prefix:gsub("%*", "%%"):gsub("^%%", "")
+            :gsub("%%$", "")
         if #pattern == 0 then pattern = "%" end
         local like_pat = "%" .. pattern .. "%"
-        local sql = "SELECT filepath, filename, '' AS snip, 0.0 AS rank FROM files WHERE filename LIKE ?" ..
-                    (ext_filter and (" AND extension = '" .. ext_filter:gsub("'","''") .. "'") or "") ..
+        local sql =
+            "SELECT filepath, filename, '' AS snip, 0.0 AS rank FROM files WHERE filename LIKE ?"
+            ..
+                    (
+                        ext_filter
+                            and (
+                                " AND extension = '"
+                                    .. ext_filter:gsub("'","''") .. "'"
+                            )
+                            or ""
+                    )
+                        ..
                     " ORDER BY filename" ..
-                    ((limit and limit > 0) and (" LIMIT " .. limit) or "") .. ";"
+                    ((limit and limit > 0) and (" LIMIT " .. limit) or "")
+                        .. ";"
         local stmt_p = ffi.new("sqlite3_stmt*[1]")
-        if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil) ~= SQLITE_OK then
+        if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil)
+            ~= SQLITE_OK then
             return {}, "files: search query failed"
         end
-        sqlite.sqlite3_bind_text(stmt_p[0], 1, like_pat, #like_pat, SQLITE_TRANSIENT)
+        sqlite.sqlite3_bind_text(
+            stmt_p[0], 1, like_pat, #like_pat, SQLITE_TRANSIENT
+        )
         local results = {}
         local seen = {}
         while sqlite.sqlite3_step(stmt_p[0]) == SQLITE_ROW do
@@ -1489,7 +1697,15 @@ function Database:search(query_str, options)
             local canon_path = normalize_path(fpath)
             if not seen[canon_path] then
                 seen[canon_path] = true
-                table.insert(results, { filepath = canon_path, filename = fname, snippet = "", rank = 0.0 })
+                table.insert(
+                    results,
+                    {
+                        filepath = canon_path,
+                        filename = fname,
+                        snippet = "",
+                        rank = 0.0
+                    }
+                )
                 if limit and limit > 0 and #results >= limit then break end
             end
         end
@@ -1497,13 +1713,18 @@ function Database:search(query_str, options)
         return results
     end
 
-    -- Handle empty / wildcard search when extension filter is set (e.g. typing @lua in TUI)
-    if (#query_str == 0 or query_str == "*" or query_str:match("^%s*$")) and ext_filter and #ext_filter > 0 then
-        local sql = string.format("SELECT filepath, filename, '' AS snip, 0.0 AS rank FROM files WHERE extension = '%s' ORDER BY filename%s;",
+    -- Handle empty / wildcard search when extension filter is set (e.g. typing
+    -- @lua in TUI)
+    if (#query_str == 0 or query_str == "*" or query_str:match("^%s*$"))
+        and ext_filter
+        and #ext_filter > 0 then
+        local sql = string.format(
+            "SELECT filepath, filename, '' AS snip, 0.0 AS rank FROM files WHERE extension = '%s' ORDER BY filename%s;",
             ext_filter:gsub("'", "''"),
             (limit and limit > 0) and (" LIMIT " .. (limit * 3)) or "")
         local stmt_p = ffi.new("sqlite3_stmt*[1]")
-        if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil) ~= SQLITE_OK then
+        if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil)
+            ~= SQLITE_OK then
             return {}
         end
         local results = {}
@@ -1514,7 +1735,15 @@ function Database:search(query_str, options)
             local canon_path = normalize_path(fpath)
             if not seen[canon_path] then
                 seen[canon_path] = true
-                table.insert(results, { filepath = canon_path, filename = fname, snippet = "", rank = 0.0 })
+                table.insert(
+                    results,
+                    {
+                        filepath = canon_path,
+                        filename = fname,
+                        snippet = "",
+                        rank = 0.0
+                    }
+                )
                 if limit and limit > 0 and #results >= limit then break end
             end
         end
@@ -1523,8 +1752,10 @@ function Database:search(query_str, options)
     end
 
     -- Sanitize/escape query string for FTS5
-    -- If user did not wrap in quotes and has no special syntax, wrap tokens or support prefix.
-    -- #5: Preserve boolean operators (AND, OR, NOT) so users can use multi-token OR/NOT queries.
+    -- If user did not wrap in quotes and has no special syntax, wrap tokens or
+    -- support prefix.
+    -- #5: Preserve boolean operators (AND, OR, NOT) so users can use
+    -- multi-token OR/NOT queries.
     local fts_query = query_str
     if not query_str:find('"') and not query_str:find("%*") then
         local words = {}
@@ -1576,7 +1807,9 @@ function Database:search(query_str, options)
             SELECT filepath, filename, snippet(code_idx, 2, '[[HL]]', '[[/HL]]', '...', 16), bm25(code_idx)
             FROM code_idx WHERE code_idx MATCH ? ORDER BY bm25(code_idx) ASC%s;
         ]=], limit_clause)
-        if sqlite.sqlite3_prepare_v2(self.db, fallback_sql, #fallback_sql, stmt_p, nil) ~= SQLITE_OK then
+        if sqlite.sqlite3_prepare_v2(
+            self.db, fallback_sql, #fallback_sql, stmt_p, nil
+        ) ~= SQLITE_OK then
             return {}, "Invalid search query syntax: " .. query_str
         end
         fts_query = string.format('"%s"', query_str:gsub('"', '""'))
@@ -1614,7 +1847,10 @@ end
 function Database:set_meta(key, value)
     local sql = "INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?);"
     local stmt_p = ffi.new("sqlite3_stmt*[1]")
-    if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil) ~= SQLITE_OK then return false end
+    if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil)
+        ~= SQLITE_OK then
+        return false
+    end
     sqlite.sqlite3_bind_text(stmt_p[0], 1, key, #key, SQLITE_TRANSIENT)
     local vs = tostring(value)
     sqlite.sqlite3_bind_text(stmt_p[0], 2, vs, #vs, SQLITE_TRANSIENT)
@@ -1626,7 +1862,10 @@ end
 function Database:get_meta(key)
     local sql = "SELECT value FROM meta WHERE key = ?;"
     local stmt_p = ffi.new("sqlite3_stmt*[1]")
-    if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil) ~= SQLITE_OK then return nil end
+    if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil)
+        ~= SQLITE_OK then
+        return nil
+    end
     sqlite.sqlite3_bind_text(stmt_p[0], 1, key, #key, SQLITE_TRANSIENT)
     local val = nil
     if sqlite.sqlite3_step(stmt_p[0]) == SQLITE_ROW then
@@ -1638,23 +1877,38 @@ function Database:get_meta(key)
 end
 
 function Database:get_stats()
-    local stats = { total_files = 0, total_size = 0, extensions = {}, last_index = nil }
+    local stats = {
+        total_files = 0,
+        total_size = 0,
+        extensions = {},
+        last_index = nil
+    }
     local stmt_p = ffi.new("sqlite3_stmt*[1]")
     local sql = "SELECT COUNT(*), COALESCE(SUM(size), 0) FROM files;"
-    if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil) == SQLITE_OK then
+    if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil)
+        == SQLITE_OK then
         if sqlite.sqlite3_step(stmt_p[0]) == SQLITE_ROW then
-            stats.total_files = tonumber(sqlite.sqlite3_column_int64(stmt_p[0], 0))
-            stats.total_size  = tonumber(sqlite.sqlite3_column_int64(stmt_p[0], 1))
+            stats.total_files = tonumber(
+                sqlite.sqlite3_column_int64(stmt_p[0], 0)
+            )
+            stats.total_size  = tonumber(
+                sqlite.sqlite3_column_int64(stmt_p[0], 1)
+            )
         end
         sqlite.sqlite3_finalize(stmt_p[0])
     end
 
-    local sql_ext = "SELECT extension, COUNT(*) FROM files GROUP BY extension ORDER BY COUNT(*) DESC;"
-    if sqlite.sqlite3_prepare_v2(self.db, sql_ext, #sql_ext, stmt_p, nil) == SQLITE_OK then
+    local sql_ext =
+        "SELECT extension, COUNT(*) FROM files GROUP BY extension ORDER BY COUNT(*) DESC;"
+    if sqlite.sqlite3_prepare_v2(self.db, sql_ext, #sql_ext, stmt_p, nil)
+        == SQLITE_OK then
         while sqlite.sqlite3_step(stmt_p[0]) == SQLITE_ROW do
             local ext = ffi.string(sqlite.sqlite3_column_text(stmt_p[0], 0))
             local cnt = tonumber(sqlite.sqlite3_column_int(stmt_p[0], 1))
-            table.insert(stats.extensions, { ext = (ext == "" and "[none]" or ext), count = cnt })
+            table.insert(
+                stats.extensions,
+                { ext = (ext == "" and "[none]" or ext), count = cnt }
+            )
         end
         sqlite.sqlite3_finalize(stmt_p[0])
     end
@@ -1722,42 +1976,60 @@ local IGNORED_DIRS = {
 
 local BINARY_EXTENSIONS = {
     ["so"] = true, ["dll"] = true, ["dylib"] = true, ["a"] = true, ["o"] = true,
-    ["exe"] = true, ["bin"] = true, ["png"] = true, ["jpg"] = true, ["jpeg"] = true,
-    ["gif"] = true, ["bmp"] = true, ["webp"] = true, ["mp3"] = true, ["mp4"] = true,
-    ["zip"] = true, ["tar"] = true, ["gz"] = true, ["bz2"] = true, ["xz"] = true,
-    ["pdf"] = true, ["db"] = true, ["sqlite"] = true, ["sqlite3"] = true, ["iso"] = true
+    ["exe"] = true, ["bin"] = true, ["png"] = true, ["jpg"] = true,
+    ["jpeg"] = true,
+    ["gif"] = true, ["bmp"] = true, ["webp"] = true, ["mp3"] = true,
+    ["mp4"] = true,
+    ["zip"] = true, ["tar"] = true, ["gz"] = true, ["bz2"] = true,
+    ["xz"] = true,
+    ["pdf"] = true, ["db"] = true, ["sqlite"] = true, ["sqlite3"] = true,
+    ["iso"] = true
 }
 
 -- Comprehensive allowlist of source code and configuration extensions
 local SOURCE_EXTENSIONS = {
     -- C / C++ / CUDA / Assembly
-    ["c"] = true, ["h"] = true, ["cpp"] = true, ["hpp"] = true, ["cc"] = true, ["hh"] = true,
-    ["cxx"] = true, ["hxx"] = true, ["inl"] = true, ["inc"] = true, ["asm"] = true, ["s"] = true,
-    ["cu"] = true, ["cuh"] = true, ["idl"] = true, ["rc"] = true, ["mc"] = true, ["sdl"] = true,
+    ["c"] = true, ["h"] = true, ["cpp"] = true, ["hpp"] = true, ["cc"] = true,
+    ["hh"] = true,
+    ["cxx"] = true, ["hxx"] = true, ["inl"] = true, ["inc"] = true,
+    ["asm"] = true, ["s"] = true,
+    ["cu"] = true, ["cuh"] = true, ["idl"] = true, ["rc"] = true, ["mc"] = true,
+    ["sdl"] = true,
     -- Scripting & Dynamic languages
-    ["lua"] = true, ["luau"] = true, ["py"] = true, ["pyw"] = true, ["rb"] = true, ["php"] = true,
-    ["pl"] = true, ["pm"] = true, ["tcl"] = true, ["awk"] = true, ["sed"] = true,
+    ["lua"] = true, ["luau"] = true, ["py"] = true, ["pyw"] = true,
+    ["rb"] = true, ["php"] = true,
+    ["pl"] = true, ["pm"] = true, ["tcl"] = true, ["awk"] = true,
+    ["sed"] = true,
     ["bat"] = true, ["cmd"] = true,
     -- Systems & Compiled languages
-    ["rs"] = true, ["go"] = true, ["zig"] = true, ["d"] = true, ["nim"] = true, ["v"] = true,
-    ["odin"] = true, ["f"] = true, ["f90"] = true, ["f95"] = true, ["ada"] = true,
+    ["rs"] = true, ["go"] = true, ["zig"] = true, ["d"] = true, ["nim"] = true,
+    ["v"] = true,
+    ["odin"] = true, ["f"] = true, ["f90"] = true, ["f95"] = true,
+    ["ada"] = true,
     -- JVM & Mobile languages
-    ["java"] = true, ["kt"] = true, ["kts"] = true, ["scala"] = true, ["groovy"] = true,
-    ["swift"] = true, ["m"] = true, ["mm"] = true, ["dart"] = true, ["cs"] = true,
+    ["java"] = true, ["kt"] = true, ["kts"] = true, ["scala"] = true,
+    ["groovy"] = true,
+    ["swift"] = true, ["m"] = true, ["mm"] = true, ["dart"] = true,
+    ["cs"] = true,
     -- Web & Frontend
-    ["js"] = true, ["jsx"] = true, ["ts"] = true, ["tsx"] = true, ["mjs"] = true, ["cjs"] = true,
-    ["vue"] = true, ["svelte"] = true, ["html"] = true, ["htm"] = true, ["css"] = true,
+    ["js"] = true, ["jsx"] = true, ["ts"] = true, ["tsx"] = true,
+    ["mjs"] = true, ["cjs"] = true,
+    ["vue"] = true, ["svelte"] = true, ["html"] = true, ["htm"] = true,
+    ["css"] = true,
     ["scss"] = true, ["sass"] = true, ["less"] = true,
     -- Functional & Scientific languages
-    ["hs"] = true, ["lhs"] = true, ["ml"] = true, ["mli"] = true, ["fs"] = true, ["fsi"] = true,
-    ["clj"] = true, ["cljs"] = true, ["lisp"] = true, ["el"] = true, ["r"] = true, ["jl"] = true,
+    ["hs"] = true, ["lhs"] = true, ["ml"] = true, ["mli"] = true, ["fs"] = true,
+    ["fsi"] = true,
+    ["clj"] = true, ["cljs"] = true, ["lisp"] = true, ["el"] = true,
+    ["r"] = true, ["jl"] = true,
     ["erl"] = true, ["hrl"] = true, ["ex"] = true, ["exs"] = true,
     -- Shell, Build, Config & Specs
     ["sh"] = true, ["bash"] = true, ["zsh"] = true, ["fish"] = true,
     ["cmake"] = true, ["make"] = true, ["mk"] = true, ["dockerfile"] = true,
     ["yaml"] = true, ["yml"] = true, ["toml"] = true, ["json"] = true,
     ["md"] = true, ["markdown"] = true, ["rst"] = true, ["sql"] = true,
-    ["proto"] = true, ["graphql"] = true, ["gql"] = true, ["ini"] = true, ["conf"] = true
+    ["proto"] = true, ["graphql"] = true, ["gql"] = true, ["ini"] = true,
+    ["conf"] = true
 }
 
 local SPECIAL_SOURCE_FILES = {
@@ -1793,20 +2065,23 @@ detect_available_finders = function()
     local finders = {
         builtin = {
             name = "builtin",
-            label = "Native LuaJIT FFI (FindFirstFile / opendir, zero dependencies)",
+            label =
+                "Native LuaJIT FFI (FindFirstFile / opendir, zero dependencies)",
             available = true,
             path = "builtin"
         }
     }
 
     -- Check fd / fdfind
-    local fd_cmd = is_windows and "where fd.exe 2>nul" or "which fd 2>/dev/null || which fdfind 2>/dev/null"
+    local fd_cmd = is_windows and "where fd.exe 2>nul"
+        or "which fd 2>/dev/null || which fdfind 2>/dev/null"
     local p = io.popen(fd_cmd, "r")
     if p then
         local line = p:read("*l")
         p:close()
         if line and #line > 0 then
-            local vp_cmd = is_windows and "fd --version 2>nul" or "fd --version 2>/dev/null"
+            local vp_cmd = is_windows and "fd --version 2>nul"
+                or "fd --version 2>/dev/null"
             local vp = io.popen(vp_cmd, "r")
             if vp then
                 local vl = vp:read("*l")
@@ -1908,8 +2183,10 @@ local function scan_directory_builtin(root_dir, callback)
             repeat
                 local name = ffi.string(find_data.cFileName)
                 if name ~= "." and name ~= ".." then
-                    local is_dir = bit.band(find_data.dwFileAttributes, 0x10) ~= 0
-                    local full_path = (current_dir == ".") and name or (current_dir .. "/" .. name)
+                    local is_dir = bit.band(find_data.dwFileAttributes, 0x10)
+                        ~= 0
+                    local full_path = (current_dir == ".") and name
+                        or (current_dir .. "/" .. name)
                     if is_dir then
                         if not IGNORED_DIRS[name] then walk(full_path) end
                     else
@@ -1929,7 +2206,8 @@ local function scan_directory_builtin(root_dir, callback)
                 if entry == nil then break end
                 local name = ffi.string(entry.d_name)
                 if name ~= "." and name ~= ".." then
-                    local full_path = (current_dir == ".") and name or (current_dir .. "/" .. name)
+                    local full_path = (current_dir == ".") and name
+                        or (current_dir .. "/" .. name)
                     local is_dir = (entry.d_type == 4)
                     local is_reg = (entry.d_type == 8)
 
@@ -1970,7 +2248,9 @@ local function scan_directory_fd(root_dir, callback)
     end
     local exclude_str = table.concat(exclude_parts, " ")
     local search_path = (root_dir == ".") and "." or root_dir
-    local cmd = string.format('fd --type f --hidden %s . "%s" %s', exclude_str, search_path, null_dev)
+    local cmd = string.format(
+        'fd --type f --hidden %s . "%s" %s', exclude_str, search_path, null_dev
+    )
     local p = io.popen(cmd, "r")
     if not p then return false end
     for line in p:lines() do
@@ -2035,7 +2315,12 @@ function Indexer.run(db, root_dir, verbose, allow_all, finder_mode)
 
     -- Phase 1: Fast discovery and candidate filtering
     if verbose then
-        io.write(string.format("\27[90m⚡ Discovering files (crawler: %s)...\27[0m", active_crawler))
+        io.write(
+            string.format(
+                "\27[90m⚡ Discovering files (crawler: %s)...\27[0m",
+                active_crawler
+            )
+        )
         io.flush()
     end
 
@@ -2044,11 +2329,16 @@ function Indexer.run(db, root_dir, verbose, allow_all, finder_mode)
 
     scan_directory(root_dir, function(full_path, fname)
         -- Ignore internal DB file itself
-        if fname:find("%.db$") or fname:find("%.db%-wal$") or fname:find("%.db%-shm$") then return end
+        if fname:find("%.db$")
+            or fname:find("%.db%-wal$")
+            or fname:find("%.db%-shm$") then
+            return
+        end
 
         local ext = get_file_extension(fname)
 
-        -- Filter: Limit indexing to source code & config unless allow_all is set
+        -- Filter: Limit indexing to source code & config unless allow_all is
+        -- set
         if not allow_all and not is_source_file(fname, ext) then
             return
         end
@@ -2070,7 +2360,12 @@ function Indexer.run(db, root_dir, verbose, allow_all, finder_mode)
 
     local total_files = #candidate_files
     if verbose then
-        io.write(string.format("\r\27[2K🔍 Found %d candidate source files to index (crawler: %s)\n", total_files, active_crawler))
+        io.write(
+            string.format(
+                "\r\27[2K🔍 Found %d candidate source files to index (crawler: %s)\n",
+                total_files, active_crawler
+            )
+        )
         io.flush()
     end
 
@@ -2079,7 +2374,8 @@ function Indexer.run(db, root_dir, verbose, allow_all, finder_mode)
     -- Phase 2: Indexing pipeline with progress and ETA
     local files_indexed = 0
     local files_skipped = 0
-    local large_skipped = 0    -- #10: track files skipped due to >5MB separately
+    -- #10: track files skipped due to >5MB separately
+    local large_skipped = 0
     local total_bytes = 0
     local batch_count = 0
     local last_progress_time = 0
@@ -2087,14 +2383,18 @@ function Indexer.run(db, root_dir, verbose, allow_all, finder_mode)
     local function render_progress(current_idx, force)
         if not verbose or total_files == 0 then return end
         local now = wall_now()
-        if not force and (now - last_progress_time < 0.08) and (current_idx < total_files) then
+        if not force
+            and (now - last_progress_time < 0.08)
+            and (current_idx < total_files) then
             return
         end
         last_progress_time = now
 
         local elapsed = math.max(0.001, now - t_start)
         local term_cols = get_term_size(80, 24)
-        local status_line = format_indexer_progress(current_idx, total_files, total_bytes, elapsed, term_cols)
+        local status_line = format_indexer_progress(
+            current_idx, total_files, total_bytes, elapsed, term_cols
+        )
         io.write("\r\27[2K" .. status_line)
         io.flush()
     end
@@ -2107,15 +2407,21 @@ function Indexer.run(db, root_dir, verbose, allow_all, finder_mode)
         local ext = item.ext
 
         local meta = get_file_metadata(full_path)
-        if not meta or meta.size > (5 * 1024 * 1024) then -- skip > 5MB single files
+        -- skip > 5MB single files
+        if not meta or meta.size > (5 * 1024 * 1024) then
             if meta and meta.size > (5 * 1024 * 1024) then
-                large_skipped = large_skipped + 1  -- #10: count large files separately
+                -- #10: count large files separately
+                large_skipped = large_skipped + 1
             end
             files_skipped = files_skipped + 1
         else
-            -- Check if file already indexed and unchanged (must match size, mtime, and canonical path)
+            -- Check if file already indexed and unchanged (must match size,
+            -- mtime, and canonical path)
             local existing = db:get_file_info(full_path)
-            if existing and existing.size == meta.size and existing.mtime == meta.mtime and existing.filepath == full_path then
+            if existing
+                and existing.size == meta.size
+                and existing.mtime == meta.mtime
+                and existing.filepath == full_path then
                 files_skipped = files_skipped + 1
             else
                 local f = io.open(full_path, "rb")
@@ -2128,7 +2434,10 @@ function Indexer.run(db, root_dir, verbose, allow_all, finder_mode)
                     if not content or is_binary_buffer(content) then
                         files_skipped = files_skipped + 1
                     else
-                        db:index_file(full_path, fname, ext, meta.size, meta.mtime, content)
+                        db:index_file(
+                            full_path, fname, ext, meta.size, meta.mtime,
+                            content
+                        )
                         files_indexed = files_indexed + 1
                         total_bytes = total_bytes + meta.size
                         batch_count = batch_count + 1
@@ -2160,9 +2469,13 @@ function Indexer.run(db, root_dir, verbose, allow_all, finder_mode)
     for _, db_path in ipairs(all_db_paths) do
         local canon_db = normalize_path(db_path)
         -- Only prune files that belong under root_dir
-        local belongs = (norm_root == "" or norm_root == ".") or (canon_db == norm_root) or (canon_db:sub(1, #norm_root + 1) == (norm_root .. "/"))
+        local belongs = (norm_root == "" or norm_root == ".")
+            or (canon_db == norm_root)
+            or (canon_db:sub(1, #norm_root + 1) == (norm_root .. "/"))
         if belongs then
-            if not visited_paths[canon_db] or seen_db_canon[canon_db] or db_path ~= canon_db then
+            if not visited_paths[canon_db]
+                or seen_db_canon[canon_db]
+                or db_path ~= canon_db then
                 db:remove_file(db_path)
                 files_pruned = files_pruned + 1
             else
@@ -2181,20 +2494,38 @@ function Indexer.run(db, root_dir, verbose, allow_all, finder_mode)
     local t_indexed = wall_now() - t_discovered
 
     if verbose then
-        print(string.format("\27[32m✔ Indexing completed in %s\27[0m (%d files/sec)",
+        print(
+            string.format(
+                "\27[32m✔ Indexing completed in %s\27[0m (%d files/sec)",
                             format_duration(elapsed),
                             math.floor(total_files / math.max(0.001, elapsed))))
         print(string.format("  - Scanned: %d files", total_files))
-        print(string.format("  - Indexed/Updated: %d files (%.2f MB)", files_indexed, total_bytes / (1024*1024)))
-        print(string.format("  - Unchanged/Skipped: %d files", files_skipped - large_skipped))
+        print(
+            string.format(
+                "  - Indexed/Updated: %d files (%.2f MB)",
+                files_indexed, total_bytes / (1024*1024)
+            )
+        )
+        print(
+            string.format(
+                "  - Unchanged/Skipped: %d files", files_skipped - large_skipped
+            )
+        )
         if large_skipped > 0 then
-            print(string.format("  - Too large (>5 MB): %d files  (skipped)", large_skipped))
+            print(
+                string.format(
+                    "  - Too large (>5 MB): %d files  (skipped)", large_skipped
+                )
+            )
         end
         if files_pruned > 0 then
             print(string.format("  - Pruned (deleted): %d files", files_pruned))
         end
-        print(string.format("  \27[90m- Elapsed: %s total  |  crawler: %s (discover %s)  |  index+write %s\27[0m",
-                            format_duration(elapsed), active_crawler, format_duration(t_discovered - t_start),
+        print(
+            string.format(
+                "  \27[90m- Elapsed: %s total  |  crawler: %s (discover %s)  |  index+write %s\27[0m",
+                            format_duration(elapsed), active_crawler,
+                            format_duration(t_discovered - t_start),
                             format_duration(t_indexed)))
     end
 
@@ -2232,10 +2563,20 @@ local function parse_query_items(query_input)
                         if lo ~= up then
                             ci_parts[#ci_parts + 1] = "[" .. lo .. up .. "]"
                         else
-                            ci_parts[#ci_parts + 1] = (lo:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1"))
+                            ci_parts[#ci_parts + 1] = (
+                                lo:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1")
+                            )
                         end
                     end
-                    table.insert(items, { text = elem, text_lower = text_lower, ci_pattern = table.concat(ci_parts), is_phrase = false })
+                    table.insert(
+                        items,
+                        {
+                            text = elem,
+                            text_lower = text_lower,
+                            ci_pattern = table.concat(ci_parts),
+                            is_phrase = false
+                        }
+                    )
                 end
             elseif type(elem) == "table" and elem.text then
                 table.insert(items, elem)
@@ -2262,7 +2603,9 @@ local function parse_query_items(query_input)
             if lo ~= up then
                 ci_parts[#ci_parts + 1] = "[" .. lo .. up .. "]"
             else
-                ci_parts[#ci_parts + 1] = (lo:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1"))
+                ci_parts[#ci_parts + 1] = (
+                    lo:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1")
+                )
             end
         end
         table.insert(items, {
@@ -2311,7 +2654,9 @@ local function parse_query_items(query_input)
     return items
 end
 
-local function extract_file_matches(filepath, query_or_tokens, max_matches_per_file)
+local function extract_file_matches(
+    filepath, query_or_tokens, max_matches_per_file
+)
     max_matches_per_file = max_matches_per_file or 3
     local f = io.open(filepath, "r")
     if not f then return nil end
@@ -2366,12 +2711,16 @@ local function extract_file_matches(filepath, query_or_tokens, max_matches_per_f
                 -- Highlight query tokens on the hit line
                 if is_hit then
                     for _, item in ipairs(items) do
-                        content = content:gsub("(" .. item.ci_pattern .. ")", "\27[1;33m%1\27[0m")
+                        content = content:gsub(
+                            "(" .. item.ci_pattern .. ")", "\27[1;33m%1\27[0m"
+                        )
                     end
                 end
 
                 local marker = is_hit and "\27[1;33m>\27[0m" or " "
-                local line_str = string.format("   %s \27[90m%4d │\27[0m %s", marker, ln, content)
+                local line_str = string.format(
+                    "   %s \27[90m%4d │\27[0m %s", marker, ln, content
+                )
                 table.insert(block_lines, line_str)
             end
         end
@@ -2389,7 +2738,8 @@ end
 
 local function colorize_snippet(snip)
     -- Format: replace [[HL]] with ANSI yellow bold, [[/HL]] with reset
-    local res = snip:gsub("%[%[HL%]%]", "\27[1;33m"):gsub("%[%[/HL%]%]", "\27[0m")
+    local res = snip:gsub("%[%[HL%]%]", "\27[1;33m")
+        :gsub("%[%[/HL%]%]", "\27[0m")
     -- Format newlines with clean indentation
     res = res:gsub("\r\n", "\n"):gsub("\r", "\n")
     local lines = {}
@@ -2408,7 +2758,8 @@ end
 
 local function format_bytes(bytes)
     if bytes < 1024 then return string.format("%d B", bytes)
-    elseif bytes < 1024 * 1024 then return string.format("%.1f KB", bytes / 1024)
+    elseif bytes < 1024 * 1024 then
+        return string.format("%.1f KB", bytes / 1024)
     else return string.format("%.2f MB", bytes / (1024 * 1024))
     end
 end
@@ -2435,8 +2786,9 @@ end
 -- Stream / Windowed Preview Reader
 --------------------------------------------------------------------------------
 -- Caches a sliding window of lines around the active cursor/match offset on
--- demand, allowing files of arbitrary size (10k, 50k, 100k+ lines) to be previewed
--- and searched with minimal memory footprint and zero disk I/O on nearby navigation.
+-- demand, allowing files of arbitrary size (10k, 50k, 100k+ lines) to be
+-- previewed and searched with minimal memory footprint and zero disk I/O on
+-- nearby navigation.
 local function make_preview_reader(window_size, max_cached_files)
     local win_size = window_size or 1000
     local max_files = max_cached_files or 16
@@ -2518,7 +2870,9 @@ local function make_preview_reader(window_size, max_cached_files)
             touch_lru(filepath)
             local offset = line_num - entry.window_start + 1
             if offset < 1 or offset > #entry.lines then
-                local start_ln = math.max(1, line_num - math.floor(win_size / 2))
+                local start_ln = math.max(
+                    1, line_num - math.floor(win_size / 2)
+                )
                 entry.window_start = start_ln
                 entry.lines = load_window(filepath, start_ln)
             end
@@ -2675,7 +3029,8 @@ local function get_empty_state_left_lines(query, text_w, total_files)
             lines[2] = "  \27[1;36m🔍 CodeFind\27[0m"
         end
         if total_files and total_files == 0 then
-            lines[3] = "  \27[1;33m⚡ No files indexed yet! Press Ctrl-R to index.\27[0m"
+            lines[3] =
+                "  \27[1;33m⚡ No files indexed yet! Press Ctrl-R to index.\27[0m"
         else
             lines[3] = "  \27[90mType keywords to search code or files.\27[0m"
         end
@@ -2683,10 +3038,13 @@ local function get_empty_state_left_lines(query, text_w, total_files)
         lines[5] = "  \27[1;37mSearch Syntax:\27[0m"
         if text_w >= 36 then
             lines[6] = "    \27[1m•\27[0m Wildcard  : \27[33mterm*\27[0m"
-            lines[7] = "    \27[1m•\27[0m Boolean   : \27[33ma AND b\27[0m, \27[33ma OR b\27[0m"
-            lines[8] = "    \27[1m•\27[0m Phrase    : \27[33m\"exact match\"\27[0m"
+            lines[7] =
+                "    \27[1m•\27[0m Boolean   : \27[33ma AND b\27[0m, \27[33ma OR b\27[0m"
+            lines[8] =
+                "    \27[1m•\27[0m Phrase    : \27[33m\"exact match\"\27[0m"
             lines[9] = "    \27[1m•\27[0m File path : \27[33mfiles:*.lua\27[0m"
-            lines[10] = "   \27[1m•\27[0m Extension : \27[33m@lua\27[0m, \27[33m@c\27[0m, \27[33m@py\27[0m"
+            lines[10] =
+                "   \27[1m•\27[0m Extension : \27[33m@lua\27[0m, \27[33m@c\27[0m, \27[33m@py\27[0m"
         else
             lines[6] = "  \27[1m•\27[0m Wildcard : \27[33mterm*\27[0m"
             lines[7] = "  \27[1m•\27[0m Boolean  : \27[33ma OR b\27[0m"
@@ -2700,7 +3058,9 @@ local function get_empty_state_left_lines(query, text_w, total_files)
         lines[1] = ""
         if text_w >= 34 then
             local q_disp = truncate(query, math.max(4, text_w - 24))
-            lines[2] = string.format("  \27[1;33m⚠ No matches found\27[0m for '%s'", q_disp)
+            lines[2] = string.format(
+                "  \27[1;33m⚠ No matches found\27[0m for '%s'", q_disp
+            )
         else
             lines[2] = "  \27[1;33m⚠ No matches found\27[0m"
         end
@@ -2708,10 +3068,14 @@ local function get_empty_state_left_lines(query, text_w, total_files)
         lines[4] = "  \27[1;36mSearch Suggestions:\27[0m"
         if text_w >= 36 then
             lines[5] = "    \27[1m•\27[0m Wildcard search : \27[33mterm*\27[0m"
-            lines[6] = "    \27[1m•\27[0m Boolean OR      : \27[33mterm1 OR term2\27[0m"
-            lines[7] = "    \27[1m•\27[0m Exact phrase    : \27[33m\"exact words\"\27[0m"
-            lines[8] = "    \27[1m•\27[0m Filename search : \27[33mfiles:*.ext\27[0m"
-            lines[9] = "    \27[1m•\27[0m Filter by ext   : \27[33m@lua\27[0m or \27[33m@c\27[0m"
+            lines[6] =
+                "    \27[1m•\27[0m Boolean OR      : \27[33mterm1 OR term2\27[0m"
+            lines[7] =
+                "    \27[1m•\27[0m Exact phrase    : \27[33m\"exact words\"\27[0m"
+            lines[8] =
+                "    \27[1m•\27[0m Filename search : \27[33mfiles:*.ext\27[0m"
+            lines[9] =
+                "    \27[1m•\27[0m Filter by ext   : \27[33m@lua\27[0m or \27[33m@c\27[0m"
         else
             lines[5] = "  \27[1m•\27[0m Wildcard : \27[33mterm*\27[0m"
             lines[6] = "  \27[1m•\27[0m Boolean  : \27[33ma OR b\27[0m"
@@ -2732,26 +3096,40 @@ local function get_empty_state_right_lines(query, avail_w)
     lines[2] = "  \27[1;36mCodeFind & FTS5 Search Reference\27[0m"
     local div_len = math.max(10, math.min(avail_w - 4, 54))
     lines[3] = "  \27[90m" .. string.rep("─", div_len) .. "\27[0m"
-    lines[4] = "  \27[1;37mWildcard / Prefix\27[0m   \27[33mterm*\27[0m           Match identifiers starting with 'term'"
-    lines[5] = "  \27[1;37mImplicit AND\27[0m        \27[33mopen sqlite\27[0m     Match documents containing all words"
-    lines[6] = "  \27[1;37mBoolean OR\27[0m          \27[33mfoo OR bar\27[0m      Match either keyword"
-    lines[7] = "  \27[1;37mNegation / NOT\27[0m      \27[33mauth NOT test\27[0m   Exclude matching terms"
-    lines[8] = "  \27[1;37mExact Phrase\27[0m        \27[33m\"int main()\"\27[0m    Preserve exact spaces and punctuation"
-    lines[9] = "  \27[1;37mFilename Search\27[0m     \27[33mfiles:*.lua\27[0m     Search file paths instead of content"
-    lines[10] = "  \27[1;37mExtension Filter\27[0m    \27[35m@lua\27[0m, \27[35m@c\27[0m, \27[35m@py\27[0m   Quick filter results by extension"
+    lines[4] =
+        "  \27[1;37mWildcard / Prefix\27[0m   \27[33mterm*\27[0m           Match identifiers starting with 'term'"
+    lines[5] =
+        "  \27[1;37mImplicit AND\27[0m        \27[33mopen sqlite\27[0m     Match documents containing all words"
+    lines[6] =
+        "  \27[1;37mBoolean OR\27[0m          \27[33mfoo OR bar\27[0m      Match either keyword"
+    lines[7] =
+        "  \27[1;37mNegation / NOT\27[0m      \27[33mauth NOT test\27[0m   Exclude matching terms"
+    lines[8] =
+        "  \27[1;37mExact Phrase\27[0m        \27[33m\"int main()\"\27[0m    Preserve exact spaces and punctuation"
+    lines[9] =
+        "  \27[1;37mFilename Search\27[0m     \27[33mfiles:*.lua\27[0m     Search file paths instead of content"
+    lines[10] =
+        "  \27[1;37mExtension Filter\27[0m    \27[35m@lua\27[0m, \27[35m@c\27[0m, \27[35m@py\27[0m   Quick filter results by extension"
     lines[11] = ""
     lines[12] = "  \27[1;36mKeyboard Controls\27[0m"
     lines[13] = "  \27[90m" .. string.rep("─", div_len) .. "\27[0m"
-    lines[14] = "  \27[1mTab\27[0m                 Toggle focus: Search Box ⇄ Preview / Browse"
-    lines[15] = "  \27[1mEnter\27[0m               Execute search, or open match in $EDITOR"
+    lines[14] =
+        "  \27[1mTab\27[0m                 Toggle focus: Search Box ⇄ Preview / Browse"
+    lines[15] =
+        "  \27[1mEnter\27[0m               Execute search, or open match in $EDITOR"
     lines[16] = "  \27[1mF2 / z\27[0m              Toggle full-width pane zoom"
-    lines[17] = "  \27[1m← / → / Home / End\27[0m Move cursor in search query (Ctrl-B / Ctrl-F)"
-    lines[18] = "  \27[1mCtrl-U / Esc\27[0m        Clear search box / reset search"
-    lines[19] = "  \27[1mF1 / ?\27[0m              Open full keyboard shortcuts & help overlay"
+    lines[17] =
+        "  \27[1m← / → / Home / End\27[0m Move cursor in search query (Ctrl-B / Ctrl-F)"
+    lines[18] =
+        "  \27[1mCtrl-U / Esc\27[0m        Clear search box / reset search"
+    lines[19] =
+        "  \27[1mF1 / ?\27[0m              Open full keyboard shortcuts & help overlay"
     return lines
 end
 
-local function compute_layout_geometry(cur_cols, cur_rows, focus_pane, is_zoomed)
+local function compute_layout_geometry(
+    cur_cols, cur_rows, focus_pane, is_zoomed
+)
     local is_narrow = (cur_cols < 75)
     local is_single_pane = is_narrow or (is_zoomed == true)
     local content_w = cur_cols - 2
@@ -2779,15 +3157,22 @@ local function compute_layout_geometry(cur_cols, cur_rows, focus_pane, is_zoomed
     }
 end
 
-local function build_footer_content(cur_cols, status_bar_msg, is_status_active, focus_pane, query, is_zoomed, is_single_pane)
+local function build_footer_content(
+    cur_cols, status_bar_msg, is_status_active, focus_pane, query, is_zoomed,
+    is_single_pane
+)
     local inner_w = cur_cols - 2
     query = query or ""
     if is_single_pane == nil then
         is_single_pane = (cur_cols < 75) or (is_zoomed == true)
     end
 
-    local tab_desc = is_single_pane and ((focus_pane == "search") and "Preview" or "Search")
-                                     or ((focus_pane == "search") and "Browse" or "Search")
+    local tab_desc = is_single_pane
+        and ((focus_pane == "search") and "Preview" or "Search")
+                                     or (
+                                         (focus_pane == "search") and "Browse"
+                                             or "Search"
+                                     )
     local zoom_desc = is_zoomed and "Unzoom" or "Zoom"
 
     if not is_status_active or not status_bar_msg or status_bar_msg == "" then
@@ -2833,7 +3218,8 @@ local function build_footer_content(cur_cols, status_bar_msg, is_status_active, 
         local pad_w = math.max(0, inner_w - curr_w)
         return combined .. string.rep(" ", pad_w)
     else
-        -- Status notification active: split footer into Left (Alert) and Right (Persistent Pills)
+        -- Status notification active: split footer into Left (Alert) and Right
+        -- (Persistent Pills)
         local msg = tostring(status_bar_msg)
         local badge_text, badge_bg, clean_msg
         if msg:find("^✔%s*") then
@@ -2851,14 +3237,18 @@ local function build_footer_content(cur_cols, status_bar_msg, is_status_active, 
         end
 
         local badge_w = visual_len(badge_text)
-        local min_right_w = 23 -- Room for at least [F1] Help / [^Q] Quit or [?] Help / [q] Quit
+        -- Room for at least [F1] Help / [^Q] Quit or [?] Help / [q] Quit
+        local min_right_w = 23
         local max_msg_w = math.max(15, inner_w - min_right_w - badge_w - 3)
         if visual_len(clean_msg) > max_msg_w then
             clean_msg = truncate(clean_msg, max_msg_w)
         end
 
         local left_w = badge_w + visual_len(clean_msg) + 2
-        local left_str = string.format("\27[1;30;%sm%s\27[0;37;40m %s \27[0m", badge_bg, badge_text, clean_msg)
+        local left_str = string.format(
+            "\27[1;30;%sm%s\27[0;37;40m %s \27[0m",
+            badge_bg, badge_text, clean_msg
+        )
 
         local right_avail_w = math.max(0, inner_w - left_w - 1)
         local candidate_pills = (focus_pane == "search") and {
@@ -2908,8 +3298,11 @@ end
 local function format_preview_gutter(line_num, total_lines, is_hit)
     local gutter_digits = math.max(3, #tostring(total_lines or 1))
     local gutter_w = gutter_digits + 5
-    local gutter_fmt = is_hit and string.format("\27[1;33m> \27[90m%%%dd │ \27[0m", gutter_digits)
-                               or string.format("  \27[90m%%%dd │ \27[0m", gutter_digits)
+    local gutter_fmt = is_hit
+        and string.format("\27[1;33m> \27[90m%%%dd │ \27[0m", gutter_digits)
+                               or string.format(
+                                   "  \27[90m%%%dd │ \27[0m", gutter_digits
+                               )
     return string.format(gutter_fmt, line_num), gutter_w, gutter_digits
 end
 
@@ -2934,14 +3327,21 @@ function TUI.run(db, initial_query, tui_limit)
             if not kernel32 then return false end
             local hIn = kernel32.GetStdHandle(STD_INPUT_HANDLE)
             local hOut = kernel32.GetStdHandle(STD_OUTPUT_HANDLE)
-            if kernel32.GetConsoleMode(hIn, orig_in_mode) == 0 then return false end
+            if kernel32.GetConsoleMode(hIn, orig_in_mode) == 0 then
+                return false
+            end
             kernel32.GetConsoleMode(hOut, orig_out_mode)
 
             kernel32.SetConsoleOutputCP(65001)
             local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-            kernel32.SetConsoleMode(hOut, bit.bor(orig_out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            kernel32.SetConsoleMode(
+                hOut,
+                bit.bor(orig_out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            )
 
-            local raw_mode = bit.band(orig_in_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004))
+            local raw_mode = bit.band(
+                orig_in_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004)
+            )
             kernel32.SetConsoleMode(hIn, raw_mode)
 
             in_raw_mode = true
@@ -2956,10 +3356,13 @@ function TUI.run(db, initial_query, tui_limit)
         local raw = ffi.new("struct termios")
         ffi.copy(raw, orig_termios, ffi.sizeof("struct termios"))
         -- Disable ICANON, ECHO, ISIG
-        raw.c_lflag = bit.band(raw.c_lflag, bit.bnot(bit.bor(0x0002, 0x0008, 0x0001)))
+        raw.c_lflag = bit.band(
+            raw.c_lflag, bit.bnot(bit.bor(0x0002, 0x0008, 0x0001))
+        )
         if ffi.C.tcsetattr(0, 0, raw) == 0 then
             in_raw_mode = true
-            -- Switch to alternate screen buffer, hide cursor, disable auto-wrap, clear screen
+            -- Switch to alternate screen buffer, hide cursor, disable
+            -- auto-wrap, clear screen
             io.write("\27[?1049h\27[?25l\27[?7l\27[2J\27[H")
             io.flush()
             return true
@@ -2969,7 +3372,8 @@ function TUI.run(db, initial_query, tui_limit)
 
     local function disable_raw()
         if in_raw_mode then
-            -- Leave alternate screen buffer, re-enable auto-wrap, show cursor, reset formatting
+            -- Leave alternate screen buffer, re-enable auto-wrap, show cursor,
+            -- reset formatting
             io.write("\27[?7h\27[?1049l\27[?25h\27[0m")
             io.flush()
             if is_windows then
@@ -2991,7 +3395,9 @@ function TUI.run(db, initial_query, tui_limit)
         return false
     end
 
-    local pfd = not is_windows and ffi.new("struct pollfd", { fd = 0, events = 1, revents = 0 }) or nil
+    local pfd = not is_windows
+        and ffi.new("struct pollfd", { fd = 0, events = 1, revents = 0 })
+        or nil
     local key_buf = not is_windows and ffi.new("char[128]") or nil
     local key_queue = {}
 
@@ -3018,8 +3424,16 @@ function TUI.run(db, initial_query, tui_limit)
                         elseif c1 == 71 then return "HOME"
                         elseif c1 == 79 then return "END"
                         elseif c1 == 83 then return "DELETE"
-                        elseif c1 == 59 or c1 == 84 or c1 == 94 or c1 == 104 then return "F1"
-                        elseif c1 == 60 or c1 == 85 or c1 == 95 or c1 == 105 then return "F2"
+                        elseif c1 == 59
+                            or c1 == 84
+                            or c1 == 94
+                            or c1 == 104 then
+                            return "F1"
+                        elseif c1 == 60
+                            or c1 == 85
+                            or c1 == 95
+                            or c1 == 105 then
+                            return "F2"
                         end
                     elseif c0 == 27 then
                         local seq = ""
@@ -3033,18 +3447,26 @@ function TUI.run(db, initial_query, tui_limit)
                             seq = seq .. string.char(c_next)
                         end
                         if #seq > 0 then
-                            if seq == "OP" or seq == "[11~" or seq == "[[A" or seq:find("OP$") then
+                            if seq == "OP"
+                                or seq == "[11~"
+                                or seq == "[[A"
+                                or seq:find("OP$") then
                                 return "F1"
-                            elseif seq == "OQ" or seq == "[12~" or seq == "[[B" or seq:find("OQ$") then
+                            elseif seq == "OQ"
+                                or seq == "[12~"
+                                or seq == "[[B"
+                                or seq:find("OQ$") then
                                 return "F2"
                             elseif seq == "[A" or seq == "OA" then return "UP"
                             elseif seq == "[B" or seq == "OB" then return "DOWN"
-                            elseif seq == "[C" or seq == "OC" then return "RIGHT"
+                            elseif seq == "[C" or seq == "OC" then
+                                return "RIGHT"
                             elseif seq == "[D" or seq == "OD" then return "LEFT"
                             elseif seq == "[5~" then return "PAGE_UP"
                             elseif seq == "[6~" then return "PAGE_DOWN"
                             elseif seq == "[3~" then return "DELETE"
-                            elseif seq == "[H" or seq == "[1~" then return "HOME"
+                            elseif seq == "[H" or seq == "[1~" then
+                                return "HOME"
                             elseif seq == "[F" or seq == "[4~" then return "END"
                             elseif seq == "?" then return "?"
                             end
@@ -3100,29 +3522,73 @@ function TUI.run(db, initial_query, tui_limit)
                 while idx < n do
                     local c0 = key_buf[idx]
                     if c0 == 27 then -- ESC sequence
-                        if idx + 4 < n and key_buf[idx + 1] == 91 and key_buf[idx + 2] == 49 and key_buf[idx + 3] == 49 and key_buf[idx + 4] == 126 then -- ESC [ 1 1 ~ (F1)
+                        -- ESC [ 1 1 ~ (F1)
+                        if idx + 4 < n
+                            and key_buf[idx + 1] == 91
+                            and key_buf[idx + 2] == 49
+                            and key_buf[idx + 3] == 49
+                            and key_buf[idx + 4] == 126 then
                             table.insert(key_queue, "F1"); idx = idx + 5
-                        elseif idx + 4 < n and key_buf[idx + 1] == 91 and key_buf[idx + 2] == 49 and key_buf[idx + 3] == 50 and key_buf[idx + 4] == 126 then -- ESC [ 1 2 ~ (F2)
+                        elseif idx + 4 < n
+                            and key_buf[idx + 1] == 91
+                            and key_buf[idx + 2] == 49
+                            and key_buf[idx + 3] == 50
+                            and key_buf[idx + 4] == 126 then
+                            -- ESC [ 1 2 ~ (F2)
                             table.insert(key_queue, "F2"); idx = idx + 5
-                        elseif idx + 3 < n and key_buf[idx + 1] == 91 and key_buf[idx + 2] == 91 and key_buf[idx + 3] == 65 then -- ESC [ [ A (F1)
+                        elseif idx + 3 < n
+                            and key_buf[idx + 1] == 91
+                            and key_buf[idx + 2] == 91
+                            and key_buf[idx + 3] == 65 then
+                            -- ESC [ [ A (F1)
                             table.insert(key_queue, "F1"); idx = idx + 4
-                        elseif idx + 3 < n and key_buf[idx + 1] == 91 and key_buf[idx + 2] == 91 and key_buf[idx + 3] == 66 then -- ESC [ [ B (F2)
+                        elseif idx + 3 < n
+                            and key_buf[idx + 1] == 91
+                            and key_buf[idx + 2] == 91
+                            and key_buf[idx + 3] == 66 then
+                            -- ESC [ [ B (F2)
                             table.insert(key_queue, "F2"); idx = idx + 4
-                        elseif idx + 2 < n and key_buf[idx + 1] == 91 then -- '['
+                        elseif idx + 2 < n and key_buf[idx + 1] == 91 then
+                            -- '['
                             local c2 = key_buf[idx + 2]
-                            if c2 == 65 then table.insert(key_queue, "UP"); idx = idx + 3
-                            elseif c2 == 66 then table.insert(key_queue, "DOWN"); idx = idx + 3
-                            elseif c2 == 67 then table.insert(key_queue, "RIGHT"); idx = idx + 3
-                            elseif c2 == 68 then table.insert(key_queue, "LEFT"); idx = idx + 3
-                            elseif c2 == 53 and idx + 3 < n and key_buf[idx + 3] == 126 then table.insert(key_queue, "PAGE_UP"); idx = idx + 4
-                            elseif c2 == 54 and idx + 3 < n and key_buf[idx + 3] == 126 then table.insert(key_queue, "PAGE_DOWN"); idx = idx + 4
-                            elseif c2 == 51 and idx + 3 < n and key_buf[idx + 3] == 126 then table.insert(key_queue, "DELETE"); idx = idx + 4
-                            elseif c2 == 72 then table.insert(key_queue, "HOME"); idx = idx + 3
-                            elseif c2 == 70 then table.insert(key_queue, "END"); idx = idx + 3
-                            else table.insert(key_queue, "ESC"); idx = idx + 1 end
-                        elseif idx + 2 < n and key_buf[idx + 1] == 79 and key_buf[idx + 2] == 80 then -- ESC O P (F1)
+                            if c2 == 65 then
+                                table.insert(key_queue, "UP"); idx = idx + 3
+                            elseif c2 == 66 then
+                                table.insert(key_queue, "DOWN"); idx = idx + 3
+                            elseif c2 == 67 then
+                                table.insert(key_queue, "RIGHT"); idx = idx + 3
+                            elseif c2 == 68 then
+                                table.insert(key_queue, "LEFT"); idx = idx + 3
+                            elseif c2 == 53
+                                and idx + 3 < n
+                                and key_buf[idx + 3] == 126 then
+                                table.insert(key_queue, "PAGE_UP")
+                                idx = idx + 4
+                            elseif c2 == 54
+                                and idx + 3 < n
+                                and key_buf[idx + 3] == 126 then
+                                table.insert(key_queue, "PAGE_DOWN")
+                                idx = idx + 4
+                            elseif c2 == 51
+                                and idx + 3 < n
+                                and key_buf[idx + 3] == 126 then
+                                table.insert(key_queue, "DELETE"); idx = idx + 4
+                            elseif c2 == 72 then
+                                table.insert(key_queue, "HOME"); idx = idx + 3
+                            elseif c2 == 70 then
+                                table.insert(key_queue, "END"); idx = idx + 3
+                            else
+                                table.insert(key_queue, "ESC"); idx = idx + 1
+                            end
+                        elseif idx + 2 < n
+                            and key_buf[idx + 1] == 79
+                            and key_buf[idx + 2] == 80 then
+                            -- ESC O P (F1)
                             table.insert(key_queue, "F1"); idx = idx + 3
-                        elseif idx + 2 < n and key_buf[idx + 1] == 79 and key_buf[idx + 2] == 81 then -- ESC O Q (F2)
+                        elseif idx + 2 < n
+                            and key_buf[idx + 1] == 79
+                            and key_buf[idx + 2] == 81 then
+                            -- ESC O Q (F2)
                             table.insert(key_queue, "F2"); idx = idx + 3
                         elseif idx + 1 == n then
                             -- Only 1 byte ESC at end of buffer
@@ -3242,22 +3708,28 @@ function TUI.run(db, initial_query, tui_limit)
     end
 
     local function load_preview_for(filepath, query_str)
-        if current_preview_file == filepath and current_preview_query == query_str then return end
+        if current_preview_file == filepath
+            and current_preview_query == query_str then
+            return
+        end
         current_preview_file = filepath
         current_preview_query = query_str
 
         local cache_key = query_str or ""
-        local cached_match = preview_match_cache[filepath] and preview_match_cache[filepath][cache_key]
+        local cached_match = preview_match_cache[filepath]
+            and preview_match_cache[filepath][cache_key]
         if cached_match then
             current_match_lines = cached_match.match_lines
             current_match_list = cached_match.match_list
             current_match_pos = 1
             preview_scroll_offset = cached_match.scroll_offset
             current_preview_patterns = cached_match.patterns or {}
-            current_preview_total_lines = cached_match.total_lines or preview_reader.get_total_lines(filepath)
+            current_preview_total_lines = cached_match.total_lines
+                or preview_reader.get_total_lines(filepath)
             -- #12: Show match count immediately on file load (from cache)
             if #current_match_list > 0 then
-                set_status(string.format("📄 %s — %d match(es) [n/N to navigate]",
+                set_status(
+                    string.format("📄 %s — %d match(es) [n/N to navigate]",
                     get_filename(filepath), #current_match_list))
             end
             return
@@ -3271,7 +3743,9 @@ function TUI.run(db, initial_query, tui_limit)
         local terms
         terms, current_preview_patterns = build_preview_patterns(query_str)
 
-        local m_lines, m_list, tot_lines = preview_reader.find_matches(filepath, terms)
+        local m_lines, m_list, tot_lines = preview_reader.find_matches(
+            filepath, terms
+        )
         current_match_lines = m_lines
         current_match_list = m_list
         current_preview_total_lines = tot_lines
@@ -3332,7 +3806,9 @@ function TUI.run(db, initial_query, tui_limit)
             return
         end
 
-        local search_opts = { limit = (tui_limit and tui_limit > 0) and tui_limit or nil }
+        local search_opts = {
+            limit = (tui_limit and tui_limit > 0) and tui_limit or nil
+        }
         if ext_filt then search_opts.extension = ext_filt end
 
         local res, err = db:search(#fts_q > 0 and fts_q or "*", search_opts)
@@ -3342,7 +3818,9 @@ function TUI.run(db, initial_query, tui_limit)
         else
             error_msg = nil
             results = res
-            if selected_idx > #results then selected_idx = math.max(1, #results) end
+            if selected_idx > #results then
+                selected_idx = math.max(1, #results)
+            end
             if #results > 0 and results[selected_idx] then
                 load_preview_for(results[selected_idx].filepath, fts_q)
             end
@@ -3359,11 +3837,14 @@ function TUI.run(db, initial_query, tui_limit)
 
     local is_zoomed = false
 
-    -- Cached layout dimensions (subtract 1 col to avoid hitting terminal auto-wrap edge)
+    -- Cached layout dimensions (subtract 1 col to avoid hitting terminal
+    -- auto-wrap edge)
     local raw_cols, raw_rows = get_term_size()
     local cur_cols = math.max(60, raw_cols - 1)
     local cur_rows = math.max(15, raw_rows)
-    local init_geom = compute_layout_geometry(cur_cols, cur_rows, focus_pane, is_zoomed)
+    local init_geom = compute_layout_geometry(
+        cur_cols, cur_rows, focus_pane, is_zoomed
+    )
     local left_col_w = init_geom.left_col_w
     local right_col_w = init_geom.right_col_w
     local list_height = init_geom.list_height
@@ -3383,10 +3864,15 @@ function TUI.run(db, initial_query, tui_limit)
         elseif selected_idx > list_scroll_offset + list_height then
             list_scroll_offset = selected_idx - list_height
         end
-        list_scroll_offset = math.max(0, math.min(list_scroll_offset, max_scroll))
+        list_scroll_offset = math.max(
+            0, math.min(list_scroll_offset, max_scroll)
+        )
 
         if current_preview_total_lines > 0 then
-            preview_scroll_offset = math.max(0, math.min(current_preview_total_lines - 1, preview_scroll_offset))
+            preview_scroll_offset = math.max(
+                0,
+                math.min(current_preview_total_lines - 1, preview_scroll_offset)
+            )
         else
             preview_scroll_offset = 0
         end
@@ -3398,7 +3884,11 @@ function TUI.run(db, initial_query, tui_limit)
         rows = math.max(15, rows)
         local geom = compute_layout_geometry(cols, rows, focus_pane, is_zoomed)
         local size_changed = (cols ~= cur_cols or rows ~= cur_rows)
-        local geom_changed = (geom.left_col_w ~= left_col_w or geom.right_col_w ~= right_col_w or geom.is_single_pane ~= is_single_pane)
+        local geom_changed = (
+            geom.left_col_w ~= left_col_w
+                or geom.right_col_w ~= right_col_w
+                or geom.is_single_pane ~= is_single_pane
+        )
         if size_changed or geom_changed or force_calc then
             cur_cols = cols
             cur_rows = rows
@@ -3418,41 +3908,61 @@ function TUI.run(db, initial_query, tui_limit)
         if #results > 0 and results[selected_idx] then
             disable_raw()
             local chosen = results[selected_idx].filepath
-            local target_ln = (current_match_list and current_match_list[current_match_pos])
+            local target_ln = (
+                current_match_list and current_match_list[current_match_pos]
+            )
                            or (current_match_list and current_match_list[1])
-                           or (preview_scroll_offset and preview_scroll_offset > 0 and (preview_scroll_offset + 1))
+                           or (
+                               preview_scroll_offset
+                                   and preview_scroll_offset > 0
+                                   and (preview_scroll_offset + 1)
+                           )
                            or 1
             local editor = os.getenv("EDITOR")
             if not editor or editor == "" then
-                if not is_windows and os.execute("which nvim >/dev/null 2>&1") == 0 then
+                if not is_windows
+                    and os.execute("which nvim >/dev/null 2>&1") == 0 then
                     editor = "nvim"
                 else
                     editor = "vim"
                 end
             end
-            local edit_cmd = string.format('%s +%d "%s"', editor, target_ln, chosen)
+            local edit_cmd = string.format(
+                '%s +%d "%s"', editor, target_ln, chosen
+            )
             os.execute(edit_cmd)
 
             -- Re-initialize raw terminal mode and alternate screen buffer
             enable_raw()
             io.write("\27[H\27[2J")
             io.flush()
-            set_status(string.format("✔ Returned from %s (%s:%d)", editor, get_filename(chosen), target_ln))
+            set_status(
+                string.format(
+                    "✔ Returned from %s (%s:%d)",
+                    editor, get_filename(chosen), target_ln
+                )
+            )
             needs_redraw = true
         end
     end
 
     -- Lightweight fast syntax highlighter
     local SYNTAX_KEYWORDS = {
-        ["local"] = true, ["function"] = true, ["return"] = true, ["end"] = true,
+        ["local"] = true, ["function"] = true, ["return"] = true,
+        ["end"] = true,
         ["if"] = true, ["then"] = true, ["else"] = true, ["elseif"] = true,
-        ["for"] = true, ["while"] = true, ["do"] = true, ["repeat"] = true, ["until"] = true,
+        ["for"] = true, ["while"] = true, ["do"] = true, ["repeat"] = true,
+        ["until"] = true,
         ["break"] = true, ["not"] = true, ["and"] = true, ["or"] = true,
         ["nil"] = true, ["true"] = true, ["false"] = true,
-        ["int"] = true, ["char"] = true, ["void"] = true, ["const"] = true, ["static"] = true,
-        ["struct"] = true, ["typedef"] = true, ["sizeof"] = true, ["uint8_t"] = true,
-        ["uint16_t"] = true, ["uint32_t"] = true, ["uint64_t"] = true, ["int64_t"] = true,
-        ["class"] = true, ["public"] = true, ["private"] = true, ["virtual"] = true,
+        ["int"] = true, ["char"] = true, ["void"] = true, ["const"] = true,
+        ["static"] = true,
+        ["struct"] = true, ["typedef"] = true, ["sizeof"] = true,
+        ["uint8_t"] = true,
+        ["uint16_t"] = true, ["uint32_t"] = true, ["uint64_t"] = true,
+        ["int64_t"] = true,
+        ["class"] = true, ["public"] = true, ["private"] = true,
+        ["virtual"] = true,
         ["def"] = true, ["import"] = true, ["from"] = true, ["class"] = true,
         ["var"] = true, ["let"] = true, ["export"] = true, ["default"] = true
     }
@@ -3461,11 +3971,19 @@ function TUI.run(db, initial_query, tui_limit)
         local line = raw_line
         -- 1. Check for whole line or trailing comments
         local comment_pos = nil
-        if ext == "c" or ext == "h" or ext == "cpp" or ext == "js" or ext == "ts" then
+        if ext == "c"
+            or ext == "h"
+            or ext == "cpp"
+            or ext == "js"
+            or ext == "ts" then
             comment_pos = line:find("//", 1, true)
         elseif ext == "lua" then
             comment_pos = line:find("%-%-")
-        elseif ext == "py" or ext == "sh" or ext == "bash" or ext == "yaml" or ext == "toml" then
+        elseif ext == "py"
+            or ext == "sh"
+            or ext == "bash"
+            or ext == "yaml"
+            or ext == "toml" then
             comment_pos = line:find("#", 1, true)
         end
 
@@ -3476,7 +3994,8 @@ function TUI.run(db, initial_query, tui_limit)
             comment_part = "\27[90;3m" .. line:sub(comment_pos) .. "\27[0m"
         end
 
-        -- 2. Numbers (highlighted before ANSI codes are added so ANSI digits aren't matched)
+        -- 2. Numbers (highlighted before ANSI codes are added so ANSI digits
+        -- aren't matched)
         code_part = code_part:gsub("(%f[%w_]%d+%f[^%w_])", "\27[36m%1\27[0m")
 
         -- 3. Strings ("..." or '...')
@@ -3498,16 +4017,22 @@ function TUI.run(db, initial_query, tui_limit)
 
         local result = code_part .. comment_part
 
-        -- 6. Highlight search hits only in visible text segments (never inside ANSI escapes)
+        -- 6. Highlight search hits only in visible text segments (never inside
+        -- ANSI escapes)
         if is_hit and patterns and #patterns > 0 then
             local parts = {}
             local last_pos = 1
             local cur_color = "\27[0m"
-            for esc_start, esc_match, esc_end in result:gmatch("()(\27%[[%d;]*%a)()") do
+            for esc_start, esc_match, esc_end in result:gmatch(
+                "()(\27%[[%d;]*%a)()"
+            ) do
                 if esc_start > last_pos then
                     local chunk = result:sub(last_pos, esc_start - 1)
                     for _, pat in ipairs(patterns) do
-                        chunk = chunk:gsub("(" .. pat .. ")", "\27[1;30;43m%1\27[0m" .. cur_color)
+                        chunk = chunk:gsub(
+                            "(" .. pat .. ")",
+                            "\27[1;30;43m%1\27[0m" .. cur_color
+                        )
                     end
                     table.insert(parts, chunk)
                 end
@@ -3518,7 +4043,9 @@ function TUI.run(db, initial_query, tui_limit)
             if last_pos <= #result then
                 local chunk = result:sub(last_pos)
                 for _, pat in ipairs(patterns) do
-                    chunk = chunk:gsub("(" .. pat .. ")", "\27[1;30;43m%1\27[0m" .. cur_color)
+                    chunk = chunk:gsub(
+                        "(" .. pat .. ")", "\27[1;30;43m%1\27[0m" .. cur_color
+                    )
                 end
                 table.insert(parts, chunk)
             end
@@ -3528,21 +4055,70 @@ function TUI.run(db, initial_query, tui_limit)
     end
 
     -- Filetype color icons
-    -- #8: Single FILE_BADGES data table replaces three near-identical 25-line switch functions
+    -- #8: Single FILE_BADGES data table replaces three near-identical 25-line
+    -- switch functions
     local FILE_BADGES = {
         -- Groups: keys = extensions that share a badge
-        c   = { exts={"c","cpp","cc","cxx"},      label="[c]",   color="\27[1;34m" },
-        h   = { exts={"h","hpp","hh"},            label="[h]",   color="\27[1;36m" },
-        lua = { exts={"lua","luau"},              label="[lua]", color="\27[1;35m" },
-        py  = { exts={"py","pyw"},                label="[py]",  color="\27[1;33m" },
-        js  = { exts={"js","ts","jsx","tsx","mjs","cjs"}, label="[js]", color="\27[1;32m" },
-        txt = { exts={"md","txt","rst","markdown"},label="[txt]",color="\27[37m"   },
-        cfg = { exts={"json","yaml","yml","toml","ini","conf"}, label="[cfg]", color="\27[33m" },
-        sh  = { exts={"sh","bash","zsh","fish"},  label="[sh]",  color="\27[1;32m" },
-        rs  = { exts={"rs"},                      label="[rs]",  color="\27[1;31m" },
-        go  = { exts={"go"},                      label="[go]",  color="\27[1;36m" },
-        rb  = { exts={"rb"},                      label="[rb]",  color="\27[1;31m" },
-        java= { exts={"java","kt","kts"},         label="[jv]",  color="\27[1;33m" },
+        c   = {
+            exts={"c","cpp","cc","cxx"},
+            label="[c]",
+            color="\27[1;34m"
+        },
+        h   = {
+            exts={"h","hpp","hh"},
+            label="[h]",
+            color="\27[1;36m"
+        },
+        lua = {
+            exts={"lua","luau"},
+            label="[lua]",
+            color="\27[1;35m"
+        },
+        py  = {
+            exts={"py","pyw"},
+            label="[py]",
+            color="\27[1;33m"
+        },
+        js  = {
+            exts={"js","ts","jsx","tsx","mjs","cjs"},
+            label="[js]",
+            color="\27[1;32m"
+        },
+        txt = {
+            exts={"md","txt","rst","markdown"},
+            label="[txt]",
+            color="\27[37m"
+        },
+        cfg = {
+            exts={"json","yaml","yml","toml","ini","conf"},
+            label="[cfg]",
+            color="\27[33m"
+        },
+        sh  = {
+            exts={"sh","bash","zsh","fish"},
+            label="[sh]",
+            color="\27[1;32m"
+        },
+        rs  = {
+            exts={"rs"},
+            label="[rs]",
+            color="\27[1;31m"
+        },
+        go  = {
+            exts={"go"},
+            label="[go]",
+            color="\27[1;36m"
+        },
+        rb  = {
+            exts={"rb"},
+            label="[rb]",
+            color="\27[1;31m"
+        },
+        java= {
+            exts={"java","kt","kts"},
+            label="[jv]",
+            color="\27[1;33m"
+        },
     }
     -- Build fast ext→badge lookup table once
     local _ext_badge = {}
@@ -3609,7 +4185,8 @@ function TUI.run(db, initial_query, tui_limit)
         local res_item = results[item_idx]
         local left_sb = " "
         if #results > list_height then
-            left_sb = (i == list_thumb_pos) and "\27[1;36m█\27[0m" or "\27[90m│\27[0m"
+            left_sb = (i == list_thumb_pos) and "\27[1;36m█\27[0m"
+                or "\27[90m│\27[0m"
         end
 
         local text_w = left_col_w - 1
@@ -3623,7 +4200,8 @@ function TUI.run(db, initial_query, tui_limit)
             local num_w = math.max(2, #tostring(#results))
             local num_plain = string.format("%" .. num_w .. "d. ", item_idx)
             local num_w_total = #num_plain
-            local num_col = is_sel and num_plain or ("\27[90m" .. num_plain .. "\27[0m")
+            local num_col = is_sel and num_plain
+                or ("\27[90m" .. num_plain .. "\27[0m")
 
             local line_cnt = get_file_line_count(full_path)
             local cnt_tag = ""
@@ -3636,23 +4214,37 @@ function TUI.run(db, initial_query, tui_limit)
             end
             local cnt_w = #cnt_tag
 
-            local max_p_len = math.max(4, text_w - 2 - num_w_total - badge_w - cnt_w)
+            local max_p_len = math.max(
+                4, text_w - 2 - num_w_total - badge_w - cnt_w
+            )
             local clean_path = shorten_path(display_path, max_p_len)
 
-            local avail_space = math.max(0, text_w - 2 - num_w_total - badge_w - visual_len(clean_path) - cnt_w)
+            local avail_space = math.max(
+                0,
+                text_w - 2 - num_w_total - badge_w - visual_len(clean_path)
+                    - cnt_w
+            )
             local pad_spaces = string.rep(" ", avail_space)
 
             if is_sel then
-                local plain_line = marker .. num_plain .. badge_plain .. clean_path .. pad_spaces .. cnt_tag
-                return "\27[1;30;43m" .. pad_to(plain_line, text_w) .. "\27[0m" .. left_sb
+                local plain_line = marker .. num_plain .. badge_plain
+                    .. clean_path .. pad_spaces .. cnt_tag
+                return "\27[1;30;43m" .. pad_to(plain_line, text_w) .. "\27[0m"
+                    .. left_sb
             else
                 local badge_col = get_file_badge_color(full_path)
-                local right_part = (cnt_w > 0) and ("\27[90m" .. cnt_tag .. "\27[0m") or ""
-                local colored_line = marker .. num_col .. badge_col .. badge_plain .. "\27[0;37m" .. clean_path .. "\27[0m" .. pad_spaces .. right_part
+                local right_part = (cnt_w > 0)
+                    and ("\27[90m" .. cnt_tag .. "\27[0m")
+                    or ""
+                local colored_line = marker .. num_col .. badge_col
+                    .. badge_plain .. "\27[0;37m" .. clean_path .. "\27[0m"
+                    .. pad_spaces .. right_part
                 return pad_to(colored_line, text_w) .. left_sb
             end
         elseif #results == 0 then
-            local empty_lines = get_empty_state_left_lines(query, text_w, db_stats and db_stats.total_files)
+            local empty_lines = get_empty_state_left_lines(
+                query, text_w, db_stats and db_stats.total_files
+            )
             local line_str = empty_lines[i] or ""
             return pad_to(line_str, text_w) .. left_sb
         else
@@ -3662,26 +4254,43 @@ function TUI.run(db, initial_query, tui_limit)
 
     -- Instant visual echo: update query prompt line in row 2 with zero flicker
     local function render_query_prompt_instant()
-        local left_col_border = (focus_pane == "search") and "\27[1;36m" or "\27[90m"
-        local ext_tag = active_ext_filter and ("\27[1;35m[." .. active_ext_filter .. "]\27[0m ") or ""
-        local matches_badge = ext_tag .. ((#results > 0) and string.format("[%d/%d]", selected_idx, #results) or "[0 Matches]")
+        local left_col_border = (focus_pane == "search") and "\27[1;36m"
+            or "\27[90m"
+        local ext_tag = active_ext_filter
+            and ("\27[1;35m[." .. active_ext_filter .. "]\27[0m ")
+            or ""
+        local matches_badge = ext_tag
+            .. (
+                (#results > 0)
+                    and string.format("[%d/%d]", selected_idx, #results)
+                    or "[0 Matches]"
+            )
         local badge_w = visual_len(matches_badge)
-        local avail_prompt_w = (left_col_w > badge_w + 4) and (left_col_w - badge_w) or left_col_w
-        local query_prompt = format_query_prompt(query, cursor_pos, avail_prompt_w, focus_pane == "search")
+        local avail_prompt_w = (left_col_w > badge_w + 4)
+            and (left_col_w - badge_w)
+            or left_col_w
+        local query_prompt = format_query_prompt(
+            query, cursor_pos, avail_prompt_w, focus_pane == "search"
+        )
         local left_head = ""
         if left_col_w > badge_w + 4 then
             left_head = pad_to(query_prompt, avail_prompt_w) .. matches_badge
         else
             left_head = pad_to(query_prompt, left_col_w)
         end
-        -- Write left half or full row 2 with synchronized updates up to the border
+        -- Write left half or full row 2 with synchronized updates up to the
+        -- border
         if is_single_pane then
-            io.write(string.format("\27[?2026h\27[2;1H%s│\27[0m%s%s│\27[0m\27[?2026l",
+            io.write(
+                string.format(
+                    "\27[?2026h\27[2;1H%s│\27[0m%s%s│\27[0m\27[?2026l",
                 left_col_border,
                 pad_to(left_head, left_col_w),
                 left_col_border))
         else
-            io.write(string.format("\27[?2026h\27[2;1H%s│\27[0m%s\27[0m\27[90m│\27[0m\27[?2026l",
+            io.write(
+                string.format(
+                    "\27[?2026h\27[2;1H%s│\27[0m%s\27[0m\27[90m│\27[0m\27[?2026l",
                 left_col_border,
                 pad_to(left_head, left_col_w)))
         end
@@ -3692,32 +4301,50 @@ function TUI.run(db, initial_query, tui_limit)
         local list_thumb_pos = 1
         if #results > list_height then
             local max_offset = math.max(1, #results - list_height)
-            list_thumb_pos = 1 + math.floor((list_scroll_offset / max_offset) * (list_height - 1))
+            list_thumb_pos = 1 + math.floor(
+                (list_scroll_offset / max_offset) * (list_height - 1)
+            )
         end
 
         local prev_total = current_preview_total_lines
         local prev_thumb_pos = 1
         if prev_total > list_height then
             local max_prev_offset = math.max(1, prev_total - list_height)
-            prev_thumb_pos = 1 + math.floor((preview_scroll_offset / max_prev_offset) * (list_height - 1))
+            prev_thumb_pos = 1 + math.floor(
+                (preview_scroll_offset / max_prev_offset) * (list_height - 1)
+            )
         end
 
-        local cur_file_ext = current_preview_file and current_preview_file:match("%.([%w_%-]+)$")
+        local cur_file_ext = current_preview_file
+            and current_preview_file:match("%.([%w_%-]+)$")
         cur_file_ext = cur_file_ext and cur_file_ext:lower() or ""
 
         return list_thumb_pos, prev_thumb_pos, prev_total, cur_file_ext
     end
 
     local function build_header_row()
-        local left_col_border = (focus_pane == "search") and "\27[1;36m" or "\27[90m"
-        local right_col_border = (focus_pane == "preview") and "\27[1;32m" or "\27[90m"
+        local left_col_border = (focus_pane == "search") and "\27[1;36m"
+            or "\27[90m"
+        local right_col_border = (focus_pane == "preview") and "\27[1;32m"
+            or "\27[90m"
         local neutral_border = "\27[90m"
 
-        local ext_tag = active_ext_filter and ("\27[1;35m[." .. active_ext_filter .. "]\27[0m ") or ""
-        local matches_badge = ext_tag .. ((#results > 0) and string.format("[%d/%d]", selected_idx, #results) or "[0 Matches]")
+        local ext_tag = active_ext_filter
+            and ("\27[1;35m[." .. active_ext_filter .. "]\27[0m ")
+            or ""
+        local matches_badge = ext_tag
+            .. (
+                (#results > 0)
+                    and string.format("[%d/%d]", selected_idx, #results)
+                    or "[0 Matches]"
+            )
         local badge_w = visual_len(matches_badge)
-        local avail_prompt_w = (left_col_w > badge_w + 4) and (left_col_w - badge_w) or left_col_w
-        local query_prompt = format_query_prompt(query, cursor_pos, avail_prompt_w, focus_pane == "search")
+        local avail_prompt_w = (left_col_w > badge_w + 4)
+            and (left_col_w - badge_w)
+            or left_col_w
+        local query_prompt = format_query_prompt(
+            query, cursor_pos, avail_prompt_w, focus_pane == "search"
+        )
         local left_head = ""
         if left_col_w > badge_w + 4 then
             left_head = pad_to(query_prompt, avail_prompt_w) .. matches_badge
@@ -3730,10 +4357,21 @@ function TUI.run(db, initial_query, tui_limit)
             local first_ln = current_match_list[1] or 1
             local match_badge = ""
             if #current_match_list > 0 then
-                match_badge = string.format(" \27[1;33m[Match %d/%d]\27[0m", current_match_pos, #current_match_list)
+                match_badge = string.format(
+                    " \27[1;33m[Match %d/%d]\27[0m",
+                    current_match_pos, #current_match_list
+                )
             end
-            local line_badge = string.format(" \27[90m[Line %d/%d]\27[0m", preview_scroll_offset + 1, current_preview_total_lines)
-            right_head_title = string.format(" 📄 %s:%d%s%s", sanitize_terminal_text(get_filename(current_preview_file)), first_ln, match_badge, line_badge)
+            local line_badge = string.format(
+                " \27[90m[Line %d/%d]\27[0m",
+                preview_scroll_offset + 1,
+                current_preview_total_lines
+            )
+            right_head_title = string.format(
+                " 📄 %s:%d%s%s",
+                sanitize_terminal_text(get_filename(current_preview_file)),
+                first_ln, match_badge, line_badge
+            )
         elseif #results == 0 and #query > 0 then
             right_head_title = " 📄 Syntax & Search Guidance"
         elseif #results == 0 and #query == 0 then
@@ -3741,11 +4379,14 @@ function TUI.run(db, initial_query, tui_limit)
         else
             right_head_title = " 📄 Preview: (No file selected)"
         end
-        local pane_badge = (focus_pane == "preview") and "\27[1;32;40m [PREVIEW / BROWSE] \27[0m" or "\27[1;36;40m [SEARCH / TYPING] \27[0m"
+        local pane_badge = (focus_pane == "preview")
+            and "\27[1;32;40m [PREVIEW / BROWSE] \27[0m"
+            or "\27[1;36;40m [SEARCH / TYPING] \27[0m"
         local fbadge_w = visual_len(pane_badge)
         local right_head = ""
         if right_col_w > fbadge_w + 4 then
-            right_head = pad_to(right_head_title, right_col_w - fbadge_w) .. pane_badge
+            right_head = pad_to(right_head_title, right_col_w - fbadge_w)
+                .. pane_badge
         else
             right_head = pad_to(right_head_title, right_col_w)
         end
@@ -3775,7 +4416,8 @@ function TUI.run(db, initial_query, tui_limit)
     local function build_right_cell(i, prev_thumb_pos, prev_total, cur_file_ext)
         local right_sb = " "
         if prev_total > list_height then
-            right_sb = (i == prev_thumb_pos) and "\27[1;32m█\27[0m" or "\27[90m│\27[0m"
+            right_sb = (i == prev_thumb_pos) and "\27[1;32m█\27[0m"
+                or "\27[90m│\27[0m"
         end
 
         local right_cell = ""
@@ -3783,15 +4425,24 @@ function TUI.run(db, initial_query, tui_limit)
         if current_preview_file and current_preview_total_lines > 0 then
             local file_line_num = preview_scroll_offset + i
             if file_line_num <= current_preview_total_lines then
-                local line_content = sanitize_terminal_text(preview_reader.get_line(current_preview_file, file_line_num) or "")
+                local line_content = sanitize_terminal_text(
+                    preview_reader.get_line(current_preview_file, file_line_num)
+                        or ""
+                )
                 local is_hit = current_match_lines[file_line_num]
 
-                local gutter_str, gutter_w = format_preview_gutter(file_line_num, current_preview_total_lines, is_hit)
+                local gutter_str, gutter_w = format_preview_gutter(
+                    file_line_num, current_preview_total_lines, is_hit
+                )
                 local max_code_w = math.max(0, r_text_w - gutter_w)
                 local code_str = truncate(line_content, max_code_w)
-                local line_pad = string.rep(" ", math.max(0, max_code_w - visual_len(code_str)))
+                local line_pad = string.rep(
+                    " ", math.max(0, max_code_w - visual_len(code_str))
+                )
 
-                local highlighted = highlight_code_line(code_str, cur_file_ext, current_preview_patterns, is_hit)
+                local highlighted = highlight_code_line(
+                    code_str, cur_file_ext, current_preview_patterns, is_hit
+                )
                 right_cell = gutter_str .. highlighted .. line_pad .. right_sb
             else
                 right_cell = string.rep(" ", r_text_w) .. right_sb
@@ -3804,27 +4455,49 @@ function TUI.run(db, initial_query, tui_limit)
         return right_cell
     end
 
-    local function build_content_row(i, list_thumb_pos, prev_thumb_pos, prev_total, cur_file_ext)
-        local left_col_border = (focus_pane == "search") and "\27[1;36m" or "\27[90m"
-        local right_col_border = (focus_pane == "preview") and "\27[1;32m" or "\27[90m"
+    local function build_content_row(
+        i, list_thumb_pos, prev_thumb_pos, prev_total, cur_file_ext
+    )
+        local left_col_border = (focus_pane == "search") and "\27[1;36m"
+            or "\27[90m"
+        local right_col_border = (focus_pane == "preview") and "\27[1;32m"
+            or "\27[90m"
         local neutral_border = "\27[90m"
 
         if is_single_pane then
             if focus_pane == "search" then
                 local item_idx = list_scroll_offset + i
-                local left_cell = format_left_item(item_idx, (item_idx == selected_idx), list_thumb_pos, i)
-                return string.format("%s│\27[0m%s%s│\27[0m", left_col_border, left_cell, left_col_border)
+                local left_cell = format_left_item(
+                    item_idx, (item_idx == selected_idx), list_thumb_pos, i
+                )
+                return string.format(
+                    "%s│\27[0m%s%s│\27[0m", left_col_border, left_cell,
+                    left_col_border
+                )
             else
-                local right_cell = build_right_cell(i, prev_thumb_pos, prev_total, cur_file_ext)
-                return string.format("%s│\27[0m%s%s│\27[0m", right_col_border, right_cell, right_col_border)
+                local right_cell = build_right_cell(
+                    i, prev_thumb_pos, prev_total, cur_file_ext
+                )
+                return string.format(
+                    "%s│\27[0m%s%s│\27[0m", right_col_border, right_cell,
+                    right_col_border
+                )
             end
         end
 
         local item_idx = list_scroll_offset + i
-        local left_cell = format_left_item(item_idx, (item_idx == selected_idx), list_thumb_pos, i)
-        local right_cell = build_right_cell(i, prev_thumb_pos, prev_total, cur_file_ext)
+        local left_cell = format_left_item(
+            item_idx, (item_idx == selected_idx), list_thumb_pos, i
+        )
+        local right_cell = build_right_cell(
+            i, prev_thumb_pos, prev_total, cur_file_ext
+        )
 
-        return string.format("%s│\27[0m%s%s│\27[0m%s%s│\27[0m", left_col_border, left_cell, neutral_border, right_cell, right_col_border)
+        return string.format(
+            "%s│\27[0m%s%s│\27[0m%s%s│\27[0m",
+            left_col_border, left_cell, neutral_border, right_cell,
+            right_col_border
+        )
     end
 
     render_selection = function(_, new_idx)
@@ -3835,8 +4508,9 @@ function TUI.run(db, initial_query, tui_limit)
             load_preview_for(results[selected_idx].filepath, query)
         end
 
-        -- Selection changes affect the preview, header, scrollbar, and list. Render them
-        -- together as one frame instead of mixing partial updates with the main loop.
+        -- Selection changes affect the preview, header, scrollbar, and list.
+        -- Render them together as one frame instead of mixing partial updates
+        -- with the main loop.
         render_full_screen()
     end
 
@@ -3844,14 +4518,29 @@ function TUI.run(db, initial_query, tui_limit)
         local neutral_border = "\27[90m"
         local frame_buf = {}
         local function emit_row(y, row_str)
-            table.insert(frame_buf, string.format("\27[%d;1H\27[2K%s", y, row_str))
+            table.insert(
+                frame_buf, string.format("\27[%d;1H\27[2K%s", y, row_str)
+            )
         end
 
-        local title = " CodeFind v" .. CODEFIND_VERSION .. " — Keyboard Shortcuts & Search Patterns "
+        local title = " CodeFind v" .. CODEFIND_VERSION
+            .. " — Keyboard Shortcuts & Search Patterns "
         local top_bar = pad_to(" " .. title, cur_cols - 2)
-        emit_row(1, neutral_border .. "┌" .. string.rep("─", cur_cols - 2) .. "┐\27[0m")
-        emit_row(2, string.format("%s│\27[1;30;46m%s\27[0m%s│\27[0m", neutral_border, top_bar, neutral_border))
-        emit_row(3, neutral_border .. "├" .. string.rep("─", cur_cols - 2) .. "┤\27[0m")
+        emit_row(
+            1,
+            neutral_border .. "┌" .. string.rep("─", cur_cols - 2) .. "┐\27[0m"
+        )
+        emit_row(
+            2,
+            string.format(
+                "%s│\27[1;30;46m%s\27[0m%s│\27[0m",
+                neutral_border, top_bar, neutral_border
+            )
+        )
+        emit_row(
+            3,
+            neutral_border .. "├" .. string.rep("─", cur_cols - 2) .. "┤\27[0m"
+        )
 
         local help_content = {
             "  \27[1;36mKeyboard Navigation & Shortcuts\27[0m",
@@ -3887,16 +4576,36 @@ function TUI.run(db, initial_query, tui_limit)
         for i = 1, list_height do
             local line = help_content[i] or ""
             local padded = pad_to(line, cur_cols - 2)
-            emit_row(3 + i, string.format("%s│\27[0m%s%s│\27[0m", neutral_border, padded, neutral_border))
+            emit_row(
+                3 + i,
+                string.format(
+                    "%s│\27[0m%s%s│\27[0m", neutral_border, padded,
+                    neutral_border
+                )
+            )
         end
 
         local div_y = 3 + list_height + 1
-        emit_row(div_y, neutral_border .. "├" .. string.rep("─", cur_cols - 2) .. "┤\27[0m")
+        emit_row(
+            div_y,
+            neutral_border .. "├" .. string.rep("─", cur_cols - 2) .. "┤\27[0m"
+        )
         local status_y = div_y + 1
-        local foot = pad_to("  [?, F1, Esc, q, or Enter] Close Help View", cur_cols - 2)
-        emit_row(status_y, string.format("%s│\27[1;30;47m%s\27[0m%s│\27[0m", neutral_border, foot, neutral_border))
+        local foot = pad_to(
+            "  [?, F1, Esc, q, or Enter] Close Help View", cur_cols - 2
+        )
+        emit_row(
+            status_y,
+            string.format(
+                "%s│\27[1;30;47m%s\27[0m%s│\27[0m",
+                neutral_border, foot, neutral_border
+            )
+        )
         local bot_y = status_y + 1
-        emit_row(bot_y, neutral_border .. "└" .. string.rep("─", cur_cols - 2) .. "┘\27[0m")
+        emit_row(
+            bot_y,
+            neutral_border .. "└" .. string.rep("─", cur_cols - 2) .. "┘\27[0m"
+        )
 
         io.write("\27[?2026h" .. table.concat(frame_buf) .. "\27[?2026l")
         io.flush()
@@ -3908,79 +4617,159 @@ function TUI.run(db, initial_query, tui_limit)
             return
         end
         clamp_scroll()
-        local left_col_border = (focus_pane == "search") and "\27[1;36m" or "\27[90m"
-        local right_col_border = (focus_pane == "preview") and "\27[1;32m" or "\27[90m"
+        local left_col_border = (focus_pane == "search") and "\27[1;36m"
+            or "\27[90m"
+        local right_col_border = (focus_pane == "preview") and "\27[1;32m"
+            or "\27[90m"
         local neutral_border = "\27[90m"
-        local active_border = (focus_pane == "preview") and right_col_border or left_col_border
+        local active_border = (focus_pane == "preview") and right_col_border
+            or left_col_border
 
         local frame_buf = {}
         local function emit_row(y, row_str)
-            table.insert(frame_buf, string.format("\27[%d;1H\27[2K%s", y, row_str))
+            table.insert(
+                frame_buf, string.format("\27[%d;1H\27[2K%s", y, row_str)
+            )
         end
 
-        local list_thumb_pos, prev_thumb_pos, prev_total, cur_file_ext = get_thumb_positions()
+        local list_thumb_pos, prev_thumb_pos, prev_total,
+            cur_file_ext = get_thumb_positions()
 
         if is_single_pane then
             -- Single-pane mode (Narrow terminal or Zoomed)
             -- Row 1: Top Border
-            emit_row(1, neutral_border .. "┌" .. active_border .. string.rep("─", cur_cols - 2) .. neutral_border .. "┐\27[0m")
+            emit_row(
+                1,
+                neutral_border .. "┌" .. active_border
+                    .. string.rep("─", cur_cols - 2) .. neutral_border
+                    .. "┐\27[0m"
+            )
 
             -- Row 2: Header Information Bar
             emit_row(2, build_header_row())
 
             -- Row 3: Split Divider
-            emit_row(3, neutral_border .. "├" .. active_border .. string.rep("─", cur_cols - 2) .. neutral_border .. "┤\27[0m")
+            emit_row(
+                3,
+                neutral_border .. "├" .. active_border
+                    .. string.rep("─", cur_cols - 2) .. neutral_border
+                    .. "┤\27[0m"
+            )
 
             -- Rows 4 .. (4 + list_height - 1): Content rows
             for i = 1, list_height do
-                emit_row(3 + i, build_content_row(i, list_thumb_pos, prev_thumb_pos, prev_total, cur_file_ext))
+                emit_row(
+                    3 + i,
+                    build_content_row(
+                        i, list_thumb_pos, prev_thumb_pos, prev_total,
+                        cur_file_ext
+                    )
+                )
             end
 
             -- Row Bottom Divider
             local div_y = 3 + list_height + 1
-            emit_row(div_y, neutral_border .. "├" .. active_border .. string.rep("─", cur_cols - 2) .. neutral_border .. "┤\27[0m")
+            emit_row(
+                div_y,
+                neutral_border .. "├" .. active_border
+                    .. string.rep("─", cur_cols - 2) .. neutral_border
+                    .. "┤\27[0m"
+            )
 
             -- Row Footer / Keybindings
             local status_y = div_y + 1
-            local is_status_active = (status_bar_msg ~= nil) and (wall_now() - status_bar_time <= 3.0)
-            local footer_content = build_footer_content(cur_cols, status_bar_msg, is_status_active, focus_pane, query, is_zoomed, is_single_pane)
-            emit_row(status_y, string.format("%s│%s%s│\27[0m", neutral_border, footer_content, neutral_border))
+            local is_status_active = (status_bar_msg ~= nil)
+                and (wall_now() - status_bar_time <= 3.0)
+            local footer_content = build_footer_content(
+                cur_cols, status_bar_msg, is_status_active, focus_pane, query,
+                is_zoomed, is_single_pane
+            )
+            emit_row(
+                status_y,
+                string.format(
+                    "%s│%s%s│\27[0m", neutral_border, footer_content,
+                    neutral_border
+                )
+            )
 
             -- Final Bottom Border
             local bot_y = status_y + 1
-            emit_row(bot_y, neutral_border .. "└" .. string.rep("─", cur_cols - 2) .. "┘\27[0m")
+            emit_row(
+                bot_y,
+                neutral_border .. "└" .. string.rep("─", cur_cols - 2)
+                    .. "┘\27[0m"
+            )
         else
             -- Two-pane mode (Default on wide terminals)
             -- Row 1: Top Border
-            emit_row(1, neutral_border .. "┌" .. left_col_border .. string.rep("─", left_col_w) .. neutral_border .. "┬" .. right_col_border .. string.rep("─", right_col_w) .. neutral_border .. "┐\27[0m")
+            emit_row(
+                1,
+                neutral_border .. "┌" .. left_col_border
+                    .. string.rep("─", left_col_w) .. neutral_border .. "┬"
+                    .. right_col_border .. string.rep("─", right_col_w)
+                    .. neutral_border .. "┐\27[0m"
+            )
 
             -- Row 2: Header Information Bar
             emit_row(2, build_header_row())
 
             -- Row 3: Split Divider
-            emit_row(3, neutral_border .. "├" .. left_col_border .. string.rep("─", left_col_w) .. neutral_border .. "┼" .. right_col_border .. string.rep("─", right_col_w) .. neutral_border .. "┤\27[0m")
+            emit_row(
+                3,
+                neutral_border .. "├" .. left_col_border
+                    .. string.rep("─", left_col_w) .. neutral_border .. "┼"
+                    .. right_col_border .. string.rep("─", right_col_w)
+                    .. neutral_border .. "┤\27[0m"
+            )
 
             -- Rows 4 .. (4 + list_height - 1): Content rows
             for i = 1, list_height do
-                emit_row(3 + i, build_content_row(i, list_thumb_pos, prev_thumb_pos, prev_total, cur_file_ext))
+                emit_row(
+                    3 + i,
+                    build_content_row(
+                        i, list_thumb_pos, prev_thumb_pos, prev_total,
+                        cur_file_ext
+                    )
+                )
             end
 
             -- Row Bottom Divider
             local div_y = 3 + list_height + 1
-            emit_row(div_y, neutral_border .. "├" .. left_col_border .. string.rep("─", left_col_w) .. neutral_border .. "┴" .. right_col_border .. string.rep("─", right_col_w) .. neutral_border .. "┤\27[0m")
+            emit_row(
+                div_y,
+                neutral_border .. "├" .. left_col_border
+                    .. string.rep("─", left_col_w) .. neutral_border .. "┴"
+                    .. right_col_border .. string.rep("─", right_col_w)
+                    .. neutral_border .. "┤\27[0m"
+            )
 
             -- Row Footer / Keybindings
             local status_y = div_y + 1
-            local is_status_active = (status_bar_msg ~= nil) and (wall_now() - status_bar_time <= 3.0)
-            local footer_content = build_footer_content(cur_cols, status_bar_msg, is_status_active, focus_pane, query, is_zoomed, is_single_pane)
-            emit_row(status_y, string.format("%s│%s%s│\27[0m", neutral_border, footer_content, neutral_border))
+            local is_status_active = (status_bar_msg ~= nil)
+                and (wall_now() - status_bar_time <= 3.0)
+            local footer_content = build_footer_content(
+                cur_cols, status_bar_msg, is_status_active, focus_pane, query,
+                is_zoomed, is_single_pane
+            )
+            emit_row(
+                status_y,
+                string.format(
+                    "%s│%s%s│\27[0m", neutral_border, footer_content,
+                    neutral_border
+                )
+            )
 
             -- Final Bottom Border
             local bot_y = status_y + 1
-            emit_row(bot_y, neutral_border .. "└" .. string.rep("─", cur_cols - 2) .. "┘\27[0m")
+            emit_row(
+                bot_y,
+                neutral_border .. "└" .. string.rep("─", cur_cols - 2)
+                    .. "┘\27[0m"
+            )
         end
 
-        -- Atomically write frame buffer with synchronized updates (Zero flicker)
+        -- Atomically write frame buffer with synchronized updates (Zero
+        -- flicker)
         io.write("\27[?2026h" .. table.concat(frame_buf) .. "\27[?2026l")
         io.flush()
     end
@@ -4000,7 +4789,8 @@ function TUI.run(db, initial_query, tui_limit)
                 if key == "CTRL_C" or key == "CTRL_Q" then
                     running = false
                 else
-                    -- Any key (Esc, q, ?, F1, Enter, Tab, Space, etc.) dismisses Help View
+                    -- Any key (Esc, q, ?, F1, Enter, Tab, Space, etc.)
+                    -- dismisses Help View
                     show_help = false
                     needs_redraw = true
                 end
@@ -4012,7 +4802,11 @@ function TUI.run(db, initial_query, tui_limit)
             elseif key == "F2" then
                 is_zoomed = not is_zoomed
                 update_layout(true)
-                set_status(is_zoomed and "🔍 Full-width pane zoom enabled (F2 / z to toggle)" or "🔍 Two-pane view restored")
+                set_status(
+                    is_zoomed
+                        and "🔍 Full-width pane zoom enabled (F2 / z to toggle)"
+                        or "🔍 Two-pane view restored"
+                )
                 needs_redraw = true
             elseif key == "ESC" then
                 if focus_pane == "preview" then
@@ -4036,7 +4830,9 @@ function TUI.run(db, initial_query, tui_limit)
                     -- Query is already empty: ESC quits
                     running = false
                 end
-            elseif key == "UP" or key == "CTRL_P" or (vim_mode == "INSERT" and key == "CTRL_K") then
+            elseif key == "UP"
+                or key == "CTRL_P"
+                or (vim_mode == "INSERT" and key == "CTRL_K") then
                 if focus_pane == "preview" then
                     if preview_scroll_offset > 0 then
                         preview_scroll_offset = preview_scroll_offset - 1
@@ -4050,7 +4846,8 @@ function TUI.run(db, initial_query, tui_limit)
                 end
             elseif key == "DOWN" or key == "CTRL_N" then
                 if focus_pane == "preview" then
-                    if preview_scroll_offset + 1 < current_preview_total_lines then
+                    if preview_scroll_offset + 1
+                        < current_preview_total_lines then
                         preview_scroll_offset = preview_scroll_offset + 1
                         needs_redraw = true
                     end
@@ -4060,9 +4857,16 @@ function TUI.run(db, initial_query, tui_limit)
                         render_selection(old_idx, old_idx + 1)
                     end
                 end
-            elseif key == "PAGE_UP" or (vim_mode == "NORMAL" and focus_pane == "preview" and key == "CTRL_U") then
+            elseif key == "PAGE_UP"
+                or (
+                    vim_mode == "NORMAL"
+                        and focus_pane == "preview"
+                        and key == "CTRL_U"
+                ) then
                 if focus_pane == "preview" then
-                    preview_scroll_offset = math.max(0, preview_scroll_offset - 10)
+                    preview_scroll_offset = math.max(
+                        0, preview_scroll_offset - 10
+                    )
                 else
                     selected_idx = math.max(1, selected_idx - 10)
                     if #results > 0 and results[selected_idx] then
@@ -4071,9 +4875,13 @@ function TUI.run(db, initial_query, tui_limit)
                 end
                 clamp_scroll()
                 needs_redraw = true
-            elseif key == "PAGE_DOWN" or (vim_mode == "NORMAL" and key == "CTRL_D") then
+            elseif key == "PAGE_DOWN"
+                or (vim_mode == "NORMAL" and key == "CTRL_D") then
                 if focus_pane == "preview" then
-                    preview_scroll_offset = math.min(math.max(0, current_preview_total_lines - 1), preview_scroll_offset + 10)
+                    preview_scroll_offset = math.min(
+                        math.max(0, current_preview_total_lines - 1),
+                        preview_scroll_offset + 10
+                    )
                 else
                     selected_idx = math.min(#results, selected_idx + 10)
                     if #results > 0 and results[selected_idx] then
@@ -4107,42 +4915,54 @@ function TUI.run(db, initial_query, tui_limit)
                 set_status("⚡ Incremental re-indexing in progress...")
                 local stat_res = Indexer.run(db, ".", false)
                 db_stats = db:get_stats()
-                set_status(string.format("✔ Re-indexed %d files (Total: %d)", stat_res.indexed, db_stats.total_files))
+                set_status(
+                    string.format(
+                        "✔ Re-indexed %d files (Total: %d)",
+                        stat_res.indexed, db_stats.total_files
+                    )
+                )
                 refresh_search()
-            elseif key == "LEFT" or (focus_pane == "search" and key == "CTRL_B") then
+            elseif key == "LEFT"
+                or (focus_pane == "search" and key == "CTRL_B") then
                 if focus_pane == "search" then
                     if cursor_pos > 1 then
                         cursor_pos = cursor_pos - 1
                         render_query_prompt_instant()
                     end
                 end
-            elseif key == "RIGHT" or (focus_pane == "search" and key == "CTRL_F") then
+            elseif key == "RIGHT"
+                or (focus_pane == "search" and key == "CTRL_F") then
                 if focus_pane == "search" then
                     if cursor_pos <= #query then
                         cursor_pos = cursor_pos + 1
                         render_query_prompt_instant()
                     end
                 end
-            elseif key == "CTRL_A" or (focus_pane == "search" and key == "HOME") then
+            elseif key == "CTRL_A"
+                or (focus_pane == "search" and key == "HOME") then
                 if focus_pane == "search" then
                     cursor_pos = 1
                     render_query_prompt_instant()
                 end
-            elseif key == "CTRL_E" or (focus_pane == "search" and key == "END") then
+            elseif key == "CTRL_E"
+                or (focus_pane == "search" and key == "END") then
                 if focus_pane == "search" then
                     cursor_pos = #query + 1
                     render_query_prompt_instant()
                 end
             elseif key == "BACKSPACE" then
                 if focus_pane == "search" and cursor_pos > 1 then
-                    query = query:sub(1, cursor_pos - 2) .. query:sub(cursor_pos)
+                    query = query:sub(1, cursor_pos - 2)
+                        .. query:sub(cursor_pos)
                     cursor_pos = cursor_pos - 1
                     selected_idx = 1
                     render_query_prompt_instant()
                 end
-            elseif key == "DELETE" or (focus_pane == "search" and key == "CTRL_D") then
+            elseif key == "DELETE"
+                or (focus_pane == "search" and key == "CTRL_D") then
                 if focus_pane == "search" and cursor_pos <= #query then
-                    query = query:sub(1, cursor_pos - 1) .. query:sub(cursor_pos + 1)
+                    query = query:sub(1, cursor_pos - 1)
+                        .. query:sub(cursor_pos + 1)
                     selected_idx = 1
                     render_query_prompt_instant()
                 end
@@ -4163,12 +4983,21 @@ function TUI.run(db, initial_query, tui_limit)
                     selected_idx = 1
                     refresh_search()
                     if #results > 0 then
-                        set_status(string.format("Found %d matches for '%s'", #results, query))
+                        set_status(
+                            string.format(
+                                "Found %d matches for '%s'", #results, query
+                            )
+                        )
                     else
-                        set_status(string.format("No matches for '%s' — see search tips", query))
+                        set_status(
+                            string.format(
+                                "No matches for '%s' — see search tips", query
+                            )
+                        )
                     end
                 else
-                    -- Results are displayed and unchanged, or in NORMAL mode: open in editor
+                    -- Results are displayed and unchanged, or in NORMAL mode:
+                    -- open in editor
                     open_selected_in_editor()
                 end
             elseif key == "o" and vim_mode == "NORMAL" then
@@ -4182,11 +5011,16 @@ function TUI.run(db, initial_query, tui_limit)
                 elseif key == "z" or key == "Z" then
                     is_zoomed = not is_zoomed
                     update_layout(true)
-                    set_status(is_zoomed and "🔍 Full-width pane zoom enabled (F2 / z to toggle)" or "🔍 Two-pane view restored")
+                    set_status(
+                        is_zoomed
+                            and "🔍 Full-width pane zoom enabled (F2 / z to toggle)"
+                            or "🔍 Two-pane view restored"
+                    )
                     needs_redraw = true
                 elseif key == "j" then
                     if focus_pane == "preview" then
-                        if preview_scroll_offset + 1 < current_preview_total_lines then
+                        if preview_scroll_offset + 1
+                            < current_preview_total_lines then
                             preview_scroll_offset = preview_scroll_offset + 1
                             needs_redraw = true
                         end
@@ -4222,18 +5056,24 @@ function TUI.run(db, initial_query, tui_limit)
                     else
                         selected_idx = 1
                         if #results > 0 and results[selected_idx] then
-                            load_preview_for(results[selected_idx].filepath, query)
+                            load_preview_for(
+                                results[selected_idx].filepath, query
+                            )
                         end
                     end
                     clamp_scroll()
                     needs_redraw = true
                 elseif key == "G" then
                     if focus_pane == "preview" then
-                        preview_scroll_offset = math.max(0, current_preview_total_lines - list_height)
+                        preview_scroll_offset = math.max(
+                            0, current_preview_total_lines - list_height
+                        )
                     else
                         selected_idx = math.max(1, #results)
                         if #results > 0 and results[selected_idx] then
-                            load_preview_for(results[selected_idx].filepath, query)
+                            load_preview_for(
+                                results[selected_idx].filepath, query
+                            )
                         end
                     end
                     clamp_scroll()
@@ -4241,7 +5081,9 @@ function TUI.run(db, initial_query, tui_limit)
                 elseif key == "n" then
                     -- Jump to next match in current file
                     if #current_match_list > 0 then
-                        current_match_pos = (current_match_pos % #current_match_list) + 1
+                        current_match_pos = (
+                            current_match_pos % #current_match_list
+                        ) + 1
                         local target_ln = current_match_list[current_match_pos]
                         preview_scroll_offset = math.max(0, target_ln - 4)
                         needs_redraw = true
@@ -4250,7 +5092,9 @@ function TUI.run(db, initial_query, tui_limit)
                     -- Jump to previous match in current file
                     if #current_match_list > 0 then
                         current_match_pos = current_match_pos - 1
-                        if current_match_pos < 1 then current_match_pos = #current_match_list end
+                        if current_match_pos < 1 then
+                            current_match_pos = #current_match_list
+                        end
                         local target_ln = current_match_list[current_match_pos]
                         preview_scroll_offset = math.max(0, target_ln - 4)
                         needs_redraw = true
@@ -4260,15 +5104,24 @@ function TUI.run(db, initial_query, tui_limit)
                     if #results > 0 and results[selected_idx] then
                         local chosen = results[selected_idx].filepath
                         local first_ln = current_match_list[1] or 1
-                        local yank_text = string.format("%s:%d", chosen, first_ln)
+                        local yank_text = string.format(
+                            "%s:%d", chosen, first_ln
+                        )
                         if is_windows then
                             local p = io.popen("clip", "w")
                             if p then p:write(yank_text); p:close() end
                         else
-                            local p = io.popen("xclip -selection clipboard 2>/dev/null || wl-copy 2>/dev/null || pbcopy 2>/dev/null", "w")
+                            local p = io.popen(
+                                "xclip -selection clipboard 2>/dev/null || wl-copy 2>/dev/null || pbcopy 2>/dev/null",
+                                "w"
+                            )
                             if p then p:write(yank_text); p:close() end
                         end
-                        set_status(string.format("✔ Copied '%s' to clipboard", yank_text))
+                        set_status(
+                            string.format(
+                                "✔ Copied '%s' to clipboard", yank_text
+                            )
+                        )
                         needs_redraw = true
                     end
                 elseif key == "q" then
@@ -4288,15 +5141,19 @@ function TUI.run(db, initial_query, tui_limit)
                     needs_redraw = true
                 end
             elseif #key == 1 and focus_pane == "search" then
-                -- Search box is a text input: printable keys are literal, including 'q'.
-                -- Quit via Esc (empty box), Ctrl-C, Ctrl-Q, or Tab then q in Browse.
+                -- Search box is a text input: printable keys are literal,
+                -- including 'q'.
+                -- Quit via Esc (empty box), Ctrl-C, Ctrl-Q, or Tab then q in
+                -- Browse.
                 vim_mode = "INSERT"
                 local chars = key
-                -- Drain any additional pending single-character keys from the queue
+                -- Drain any additional pending single-character keys from the
+                -- queue
                 while #key_queue > 0 and #key_queue[1] == 1 do
                     chars = chars .. table.remove(key_queue, 1)
                 end
-                query = query:sub(1, cursor_pos - 1) .. chars .. query:sub(cursor_pos)
+                query = query:sub(1, cursor_pos - 1) .. chars
+                    .. query:sub(cursor_pos)
                 cursor_pos = cursor_pos + #chars
                 selected_idx = 1
                 -- Instant 0ms visual echo to the prompt bar
@@ -4391,7 +5248,9 @@ local function run_self_tests()
     print("  Running Unit & Integration Tests for codefind.lua")
     print("================================================================================")
 
-    local tmp_base = is_windows and (os.getenv("TEMP") or "C:\\temp"):gsub("\\", "/") or "/tmp"
+    local tmp_base = is_windows
+        and (os.getenv("TEMP") or "C:\\temp"):gsub("\\", "/")
+        or "/tmp"
     local test_db_path = tmp_base .. "/_test_codefind_" .. os.time() .. ".db"
     os.remove(test_db_path)
 
@@ -4404,9 +5263,18 @@ local function run_self_tests()
     -- Test 2: Indexing mock files
     io.write("Test 2: Direct file indexing & FTS5 storage... ")
     db:begin()
-    db:index_file("test/alpha.lua", "alpha.lua", "lua", 120, 1000, "local function calculate_sum(a, b) return a + b end")
-    db:index_file("test/beta.c", "beta.c", "c", 250, 1000, "int main() { printf(\"hello world\\n\"); return 0; }")
-    db:index_file("docs/readme.md", "readme.md", "md", 500, 1000, "# CodeFind Engine\nFast search using SQLite FTS5 and trigrams.")
+    db:index_file(
+        "test/alpha.lua", "alpha.lua", "lua", 120, 1000,
+        "local function calculate_sum(a, b) return a + b end"
+    )
+    db:index_file(
+        "test/beta.c", "beta.c", "c", 250, 1000,
+        "int main() { printf(\"hello world\\n\"); return 0; }"
+    )
+    db:index_file(
+        "docs/readme.md", "readme.md", "md", 500, 1000,
+        "# CodeFind Engine\nFast search using SQLite FTS5 and trigrams."
+    )
     db:commit()
     print("\27[32m✔ PASSED\27[0m")
 
@@ -4415,7 +5283,10 @@ local function run_self_tests()
     local res1 = db:search("calculate_sum")
     assert(#res1 == 1, "Expected 1 match for 'calculate_sum', got " .. #res1)
     assert(res1[1].filepath == "test/alpha.lua", "Matched file mismatch")
-    assert(res1[1].snippet:find("%[%[HL%]%]calculate_sum%[%[/HL%]%]"), "Snippet highlight missing")
+    assert(
+        res1[1].snippet:find("%[%[HL%]%]calculate_sum%[%[/HL%]%]"),
+        "Snippet highlight missing"
+    )
     print("\27[32m✔ PASSED\27[0m")
 
     -- Test 4: Extension filter
@@ -4431,7 +5302,10 @@ local function run_self_tests()
     -- Test 5: Incremental file update
     io.write("Test 5: Incremental update & deletion... ")
     db:begin()
-    db:index_file("test/alpha.lua", "alpha.lua", "lua", 150, 2000, "local function calculate_sum_v2(a, b, c) return a + b + c end")
+    db:index_file(
+        "test/alpha.lua", "alpha.lua", "lua", 150, 2000,
+        "local function calculate_sum_v2(a, b, c) return a + b + c end"
+    )
     db:commit()
     local res4 = db:search("calculate_sum_v2")
     assert(#res4 == 1, "Expected updated content to match")
@@ -4464,18 +5338,28 @@ local function run_self_tests()
     tf:close()
 
     local tot = reader.get_total_lines(sample_path)
-    assert(tot == 3500, "Expected total lines to be 3500, got " .. tostring(tot))
+    assert(
+        tot == 3500, "Expected total lines to be 3500, got " .. tostring(tot)
+    )
     local l1 = reader.get_line(sample_path, 1)
     assert(l1 == "line 1 = 2", "Expected line 1 content")
     local l2500 = reader.get_line(sample_path, 2500)
-    assert(l2500 == "local special_marker_at_2500 = true", "Expected line 2500 content")
+    assert(
+        l2500 == "local special_marker_at_2500 = true",
+        "Expected line 2500 content"
+    )
     local l3500 = reader.get_line(sample_path, 3500)
     assert(l3500 == "line 3500 = 7000", "Expected line 3500 content")
     local out_bound = reader.get_line(sample_path, 3501)
     assert(out_bound == "", "Expected empty string for out-of-bounds line")
 
-    local m_lines, m_list, m_tot = reader.find_matches(sample_path, { "special_marker_at_2500" })
-    assert(#m_list == 1 and m_list[1] == 2500, "Expected match at line 2500 beyond old 2000 limit")
+    local m_lines, m_list, m_tot = reader.find_matches(
+        sample_path, { "special_marker_at_2500" }
+    )
+    assert(
+        #m_list == 1 and m_list[1] == 2500,
+        "Expected match at line 2500 beyond old 2000 limit"
+    )
     assert(m_lines[2500] == true, "Expected match_lines[2500] to be true")
     assert(m_tot == 3500, "Expected total lines to match 3500")
 
@@ -4485,16 +5369,31 @@ local function run_self_tests()
     -- Test 8: Unlimited search and limit support
     io.write("Test 8: Unlimited search vs capped limit... ")
     db:begin()
-    db:index_file("test/lim1.lua", "lim1.lua", "lua", 100, 1000, "local common_word_here = 1")
-    db:index_file("test/lim2.lua", "lim2.lua", "lua", 100, 1000, "local common_word_here = 2")
-    db:index_file("test/lim3.lua", "lim3.lua", "lua", 100, 1000, "local common_word_here = 3")
+    db:index_file(
+        "test/lim1.lua", "lim1.lua", "lua", 100, 1000,
+        "local common_word_here = 1"
+    )
+    db:index_file(
+        "test/lim2.lua", "lim2.lua", "lua", 100, 1000,
+        "local common_word_here = 2"
+    )
+    db:index_file(
+        "test/lim3.lua", "lim3.lua", "lua", 100, 1000,
+        "local common_word_here = 3"
+    )
     db:commit()
     local lim_all = db:search("common_word_here")
-    assert(#lim_all == 3, "Expected 3 matches with unlimited search, got " .. #lim_all)
+    assert(
+        #lim_all == 3,
+        "Expected 3 matches with unlimited search, got " .. #lim_all
+    )
     local lim_one = db:search("common_word_here", { limit = 1 })
     assert(#lim_one == 1, "Expected 1 match with limit = 1, got " .. #lim_one)
     local lim_zero = db:search("common_word_here", { limit = 0 })
-    assert(#lim_zero == 3, "Expected 3 matches with limit = 0 (unlimited), got " .. #lim_zero)
+    assert(
+        #lim_zero == 3,
+        "Expected 3 matches with limit = 0 (unlimited), got " .. #lim_zero
+    )
     print("\27[32m✔ PASSED\27[0m")
 
     db:close()
@@ -4574,9 +5473,12 @@ local function main(args)
             ext_filter = args[i + 1]:lower():gsub("^%.", "")
             i = i + 1
         elseif a == "--limit" and i + 1 <= #args then
-            -- #13: Accept --limit 0, --limit all, --limit unlimited, --no-limit as "no limit"
+            -- #13: Accept --limit 0, --limit all, --limit unlimited, --no-limit
+            -- as "no limit"
             local raw_lim = args[i + 1]:lower()
-            if raw_lim == "all" or raw_lim == "unlimited" or raw_lim == "none" then
+            if raw_lim == "all"
+                or raw_lim == "unlimited"
+                or raw_lim == "none" then
                 limit = 0  -- 0 means unlimited
             else
                 limit = tonumber(raw_lim) or 0
@@ -4617,9 +5519,11 @@ local function main(args)
         print_help()
         return
     elseif not KNOWN_COMMANDS[command] then
-        -- Positional shorthand: codefind <query> without typing 'search' or 'tui'
+        -- Positional shorthand: codefind <query> without typing 'search' or
+        -- 'tui'
         table.insert(cmd_args, 1, command)
-        command = (is_interactive and not no_tui and not use_json) and "tui" or "search"
+        command = (is_interactive and not no_tui and not use_json) and "tui"
+            or "search"
     end
 
     if command == "clean" then
@@ -4639,7 +5543,10 @@ local function main(args)
         if arg1 == "--clear" then
             local ok, err = clear_pin()
             io.write(ok and "  \27[32m✔\27[0m Pin cleared.\n"
-                           or string.format("  nothing to clear: %s\n", tostring(err)), "\n")
+                           or string.format(
+                               "  nothing to clear: %s\n", tostring(err)
+                           ),
+                           "\n")
             io.flush(); db:close(); return
         end
         if arg1 == "--list" then
@@ -4653,7 +5560,10 @@ local function main(args)
         if arg1 and tonumber(arg1) then
             target = cands[tonumber(arg1)]
             if not target then
-                io.write(string.format("\n  No candidate [%s].\n", tostring(arg1)), "\n")
+                io.write(
+                    string.format("\n  No candidate [%s].\n", tostring(arg1)),
+                    "\n"
+                )
                 io.flush(); db:close(); return
             end
         elseif arg1 then
@@ -4664,8 +5574,15 @@ local function main(args)
                 io.flush(); db:close(); return
             end
             SQLITE_SCAN.candidates = cands
-            io.write(string.format("\n  \27[1mPin a sqlite3 library\27[0m  (%d found)\n", #cands))
-            for i, c in ipairs(cands) do io.write(describe_candidate(c, i) .. "\n") end
+            io.write(
+                string.format(
+                    "\n  \27[1mPin a sqlite3 library\27[0m  (%d found)\n",
+                    #cands
+                )
+            )
+            for i, c in ipairs(cands) do
+                io.write(describe_candidate(c, i) .. "\n")
+            end
             io.write(string.format("\n  Pin which one? [1-%d]: ", #cands))
             io.flush()
             local line = io.read("*l")
@@ -4679,17 +5596,32 @@ local function main(args)
 
         local r = validate_sqlite_lib(target.path)
         if not r.ok then
-            io.write(string.format("\n  \27[31mCannot pin\27[0m %s\n", target.path), "\n")
+            io.write(
+                string.format("\n  \27[31mCannot pin\27[0m %s\n", target.path),
+                "\n"
+            )
             io.write(string.format("      %s\n\n", tostring(r.reason)), "\n")
             io.flush(); db:close(); return
         end
         local ok, err = write_pin(target.path)
         if not ok then
-            io.write(string.format("\n  \27[31mFailed\27[0m %s\n\n", tostring(err)), "\n")
+            io.write(
+                string.format("\n  \27[31mFailed\27[0m %s\n\n", tostring(err)),
+                "\n"
+            )
             io.flush(); db:close(); return
         end
-        io.write(string.format("\n  \27[32m✔\27[0m Pinned to %s  (v%s)\n", target.path, r.version), "\n")
-        io.write(string.format("  \27[32m✔\27[0m Saved to %s\n\n", config_path()), "\n")
+        io.write(
+            string.format(
+                "\n  \27[32m✔\27[0m Pinned to %s  (v%s)\n",
+                target.path, r.version
+            ),
+            "\n"
+        )
+        io.write(
+            string.format("  \27[32m✔\27[0m Saved to %s\n\n", config_path()),
+            "\n"
+        )
         io.flush(); db:close(); return
     end
 
@@ -4700,8 +5632,13 @@ local function main(args)
 
         if arg1 == "--clear" then
             local ok, err = clear_config_key("finder")
-            io.write(ok and "  \27[32m✔\27[0m Finder setting cleared (reverted to auto).\n"
-                           or string.format("  nothing to clear: %s\n", tostring(err)), "\n")
+            io.write(
+                ok
+                    and "  \27[32m✔\27[0m Finder setting cleared (reverted to auto).\n"
+                           or string.format(
+                               "  nothing to clear: %s\n", tostring(err)
+                           ),
+                           "\n")
             io.flush(); db:close(); return
         end
         if arg1 == "--list" then
@@ -4710,9 +5647,18 @@ local function main(args)
                 local f = cands[k]
                 local mark = (k == cur) and " \27[32m[Active]\27[0m" or ""
                 if f and f.available then
-                    io.write(string.format("    - \27[1m%-8s\27[0m: %s%s\n", k, f.label, mark))
+                    io.write(
+                        string.format(
+                            "    - \27[1m%-8s\27[0m: %s%s\n", k, f.label, mark
+                        )
+                    )
                 else
-                    io.write(string.format("    - \27[90m%-8s: not available%s\27[0m\n", k, mark))
+                    io.write(
+                        string.format(
+                            "    - \27[90m%-8s: not available%s\27[0m\n",
+                            k, mark
+                        )
+                    )
                 end
             end
             io.write(string.format("\n  Config path: %s\n\n", config_path()))
@@ -4722,22 +5668,44 @@ local function main(args)
         local target
         if arg1 then
             target = arg1:lower()
-            if target ~= "fd" and target ~= "find" and target ~= "builtin" and target ~= "auto" then
-                io.write(string.format("\n  Unknown finder [%s]. Choose: fd, find, builtin, or auto.\n\n", tostring(arg1)))
+            if target ~= "fd"
+                and target ~= "find"
+                and target ~= "builtin"
+                and target ~= "auto" then
+                io.write(
+                    string.format(
+                        "\n  Unknown finder [%s]. Choose: fd, find, builtin, or auto.\n\n",
+                        tostring(arg1)
+                    )
+                )
                 io.flush(); db:close(); return
             end
-            if target ~= "auto" and (not cands[target] or not cands[target].available) then
-                io.write(string.format("\n  \27[33mWarning\27[0m: Finder '%s' is not currently available on this system.\n", target))
+            if target ~= "auto"
+                and (not cands[target] or not cands[target].available) then
+                io.write(
+                    string.format(
+                        "\n  \27[33mWarning\27[0m: Finder '%s' is not currently available on this system.\n",
+                        target
+                    )
+                )
             end
         else
             local list = { "fd", "find", "builtin", "auto" }
-            io.write(string.format("\n  \27[1mConfigure Default File Crawler\27[0m\n"))
+            io.write(
+                string.format(
+                    "\n  \27[1mConfigure Default File Crawler\27[0m\n"
+                )
+            )
             io.write("  --------------------------------------------------\n")
             for idx, k in ipairs(list) do
                 local f = cands[k]
-                local desc = (k == "auto") and "Auto-detect (uses fd if present, otherwise builtin) [Recommended]" or (f and f.label or "Not available")
+                local desc = (k == "auto")
+                    and "Auto-detect (uses fd if present, otherwise builtin) [Recommended]"
+                    or (f and f.label or "Not available")
                 local mark = (k == cur) and " \27[32m[Active]\27[0m" or ""
-                io.write(string.format("  [%d] %-8s %s%s\n", idx, k, desc, mark))
+                io.write(
+                    string.format("  [%d] %-8s %s%s\n", idx, k, desc, mark)
+                )
             end
             io.write("\n  Select default finder [1-4] (or Enter for [1]): ")
             io.flush()
@@ -4752,30 +5720,53 @@ local function main(args)
 
         local ok, err = write_config_key("finder", target)
         if not ok then
-            io.write(string.format("\n  \27[31mFailed\27[0m: %s\n\n", tostring(err)))
+            io.write(
+                string.format("\n  \27[31mFailed\27[0m: %s\n\n", tostring(err))
+            )
             io.flush(); db:close(); return
         end
-        io.write(string.format("\n  \27[32m✔\27[0m Default file crawler set to: %s\n", target))
-        io.write(string.format("  \27[32m✔\27[0m Saved to %s\n\n", config_path()))
+        io.write(
+            string.format(
+                "\n  \27[32m✔\27[0m Default file crawler set to: %s\n", target
+            )
+        )
+        io.write(
+            string.format("  \27[32m✔\27[0m Saved to %s\n\n", config_path())
+        )
         io.flush(); db:close(); return
     end
 
     if command == "doctor" then
         io.write("\n  \27[1mCodeFind diagnostics\27[0m\n")
-        io.write(table.concat(diagnostics_lines(db_path, cmd_args[1] or ".", allow_all), "\n"), "\n")
+        io.write(
+            table.concat(
+                diagnostics_lines(db_path, cmd_args[1] or ".", allow_all), "\n"
+            ),
+            "\n"
+        )
 
         print_sqlite_candidates(true)
 
         local finders = detect_available_finders()
         local cur_f = resolve_finder()
-        io.write("\n  \27[1m-- file crawlers \27[0m" .. string.rep("-", 40) .. "\n")
+        io.write(
+            "\n  \27[1m-- file crawlers \27[0m" .. string.rep("-", 40) .. "\n"
+        )
         for _, k in ipairs({ "fd", "find", "builtin" }) do
             local f = finders[k]
             local mark = (k == cur_f) and " \27[32m[Active]\27[0m" or ""
             if f and f.available then
-                io.write(string.format("    - \27[1m%-8s\27[0m: %s%s\n", k, f.label, mark))
+                io.write(
+                    string.format(
+                        "    - \27[1m%-8s\27[0m: %s%s\n", k, f.label, mark
+                    )
+                )
             else
-                io.write(string.format("    - \27[90m%-8s: not available%s\27[0m\n", k, mark))
+                io.write(
+                    string.format(
+                        "    - \27[90m%-8s: not available%s\27[0m\n", k, mark
+                    )
+                )
             end
         end
 
@@ -4789,35 +5780,54 @@ local function main(args)
     if command == "index" then
         local target_dir = cmd_args[1] or "."
         local active_f = resolve_finder(finder_mode)
-        if not quiet then print_diagnostics(db_path, target_dir, allow_all, finder_mode) end
-        print(string.format("⚡ Indexing directory '%s' into %s (Source mode: %s, Crawler: %s)...",
+        if not quiet then
+            print_diagnostics(db_path, target_dir, allow_all, finder_mode)
+        end
+        print(
+            string.format(
+                "⚡ Indexing directory '%s' into %s (Source mode: %s, Crawler: %s)...",
                             target_dir, db_path,
                             allow_all and "ALL" or "SOURCE ONLY",
                             active_f))
         Indexer.run(db, target_dir, true, allow_all, finder_mode)
         -- #3: --watch mode: poll at interval and re-index only changed files
         if watch_interval then
-            print(string.format("\27[90m👁  Watch mode active (poll every %ds). Ctrl-C to stop.\27[0m", watch_interval))
+            print(
+                string.format(
+                    "\27[90m👁  Watch mode active (poll every %ds). Ctrl-C to stop.\27[0m",
+                    watch_interval
+                )
+            )
             while true do
                 -- Sleep using io.popen sleep (portable)
                 if is_windows then
-                    os.execute("timeout /t " .. tostring(watch_interval) .. " >nul 2>&1")
+                    os.execute(
+                        "timeout /t " .. tostring(watch_interval)
+                            .. " >nul 2>&1"
+                    )
                 else
                     os.execute("sleep " .. tostring(watch_interval))
                 end
                 local t0 = wall_now()
-                local stat_res = Indexer.run(db, target_dir, false, allow_all, finder_mode)
+                local stat_res = Indexer.run(
+                    db, target_dir, false, allow_all, finder_mode
+                )
                 local dt = wall_now() - t0
                 if stat_res.indexed > 0 or stat_res.pruned > 0 then
-                    io.write(string.format("\r\27[2K\27[32m✔ [%s] Reindexed %d, pruned %d (%.1fs)\27[0m\n",
-                        os.date("%H:%M:%S"), stat_res.indexed, stat_res.pruned, dt))
+                    io.write(
+                        string.format(
+                            "\r\27[2K\27[32m✔ [%s] Reindexed %d, pruned %d (%.1fs)\27[0m\n",
+                        os.date("%H:%M:%S"), stat_res.indexed, stat_res.pruned,
+                        dt))
                     io.flush()
                 end
             end
         end
     elseif command == "search" then
         local query = table.concat(cmd_args, " ")
-        local tui_limit = limit_specified and ((limit and limit > 0) and limit or nil) or nil
+        local tui_limit = limit_specified
+            and ((limit and limit > 0) and limit or nil)
+            or nil
         if use_tui then
             TUI.run(db, query, tui_limit)
         else
@@ -4829,7 +5839,9 @@ local function main(args)
 
             local t0 = os.clock()
             local search_limit = (limit and limit > 0) and limit or nil
-            local results, err = db:search(query, { extension = ext_filter, limit = search_limit })
+            local results, err = db:search(
+                query, { extension = ext_filter, limit = search_limit }
+            )
             local elapsed = (os.clock() - t0) * 1000
 
             if err then
@@ -4845,30 +5857,60 @@ local function main(args)
                     local comma = (idx < #results) and "," or ""
                     -- minimal JSON serializer (no deps)
                     local function jstr(s)
-                        return '"' .. tostring(s or ""):gsub('\\','\\\\'):gsub('"','\\"'):gsub('\n','\\n'):gsub('\r','\\r'):gsub('\t','\\t') .. '"'
+                        return '"'
+                            .. tostring(s or ""):gsub('\\','\\\\')
+                                :gsub('"','\\"'):gsub('\n','\\n')
+                                :gsub('\r','\\r'):gsub('\t','\\t')
+                            .. '"'
                     end
-                    io.write(string.format('  {"filepath":%s,"filename":%s,"rank":%.4f,"snippet":%s}%s\n',
-                        jstr(res.filepath), jstr(res.filename), res.rank, jstr(res.snippet), comma))
+                    io.write(
+                        string.format(
+                            '  {"filepath":%s,"filename":%s,"rank":%.4f,"snippet":%s}%s\n',
+                        jstr(res.filepath), jstr(res.filename), res.rank,
+                        jstr(res.snippet), comma))
                 end
                 io.write("]\n")
             else
                 if #results == 0 then
                     -- #5: Hint FTS5 operators when nothing found
-                    print(string.format("\27[90mNo matches found for '%s' (%.1fms)\27[0m", query, elapsed))
+                    print(
+                        string.format(
+                            "\27[90mNo matches found for '%s' (%.1fms)\27[0m",
+                            query, elapsed
+                        )
+                    )
                     print("\27[90mTip: FTS5 supports AND/OR/NOT operators and \"exact phrase\" queries.\27[0m")
                 else
-                    print(string.format("\27[1;36m🔍 Results for '%s' (%d matching files in %.2fms):\27[0m\n", query, #results, elapsed))
+                    print(
+                        string.format(
+                            "\27[1;36m🔍 Results for '%s' (%d matching files in %.2fms):\27[0m\n",
+                            query, #results, elapsed
+                        )
+                    )
 
                     for idx, res in ipairs(results) do
                         local ctx = extract_file_matches(res.filepath, query, 3)
                         if ctx then
-                            local loc_str = string.format("%s:%d", res.filepath, ctx.first_line)
-                            print(string.format("  \27[1;34m📄 %s\27[0m  \27[90m(score: %.2f)\27[0m", loc_str, res.rank))
+                            local loc_str = string.format(
+                                "%s:%d", res.filepath, ctx.first_line
+                            )
+                            print(
+                                string.format(
+                                    "  \27[1;34m📄 %s\27[0m  \27[90m(score: %.2f)\27[0m",
+                                    loc_str, res.rank
+                                )
+                            )
                             print(ctx.formatted .. "\n")
                         else
-                            -- Fallback to FTS5 snippet if file couldn't be read directly
+                            -- Fallback to FTS5 snippet if file couldn't be read
+                            -- directly
                             local colored = colorize_snippet(res.snippet)
-                            print(string.format("  \27[1;34m📄 %s\27[0m  \27[90m(score: %.2f)\27[0m", res.filepath, res.rank))
+                            print(
+                                string.format(
+                                    "  \27[1;34m📄 %s\27[0m  \27[90m(score: %.2f)\27[0m",
+                                    res.filepath, res.rank
+                                )
+                            )
                             print(colored .. "\n")
                         end
                     end
@@ -4877,7 +5919,9 @@ local function main(args)
         end
     elseif command == "tui" then
         local query = table.concat(cmd_args, " ")
-        local tui_limit = limit_specified and ((limit and limit > 0) and limit or nil) or nil
+        local tui_limit = limit_specified
+            and ((limit and limit > 0) and limit or nil)
+            or nil
         TUI.run(db, query, tui_limit)
     elseif command == "stats" then
         local stats = db:get_stats()
@@ -4886,23 +5930,41 @@ local function main(args)
         local db_age_str = ""
         if db_size then
             local mtime_buf = ffi.new("struct stat")
-            if not is_windows and posix_stat and posix_stat(db_path, mtime_buf) == 0 then
-                local age_sec = os.difftime(os.time(), tonumber(mtime_buf.st_mtime))
+            if not is_windows
+                and posix_stat
+                and posix_stat(db_path, mtime_buf) == 0 then
+                local age_sec = os.difftime(
+                    os.time(), tonumber(mtime_buf.st_mtime)
+                )
                 if age_sec < 60 then
-                    db_age_str = string.format(", modified %ds ago", math.floor(age_sec))
+                    db_age_str = string.format(
+                        ", modified %ds ago", math.floor(age_sec)
+                    )
                 elseif age_sec < 3600 then
-                    db_age_str = string.format(", modified %dm ago", math.floor(age_sec / 60))
+                    db_age_str = string.format(
+                        ", modified %dm ago", math.floor(age_sec / 60)
+                    )
                 else
-                    db_age_str = string.format(", modified %dh ago", math.floor(age_sec / 3600))
+                    db_age_str = string.format(
+                        ", modified %dh ago", math.floor(age_sec / 3600)
+                    )
                 end
             end
         end
         print("\n=== CodeFind Database Statistics ===")
         print(string.format("Database Path : %s%s", db_path,
-            db_size and ("  (" .. human_size(db_size) .. db_age_str .. ")") or ""))
-        print(string.format("Last Indexed  : %s", stats.last_index or "(not recorded — run 'index' first)"))
+            db_size and ("  (" .. human_size(db_size) .. db_age_str .. ")")
+                or ""))
+        print(
+            string.format(
+                "Last Indexed  : %s",
+                stats.last_index or "(not recorded — run 'index' first)"
+            )
+        )
         print(string.format("Indexed Files : %d", stats.total_files))
-        print(string.format("Total Size    : %s", format_bytes(stats.total_size)))
+        print(
+            string.format("Total Size    : %s", format_bytes(stats.total_size))
+        )
         print("\nTop File Extensions:")
         for _, e in ipairs(stats.extensions) do
             print(string.format("  .%-10s : %d files", e.ext, e.count))
