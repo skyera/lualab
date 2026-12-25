@@ -53,7 +53,9 @@ if is_windows then
         if ffi.C.GetConsoleMode(hOut, mode) ~= 0 then
             local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
             local bit = require("bit")
-            ffi.C.SetConsoleMode(hOut, bit.bor(mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            ffi.C.SetConsoleMode(
+                hOut, bit.bor(mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            )
         end
     end)
 else
@@ -84,7 +86,9 @@ local function get_terminal_size()
         end
     else
         local ws = ffi.new("struct winsize")
-        if pcall(function() return ffi.C.ioctl(1, TIOCGWINSZ, ws) end) and ws.ws_col > 0 and ws.ws_row > 0 then
+        if pcall(function() return ffi.C.ioctl(1, TIOCGWINSZ, ws) end)
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
     end
@@ -149,12 +153,36 @@ local function draw_chile_landscape(width, height, pad_str)
 
     -- Sheep & cattle positions (见牛羊)
     local animals = {
-        { x = math.floor(width * 0.22), y = math.floor(hill2_y(math.floor(width * 0.22))), type = "cow" },
-        { x = math.floor(width * 0.27), y = math.floor(hill2_y(math.floor(width * 0.27)) + 1), type = "calf" },
-        { x = math.floor(width * 0.40), y = math.floor(hill2_y(math.floor(width * 0.40))), type = "sheep" },
-        { x = math.floor(width * 0.44), y = math.floor(hill2_y(math.floor(width * 0.44)) + 1), type = "sheep" },
-        { x = math.floor(width * 0.48), y = math.floor(hill2_y(math.floor(width * 0.48))), type = "sheep" },
-        { x = math.floor(width * 0.84), y = math.floor(hill1_y(math.floor(width * 0.84))), type = "sheep" },
+        {
+            x = math.floor(width * 0.22),
+            y = math.floor(hill2_y(math.floor(width * 0.22))),
+            type = "cow"
+        },
+        {
+            x = math.floor(width * 0.27),
+            y = math.floor(hill2_y(math.floor(width * 0.27)) + 1),
+            type = "calf"
+        },
+        {
+            x = math.floor(width * 0.40),
+            y = math.floor(hill2_y(math.floor(width * 0.40))),
+            type = "sheep"
+        },
+        {
+            x = math.floor(width * 0.44),
+            y = math.floor(hill2_y(math.floor(width * 0.44)) + 1),
+            type = "sheep"
+        },
+        {
+            x = math.floor(width * 0.48),
+            y = math.floor(hill2_y(math.floor(width * 0.48))),
+            type = "sheep"
+        },
+        {
+            x = math.floor(width * 0.84),
+            y = math.floor(hill1_y(math.floor(width * 0.84))),
+            type = "sheep"
+        },
     }
 
     for y = 0, height - 1 do
@@ -167,12 +195,16 @@ local function draw_chile_landscape(width, height, pad_str)
             if ny < 0.25 then
                 pixel = lerp_rgb(sky_zenith, sky_mid, ny / 0.25)
             else
-                pixel = lerp_rgb(sky_mid, sky_horizon, clamp((ny - 0.25) / 0.25, 0.0, 1.0))
+                pixel = lerp_rgb(
+                    sky_mid, sky_horizon, clamp((ny - 0.25) / 0.25, 0.0, 1.0)
+                )
             end
 
             -- Subtle steppe clouds
             local cloud_dist = math.abs(y - height * 0.18)
-            local cloud_density = math.sin((x / width) * 8.0) * math.cos(ny * 12.0)
+            local cloud_density = math.sin(
+                (x / width) * 8.0
+            ) * math.cos(ny * 12.0)
             if cloud_dist < height * 0.08 and cloud_density > 0.3 then
                 pixel = lerp_rgb(pixel, { r = 250, g = 252, b = 255 }, 0.55)
             end
@@ -184,7 +216,8 @@ local function draw_chile_landscape(width, height, pad_str)
 
             if y >= ym and y < h1 then
                 local mt = (y - ym) / math.max(0.01, (h1 - ym))
-                local mountain_crest = { r = 95,  g = 120, b = 155 } -- Slate blue haze
+                -- Slate blue haze
+                local mountain_crest = { r = 95,  g = 120, b = 155 }
                 local mountain_base  = { r = 70,  g = 105, b = 125 }
                 pixel = lerp_rgb(mountain_crest, mountain_base, mt)
                 -- Crest sunlight rim
@@ -205,7 +238,9 @@ local function draw_chile_landscape(width, height, pad_str)
                 pixel = lerp_rgb(grass_near, grass_deep, t)
                 -- Wind-blown grass wave highlight (风吹草低)
                 local wave = math.sin(x * 0.22 + y * 0.15) * 0.1
-                pixel = lerp_rgb(pixel, { r = 140, g = 215, b = 65 }, wave + 0.1)
+                pixel = lerp_rgb(
+                    pixel, { r = 140, g = 215, b = 65 }, wave + 0.1
+                )
             end
 
             -- 5. Mongolian Yurt (穹庐)
@@ -216,7 +251,8 @@ local function draw_chile_landscape(width, height, pad_str)
                 -- White felt dome
                 pixel = { r = 245, g = 240, b = 230 }
                 -- Red decorative trim on yurt
-                if y == math.floor(yurt_cy) or math.abs(ydist - yurt_rad) < 0.8 then
+                if y == math.floor(yurt_cy)
+                    or math.abs(ydist - yurt_rad) < 0.8 then
                     pixel = { r = 210, g = 50, b = 50 }
                 end
             end
@@ -236,7 +272,8 @@ local function draw_chile_landscape(width, height, pad_str)
             buf[ay * width + ax]     = { r = 255, g = 255, b = 255 }
             buf[ay * width + ax + 1] = { r = 250, g = 250, b = 245 }
             if ay + 1 < height then
-                buf[(ay + 1) * width + ax] = { r = 40, g = 30, b = 25 } -- Dark legs
+                -- Dark legs
+                buf[(ay + 1) * width + ax] = { r = 40, g = 30, b = 25 }
             end
         elseif a.type == "cow" then
             -- Brown prairie cattle
@@ -259,7 +296,8 @@ local function draw_chile_landscape(width, height, pad_str)
             local top = buf[y * width + x]
             local bot_y = math.min(height - 1, y + 1)
             local bot = buf[bot_y * width + x]
-            table.insert(line, string.format("\27[48;2;%d;%d;%dm\27[38;2;%d;%d;%dm▄",
+            table.insert(
+                line, string.format("\27[48;2;%d;%d;%dm\27[38;2;%d;%d;%dm▄",
                 top.r, top.g, top.b,
                 bot.r, bot.g, bot.b
             ))
@@ -284,7 +322,8 @@ local function display_chilege(opt_w, opt_h)
     local pad_l = math.max(0, math.floor((term_w - card_w) / 2))
     local p_str = string.rep(" ", pad_l)
 
-    -- Sizing the landscape image to be a compact vignette centered above the card
+    -- Sizing the landscape image to be a compact vignette centered above the
+    -- card
     local landscape_w = opt_w or math.min(card_w - 6, 56)
     if landscape_w < 24 then landscape_w = 24 end
     if landscape_w > term_w then landscape_w = term_w end
@@ -292,15 +331,22 @@ local function display_chilege(opt_w, opt_h)
     local landscape_h = opt_h or 10 -- 10 pixels = 5 terminal rows
     if landscape_h % 2 ~= 0 then landscape_h = landscape_h + 1 end
 
-    local img_pad = string.rep(" ", math.max(0, math.floor((term_w - landscape_w) / 2)))
+    local img_pad = string.rep(
+        " ", math.max(0, math.floor((term_w - landscape_w) / 2))
+    )
 
     table.insert(out, "\n")
     table.insert(out, draw_chile_landscape(landscape_w, landscape_h, img_pad))
 
-    table.insert(out, p_str .. "\27[38;2;212;175;55m╭" .. string.rep("─", card_w - 2) .. "╮\27[0m\n")
+    table.insert(
+        out,
+        p_str .. "\27[38;2;212;175;55m╭" .. string.rep("─", card_w - 2)
+            .. "╮\27[0m\n"
+    )
 
     -- Helper function to calculate exact visual character cell width
-    -- (Chinese/CJK characters & full-width punctuation = 2 columns, ASCII = 1 column)
+    -- (Chinese/CJK characters & full-width punctuation = 2 columns, ASCII = 1
+    -- column)
     local function visual_width(str)
         local w = 0
         for c in str:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
@@ -330,8 +376,16 @@ local function display_chilege(opt_w, opt_h)
     local title = "【 北朝民歌 】《 敕 勒 歌 》"
     table.insert(out, make_card_row(title, "\27[1;38;2;255;225;120m"))
 
-    table.insert(out, p_str .. "\27[38;2;212;175;55m├" .. string.rep("─", card_w - 2) .. "┤\27[0m\n")
-    table.insert(out, p_str .. "\27[38;2;212;175;55m│\27[0m" .. string.rep(" ", card_w - 2) .. "\27[38;2;212;175;55m│\27[0m\n")
+    table.insert(
+        out,
+        p_str .. "\27[38;2;212;175;55m├" .. string.rep("─", card_w - 2)
+            .. "┤\27[0m\n"
+    )
+    table.insert(
+        out,
+        p_str .. "\27[38;2;212;175;55m│\27[0m" .. string.rep(" ", card_w - 2)
+            .. "\27[38;2;212;175;55m│\27[0m\n"
+    )
 
     local verses = {
         "敕 勒 川 ， 阴 山 下 。",
@@ -344,8 +398,16 @@ local function display_chilege(opt_w, opt_h)
         table.insert(out, make_card_row(v, "\27[1;38;2;255;255;245m"))
     end
 
-    table.insert(out, p_str .. "\27[38;2;212;175;55m│\27[0m" .. string.rep(" ", card_w - 2) .. "\27[38;2;212;175;55m│\27[0m\n")
-    table.insert(out, p_str .. "\27[38;2;212;175;55m├" .. string.rep("─", card_w - 2) .. "┤\27[0m\n")
+    table.insert(
+        out,
+        p_str .. "\27[38;2;212;175;55m│\27[0m" .. string.rep(" ", card_w - 2)
+            .. "\27[38;2;212;175;55m│\27[0m\n"
+    )
+    table.insert(
+        out,
+        p_str .. "\27[38;2;212;175;55m├" .. string.rep("─", card_w - 2)
+            .. "┤\27[0m\n"
+    )
 
     local eng_lines = {
         "\"By the Chile Plain, beneath the Yin Mountain range,",
@@ -358,7 +420,11 @@ local function display_chilege(opt_w, opt_h)
         table.insert(out, make_card_row(eng, "\27[38;2;180;195;210m"))
     end
 
-    table.insert(out, p_str .. "\27[38;2;212;175;55m╰" .. string.rep("─", card_w - 2) .. "╯\27[0m\n\n")
+    table.insert(
+        out,
+        p_str .. "\27[38;2;212;175;55m╰" .. string.rep("─", card_w - 2)
+            .. "╯\27[0m\n\n"
+    )
 
     io.write(table.concat(out))
     io.flush()

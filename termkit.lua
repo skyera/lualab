@@ -48,15 +48,18 @@ local LFLAG_ECHO = 0x8
 local TIOCGWINSZ = IS_BSD_LIKE and 0x40087468 or 0x5413
 local POLLIN = 1
 local RESTORE_SIGNALS = { 1, 2, 3, 15 } -- HUP, INT, QUIT, TERM
-local SIG_BLOCK, SIG_UNBLOCK, SIG_SETMASK = 0, 1, 2 -- Linux sigprocmask "how" values
+-- Linux sigprocmask "how" values
+local SIG_BLOCK, SIG_UNBLOCK, SIG_SETMASK = 0, 1, 2
 local SFD_NONBLOCK, SFD_CLOEXEC = 0x800, 0x80000
 local SIGSET_BYTES = 128 -- glibc sigset_t
-local SIGINFO_BYTES = 128 -- struct signalfd_siginfo; ssi_signo is its first uint32
+-- struct signalfd_siginfo; ssi_signo is its first uint32
+local SIGINFO_BYTES = 128
 
 local DEFAULT_COLS, DEFAULT_ROWS = 100, 30
 local READ_CHUNK_BYTES = 256
 
--- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux uses
+-- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+-- uses
 -- 32-bit and NCCS = 32. The wrong layout shifts every field offset and makes
 -- tcgetattr overrun the buffer, so the definition is rewritten per platform.
 local function platform_termios_cdef(def)
@@ -130,15 +133,18 @@ local RESUME_SEQUENCE = "\27[?25l\27[?7l"
 -- =============================================================================
 -- Escape sequences (CSI) that map to named keys.
 local KEY_SEQUENCES = {
-    ["\27[A"] = "UP", ["\27[B"] = "DOWN", ["\27[C"] = "RIGHT", ["\27[D"] = "LEFT",
+    ["\27[A"] = "UP", ["\27[B"] = "DOWN", ["\27[C"] = "RIGHT",
+    ["\27[D"] = "LEFT",
     ["\27[H"] = "HOME", ["\27[F"] = "END", ["\27[Z"] = "SHIFT_TAB",
-    ["\27[1~"] = "HOME", ["\27[4~"] = "END", ["\27[5~"] = "PAGE_UP", ["\27[6~"] = "PAGE_DOWN",
+    ["\27[1~"] = "HOME", ["\27[4~"] = "END", ["\27[5~"] = "PAGE_UP",
+    ["\27[6~"] = "PAGE_DOWN",
     ["\27[15~"] = "F5",
 }
 
 -- Single control bytes that map to named keys.
 local CONTROL_KEYS = {
-    [9] = "TAB", [10] = "ENTER", [13] = "ENTER", [32] = "SPACE", [8] = "BACKSPACE",
+    [9] = "TAB", [10] = "ENTER", [13] = "ENTER", [32] = "SPACE",
+    [8] = "BACKSPACE",
     [127] = "BACKSPACE",
 }
 
@@ -157,7 +163,9 @@ end
 --- Parse an SGR mouse report ("ESC [ < button ; x ; y M|m") at the start of `s`.
 --- Returns the event table and the remaining bytes, or nil when `s` is not one.
 local function parse_mouse(s)
-    local sequence, button, x, y, final = s:match("^(\27%[<(%d+);(%d+);(%d+)([Mm]))")
+    local sequence, button, x, y, final = s:match(
+        "^(\27%[<(%d+);(%d+);(%d+)([Mm]))"
+    )
     if not sequence then
         return nil
     end
@@ -171,7 +179,8 @@ local function parse_mouse(s)
     return event, s:sub(#sequence + 1)
 end
 
---- Split the first key token off a non-empty byte string. Returns token, remainder.
+--- Split the first key token off a non-empty byte string. Returns token,
+--- remainder.
 --- A lone or unrecognised escape sequence yields "ESC" and is consumed.
 function Termkit.next_token(s)
     local first = s:byte(1)
@@ -200,7 +209,8 @@ local raw_active = false
 local mouse_enabled = false
 local original_termios = ffi.new("struct tk_termios")
 local raw_termios = ffi.new("struct tk_termios")
-local signal_handler -- kept referenced so the FFI callback is not garbage collected
+-- kept referenced so the FFI callback is not garbage collected
+local signal_handler
 
 --- True while the terminal is in raw mode on the alternate screen.
 function Termkit.is_raw()
@@ -234,9 +244,9 @@ function Termkit.leave()
     raw_active = false
 end
 
---- Fallback: restore the terminal from an FFI-callback signal handler. Only safe when
---- the process is waiting in a C call, so it is used where signalfd is unavailable and
---- while suspended (blocked in a subprocess).
+--- Fallback: restore the terminal from an FFI-callback signal handler. Only
+--- safe when the process is waiting in a C call, so it is used where signalfd
+--- is unavailable and while suspended (blocked in a subprocess).
 local function install_signal_traps()
     if signal_handler then
         return
@@ -251,15 +261,19 @@ local function install_signal_traps()
 end
 
 -- Linux signalfd delivery: the restore signals are blocked and queued on a file
--- descriptor that read_key() polls, so all Lua code runs on the normal call stack.
+-- descriptor that read_key() polls, so all Lua code runs on the normal call
+-- stack.
 local signal_fd = -1
 local signal_set = ffi.new("unsigned char[?]", SIGSET_BYTES)
 local saved_signal_mask = ffi.new("unsigned char[?]", SIGSET_BYTES)
 local siginfo_buffer = ffi.new("uint8_t[?]", SIGINFO_BYTES)
-local signal_poll = ffi.new("struct tk_pollfd", { fd = -1, events = POLLIN, revents = 0 })
+local signal_poll = ffi.new(
+    "struct tk_pollfd", { fd = -1, events = POLLIN, revents = 0 }
+)
 
---- Block the restore signals and open a signalfd for them. Returns false (leaving the
---- signal mask untouched) when this platform or kernel does not support it.
+--- Block the restore signals and open a signalfd for them. Returns false
+--- (leaving the signal mask untouched) when this platform or kernel does not
+--- support it.
 local function open_signal_fd()
     if ffi.os ~= "Linux" then
         return false
@@ -280,7 +294,8 @@ local function open_signal_fd()
     return true
 end
 
---- Undo open_signal_fd(): restore the original signal mask and close the descriptor.
+--- Undo open_signal_fd(): restore the original signal mask and close the
+--- descriptor.
 close_signal_fd = function()
     if signal_fd < 0 then
         return
@@ -291,7 +306,8 @@ close_signal_fd = function()
     signal_poll.fd = -1
 end
 
---- If a restore signal is pending, restore the terminal and exit with 128 + signal.
+--- If a restore signal is pending, restore the terminal and exit with 128 +
+--- signal.
 local function exit_on_pending_signal()
     if signal_fd < 0 or ffi.C.poll(signal_poll, 1, 0) <= 0 then
         return
@@ -303,9 +319,9 @@ local function exit_on_pending_signal()
     end
 end
 
---- Enter raw mode on the alternate screen. `opts.mouse = true` also enables SGR mouse
---- reporting. Returns false (and changes nothing) when stdin/stdout is not a terminal
---- or the terminal attributes cannot be read or set.
+--- Enter raw mode on the alternate screen. `opts.mouse = true` also enables SGR
+--- mouse reporting. Returns false (and changes nothing) when stdin/stdout is
+--- not a terminal or the terminal attributes cannot be read or set.
 function Termkit.enter(opts)
     if raw_active then
         return true
@@ -332,16 +348,17 @@ function Termkit.enter(opts)
     return true
 end
 
---- Temporarily restore the normal terminal (canonical mode, echo, cursor, wrap) so an
---- inline subprocess can print and read; the alternate screen stays active.
+--- Temporarily restore the normal terminal (canonical mode, echo, cursor, wrap)
+--- so an inline subprocess can print and read; the alternate screen stays
+--- active.
 function Termkit.suspend()
     if not raw_active then
         return
     end
     ffi.C.tcsetattr(STDIN_FD, TCSANOW, original_termios)
     if signal_fd >= 0 then
-        -- A subprocess must not inherit blocked signals (Ctrl-C has to reach it); while
-        -- we wait for it in a C call the callback handler is safe.
+        -- A subprocess must not inherit blocked signals (Ctrl-C has to reach
+        -- it); while we wait for it in a C call the callback handler is safe.
         install_signal_traps()
         ffi.C.sigprocmask(SIG_UNBLOCK, signal_set, nil)
     end
@@ -364,10 +381,13 @@ function Termkit.resume()
     io.flush()
 end
 
---- Terminal size as cols, rows; falls back to 100x30 when it cannot be determined.
+--- Terminal size as cols, rows; falls back to 100x30 when it cannot be
+--- determined.
 function Termkit.size()
     local ws = ffi.new("struct tk_winsize")
-    if ffi.C.ioctl(STDOUT_FD, TIOCGWINSZ, ws) == 0 and ws.ws_col > 0 and ws.ws_row > 0 then
+    if ffi.C.ioctl(STDOUT_FD, TIOCGWINSZ, ws) == 0
+        and ws.ws_col > 0
+        and ws.ws_row > 0 then
         return tonumber(ws.ws_col), tonumber(ws.ws_row)
     end
     return DEFAULT_COLS, DEFAULT_ROWS
@@ -376,21 +396,27 @@ end
 -- =============================================================================
 -- 4. Key input
 -- =============================================================================
-local stdin_poll = ffi.new("struct tk_pollfd", { fd = STDIN_FD, events = POLLIN, revents = 0 })
+local stdin_poll = ffi.new(
+    "struct tk_pollfd", { fd = STDIN_FD, events = POLLIN, revents = 0 }
+)
 local read_buffer = ffi.new("char[?]", READ_CHUNK_BYTES)
 local wait_poll = ffi.new("struct tk_pollfd[2]")
 local pending_input = "" -- bytes read from stdin but not yet turned into tokens
 
 --- Read one key token, waiting up to `timeout_ms`. Bytes read in one chunk are
---- buffered and returned one token per call. Returns nil on timeout and "EOF" when
---- input has ended (piped stdin closed). Works on terminals and pipes alike.
+--- buffered and returned one token per call. Returns nil on timeout and "EOF"
+--- when input has ended (piped stdin closed). Works on terminals and pipes
+--- alike.
 function Termkit.read_key(timeout_ms)
     exit_on_pending_signal()
     if pending_input == "" then
         if signal_fd >= 0 then
-            -- Wait on stdin and the signalfd together so a signal wakes us immediately.
-            wait_poll[0].fd, wait_poll[0].events, wait_poll[0].revents = STDIN_FD, POLLIN, 0
-            wait_poll[1].fd, wait_poll[1].events, wait_poll[1].revents = signal_fd, POLLIN, 0
+            -- Wait on stdin and the signalfd together so a signal wakes us
+            -- immediately.
+            wait_poll[0].fd, wait_poll[0].events,
+                wait_poll[0].revents = STDIN_FD, POLLIN, 0
+            wait_poll[1].fd, wait_poll[1].events,
+                wait_poll[1].revents = signal_fd, POLLIN, 0
             ffi.C.poll(wait_poll, 2, timeout_ms or 50)
             exit_on_pending_signal()
             if wait_poll[0].revents == 0 then
@@ -399,7 +425,9 @@ function Termkit.read_key(timeout_ms)
         elseif ffi.C.poll(stdin_poll, 1, timeout_ms or 50) <= 0 then
             return nil
         end
-        local count = tonumber(ffi.C.read(STDIN_FD, read_buffer, READ_CHUNK_BYTES))
+        local count = tonumber(
+            ffi.C.read(STDIN_FD, read_buffer, READ_CHUNK_BYTES)
+        )
         if count <= 0 then
             return "EOF"
         end

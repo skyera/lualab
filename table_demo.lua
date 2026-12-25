@@ -49,7 +49,9 @@ local function seed_random()
         f:close()
         if bytes and #bytes == 4 then
             local b1, b2, b3, b4 = bytes:byte(1, 4)
-            local seed = (b1 + b2 * 256 + b3 * 65536 + b4 * 16777216) % 2147483647
+            local seed = (
+                b1 + b2 * 256 + b3 * 65536 + b4 * 16777216
+            ) % 2147483647
             math.randomseed(seed)
             for _ = 1, 5 do math.random() end
             return
@@ -569,16 +571,25 @@ local function render_table(options)
         return table.concat(parts)
     end
 
-    local top_border = make_border(BOX.top_left, BOX.top_tee, BOX.top_right, BOX.horiz)
-    local mid_border = make_border(BOX.left_tee, BOX.cross, BOX.right_tee, BOX.horiz)
-    local btm_border = make_border(BOX.bottom_left, BOX.bottom_tee, BOX.bottom_right, BOX.horiz)
+    local top_border = make_border(
+        BOX.top_left, BOX.top_tee, BOX.top_right, BOX.horiz
+    )
+    local mid_border = make_border(
+        BOX.left_tee, BOX.cross, BOX.right_tee, BOX.horiz
+    )
+    local btm_border = make_border(
+        BOX.bottom_left, BOX.bottom_tee, BOX.bottom_right, BOX.horiz
+    )
 
     local out = {}
 
     -- Title Banner (if provided)
     if title then
         local icon = C.icon or "✦"
-        table.insert(out, "\n  " .. C.bold .. C.title_fg .. icon .. " " .. title .. C.reset)
+        table.insert(
+            out,
+            "\n  " .. C.bold .. C.title_fg .. icon .. " " .. title .. C.reset
+        )
         if subtitle then
             table.insert(out, "  " .. C.dim .. "• " .. subtitle .. C.reset)
         end
@@ -591,9 +602,17 @@ local function render_table(options)
     -- Header row
     local hdr_parts = { "  ", C.border, BOX.vert }
     for i, col in ipairs(columns) do
-        local cell_text = pad_string(col.header, col_widths[i], col.align or "left")
-        local safe_hdr = cell_text:gsub("\27%[0?m", "%1" .. C.hdr_bg .. C.hdr_fg)
-        table.insert(hdr_parts, C.hdr_bg .. " " .. C.hdr_fg .. safe_hdr .. C.reset .. " " .. C.border .. BOX.vert)
+        local cell_text = pad_string(
+            col.header, col_widths[i], col.align or "left"
+        )
+        local safe_hdr = cell_text:gsub(
+            "\27%[0?m", "%1" .. C.hdr_bg .. C.hdr_fg
+        )
+        table.insert(
+            hdr_parts,
+            C.hdr_bg .. " " .. C.hdr_fg .. safe_hdr .. C.reset .. " "
+                .. C.border .. BOX.vert
+        )
     end
     table.insert(hdr_parts, C.reset .. "\n")
     table.insert(out, table.concat(hdr_parts))
@@ -608,10 +627,18 @@ local function render_table(options)
 
         for i, col in ipairs(columns) do
             local raw_val = row[i] or ""
-            local padded = pad_string(raw_val, col_widths[i], col.align or "left")
+            local padded = pad_string(
+                raw_val, col_widths[i], col.align or "left"
+            )
             -- Reapply background and text color after any embedded ANSI reset
-            local safe_content = padded:gsub("\27%[0?m", "%1" .. row_bg .. C.fg_text)
-            table.insert(row_parts, row_bg .. " " .. C.fg_text .. safe_content .. C.reset .. " " .. C.border .. BOX.vert)
+            local safe_content = padded:gsub(
+                "\27%[0?m", "%1" .. row_bg .. C.fg_text
+            )
+            table.insert(
+                row_parts,
+                row_bg .. " " .. C.fg_text .. safe_content .. C.reset .. " "
+                    .. C.border .. BOX.vert
+            )
         end
 
         table.insert(row_parts, C.reset .. "\n")
@@ -622,7 +649,10 @@ local function render_table(options)
     table.insert(out, "  " .. btm_border)
 
     -- Footer summary with active style telemetry
-    table.insert(out, string.format("  %s%d records listed | Terminal width: %d cols | Style: %s • Theme: %s%s\n\n",
+    table.insert(
+        out,
+        string.format(
+            "  %s%d records listed | Terminal width: %d cols | Style: %s • Theme: %s%s\n\n",
         C.dim, #rows, term_w, BOX.name, C.name, C.reset))
 
     io.write(table.concat(out))
@@ -751,14 +781,21 @@ local function print_list()
             b.top_left, b.horiz, b.top_tee, b.horiz, b.top_right,
             b.vert,
             b.bottom_left, b.horiz, b.bottom_tee, b.horiz, b.bottom_right)
-        print(string.format("  %-18s \27[38;2;148;163;184m%-28s\27[0m %s", key, "(" .. b.name .. ")", sample))
+        print(
+            string.format(
+                "  %-18s \27[38;2;148;163;184m%-28s\27[0m %s",
+                key, "(" .. b.name .. ")", sample
+            )
+        )
     end
 
     print("\n\27[1;38;2;129;140;248m✦ AVAILABLE COLOR THEMES (12):\27[0m")
     for _, key in ipairs(THEME_KEYS) do
         local t = THEMES[key]
-        local preview = string.format("%s%s %-20s\27[0m %s[border]\27[0m %s[header]\27[0m %s[accent]\27[0m",
-            t.title_fg, t.icon or "✦", t.name, t.border, t.hdr_bg .. t.hdr_fg, t.fg_accent)
+        local preview = string.format(
+            "%s%s %-20s\27[0m %s[border]\27[0m %s[header]\27[0m %s[accent]\27[0m",
+            t.title_fg, t.icon or "✦", t.name, t.border, t.hdr_bg .. t.hdr_fg,
+            t.fg_accent)
         print(string.format("  %-18s %s", key, preview))
     end
     print("")
@@ -780,7 +817,8 @@ local function run_showcase()
             {
                 theme.fg_dim .. "#" .. idx .. theme.reset,
                 theme.bold .. theme.fg_accent .. box.name .. theme.reset,
-                theme.title_fg .. (theme.icon or "✦") .. " " .. theme.name .. theme.reset,
+                theme.title_fg .. (theme.icon or "✦") .. " " .. theme.name
+                    .. theme.reset,
                 theme.badge_green .. " ACTIVE " .. theme.reset,
             },
         }
@@ -818,7 +856,8 @@ local function main(args)
         return
     end
 
-    -- Randomly select box style and theme, unless specifically overridden via CLI
+    -- Randomly select box style and theme, unless specifically overridden via
+    -- CLI
     local selected_box   = resolve_box_style(opts.box)
     local selected_theme = resolve_theme(opts.theme)
 

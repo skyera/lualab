@@ -36,7 +36,9 @@ end
 
 local function assert_eq(a, b, msg)
     if a ~= b then
-        error(string.format("%s: expected '%s', got '%s'", msg or "mismatch", tostring(b),
+        error(
+            string.format(
+                "%s: expected '%s', got '%s'", msg or "mismatch", tostring(b),
             tostring(a)), 2)
     end
 end
@@ -74,7 +76,8 @@ write_file("/etc/os-release", 'NAME="Test"\nPRETTY_NAME="Test Linux 1.0"\n')
 write_file("/proc/uptime", "93784.12 5000.00\n")
 
 write_file("/proc/cpuinfo", table.concat({
-    "processor\t: 0", "vendor_id\t: GenuineTest", "model name\t: Test CPU 3000 @ 3.0GHz",
+    "processor\t: 0", "vendor_id\t: GenuineTest",
+    "model name\t: Test CPU 3000 @ 3.0GHz",
     "cpu MHz\t\t: 2999.5", "physical id\t: 0", "core id\t\t: 0",
     "flags\t\t: fpu sse avx2 aes", "",
     "processor\t: 1", "physical id\t: 0", "core id\t\t: 0", "",
@@ -84,7 +87,9 @@ write_file("/proc/cpuinfo", table.concat({
 write_file("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_min_freq", "800000\n")
 write_file("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq", "4200000\n")
 write_file("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "1500000\n")
-write_file("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", "powersave\n")
+write_file(
+    "/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", "powersave\n"
+)
 write_file("/sys/devices/system/cpu/cpu0/cache/index0/level", "1\n")
 write_file("/sys/devices/system/cpu/cpu0/cache/index0/type", "Data\n")
 write_file("/sys/devices/system/cpu/cpu0/cache/index0/size", "32K\n")
@@ -119,11 +124,15 @@ write_file("/usr/share/hwdata/pci.ids",
 write_file("/sys/bus/pci/devices/0000:01:00.0/vendor", "0x1234\n")
 write_file("/sys/bus/pci/devices/0000:01:00.0/device", "0x0001\n")
 write_file("/sys/bus/pci/devices/0000:01:00.0/class", "0x030000\n")
-write_file("/sys/bus/pci/devices/0000:01:00.0/mem_info_vram_total", "8589934592\n")
+write_file(
+    "/sys/bus/pci/devices/0000:01:00.0/mem_info_vram_total", "8589934592\n"
+)
 write_file("/sys/bus/pci/devices/0000:02:00.0/vendor", "0x1234\n")
 write_file("/sys/bus/pci/devices/0000:02:00.0/device", "0x0002\n")
 write_file("/sys/bus/pci/devices/0000:02:00.0/class", "0x020000\n")
-symlink("/sys/bus/pci/drivers/testdrv", "/sys/bus/pci/devices/0000:01:00.0/driver")
+symlink(
+    "/sys/bus/pci/drivers/testdrv", "/sys/bus/pci/devices/0000:01:00.0/driver"
+)
 
 write_file("/sys/block/sda/size", "2097152\n")
 write_file("/sys/block/sda/device/model", "FAKE DISK 1TB\n")
@@ -194,13 +203,18 @@ write_file("/sys/class/drm/card0/device/current_link_width", "0\n")
 write_file("/sys/class/drm/card1/device/gpu_busy_percent", "42\n")
 write_file("/sys/class/drm/card1/device/mem_info_vram_used", "1073741824\n")
 write_file("/sys/class/drm/card1/device/mem_info_vram_total", "8589934592\n")
-write_file("/sys/class/drm/card1/device/pp_dpm_sclk", "0: 300Mhz\n1: 1800Mhz *\n2: 2400Mhz\n")
+write_file(
+    "/sys/class/drm/card1/device/pp_dpm_sclk",
+    "0: 300Mhz\n1: 1800Mhz *\n2: 2400Mhz\n"
+)
 write_file("/sys/class/drm/card1/device/current_link_speed", "16.0 GT/s PCIe\n")
 write_file("/sys/class/drm/card1/device/current_link_width", "8\n")
 write_file("/sys/class/drm/card1/device/max_link_speed", "16.0 GT/s PCIe\n")
 write_file("/sys/class/drm/card1/device/max_link_width", "16\n")
 write_file("/sys/class/drm/card1/device/hwmon/hwmon9/temp1_input", "67000\n")
-write_file("/sys/class/drm/card1/device/hwmon/hwmon9/power1_average", "85000000\n")
+write_file(
+    "/sys/class/drm/card1/device/hwmon/hwmon9/power1_average", "85000000\n"
+)
 write_file("/sys/class/drm/card1/device/hwmon/hwmon9/fan1_input", "1500\n")
 write_file("/sys/class/drm/card0-eDP-1/status", "connected\n")
 write_file("/sys/class/drm/card0-eDP-1/modes", "1920x1080\n1280x720\n")
@@ -254,7 +268,9 @@ describe("1. Collectors against a fixture tree", function()
         assert_eq(find_item(g, "Chassis"), "Notebook")
         assert_eq(find_item(g, "Distribution"), "Test Linux 1.0")
         assert_eq(find_item(g, "Uptime"), "1d 2h 3m")
-        assert_true(find_item(g, "Kernel"):find("Linux"), "kernel from uname FFI")
+        assert_true(
+            find_item(g, "Kernel"):find("Linux"), "kernel from uname FFI"
+        )
     end)
 
     it("cpu: model, threads, cores, frequency, cache, flags", function()
@@ -276,15 +292,21 @@ describe("1. Collectors against a fixture tree", function()
         assert_true(find_item(g, "Used"):find("50%%"), "used percent")
         local dimm = find_item(g, "DIMM A")
         assert_true(dimm ~= nil, "DIMM row present")
-        assert_true(dimm:find("8.0 GiB") and dimm:find("DDR4") and dimm:find("Acme")
+        assert_true(
+            dimm:find("8.0 GiB") and dimm:find("DDR4") and dimm:find("Acme")
             and dimm:find("PN%-123"), "DIMM details: " .. tostring(dimm))
     end)
 
-    it("gpu/pci: names from pci.ids, driver symlink, VRAM, GPU split", function()
+    it(
+        "gpu/pci: names from pci.ids, driver symlink, VRAM, GPU split",
+        function()
         local g = HW.collect_gpu_pci()
         assert_eq(g[1].title, "Graphics")
         local gpu = find_item({ g[1] }, "VGA")
-        assert_true(gpu and gpu:find("Test Vendor Inc Test GPU X") and gpu:find("driver: testdrv"),
+        assert_true(
+            gpu
+                and gpu:find("Test Vendor Inc Test GPU X")
+                and gpu:find("driver: testdrv"),
             tostring(gpu))
         assert_eq(find_item({ g[1] }, "VRAM"), "8.0 GiB")
         local nic = find_item({ g[#g] }, "Ethernet")
@@ -295,17 +317,32 @@ describe("1. Collectors against a fixture tree", function()
     it("storage: skips loop, classifies HDD/NVMe, statvfs mounts", function()
         local g = HW.collect_storage()
         local sda = find_item(g, "sda")
-        assert_true(sda and sda:find("1.0 GiB") and sda:find("HDD") and sda:find("FAKE DISK")
+        assert_true(
+            sda
+                and sda:find("1.0 GiB")
+                and sda:find("HDD")
+                and sda:find("FAKE DISK")
             and sda:find("mq%-deadline"), tostring(sda))
         assert_true(find_item(g, "loop0") == nil, "loop device skipped")
         assert_true(find_item(g, "nvme0n1"):find("NVMe SSD"), "nvme kind")
         local root = find_item(g, "/")
-        assert_true(root and root:find("ext4") and root:find("%%"), tostring(root))
+        assert_true(
+            root and root:find("ext4") and root:find("%%"), tostring(root)
+        )
         local gone = find_item(g, "/nonexistent_mnt")
-        assert_true(gone and gone:find("statvfs unavailable"), "failed statvfs is visible")
+        assert_true(
+            gone and gone:find("statvfs unavailable"),
+            "failed statvfs is visible"
+        )
         assert_true(find_item(g, "/run") == nil, "tmpfs skipped")
-        assert_true(root:find("%(%+2 more: /tmp, /var%)"), "extra mounts listed: " .. root)
-        assert_true(find_item(g, "/tmp") == nil, "duplicate device not shown as its own row")
+        assert_true(
+            root:find("%(%+2 more: /tmp, /var%)"),
+            "extra mounts listed: " .. root
+        )
+        assert_true(
+            find_item(g, "/tmp") == nil,
+            "duplicate device not shown as its own row"
+        )
     end)
 
     it("network: interface state, MAC, speed, MTU", function()
@@ -320,7 +357,11 @@ describe("1. Collectors against a fixture tree", function()
         assert_eq(find_item(g, "Package id 0"), "45.5 °C")
         assert_eq(find_item(g, "fan1"), "2400 RPM")
         local bat = find_item(g, "BAT0")
-        assert_true(bat and bat:find("Charging") and bat:find("80%%") and bat:find("health 80%%"),
+        assert_true(
+            bat
+                and bat:find("Charging")
+                and bat:find("80%%")
+                and bat:find("health 80%%"),
             tostring(bat))
         assert_true(find_item(g, "AC"):find("online"), "AC online")
     end)
@@ -335,7 +376,9 @@ describe("1. Collectors against a fixture tree", function()
 
     it("smbios parser rejects short or wrong-type data", function()
         assert_true(HW.parse_smbios_type17("") == nil, "empty")
-        assert_true(HW.parse_smbios_type17(string.char(4) .. string.rep("\0", 40)) == nil,
+        assert_true(
+            HW.parse_smbios_type17(string.char(4) .. string.rep("\0", 40))
+                == nil,
             "wrong type")
     end)
 end)
@@ -352,7 +395,9 @@ describe("1b. GPU details, displays, NVMe health", function()
         assert_eq(e.width_cm, 31)
         assert_eq(e.year, 2020)
         assert_true(HW.parse_edid("short") == nil, "short rejected")
-        assert_true(HW.parse_edid(string.rep("x", 128)) == nil, "bad header rejected")
+        assert_true(
+            HW.parse_edid(string.rep("x", 128)) == nil, "bad header rejected"
+        )
     end)
 
     it("displays: connected outputs only, with mode, name and size", function()
@@ -360,22 +405,32 @@ describe("1b. GPU details, displays, NVMe health", function()
         local v = find_item(g, "eDP-1")
         assert_true(v and v:find("1920x1080") and v:find("TestPanel %(ABC%)")
             and v:find("31x17 cm"), tostring(v))
-        assert_true(find_item(g, "HDMI-A-1") == nil, "disconnected output hidden")
+        assert_true(
+            find_item(g, "HDMI-A-1") == nil, "disconnected output hidden"
+        )
     end)
 
-    it("GPU details: Intel frequency, AMD busy/VRAM/clock/temp/power/fan/link", function()
+    it(
+        "GPU details: Intel frequency, AMD busy/VRAM/clock/temp/power/fan/link",
+        function()
         local g = HW.collect_gpu_details()
         local card0 = find_item({ g[1] }, "GT frequency")
-        assert_true(card0 and card0:find("actual 300 MHz") and card0:find("300%-1100"),
+        assert_true(
+            card0 and card0:find("actual 300 MHz") and card0:find("300%-1100"),
             tostring(card0))
-        assert_true(find_item({ g[1] }, "PCIe link") == nil, "Unknown link suppressed")
+        assert_true(
+            find_item({ g[1] }, "PCIe link") == nil, "Unknown link suppressed"
+        )
         assert_eq(find_item({ g[2] }, "Utilization"), "42 %")
         assert_eq(find_item({ g[2] }, "VRAM"), "1.0 GiB / 8.0 GiB")
         assert_eq(find_item({ g[2] }, "Core clock"), "1800 MHz")
         assert_eq(find_item({ g[2] }, "Temperature"), "67.0 °C")
         assert_eq(find_item({ g[2] }, "Power"), "85.0 W")
         assert_eq(find_item({ g[2] }, "Fan"), "1500 RPM")
-        assert_eq(find_item({ g[2] }, "PCIe link"), "16.0 GT/s PCIe x8 (max 16.0 GT/s PCIe x16)")
+        assert_eq(
+            find_item({ g[2] }, "PCIe link"),
+            "16.0 GT/s PCIe x8 (max 16.0 GT/s PCIe x16)"
+        )
     end)
 
     it("GPU tab places details and displays before the PCI list", function()
@@ -387,7 +442,10 @@ describe("1b. GPU details, displays, NVMe health", function()
             titles[#titles + 1] = grp.title
         end
         local joined = table.concat(titles, "|")
-        assert_true(joined:find("GPU Details %(card1%)") and joined:find("Displays"), joined)
+        assert_true(
+            joined:find("GPU Details %(card1%)") and joined:find("Displays"),
+            joined
+        )
     end)
 
     it("NVMe SMART parser decodes health fields", function()
@@ -418,25 +476,42 @@ describe("1b. GPU details, displays, NVMe health", function()
 
     it("NVMe SMART open failure is reported, not hidden", function()
         local smart, err = HW.read_nvme_smart("/dev/nvme_does_not_exist")
-        assert_true(smart == nil and err and err:find("cannot open /dev/nvme_does_not_exist"), err)
+        assert_true(
+            smart == nil
+                and err
+                and err:find("cannot open /dev/nvme_does_not_exist"),
+            err
+        )
     end)
 
-    it("NVMe controller: identity, link, temperature, SMART N/A, no serial leak", function()
+    it(
+        "NVMe controller: identity, link, temperature, SMART N/A, no serial leak",
+        function()
         local g = HW.collect_nvme()
         assert_eq(#g, 1)
         assert_eq(g[1].title, "NVMe Controller nvme9")
         assert_eq(find_item(g, "Model"), "FAKE NVME 2TB")
         assert_eq(find_item(g, "Firmware"), "FW1.2")
         assert_eq(find_item(g, "Temperature"), "41.0 °C")
-        assert_eq(find_item(g, "PCIe link"), "8.0 GT/s PCIe x4 (max 16.0 GT/s PCIe x4)")
+        assert_eq(
+            find_item(g, "PCIe link"),
+            "8.0 GT/s PCIe x4 (max 16.0 GT/s PCIe x4)"
+        )
         assert_true(find_item(g, "SMART"):find("^N/A"), "SMART N/A visible")
         local json = HW.to_json({ { id = "s", title = "S", groups = g } })
-        assert_true(not json:find("SECRET%-SERIAL"), "serial number is not collected")
+        assert_true(
+            not json:find("SECRET%-SERIAL"), "serial number is not collected"
+        )
     end)
 
-    it("storage tab includes NVMe controllers and GPU temp feeds history", function()
+    it(
+        "storage tab includes NVMe controllers and GPU temp feeds history",
+        function()
         local g = HW.collect_storage()
-        assert_true(g[2] and g[2].title:find("NVMe Controller"), "nvme group after disks")
+        assert_true(
+            g[2] and g[2].title:find("NVMe Controller"),
+            "nvme group after disks"
+        )
         local history = {}
         HW.record_history(history, { { groups = HW.collect_nvme() } })
         assert_eq(#history["nvme9/temp"], 1)
@@ -472,16 +547,25 @@ describe("2. Failure paths (missing / malformed data)", function()
         local groups = HW.safe_collect({ id = "boom", collect = function()
             error("kaput")
         end })
-        assert_true(find_item(groups, "Collector"):find("kaput"), "error text kept")
+        assert_true(
+            find_item(groups, "Collector"):find("kaput"), "error text kept"
+        )
     end)
 
     it("unreadable SMBIOS entries report root requirement", function()
         HW.root = ROOT
-        os.execute("chmod 000 " .. shell_quote(ROOT .. "/sys/firmware/dmi/entries/17-0/raw"))
+        os.execute(
+            "chmod 000 "
+                .. shell_quote(ROOT .. "/sys/firmware/dmi/entries/17-0/raw")
+        )
         local g = HW.collect_memory()
         local v = find_item(g, "DIMMs")
-        os.execute("chmod 644 " .. shell_quote(ROOT .. "/sys/firmware/dmi/entries/17-0/raw"))
-        if io.open("/proc/self/status") and tostring(os.getenv("USER")) ~= "root" then
+        os.execute(
+            "chmod 644 "
+                .. shell_quote(ROOT .. "/sys/firmware/dmi/entries/17-0/raw")
+        )
+        if io.open("/proc/self/status")
+            and tostring(os.getenv("USER")) ~= "root" then
             assert_true(v and v:find("needs root"), tostring(v))
         end
     end)
@@ -489,9 +573,13 @@ end)
 
 describe("3. Frame rendering across sizes and data", function()
     HW.root = ROOT
-    write_file("/proc/cpuinfo", "processor : 0\nmodel name : X\nflags : a b c\n")
+    write_file(
+        "/proc/cpuinfo", "processor : 0\nmodel name : X\nflags : a b c\n"
+    )
     local data = HW.collect_all()
-    local sizes = { { 24, 7 }, { 40, 10 }, { 80, 24 }, { 200, 60 }, { 30, 100 } }
+    local sizes = {
+        { 24, 7 }, { 40, 10 }, { 80, 24 }, { 200, 60 }, { 30, 100 }
+    }
 
     it("renders every tab at every size with row/width invariants", function()
         for _, sz in ipairs(sizes) do
@@ -510,7 +598,9 @@ describe("3. Frame rendering across sizes and data", function()
                 local frame = HW.render_frame(state, w, h)
                 assert_true(frame:find("\27[?2026h", 1, true), "sync start")
                 assert_true(frame:find("\27[?2026l", 1, true), "sync end")
-                assert_true(not frame:find("\27[2J", 1, true), "no full clear on render")
+                assert_true(
+                    not frame:find("\27[2J", 1, true), "no full clear on render"
+                )
             end
         end
     end)
@@ -533,15 +623,27 @@ describe("3. Frame rendering across sizes and data", function()
 
     it("long, wide and special strings are truncated safely", function()
         local long = {
-            { id = "x", title = "Long", groups = { { title = "T" .. string.rep("é", 300),
-                items = { { label = string.rep("L", 80), value = string.rep("ü中", 200) },
-                    { label = "fmt", value = "100% %s %d" .. string.rep("w", 400) } } } } },
+            {
+                id = "x",
+                title = "Long",
+                groups = { { title = "T" .. string.rep("é", 300),
+                items = {
+                    {
+                        label = string.rep("L", 80),
+                        value = string.rep("ü中", 200)
+                    },
+                    {
+                        label = "fmt",
+                        value = "100% %s %d" .. string.rep("w", 400)
+                    } } } } },
         }
         local state = HW.helpers.new_state(long)
         for _, sz in ipairs(sizes) do
             local rows = HW.frame_rows(state, sz[1], sz[2])
             for _, row in ipairs(rows) do
-                assert_true(HW.helpers.ulen(strip_ansi(row)) <= sz[1] - 1, "width")
+                assert_true(
+                    HW.helpers.ulen(strip_ansi(row)) <= sz[1] - 1, "width"
+                )
             end
         end
     end)
@@ -551,7 +653,10 @@ describe("3. Frame rendering across sizes and data", function()
             local i = 1
             while i <= #s do
                 local c = s:byte(i)
-                local len = c >= 240 and 4 or c >= 224 and 3 or c >= 192 and 2 or 1
+                local len = c >= 240 and 4
+                    or c >= 224 and 3
+                    or c >= 192 and 2
+                    or 1
                 if c >= 128 and c < 192 then
                     return false
                 end
@@ -568,17 +673,26 @@ describe("3. Frame rendering across sizes and data", function()
         for width = 4, 9 do
             local word = string.rep("中é日ü", 12)
             local pieces = HW.helpers.wrap(word, width)
-            assert_eq(table.concat(pieces), word, "no text lost at width " .. width)
+            assert_eq(
+                table.concat(pieces), word, "no text lost at width " .. width
+            )
             for _, piece in ipairs(pieces) do
-                assert_true(is_valid_utf8(piece), "invalid UTF-8 piece at width " .. width)
+                assert_true(
+                    is_valid_utf8(piece),
+                    "invalid UTF-8 piece at width " .. width
+                )
             end
         end
     end)
 
     it("empty data renders an empty-state row", function()
-        local state = HW.helpers.new_state({ { id = "e", title = "Empty", groups = {} } })
+        local state = HW.helpers.new_state(
+            { { id = "e", title = "Empty", groups = {} } }
+        )
         local rows = HW.frame_rows(state, 80, 24)
-        assert_true(strip_ansi(rows[3]):find("no matching"), "empty placeholder")
+        assert_true(
+            strip_ansi(rows[3]):find("no matching"), "empty placeholder"
+        )
     end)
 end)
 
@@ -629,14 +743,19 @@ describe("4. Keystroke simulation & state machine", function()
         assert_eq(s.filter, "nvme")
         feed(s, { "SPACE", "x", "BACKSPACE", "BACKSPACE" })
         assert_eq(s.filter, "nvme")
-        feed(s, { "BACKSPACE", "BACKSPACE", "BACKSPACE", "BACKSPACE", "BACKSPACE" })
+        feed(
+            s,
+            { "BACKSPACE", "BACKSPACE", "BACKSPACE", "BACKSPACE", "BACKSPACE" }
+        )
         assert_eq(s.filter, "", "backspace at index 0 is safe")
         feed(s, { "s", "d", "a", "ENTER" })
         assert_true(not s.filter_mode, "ENTER leaves filter mode")
         assert_eq(s.filter, "sda")
         local rows = HW.frame_rows(s, 80, 24)
         local text = strip_ansi(table.concat(rows, "\n"))
-        assert_true(text:find("sda") and not text:find("nvme0n1"), "filter applied")
+        assert_true(
+            text:find("sda") and not text:find("nvme0n1"), "filter applied"
+        )
         feed(s, { "ESC" })
         assert_eq(s.filter, "", "ESC clears filter")
     end)
@@ -663,7 +782,10 @@ describe("4. Keystroke simulation & state machine", function()
             tok, rest = HW.next_token(rest)
             seq[#seq + 1] = tok
         end
-        assert_eq(table.concat(seq, ","), "q,RIGHT,PAGE_DOWN,SPACE,ENTER,BACKSPACE,é,ESC,x")
+        assert_eq(
+            table.concat(seq, ","),
+            "q,RIGHT,PAGE_DOWN,SPACE,ENTER,BACKSPACE,é,ESC,x"
+        )
     end)
 
     it("q / r / e return actions", function()
@@ -683,7 +805,9 @@ describe("4. Keystroke simulation & state machine", function()
         assert_eq(s.scroll[4], before, "scroll preserved")
     end)
 
-    it("differential refresh rewrites only changed rows, no ghost text", function()
+    it(
+        "differential refresh rewrites only changed rows, no ghost text",
+        function()
         local s = HW.helpers.new_state(data)
         s.tab = 4
         local prev = HW.frame_rows(s, 80, 24)
@@ -701,7 +825,9 @@ describe("4. Keystroke simulation & state machine", function()
         end
         for i, row in ipairs(rows) do
             if i > 3 and i < 22 then
-                assert_eq(strip_ansi(row):gsub(" ", ""), "", "row " .. i .. " blank")
+                assert_eq(
+                    strip_ansi(row):gsub(" ", ""), "", "row " .. i .. " blank"
+                )
             end
         end
     end)
@@ -712,14 +838,24 @@ describe("4b. Sensor history sparklines", function()
         assert_eq(HW.sparkline({ 40 }, "°C"), "")
         assert_eq(HW.sparkline(nil, "°C"), "")
         local s = HW.sparkline({ 40, 50, 60 }, "°C")
-        assert_true(s:find("▁") and s:find("█") and s:find("min 40.0 max 60.0"), s)
-        assert_true(HW.sparkline({ 30, 30 }, "°C"):find("▄▄"), "flat series is mid-height")
-        assert_true(HW.sparkline({ 1000, 2000 }, "RPM"):find("min 1000 max 2000"), "RPM format")
+        assert_true(
+            s:find("▁") and s:find("█") and s:find("min 40.0 max 60.0"), s
+        )
+        assert_true(
+            HW.sparkline({ 30, 30 }, "°C"):find("▄▄"),
+            "flat series is mid-height"
+        )
+        assert_true(
+            HW.sparkline({ 1000, 2000 }, "RPM"):find("min 1000 max 2000"),
+            "RPM format"
+        )
     end)
 
     it("record_history caps length and rows gain a sparkline", function()
         HW.root = ROOT
-        local data = { { id = "sensors", title = "Sensors", groups = HW.collect_sensors() } }
+        local data = {
+            { id = "sensors", title = "Sensors", groups = HW.collect_sensors() }
+        }
         local history = {}
         for i = 1, 45 do
             HW.record_history(history, data)
@@ -731,13 +867,17 @@ describe("4b. Sensor history sparklines", function()
         local found = false
         for _, ln in ipairs(lines) do
             if ln.kind == "kv" and ln.label == "Package id 0" then
-                found = ln.value:find("45.5 °C") and ln.value:find("min 40.0 max 50.0")
+                found = ln.value:find("45.5 °C")
+                    and ln.value:find("min 40.0 max 50.0")
             end
         end
         assert_true(found, "sparkline appended to temperature row")
         local plain = HW.flatten(data[1].groups, 100, "")
         for _, ln in ipairs(plain) do
-            assert_true(not (ln.value or ""):find("min "), "no history means no sparkline")
+            assert_true(
+                not (ln.value or ""):find("min "),
+                "no history means no sparkline"
+            )
         end
     end)
 
@@ -748,7 +888,9 @@ describe("4b. Sensor history sparklines", function()
         state.tab = 7
         state.history["hwmon0/temp1_input"] = { 40, 50 }
         state.filter = "package"
-        local text = strip_ansi(table.concat(HW.frame_rows(state, 100, 24), "\n"))
+        local text = strip_ansi(
+            table.concat(HW.frame_rows(state, 100, 24), "\n")
+        )
         assert_true(text:find("min 40.0 max 50.0"), "sparkline in frame")
     end)
 
@@ -758,15 +900,21 @@ describe("4b. Sensor history sparklines", function()
         local before = #(state.history["hwmon0/temp1_input"] or {})
         write_file("/sys/class/hwmon/hwmon0/temp1_input", "60000\n")
         HW.refresh_live(state)
-        assert_eq(#state.history["hwmon0/temp1_input"], before + 1, "sample recorded")
+        assert_eq(
+            #state.history["hwmon0/temp1_input"], before + 1, "sample recorded"
+        )
         local g = state.data[7].groups
-        assert_eq(find_item(g, "Package id 0"), "60.0 °C", "value refreshed off-tab")
+        assert_eq(
+            find_item(g, "Package id 0"), "60.0 °C", "value refreshed off-tab"
+        )
     end)
 end)
 
 describe("5. JSON export and text report", function()
     HW.root = ROOT
-    write_file("/proc/cpuinfo", "processor : 0\nmodel name : Quote \"Test\" \\ CPU\n")
+    write_file(
+        "/proc/cpuinfo", "processor : 0\nmodel name : Quote \"Test\" \\ CPU\n"
+    )
     local data = HW.collect_all()
 
     it("JSON is well-formed enough to round trip through a verifier", function()
@@ -811,7 +959,9 @@ describe("5. JSON export and text report", function()
     it("text report lists all tabs", function()
         local text = HW.text_report(data, 100)
         for _, tab in ipairs(HW.TABS) do
-            assert_true(text:find("== " .. tab.title .. " ==", 1, true), tab.title)
+            assert_true(
+                text:find("== " .. tab.title .. " ==", 1, true), tab.title
+            )
         end
     end)
 end)
@@ -832,21 +982,26 @@ describe("6. CLI behaviour (subprocess)", function()
     local script = script_dir .. "/hwinfo_tui.lua"
 
     it("unknown option exits 2 with a stderr message", function()
-        local f = io.popen("luajit " .. script .. " --bogus 2>&1 >/dev/null; echo rc=$?")
+        local f = io.popen(
+            "luajit " .. script .. " --bogus 2>&1 >/dev/null; echo rc=$?"
+        )
         local out = f:read("*a")
         f:close()
         assert_true(out:find("unknown option") and out:find("rc=2"), out)
     end)
 
     it("invalid --tab exits 2", function()
-        local f = io.popen("luajit " .. script .. " --tab nope 2>&1 >/dev/null; echo rc=$?")
+        local f = io.popen(
+            "luajit " .. script .. " --tab nope 2>&1 >/dev/null; echo rc=$?"
+        )
         local out = f:read("*a")
         f:close()
         assert_true(out:find("invalid %-%-tab") and out:find("rc=2"), out)
     end)
 
     it("--json prints a snapshot using the fixture root", function()
-        local f = io.popen("HWINFO_ROOT=" .. shell_quote(ROOT) .. " luajit " .. script
+        local f = io.popen(
+            "HWINFO_ROOT=" .. shell_quote(ROOT) .. " luajit " .. script
             .. " --json")
         local out = f:read("*a")
         f:close()
@@ -854,7 +1009,9 @@ describe("6. CLI behaviour (subprocess)", function()
     end)
 
     it("headless pipeline: piped 'q' starts, renders and exits 0", function()
-        local f = io.popen("printf q | luajit " .. script .. " 2>/dev/null; echo rc=$?")
+        local f = io.popen(
+            "printf q | luajit " .. script .. " 2>/dev/null; echo rc=$?"
+        )
         local out = f:read("*a")
         f:close()
         assert_true(out:find("rc=0"), out:sub(-200))
@@ -864,20 +1021,30 @@ describe("6. CLI behaviour (subprocess)", function()
     it("headless keystrokes: tab switch, filter, export, quit", function()
         local dir = ROOT .. "/cwd"
         os.execute("mkdir -p " .. shell_quote(dir))
-        local f = io.popen("cd " .. shell_quote(dir) .. " && printf '2/ab\\x7fc\\recq' | luajit "
+        local f = io.popen(
+            "cd " .. shell_quote(dir)
+                .. " && printf '2/ab\\x7fc\\recq' | luajit "
             .. script .. " 2>/dev/null; echo rc=$?; ls " .. shell_quote(dir))
         local out = f:read("*a")
         f:close()
         assert_true(out:find("rc=0"), out:sub(-200))
-        assert_true(out:find("hwinfo_snapshot.json", 1, true), "export file created")
+        assert_true(
+            out:find("hwinfo_snapshot.json", 1, true), "export file created"
+        )
     end)
 
     it("no undeclared globals in bytecode", function()
         local f = io.popen("luajit -bl " .. script .. " 2>&1")
         local out = f:read("*a")
         f:close()
-        local allowed = { ipairs = 1, pairs = 1, pcall = 1, tostring = 1, tonumber = 1,
-            type = 1, string = 1, table = 1, math = 1, io = 1, os = 1, require = 1,
+        local allowed = {
+            ipairs = 1,
+            pairs = 1,
+            pcall = 1,
+            tostring = 1,
+            tonumber = 1,
+            type = 1, string = 1, table = 1, math = 1, io = 1, os = 1,
+            require = 1,
             arg = 1, error = 1, select = 1, assert = 1, package = 1 }
         for name in out:gmatch('GGET%s+%d+%s+%d+%s+;%s+"([^"]+)"') do
             assert_true(allowed[name], "undeclared global: " .. name)
@@ -885,7 +1052,9 @@ describe("6. CLI behaviour (subprocess)", function()
     end)
 end)
 
-os.execute("chmod -R u+rwx " .. shell_quote(ROOT) .. " && rm -rf " .. shell_quote(ROOT))
+os.execute(
+    "chmod -R u+rwx " .. shell_quote(ROOT) .. " && rm -rf " .. shell_quote(ROOT)
+)
 
 print(string.format("\n=== %d passed, %d failed ===", passed, failed))
 os.exit(failed == 0 and 0 or 1)

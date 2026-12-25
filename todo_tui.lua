@@ -53,11 +53,16 @@ if not json_ok then
                     local is_arr = (#val > 0)
                     local parts = {}
                     if is_arr then
-                        for _, v in ipairs(val) do table.insert(parts, ser(v)) end
+                        for _, v in ipairs(val) do
+                            table.insert(parts, ser(v))
+                        end
                         return "[" .. table.concat(parts, ",") .. "]"
                     else
                         for k, v in pairs(val) do
-                            table.insert(parts, string.format("%q:%s", tostring(k), ser(v)))
+                            table.insert(
+                                parts,
+                                string.format("%q:%s", tostring(k), ser(v))
+                            )
                         end
                         return "{" .. table.concat(parts, ",") .. "}"
                     end
@@ -112,7 +117,8 @@ if is_windows then
     local orig_in_mode = ffi.new("uint32_t[1]")
     local in_raw_mode  = false
 
-    -- Initialize Windows UTF-8 console output and ANSI Virtual Terminal Processing
+    -- Initialize Windows UTF-8 console output and ANSI Virtual Terminal
+    -- Processing
     pcall(function()
         local hOut = ffi.C.GetStdHandle(STD_OUTPUT_HANDLE)
         ffi.C.SetConsoleOutputCP(65001) -- UTF-8
@@ -120,7 +126,9 @@ if is_windows then
         if ffi.C.GetConsoleMode(hOut, out_mode) ~= 0 then
             local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
             local bit = require("bit")
-            ffi.C.SetConsoleMode(hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            ffi.C.SetConsoleMode(
+                hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            )
         end
     end)
 
@@ -151,7 +159,10 @@ if is_windows then
         local ENABLE_LINE_INPUT = 0x0002
         local ENABLE_ECHO_INPUT = 0x0004
         local bit = require("bit")
-        local new_mode = bit.band(orig_in_mode[0], bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT)))
+        local new_mode = bit.band(
+            orig_in_mode[0],
+            bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT))
+        )
         ffi.C.SetConsoleMode(hIn, new_mode)
         in_raw_mode = true
 
@@ -216,7 +227,8 @@ if is_windows then
         return nil
     end
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -267,7 +279,8 @@ ffi.cdef(posix_termios_cdef[[
 ]])
 
 
-    local TIOCGWINSZ   = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+    local TIOCGWINSZ   = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+        or 0x5413
     local STDIN_FILENO = 0
     local TCSANOW      = 0
     local ICANON       = 2
@@ -286,7 +299,9 @@ ffi.cdef(posix_termios_cdef[[
         if not is_stdin_tty() then return false end
         ffi.C.tcgetattr(STDIN_FILENO, orig_termios)
         ffi.C.tcgetattr(STDIN_FILENO, raw_termios)
-        raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO)))
+        raw_termios.c_lflag = bit.band(
+            raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO))
+        )
         ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios)
         in_raw_mode = true
 
@@ -308,13 +323,17 @@ ffi.cdef(posix_termios_cdef[[
 
     get_terminal_size = function()
         local ws = ffi.new("struct winsize")
-        if pcall(function() return ffi.C.ioctl(1, TIOCGWINSZ, ws) end) and ws.ws_col > 0 and ws.ws_row > 0 then
+        if pcall(function() return ffi.C.ioctl(1, TIOCGWINSZ, ws) end)
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
         return 100, 30
     end
 
-    local pfd = ffi.new("struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 })
+    local pfd = ffi.new(
+        "struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 }
+    )
     local key_buf = ffi.new("char[64]")
 
     read_key = function(timeout_ms)
@@ -333,8 +352,12 @@ ffi.cdef(posix_termios_cdef[[
                         if c2 == 68 then return "LEFT" end
                         if c2 == 72 then return "HOME" end
                         if c2 == 70 then return "END" end
-                        if c2 == 53 and n >= 4 and key_buf[3] == 126 then return "PAGE_UP" end
-                        if c2 == 54 and n >= 4 and key_buf[3] == 126 then return "PAGE_DOWN" end
+                        if c2 == 53 and n >= 4 and key_buf[3] == 126 then
+                            return "PAGE_UP"
+                        end
+                        if c2 == 54 and n >= 4 and key_buf[3] == 126 then
+                            return "PAGE_DOWN"
+                        end
                     end
                     return "ESC"
                 elseif c0 == 9 then
@@ -464,7 +487,8 @@ local function default_tasks()
         {
             id = 1,
             title = "Explore LuaJIT FFI direct C calling conventions",
-            notes = "Test pointer manipulation, struct caching, and benchmark vs standard Lua.",
+            notes =
+                "Test pointer manipulation, struct caching, and benchmark vs standard Lua.",
             done = true,
             priority = "high",
             category = "Dev",
@@ -475,7 +499,8 @@ local function default_tasks()
         {
             id = 2,
             title = "Implement Todo TUI with POSIX raw mode & ioctl",
-            notes = "Build responsive keyboard-driven TUI with modals, filtering, and JSON storage.",
+            notes =
+                "Build responsive keyboard-driven TUI with modals, filtering, and JSON storage.",
             done = true,
             priority = "high",
             category = "Dev",
@@ -496,7 +521,8 @@ local function default_tasks()
         {
             id = 4,
             title = "Prepare slides for team engineering demo",
-            notes = "Highlight performance comparisons between Lua tables and FFI cdata.",
+            notes =
+                "Highlight performance comparisons between Lua tables and FFI cdata.",
             done = false,
             priority = "med",
             category = "Work",
@@ -506,7 +532,8 @@ local function default_tasks()
         {
             id = 5,
             title = "Read chapter 4 of High Performance Computing",
-            notes = "Focus on cache hierarchy, branch prediction, and SIMD vectorization.",
+            notes =
+                "Focus on cache hierarchy, branch prediction, and SIMD vectorization.",
             done = false,
             priority = "low",
             category = "Study",
@@ -591,16 +618,34 @@ end
 
 local function draw_pane(out, x, y, w, h, title, is_focused)
     local bcol = is_focused and C.border_focus or C.border
-    local title_str = title and string.format(" %s%s%s ", C.pane_title, title, bcol) or ""
+    local title_str = title
+        and string.format(" %s%s%s ", C.pane_title, title, bcol)
+        or ""
     local t_len = title and (visual_len(title) + 2) or 0
     local top_fill = string.rep("─", math.max(0, w - 2 - t_len))
 
-    table.insert(out, string.format("\27[%d;%dH%s╭%s%s╮%s", y, x, bcol, title_str, top_fill, C.reset))
+    table.insert(
+        out,
+        string.format(
+            "\27[%d;%dH%s╭%s%s╮%s", y, x, bcol, title_str, top_fill, C.reset
+        )
+    )
     for i = 1, h - 2 do
-        table.insert(out, string.format("\27[%d;%dH%s│\27[%d;%dH│%s", y + i, x, bcol, y + i, x + w - 1, C.reset))
+        table.insert(
+            out,
+            string.format(
+                "\27[%d;%dH%s│\27[%d;%dH│%s",
+                y + i, x, bcol, y + i, x + w - 1, C.reset
+            )
+        )
     end
     local bot_fill = string.rep("─", math.max(0, w - 2))
-    table.insert(out, string.format("\27[%d;%dH%s╰%s╯%s", y + h - 1, x, bcol, bot_fill, C.reset))
+    table.insert(
+        out,
+        string.format(
+            "\27[%d;%dH%s╰%s╯%s", y + h - 1, x, bcol, bot_fill, C.reset
+        )
+    )
 end
 
 local function render_tag(tag)
@@ -646,12 +691,19 @@ local function run_tui(is_snapshot)
     local scroll_offset = 0
     local search_query = ""
     local active_pane = "tasks" -- "sidebar" or "tasks"
-    local status_msg = "Welcome to Todo-TUI! Press [?] for keybindings cheat sheet."
+    local status_msg =
+        "Welcome to Todo-TUI! Press [?] for keybindings cheat sheet."
     local status_color = C.msg_info
 
     -- Modal states: nil | "add" | "edit" | "delete" | "search" | "help"
     local modal = nil
-    local modal_input = { title = "", notes = "", priority = "high", category = "Dev", field = 1 }
+    local modal_input = {
+        title = "",
+        notes = "",
+        priority = "high",
+        category = "Dev",
+        field = 1
+    }
 
     -- Helper to get filtered task list
     local function get_visible_tasks()
@@ -665,7 +717,8 @@ local function run_tui(is_snapshot)
             elseif cur_view == "high" then match_view = (t.priority == "high")
             elseif cur_view == "dev" then match_view = (t.category == "Dev")
             elseif cur_view == "work" then match_view = (t.category == "Work")
-            elseif cur_view == "personal" then match_view = (t.category == "Personal")
+            elseif cur_view == "personal" then
+                match_view = (t.category == "Personal")
             elseif cur_view == "study" then match_view = (t.category == "Study")
             end
 
@@ -694,20 +747,32 @@ local function run_tui(is_snapshot)
         -- 1. Top Header Bar
         local total_cnt = #tasks
         local done_cnt = 0
-        for _, t in ipairs(tasks) do if t.done then done_cnt = done_cnt + 1 end end
-        local pct = (total_cnt > 0) and math.floor((done_cnt / total_cnt) * 100) or 0
+        for _, t in ipairs(tasks) do
+            if t.done then done_cnt = done_cnt + 1 end
+        end
+        local pct = (total_cnt > 0) and math.floor((done_cnt / total_cnt) * 100)
+            or 0
 
         -- Mini progress bar
         local bar_len = 16
         local filled = math.floor((pct / 100) * bar_len)
-        local bar_str = string.rep("█", filled) .. string.rep("░", bar_len - filled)
+        local bar_str = string.rep("█", filled)
+            .. string.rep("░", bar_len - filled)
 
-        local title_left = string.format(" 📋 %sTODO TUI%s  (LuaJIT FFI Engine) ", C.bold .. C.hdr_title, C.reset)
-        local stats_right = string.format(" [%s] %3d%%  (%d/%d done) ", bar_str, pct, done_cnt, total_cnt)
-        local head_fill = math.max(0, term_w - visual_len(title_left) - visual_len(stats_right))
+        local title_left = string.format(
+            " 📋 %sTODO TUI%s  (LuaJIT FFI Engine) ",
+            C.bold .. C.hdr_title, C.reset
+        )
+        local stats_right = string.format(
+            " [%s] %3d%%  (%d/%d done) ", bar_str, pct, done_cnt, total_cnt
+        )
+        local head_fill = math.max(
+            0, term_w - visual_len(title_left) - visual_len(stats_right)
+        )
 
         table.insert(out, string.format("\27[1;1H%s%s%s%s%s\27[0m",
-            C.hdr_bg, title_left, string.rep(" ", head_fill), stats_right, C.reset))
+            C.hdr_bg, title_left, string.rep(" ", head_fill), stats_right,
+            C.reset))
 
         -- 2. Layout Geometry
         local sidebar_w = math.max(22, math.min(28, math.floor(term_w * 0.25)))
@@ -719,7 +784,10 @@ local function run_tui(is_snapshot)
         local start_y = 2
 
         -- 3. Left Sidebar Pane (Views & Categories)
-        draw_pane(out, 1, start_y, sidebar_w, usable_h, "1. Views & Tags", active_pane == "sidebar")
+        draw_pane(
+            out, 1, start_y, sidebar_w, usable_h, "1. Views & Tags",
+            active_pane == "sidebar"
+        )
 
         for i, v in ipairs(VIEWS) do
             -- Count matching items for each view
@@ -728,18 +796,25 @@ local function run_tui(is_snapshot)
                 if v.id == "all" then count = count + 1
                 elseif v.id == "active" and (not t.done) then count = count + 1
                 elseif v.id == "done" and t.done then count = count + 1
-                elseif v.id == "high" and t.priority == "high" then count = count + 1
-                elseif v.id == "dev" and t.category == "Dev" then count = count + 1
-                elseif v.id == "work" and t.category == "Work" then count = count + 1
-                elseif v.id == "personal" and t.category == "Personal" then count = count + 1
-                elseif v.id == "study" and t.category == "Study" then count = count + 1
+                elseif v.id == "high" and t.priority == "high" then
+                    count = count + 1
+                elseif v.id == "dev" and t.category == "Dev" then
+                    count = count + 1
+                elseif v.id == "work" and t.category == "Work" then
+                    count = count + 1
+                elseif v.id == "personal" and t.category == "Personal" then
+                    count = count + 1
+                elseif v.id == "study" and t.category == "Study" then
+                    count = count + 1
                 end
             end
 
             local is_sel = (i == cur_view_idx)
             local row_str
             if is_sel then
-                row_str = string.format("%s▶ %s (%d)%s", C.sel_bg, v.label, count, C.reset)
+                row_str = string.format(
+                    "%s▶ %s (%d)%s", C.sel_bg, v.label, count, C.reset
+                )
             else
                 row_str = string.format("  %s (%d)", v.label, count)
             end
@@ -749,18 +824,39 @@ local function run_tui(is_snapshot)
         -- Keybinding shortcuts summary at bottom of sidebar
         local sc_y = start_y + #VIEWS + 2
         if sc_y < start_y + usable_h - 6 then
-            table.insert(out, draw_box_row(1, sc_y, sidebar_w, C.dim .. "── Shortcuts ──" .. C.reset))
-            table.insert(out, draw_box_row(1, sc_y + 1, sidebar_w, " [Space] Toggle Done"))
-            table.insert(out, draw_box_row(1, sc_y + 2, sidebar_w, " [a] Add  [e] Edit"))
-            table.insert(out, draw_box_row(1, sc_y + 3, sidebar_w, " [d] Del  [p] Prio"))
-            table.insert(out, draw_box_row(1, sc_y + 4, sidebar_w, " [t] Tag  [/] Search"))
-            table.insert(out, draw_box_row(1, sc_y + 5, sidebar_w, " [J/K] Reorder task"))
-            table.insert(out, draw_box_row(1, sc_y + 6, sidebar_w, " [?] Help [q] Quit"))
+            table.insert(
+                out,
+                draw_box_row(
+                    1, sc_y, sidebar_w, C.dim .. "── Shortcuts ──" .. C.reset
+                )
+            )
+            table.insert(
+                out,
+                draw_box_row(1, sc_y + 1, sidebar_w, " [Space] Toggle Done")
+            )
+            table.insert(
+                out, draw_box_row(1, sc_y + 2, sidebar_w, " [a] Add  [e] Edit")
+            )
+            table.insert(
+                out, draw_box_row(1, sc_y + 3, sidebar_w, " [d] Del  [p] Prio")
+            )
+            table.insert(
+                out,
+                draw_box_row(1, sc_y + 4, sidebar_w, " [t] Tag  [/] Search")
+            )
+            table.insert(
+                out, draw_box_row(1, sc_y + 5, sidebar_w, " [J/K] Reorder task")
+            )
+            table.insert(
+                out, draw_box_row(1, sc_y + 6, sidebar_w, " [?] Help [q] Quit")
+            )
         end
 
         -- 4. Right Top Pane: Task List Table
         local visible_tasks = get_visible_tasks()
-        if sel_idx > #visible_tasks then sel_idx = math.max(1, #visible_tasks) end
+        if sel_idx > #visible_tasks then
+            sel_idx = math.max(1, #visible_tasks)
+        end
 
         -- Viewport scrolling adjustment
         local max_visible_rows = list_h - 3
@@ -772,23 +868,41 @@ local function run_tui(is_snapshot)
 
         local filter_label = VIEWS[cur_view_idx].label
         if search_query ~= "" then
-            filter_label = filter_label .. string.format(" [Filter: %q]", search_query)
+            filter_label = filter_label
+                .. string.format(" [Filter: %q]", search_query)
         end
-        local list_title = string.format("2. Task List: %s (%d items)", filter_label, #visible_tasks)
-        draw_pane(out, sidebar_w + 1, start_y, main_w, list_h, list_title, active_pane == "tasks")
+        local list_title = string.format(
+            "2. Task List: %s (%d items)", filter_label, #visible_tasks
+        )
+        draw_pane(
+            out, sidebar_w + 1, start_y, main_w, list_h, list_title,
+            active_pane == "tasks"
+        )
 
         -- Column Header Row
         local th_str = string.format("  %s %-6s %-10s %-8s %-32s %-10s%s",
             C.dim, "Status", "Priority", "Tag", "Description", "Due", C.reset)
-        table.insert(out, draw_box_row(sidebar_w + 1, start_y + 1, main_w, th_str))
-        table.insert(out, draw_box_row(sidebar_w + 1, start_y + 2, main_w, C.border .. string.rep("─", main_w - 2) .. C.reset))
+        table.insert(
+            out, draw_box_row(sidebar_w + 1, start_y + 1, main_w, th_str)
+        )
+        table.insert(
+            out,
+            draw_box_row(
+                sidebar_w + 1, start_y + 2, main_w,
+                C.border .. string.rep("─", main_w - 2) .. C.reset
+            )
+        )
 
         -- Task Rows
         if #visible_tasks == 0 then
             table.insert(out, draw_box_row(sidebar_w + 1, start_y + 3, main_w,
-                C.dim .. "   (No tasks found in this view. Press [a] to add a new task)" .. C.reset))
+                C.dim
+                    .. "   (No tasks found in this view. Press [a] to add a new task)"
+                    .. C.reset))
             for r = 4, max_visible_rows + 2 do
-                table.insert(out, draw_box_row(sidebar_w + 1, start_y + r, main_w, ""))
+                table.insert(
+                    out, draw_box_row(sidebar_w + 1, start_y + r, main_w, "")
+                )
             end
         else
             for r = 1, max_visible_rows do
@@ -796,7 +910,8 @@ local function run_tui(is_snapshot)
                 local t = visible_tasks[item_idx]
                 local row_y = start_y + 2 + r
                 if t then
-                    local is_sel = (item_idx == sel_idx) and (active_pane == "tasks")
+                    local is_sel = (item_idx == sel_idx)
+                        and (active_pane == "tasks")
                     local status_sym = t.done and C.done_chk or C.pending_chk
                     local prio_sym = render_priority(t.priority)
                     local tag_sym = render_tag(t.category)
@@ -804,69 +919,115 @@ local function run_tui(is_snapshot)
 
                     local title_display = t.title
                     if t.done then
-                        title_display = C.dim .. C.strike .. title_display .. C.reset
+                        title_display = C.dim .. C.strike .. title_display
+                            .. C.reset
                     end
 
                     local line_content
                     if is_sel then
-                        line_content = string.format("%s▶ %s %s %s %-32s %-10s%s",
-                            C.sel_bg, status_sym, prio_sym, tag_sym, title_display, due_str, C.reset)
+                        line_content = string.format(
+                            "%s▶ %s %s %s %-32s %-10s%s",
+                            C.sel_bg, status_sym, prio_sym, tag_sym,
+                            title_display, due_str, C.reset)
                     else
                         line_content = string.format("  %s %s %s %-32s %-10s",
-                            status_sym, prio_sym, tag_sym, title_display, due_str)
+                            status_sym, prio_sym, tag_sym, title_display,
+                            due_str)
                     end
-                    table.insert(out, draw_box_row(sidebar_w + 1, row_y, main_w, line_content))
+                    table.insert(
+                        out,
+                        draw_box_row(sidebar_w + 1, row_y, main_w, line_content)
+                    )
                 else
-                    table.insert(out, draw_box_row(sidebar_w + 1, row_y, main_w, ""))
+                    table.insert(
+                        out, draw_box_row(sidebar_w + 1, row_y, main_w, "")
+                    )
                 end
             end
         end
 
         -- 5. Right Bottom Pane: Selected Task Inspector / Details
         local detail_y = start_y + list_h
-        draw_pane(out, sidebar_w + 1, detail_y, main_w, detail_h, "3. Task Inspector", false)
+        draw_pane(
+            out, sidebar_w + 1, detail_y, main_w, detail_h, "3. Task Inspector",
+            false
+        )
 
         local cur_task = visible_tasks[sel_idx]
         if cur_task then
-            local status_text = cur_task.done and (C.bold .. C.msg_success .. "Completed ✔" .. C.reset)
-                                              or (C.bold .. C.msg_warn .. "Pending Incomplete [ ]" .. C.reset)
+            local status_text = cur_task.done
+                and (C.bold .. C.msg_success .. "Completed ✔" .. C.reset)
+                                              or (
+                                                  C.bold .. C.msg_warn
+                                                      .. "Pending Incomplete [ ]"
+                                                      .. C.reset
+                                              )
             local prio_text = render_priority(cur_task.priority)
             local tag_text  = render_tag(cur_task.category)
 
             table.insert(out, draw_box_row(sidebar_w + 1, detail_y + 1, main_w,
-                string.format("  %sTitle:%s %s%s%s", C.bold, C.reset, C.bold, cur_task.title, C.reset)))
+                string.format(
+                    "  %sTitle:%s %s%s%s", C.bold, C.reset, C.bold,
+                    cur_task.title, C.reset
+                )))
             table.insert(out, draw_box_row(sidebar_w + 1, detail_y + 2, main_w,
-                string.format("  %sStatus:%s %s  │  %sPriority:%s %s  │  %sTag:%s %s  │  %sDue:%s %s",
+                string.format(
+                    "  %sStatus:%s %s  │  %sPriority:%s %s  │  %sTag:%s %s  │  %sDue:%s %s",
                     C.dim, C.reset, status_text,
                     C.dim, C.reset, prio_text,
                     C.dim, C.reset, tag_text,
                     C.dim, C.reset, cur_task.due or "None")))
 
             local notes = cur_task.notes or ""
-            if notes == "" then notes = "(No extended notes. Press [e] to edit/add notes)" end
+            if notes == "" then
+                notes = "(No extended notes. Press [e] to edit/add notes)"
+            end
             table.insert(out, draw_box_row(sidebar_w + 1, detail_y + 3, main_w,
                 string.format("  %sNotes:%s %s", C.dim, C.reset, notes)))
 
-            local meta_str = string.format("  %sCreated:%s %s", C.dim, C.reset, cur_task.created_at or "N/A")
+            local meta_str = string.format(
+                "  %sCreated:%s %s", C.dim, C.reset,
+                cur_task.created_at or "N/A"
+            )
             if cur_task.completed_at then
-                meta_str = meta_str .. string.format("  │  %sCompleted:%s %s", C.dim, C.reset, cur_task.completed_at)
+                meta_str = meta_str
+                    .. string.format(
+                        "  │  %sCompleted:%s %s", C.dim, C.reset,
+                        cur_task.completed_at
+                    )
             end
-            table.insert(out, draw_box_row(sidebar_w + 1, detail_y + 4, main_w, meta_str))
+            table.insert(
+                out, draw_box_row(sidebar_w + 1, detail_y + 4, main_w, meta_str)
+            )
         else
-            table.insert(out, draw_box_row(sidebar_w + 1, detail_y + 1, main_w, C.dim .. "  (No task selected)" .. C.reset))
+            table.insert(
+                out,
+                draw_box_row(
+                    sidebar_w + 1, detail_y + 1, main_w,
+                    C.dim .. "  (No task selected)" .. C.reset
+                )
+            )
             for dr = 2, detail_h - 2 do
-                table.insert(out, draw_box_row(sidebar_w + 1, detail_y + dr, main_w, ""))
+                table.insert(
+                    out, draw_box_row(sidebar_w + 1, detail_y + dr, main_w, "")
+                )
             end
         end
 
         -- 6. Bottom Status & Message Bar
         local footer_y = term_h
-        local msg_part = string.format(" %s%s%s", status_color, status_msg, C.reset)
-        local key_hints = " [Space] Toggle  [a] Add  [e] Edit  [d] Delete  [p] Prio  [t] Tag  [?] Help  [q] Quit "
-        local f_fill = math.max(0, term_w - visual_len(msg_part) - visual_len(key_hints))
+        local msg_part = string.format(
+            " %s%s%s", status_color, status_msg, C.reset
+        )
+        local key_hints =
+            " [Space] Toggle  [a] Add  [e] Edit  [d] Delete  [p] Prio  [t] Tag  [?] Help  [q] Quit "
+        local f_fill = math.max(
+            0, term_w - visual_len(msg_part) - visual_len(key_hints)
+        )
 
         table.insert(out, string.format("\27[%d;1H%s%s%s\27[0m",
-            footer_y, msg_part, string.rep(" ", f_fill), C.dim .. key_hints .. C.reset))
+            footer_y, msg_part, string.rep(" ", f_fill),
+            C.dim .. key_hints .. C.reset))
 
         -- 7. Modal Dialog Overlay (Add, Edit, Delete, Search, Help)
         if modal then
@@ -877,23 +1038,39 @@ local function run_tui(is_snapshot)
 
             -- Dim background outline / frame
             table.insert(out, string.format("\27[%d;%dH%s%s╭%s╮%s",
-                my, mx, C.modal_bg, C.modal_border, string.rep("─", mw - 2), C.reset))
+                my, mx, C.modal_bg, C.modal_border, string.rep("─", mw - 2),
+                C.reset))
             for row = 1, mh - 2 do
                 table.insert(out, string.format("\27[%d;%dH%s%s│%s│%s",
-                    my + row, mx, C.modal_bg, C.modal_border, string.rep(" ", mw - 2), C.reset))
+                    my + row, mx, C.modal_bg, C.modal_border,
+                    string.rep(" ", mw - 2), C.reset))
             end
             table.insert(out, string.format("\27[%d;%dH%s%s╰%s╯%s",
-                my + mh - 1, mx, C.modal_bg, C.modal_border, string.rep("─", mw - 2), C.reset))
+                my + mh - 1, mx, C.modal_bg, C.modal_border,
+                string.rep("─", mw - 2), C.reset))
 
             local function modal_row(ry, str)
                 local clr = truncate(str, mw - 4)
-                local pad = string.rep(" ", math.max(0, mw - 4 - visual_len(clr)))
-                table.insert(out, string.format("\27[%d;%dH%s %s%s %s", my + ry, mx + 1, C.modal_bg, clr, pad, C.reset))
+                local pad = string.rep(
+                    " ", math.max(0, mw - 4 - visual_len(clr))
+                )
+                table.insert(
+                    out,
+                    string.format(
+                        "\27[%d;%dH%s %s%s %s", my + ry, mx + 1, C.modal_bg,
+                        clr, pad, C.reset
+                    )
+                )
             end
 
             if modal == "add" or modal == "edit" then
-                local m_title = (modal == "add") and " ✨ Add New Task " or " ✏️ Edit Task "
-                modal_row(0, C.modal_title .. pad_string(m_title, mw - 4, "center") .. C.reset)
+                local m_title = (modal == "add") and " ✨ Add New Task "
+                    or " ✏️ Edit Task "
+                modal_row(
+                    0,
+                    C.modal_title .. pad_string(m_title, mw - 4, "center")
+                        .. C.reset
+                )
                 modal_row(1, "")
 
                 local f1_cur = (modal_input.field == 1) and "▶ " or "  "
@@ -901,47 +1078,155 @@ local function run_tui(is_snapshot)
                 local f3_cur = (modal_input.field == 3) and "▶ " or "  "
                 local f4_cur = (modal_input.field == 4) and "▶ " or "  "
 
-                modal_row(2, string.format("%s%sTitle:%s %s%s", f1_cur, C.bold, C.reset, modal_input.title, (modal_input.field == 1 and " ▎" or "")))
-                modal_row(3, string.format("%s%sNotes:%s %s%s", f2_cur, C.bold, C.reset, modal_input.notes, (modal_input.field == 2 and " ▎" or "")))
-                modal_row(4, string.format("%s%sPriority:%s %s  %s", f3_cur, C.bold, C.reset, render_priority(modal_input.priority), C.dim .. "(Press 1:High, 2:Med, 3:Low)" .. C.reset))
-                modal_row(5, string.format("%s%sTag:%s %s  %s", f4_cur, C.bold, C.reset, render_tag(modal_input.category), C.dim .. "(Press 1:Dev, 2:Work, 3:Personal, 4:Study)" .. C.reset))
+                modal_row(
+                    2,
+                    string.format(
+                        "%s%sTitle:%s %s%s", f1_cur, C.bold, C.reset,
+                        modal_input.title,
+                        (modal_input.field == 1 and " ▎" or "")
+                    )
+                )
+                modal_row(
+                    3,
+                    string.format(
+                        "%s%sNotes:%s %s%s", f2_cur, C.bold, C.reset,
+                        modal_input.notes,
+                        (modal_input.field == 2 and " ▎" or "")
+                    )
+                )
+                modal_row(
+                    4,
+                    string.format(
+                        "%s%sPriority:%s %s  %s", f3_cur, C.bold, C.reset,
+                        render_priority(modal_input.priority),
+                        C.dim .. "(Press 1:High, 2:Med, 3:Low)" .. C.reset
+                    )
+                )
+                modal_row(
+                    5,
+                    string.format(
+                        "%s%sTag:%s %s  %s", f4_cur, C.bold, C.reset,
+                        render_tag(modal_input.category),
+                        C.dim .. "(Press 1:Dev, 2:Work, 3:Personal, 4:Study)"
+                            .. C.reset
+                    )
+                )
                 modal_row(6, "")
-                modal_row(7, C.dim .. " [Tab] Next field  [Enter] Save Task  [Esc] Cancel" .. C.reset)
+                modal_row(
+                    7,
+                    C.dim
+                        .. " [Tab] Next field  [Enter] Save Task  [Esc] Cancel"
+                        .. C.reset
+                )
 
             elseif modal == "delete" then
                 local m_title = " ⚠️ Delete Task Confirmation "
-                modal_row(0, C.modal_title .. pad_string(m_title, mw - 4, "center") .. C.reset)
-                modal_row(2, pad_string("Are you sure you want to permanently delete this task?", mw - 4, "center"))
+                modal_row(
+                    0,
+                    C.modal_title .. pad_string(m_title, mw - 4, "center")
+                        .. C.reset
+                )
+                modal_row(
+                    2,
+                    pad_string(
+                        "Are you sure you want to permanently delete this task?",
+                        mw - 4, "center"
+                    )
+                )
                 if cur_task then
-                    modal_row(4, pad_string(C.bold .. "\"" .. cur_task.title .. "\"" .. C.reset, mw - 4, "center"))
+                    modal_row(
+                        4,
+                        pad_string(
+                            C.bold .. "\"" .. cur_task.title .. "\"" .. C.reset,
+                            mw - 4, "center"
+                        )
+                    )
                 end
-                modal_row(6, pad_string(C.prio_high .. " [y] Confirm Delete " .. C.reset .. "   " .. C.dim .. "[n/Esc] Cancel" .. C.reset, mw - 4, "center"))
+                modal_row(
+                    6,
+                    pad_string(
+                        C.prio_high .. " [y] Confirm Delete " .. C.reset
+                            .. "   " .. C.dim .. "[n/Esc] Cancel" .. C.reset,
+                        mw - 4, "center"
+                    )
+                )
 
             elseif modal == "search" then
                 local m_title = " 🔍 Live Search & Filter "
-                modal_row(0, C.modal_title .. pad_string(m_title, mw - 4, "center") .. C.reset)
-                modal_row(2, " Type search term (case-insensitive title/notes/tag):")
-                modal_row(4, " ▶ " .. C.bold .. C.msg_info .. search_query .. " ▎" .. C.reset)
-                modal_row(6, C.dim .. " [Enter] Apply Filter   [Backspace] Clear   [Esc] Reset Filter" .. C.reset)
+                modal_row(
+                    0,
+                    C.modal_title .. pad_string(m_title, mw - 4, "center")
+                        .. C.reset
+                )
+                modal_row(
+                    2, " Type search term (case-insensitive title/notes/tag):"
+                )
+                modal_row(
+                    4,
+                    " ▶ " .. C.bold .. C.msg_info .. search_query .. " ▎"
+                        .. C.reset
+                )
+                modal_row(
+                    6,
+                    C.dim
+                        .. " [Enter] Apply Filter   [Backspace] Clear   [Esc] Reset Filter"
+                        .. C.reset
+                )
 
             elseif modal == "help" then
                 local m_title = " ⌨️ TODO TUI Keybindings Cheat Sheet "
-                modal_row(0, C.modal_title .. pad_string(m_title, mw - 4, "center") .. C.reset)
+                modal_row(
+                    0,
+                    C.modal_title .. pad_string(m_title, mw - 4, "center")
+                        .. C.reset
+                )
                 modal_row(2, " Navigation:")
                 modal_row(3, "   ↑ / ↓ or k / j     : Navigate tasks in list")
-                modal_row(4, "   Tab                : Switch active pane (Views <-> Tasks)")
-                modal_row(5, "   1 .. 8             : Quick-jump to view/tag in sidebar")
+                modal_row(
+                    4,
+                    "   Tab                : Switch active pane (Views <-> Tasks)"
+                )
+                modal_row(
+                    5,
+                    "   1 .. 8             : Quick-jump to view/tag in sidebar"
+                )
                 modal_row(6, " Task Actions:")
-                modal_row(7, "   Space / Enter      : Toggle completed / active status [✔]")
-                modal_row(8, "   a                  : Add new task (opens popup modal)")
-                modal_row(9, "   e                  : Edit current task title & notes")
-                modal_row(10, "   d / x              : Delete current task with confirmation")
-                modal_row(11, "   p                  : Quick-cycle priority (High -> Med -> Low)")
-                modal_row(12, "   t                  : Quick-cycle category tag (Dev, Work, ...)")
-                modal_row(13, "   J / K              : Move current task down / up (reorder)")
+                modal_row(
+                    7,
+                    "   Space / Enter      : Toggle completed / active status [✔]"
+                )
+                modal_row(
+                    8,
+                    "   a                  : Add new task (opens popup modal)"
+                )
+                modal_row(
+                    9, "   e                  : Edit current task title & notes"
+                )
+                modal_row(
+                    10,
+                    "   d / x              : Delete current task with confirmation"
+                )
+                modal_row(
+                    11,
+                    "   p                  : Quick-cycle priority (High -> Med -> Low)"
+                )
+                modal_row(
+                    12,
+                    "   t                  : Quick-cycle category tag (Dev, Work, ...)"
+                )
+                modal_row(
+                    13,
+                    "   J / K              : Move current task down / up (reorder)"
+                )
                 modal_row(14, "   /                  : Live search filter")
-                modal_row(15, "   c                  : Clean / purge completed tasks")
-                modal_row(16, C.dim .. " Press [Esc] or [?] to close this help dialog" .. C.reset)
+                modal_row(
+                    15, "   c                  : Clean / purge completed tasks"
+                )
+                modal_row(
+                    16,
+                    C.dim .. " Press [Esc] or [?] to close this help dialog"
+                        .. C.reset
+                )
             end
         end
 
@@ -965,7 +1250,11 @@ local function run_tui(is_snapshot)
                     status_msg = "Modal cancelled."
                     status_color = C.msg_warn
                 elseif modal == "help" then
-                    if k == "ESC" or k == "?" or k == "q" or k == "ENTER" or k == "SPACE" then
+                    if k == "ESC"
+                        or k == "?"
+                        or k == "q"
+                        or k == "ENTER"
+                        or k == "SPACE" then
                         modal = nil
                     end
                 elseif modal == "delete" then
@@ -980,7 +1269,9 @@ local function run_tui(is_snapshot)
                                 end
                             end
                             save_tasks(tasks)
-                            status_msg = string.format("Deleted task: %q", target.title)
+                            status_msg = string.format(
+                                "Deleted task: %q", target.title
+                            )
                             status_color = C.msg_warn
                             if sel_idx > 1 then sel_idx = sel_idx - 1 end
                         end
@@ -992,7 +1283,9 @@ local function run_tui(is_snapshot)
                 elseif modal == "search" then
                     if k == "ENTER" or k == "ESC" then
                         modal = nil
-                        status_msg = (search_query ~= "") and ("Filter applied: " .. search_query) or "Filter cleared."
+                        status_msg = (search_query ~= "")
+                            and ("Filter applied: " .. search_query)
+                            or "Filter cleared."
                         status_color = C.msg_info
                     elseif k == "BACKSPACE" then
                         if #search_query > 0 then
@@ -1005,12 +1298,15 @@ local function run_tui(is_snapshot)
                     if k == "TAB" or k == "DOWN" then
                         modal_input.field = (modal_input.field % 4) + 1
                     elseif k == "UP" then
-                        modal_input.field = (modal_input.field == 1) and 4 or (modal_input.field - 1)
+                        modal_input.field = (modal_input.field == 1) and 4
+                            or (modal_input.field - 1)
                     elseif k == "ENTER" then
                         if #modal_input.title:gsub("%s+", "") > 0 then
                             if modal == "add" then
                                 local new_id = 1
-                                for _, t in ipairs(tasks) do if t.id >= new_id then new_id = t.id + 1 end end
+                                for _, t in ipairs(tasks) do
+                                    if t.id >= new_id then new_id = t.id + 1 end
+                                end
                                 table.insert(tasks, 1, {
                                     id = new_id,
                                     title = modal_input.title,
@@ -1021,7 +1317,9 @@ local function run_tui(is_snapshot)
                                     due = "Today",
                                     created_at = os.date("%Y-%m-%d %H:%M")
                                 })
-                                status_msg = string.format("Added task: %q", modal_input.title)
+                                status_msg = string.format(
+                                    "Added task: %q", modal_input.title
+                                )
                                 status_color = C.msg_success
                                 sel_idx = 1
                             else
@@ -1032,7 +1330,9 @@ local function run_tui(is_snapshot)
                                     target.notes = modal_input.notes
                                     target.priority = modal_input.priority
                                     target.category = modal_input.category
-                                    status_msg = string.format("Updated task: %q", target.title)
+                                    status_msg = string.format(
+                                        "Updated task: %q", target.title
+                                    )
                                     status_color = C.msg_success
                                 end
                             end
@@ -1045,15 +1345,23 @@ local function run_tui(is_snapshot)
                     elseif modal_input.field == 1 then
                         -- Typing in Title field
                         if k == "BACKSPACE" then
-                            if #modal_input.title > 0 then modal_input.title = modal_input.title:sub(1, -2) end
-                        elseif #k == 1 and k:byte() >= 32 and k:byte() <= 126 then
+                            if #modal_input.title > 0 then
+                                modal_input.title = modal_input.title:sub(1, -2)
+                            end
+                        elseif #k == 1
+                            and k:byte() >= 32
+                            and k:byte() <= 126 then
                             modal_input.title = modal_input.title .. k
                         end
                     elseif modal_input.field == 2 then
                         -- Typing in Notes field
                         if k == "BACKSPACE" then
-                            if #modal_input.notes > 0 then modal_input.notes = modal_input.notes:sub(1, -2) end
-                        elseif #k == 1 and k:byte() >= 32 and k:byte() <= 126 then
+                            if #modal_input.notes > 0 then
+                                modal_input.notes = modal_input.notes:sub(1, -2)
+                            end
+                        elseif #k == 1
+                            and k:byte() >= 32
+                            and k:byte() <= 126 then
                             modal_input.notes = modal_input.notes .. k
                         end
                     elseif modal_input.field == 3 then
@@ -1062,8 +1370,13 @@ local function run_tui(is_snapshot)
                         elseif k == "2" then modal_input.priority = "med"
                         elseif k == "3" then modal_input.priority = "low"
                         elseif k == "p" or k == "SPACE" then
-                            local cycle = { high = "med", med = "low", low = "high" }
-                            modal_input.priority = cycle[modal_input.priority] or "high"
+                            local cycle = {
+                                high = "med",
+                                med = "low",
+                                low = "high"
+                            }
+                            modal_input.priority = cycle[modal_input.priority]
+                                or "high"
                         end
                     elseif modal_input.field == 4 then
                         -- Category picker
@@ -1073,8 +1386,17 @@ local function run_tui(is_snapshot)
                         elseif k == "4" then modal_input.category = "Study"
                         elseif k == "5" then modal_input.category = "General"
                         elseif k == "t" or k == "SPACE" then
-                            local cat_cycle = { Dev = "Work", Work = "Personal", Personal = "Study", Study = "General", General = "Dev" }
-                            modal_input.category = cat_cycle[modal_input.category] or "Dev"
+                            local cat_cycle = {
+                                Dev = "Work",
+                                Work = "Personal",
+                                Personal = "Study",
+                                Study = "General",
+                                General = "Dev"
+                            }
+                            modal_input.category = cat_cycle[
+                                modal_input.category
+                            ]
+                                or "Dev"
                         end
                     end
                 end
@@ -1085,17 +1407,21 @@ local function run_tui(is_snapshot)
                 elseif k == "?" or k == "h" then
                     modal = "help"
                 elseif k == "TAB" then
-                    active_pane = (active_pane == "sidebar") and "tasks" or "sidebar"
+                    active_pane = (active_pane == "sidebar") and "tasks"
+                        or "sidebar"
                 elseif k == "UP" or k == "k" then
                     if active_pane == "sidebar" then
-                        cur_view_idx = (cur_view_idx > 1) and (cur_view_idx - 1) or #VIEWS
+                        cur_view_idx = (cur_view_idx > 1) and (cur_view_idx - 1)
+                            or #VIEWS
                         sel_idx = 1
                     else
                         sel_idx = math.max(1, sel_idx - 1)
                     end
                 elseif k == "DOWN" or k == "j" then
                     if active_pane == "sidebar" then
-                        cur_view_idx = (cur_view_idx < #VIEWS) and (cur_view_idx + 1) or 1
+                        cur_view_idx = (cur_view_idx < #VIEWS)
+                            and (cur_view_idx + 1)
+                            or 1
                         sel_idx = 1
                     else
                         local visible_tasks = get_visible_tasks()
@@ -1137,7 +1463,13 @@ local function run_tui(is_snapshot)
                     end
                 elseif k == "a" then
                     modal = "add"
-                    modal_input = { title = "", notes = "", priority = "high", category = "Dev", field = 1 }
+                    modal_input = {
+                        title = "",
+                        notes = "",
+                        priority = "high",
+                        category = "Dev",
+                        field = 1
+                    }
                 elseif k == "e" then
                     local visible_tasks = get_visible_tasks()
                     local t = visible_tasks[sel_idx]
@@ -1165,20 +1497,36 @@ local function run_tui(is_snapshot)
                     local visible_tasks = get_visible_tasks()
                     local t = visible_tasks[sel_idx]
                     if t then
-                        local cycle = { high = "med", med = "low", low = "high" }
+                        local cycle = {
+                            high = "med",
+                            med = "low",
+                            low = "high"
+                        }
                         t.priority = cycle[t.priority] or "high"
                         save_tasks(tasks)
-                        status_msg = string.format("Priority changed to %s for %q", t.priority:upper(), t.title)
+                        status_msg = string.format(
+                            "Priority changed to %s for %q",
+                            t.priority:upper(), t.title
+                        )
                         status_color = C.msg_info
                     end
                 elseif k == "t" then
                     local visible_tasks = get_visible_tasks()
                     local t = visible_tasks[sel_idx]
                     if t then
-                        local cat_cycle = { Dev = "Work", Work = "Personal", Personal = "Study", Study = "General", General = "Dev" }
+                        local cat_cycle = {
+                            Dev = "Work",
+                            Work = "Personal",
+                            Personal = "Study",
+                            Study = "General",
+                            General = "Dev"
+                        }
                         t.category = cat_cycle[t.category] or "Dev"
                         save_tasks(tasks)
-                        status_msg = string.format("Category tag set to [%s] for %q", t.category, t.title)
+                        status_msg = string.format(
+                            "Category tag set to [%s] for %q",
+                            t.category, t.title
+                        )
                         status_color = C.msg_info
                     end
                 elseif k == "J" then
@@ -1191,7 +1539,9 @@ local function run_tui(is_snapshot)
                             if item.id == t.id then target_idx = idx; break end
                         end
                         if target_idx and target_idx < #tasks then
-                            tasks[target_idx], tasks[target_idx + 1] = tasks[target_idx + 1], tasks[target_idx]
+                            tasks[target_idx], tasks[
+                                target_idx + 1
+                            ] = tasks[target_idx + 1], tasks[target_idx]
                             save_tasks(tasks)
                             sel_idx = sel_idx + 1
                             status_msg = "Moved task down."
@@ -1207,7 +1557,9 @@ local function run_tui(is_snapshot)
                             if item.id == t.id then target_idx = idx; break end
                         end
                         if target_idx and target_idx > 1 then
-                            tasks[target_idx], tasks[target_idx - 1] = tasks[target_idx - 1], tasks[target_idx]
+                            tasks[target_idx], tasks[
+                                target_idx - 1
+                            ] = tasks[target_idx - 1], tasks[target_idx]
                             save_tasks(tasks)
                             sel_idx = sel_idx - 1
                             status_msg = "Moved task up."
@@ -1226,7 +1578,9 @@ local function run_tui(is_snapshot)
                         tasks = new_list
                         save_tasks(tasks)
                         sel_idx = 1
-                        status_msg = string.format("Purged %d completed task(s).", cleared)
+                        status_msg = string.format(
+                            "Purged %d completed task(s).", cleared
+                        )
                         status_color = C.msg_warn
                     else
                         status_msg = "No completed tasks to purge."
@@ -1243,7 +1597,10 @@ local function run_tui(is_snapshot)
     end
 
     disable_raw_mode()
-    print("\n\27[1;36mExited Todo-TUI. Tasks saved to " .. DB_FILE .. ". Goodbye!\27[0m\n")
+    print(
+        "\n\27[1;36mExited Todo-TUI. Tasks saved to " .. DB_FILE
+            .. ". Goodbye!\27[0m\n"
+    )
 end
 
 -- =============================================================================
@@ -1269,7 +1626,8 @@ Usage:
         for _, t in ipairs(tasks) do
             local st = t.done and "[✔]" or "[ ]"
             print(string.format(" %2d. %s [%-4s] [%-8s] %s (Due: %s)",
-                t.id, st, t.priority:upper(), t.category, t.title, t.due or "None"))
+                t.id, st, t.priority:upper(), t.category, t.title,
+                t.due or "None"))
         end
         print("")
         return
@@ -1283,7 +1641,9 @@ Usage:
         local cat = arg[4] or "Dev"
         local tasks = load_tasks()
         local new_id = 1
-        for _, t in ipairs(tasks) do if t.id >= new_id then new_id = t.id + 1 end end
+        for _, t in ipairs(tasks) do
+            if t.id >= new_id then new_id = t.id + 1 end
+        end
         table.insert(tasks, 1, {
             id = new_id,
             title = title,
@@ -1295,12 +1655,19 @@ Usage:
             created_at = os.date("%Y-%m-%d %H:%M")
         })
         save_tasks(tasks)
-        print(string.format("✔ Added task #%d: %q [%s / %s]", new_id, title, prio:upper(), cat))
+        print(
+            string.format(
+                "✔ Added task #%d: %q [%s / %s]",
+                new_id, title, prio:upper(), cat
+            )
+        )
         return
     elseif arg1 == "--done" then
         local id_num = tonumber(arg[2])
         if not id_num then
-            print("Error: Missing task ID. Example: luajit todo_tui.lua --done 2")
+            print(
+                "Error: Missing task ID. Example: luajit todo_tui.lua --done 2"
+            )
             return
         end
         local tasks = load_tasks()
@@ -1310,7 +1677,11 @@ Usage:
                 t.done = true
                 t.completed_at = os.date("%Y-%m-%d %H:%M")
                 found = true
-                print(string.format("✔ Marked task #%d completed: %q", id_num, t.title))
+                print(
+                    string.format(
+                        "✔ Marked task #%d completed: %q", id_num, t.title
+                    )
+                )
                 break
             end
         end

@@ -1,5 +1,6 @@
 #!/usr/bin/env luajit
--- Git subprocess capture with separate arguments, visible diagnostics, and exit status.
+-- Git subprocess capture with separate arguments, visible diagnostics, and exit
+-- status.
 local ffi = require("ffi")
 local M = {}
 
@@ -40,7 +41,8 @@ if ffi.os == "Windows" then
         local parts = {}
         for _, value in ipairs(argv) do
             assert(not value:find("%z"), "Command argument contains NUL")
-            parts[#parts + 1] = '"' .. value:gsub('(\\*)"', '%1%1\\"'):gsub('(\\+)$', '%1%1') .. '"'
+            parts[#parts + 1] = '"'
+                .. value:gsub('(\\*)"', '%1%1\\"'):gsub('(\\+)$', '%1%1') .. '"'
         end
         local text = table.concat(parts, " ")
         local count = kernel.MultiByteToWideChar(65001, 8, text, #text, nil, 0)
@@ -48,7 +50,8 @@ if ffi.os == "Windows" then
             return nil, "Invalid UTF-8 command arguments"
         end
         local command = ffi.new("uint16_t[?]", count + 1)
-        if kernel.MultiByteToWideChar(65001, 8, text, #text, command, count) ~= count then
+        if kernel.MultiByteToWideChar(65001, 8, text, #text, command, count)
+            ~= count then
             return nil, "Cannot encode command arguments"
         end
         local handles = ffi.new("void *[2]")
@@ -56,13 +59,15 @@ if ffi.os == "Windows" then
         security.size = ffi.sizeof(security)
         security.inherit = 1
         if kernel.CreatePipe(handles, handles + 1, security, 0) == 0 then
-            return nil, "Cannot create Git output pipe: Windows error " .. kernel.GetLastError()
+            return nil, "Cannot create Git output pipe: Windows error "
+                .. kernel.GetLastError()
         end
         if kernel.SetHandleInformation(handles[0], 1, 0) == 0 then
             local code = kernel.GetLastError()
             kernel.CloseHandle(handles[0])
             kernel.CloseHandle(handles[1])
-            return nil, "Cannot configure Git output pipe: Windows error " .. code
+            return nil, "Cannot configure Git output pipe: Windows error "
+                .. code
         end
         local startup = ffi.new("lg_startup_info")
         local process = ffi.new("lg_process_info")
@@ -71,13 +76,15 @@ if ffi.os == "Windows" then
         startup.input = kernel.GetStdHandle(0xfffffff6)
         startup.output = handles[1]
         startup.error = handles[1]
-        local created = kernel.CreateProcessW(nil, command, nil, nil, 1, 0x08000000,
+        local created = kernel.CreateProcessW(
+            nil, command, nil, nil, 1, 0x08000000,
             nil, nil, startup, process)
         local create_error = kernel.GetLastError()
         kernel.CloseHandle(handles[1])
         if created == 0 then
             kernel.CloseHandle(handles[0])
-            return nil, "Cannot start " .. argv[1] .. ": Windows error " .. create_error .. ". Check PATH."
+            return nil, "Cannot start " .. argv[1] .. ": Windows error "
+                .. create_error .. ". Check PATH."
         end
         kernel.CloseHandle(process.thread)
         local chunks = {}
@@ -89,7 +96,8 @@ if ffi.os == "Windows" then
             if read == 0 then
                 local code = tonumber(kernel.GetLastError())
                 if code ~= 109 then -- ERROR_BROKEN_PIPE is normal EOF.
-                    read_error = "Cannot read Git output: Windows error " .. code
+                    read_error = "Cannot read Git output: Windows error "
+                        .. code
                 end
                 break
             end
@@ -111,7 +119,8 @@ if ffi.os == "Windows" then
             return nil, "Cannot read Git exit status"
         end
         if code[0] ~= 0 and code[0] ~= allowed_exit then
-            return nil, "Git failed (exit " .. tonumber(code[0]) .. "): " .. output
+            return nil, "Git failed (exit " .. tonumber(code[0]) .. "): "
+                .. output
         end
         return output
     end
@@ -122,8 +131,11 @@ else
             assert(not value:find("%z"), "Command argument contains NUL")
             parts[#parts + 1] = "'" .. value:gsub("'", "'\\''") .. "'"
         end
-        -- Capture the exit status explicitly: LuaJIT's popen close varies by platform.
-        local pipe, err = io.popen(table.concat(parts, " ") .. " 2>&1; printf '\\nLG_EXIT:%d' $?", "r")
+        -- Capture the exit status explicitly: LuaJIT's popen close varies by
+        -- platform.
+        local pipe, err = io.popen(
+            table.concat(parts, " ") .. " 2>&1; printf '\\nLG_EXIT:%d' $?", "r"
+        )
         if not pipe then
             return nil, "Cannot launch Git: " .. tostring(err)
         end

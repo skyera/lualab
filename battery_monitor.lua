@@ -105,14 +105,17 @@ ffi.cdef[[
 ]]
 
 local function load_sqlite()
-    local candidates = { "libsqlite3.so.0", "libsqlite3.so", "sqlite3", "sqlite3.dll" }
+    local candidates = {
+        "libsqlite3.so.0", "libsqlite3.so", "sqlite3", "sqlite3.dll"
+    }
     for _, name in ipairs(candidates) do
         local ok, lib = pcall(ffi.load, name)
         if ok and lib then
             return lib
         end
     end
-    return nil, "Could not load libsqlite3 shared library (tried: " .. table.concat(candidates, ", ") .. ")"
+    return nil, "Could not load libsqlite3 shared library (tried: "
+        .. table.concat(candidates, ", ") .. ")"
 end
 
 local sqlite, load_err = load_sqlite()
@@ -183,9 +186,15 @@ function BatteryReader.read_info(custom_path)
     local status = props.STATUS or "Unknown"
     local voltage_raw = tonumber(props.VOLTAGE_NOW) or 0
     local power_raw = tonumber(props.POWER_NOW) or 0
-    local energy_now_raw = tonumber(props.ENERGY_NOW) or tonumber(props.CHARGE_NOW) or 0
-    local energy_full_raw = tonumber(props.ENERGY_FULL) or tonumber(props.CHARGE_FULL) or 0
-    local energy_design_raw = tonumber(props.ENERGY_FULL_DESIGN) or tonumber(props.CHARGE_FULL_DESIGN) or 0
+    local energy_now_raw = tonumber(props.ENERGY_NOW)
+        or tonumber(props.CHARGE_NOW)
+        or 0
+    local energy_full_raw = tonumber(props.ENERGY_FULL)
+        or tonumber(props.CHARGE_FULL)
+        or 0
+    local energy_design_raw = tonumber(props.ENERGY_FULL_DESIGN)
+        or tonumber(props.CHARGE_FULL_DESIGN)
+        or 0
     local cycle_count = tonumber(props.CYCLE_COUNT) or 0
     local model_name = props.MODEL_NAME or "Generic"
     local manufacturer = props.MANUFACTURER or "Unknown"
@@ -237,8 +246,9 @@ local INSERT_SQL = [[
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8);
 ]]
 
--- Open (and if needed create) the database. Returns the handle, or nil plus a message that
--- names the file and the SQLite error. opts.busy_timeout_ms overrides the lock wait time.
+-- Open (and if needed create) the database. Returns the handle, or nil plus a
+-- message that names the file and the SQLite error. opts.busy_timeout_ms
+-- overrides the lock wait time.
 function BatteryDB.open(db_path, opts)
     opts = opts or {}
     local db_file = db_path or os.getenv("BATTERY_DB") or ".battery_history.db"
@@ -263,10 +273,15 @@ function BatteryDB.open(db_path, opts)
             err_text = ffi.string(sqlite.sqlite3_errmsg(db_ptr[0]))
             sqlite.sqlite3_close(db_ptr[0])
         end
-        return nil, string.format("Failed to open SQLite DB '%s': %s (code: %d)", db_file, err_text, rc)
+        return nil, string.format(
+            "Failed to open SQLite DB '%s': %s (code: %d)",
+            db_file, err_text, rc
+        )
     end
 
-    sqlite.sqlite3_busy_timeout(db_ptr[0], opts.busy_timeout_ms or DEFAULT_BUSY_TIMEOUT_MS)
+    sqlite.sqlite3_busy_timeout(
+        db_ptr[0], opts.busy_timeout_ms or DEFAULT_BUSY_TIMEOUT_MS
+    )
 
     local self_inst = setmetatable({
         db = db_ptr[0],
@@ -296,25 +311,32 @@ function BatteryDB.open(db_path, opts)
     return self_inst
 end
 
--- Run one or more SQL statements; returns true or false plus a descriptive message.
+-- Run one or more SQL statements; returns true or false plus a descriptive
+-- message.
 function BatteryDB:exec(sql, what)
     local rc = sqlite.sqlite3_exec(self.db, sql, nil, nil, nil)
     if rc ~= SQLITE_OK then
-        return false, string.format("%s failed: %s (code %d)", what or "SQL", self:errmsg(), rc)
+        return false, string.format(
+            "%s failed: %s (code %d)", what or "SQL", self:errmsg(), rc
+        )
     end
     return true
 end
 
--- WAL lets the TUI read while a cron `--record` writes; the busy timeout (set in open)
--- makes concurrent writers wait instead of failing immediately.
+-- WAL lets the TUI read while a cron `--record` writes; the busy timeout (set
+-- in open) makes concurrent writers wait instead of failing immediately.
 function BatteryDB:configure(is_memory)
     if not is_memory then
-        local ok, err = self:exec("PRAGMA journal_mode=WAL;", "Enabling WAL journal mode")
+        local ok, err = self:exec(
+            "PRAGMA journal_mode=WAL;", "Enabling WAL journal mode"
+        )
         if not ok then
-            -- Explicit, visible fallback (e.g. read-only or network filesystem); a truly
-            -- unusable file still fails in init_schema with a fatal error.
+            -- Explicit, visible fallback (e.g. read-only or network
+            -- filesystem); a truly unusable file still fails in init_schema
+            -- with a fatal error.
             io.stderr:write(string.format(
-                "[WARN] %s; continuing with SQLite's default journal mode\n", err))
+                "[WARN] %s; continuing with SQLite's default journal mode\n",
+                err))
         end
     end
     return self:exec("PRAGMA synchronous=NORMAL;", "Setting synchronous mode")
@@ -339,9 +361,13 @@ end
 
 function BatteryDB:prepare_insert()
     local stmt_ptr = ffi.new("sqlite3_stmt*[1]")
-    local rc = sqlite.sqlite3_prepare_v2(self.db, INSERT_SQL, #INSERT_SQL, stmt_ptr, nil)
+    local rc = sqlite.sqlite3_prepare_v2(
+        self.db, INSERT_SQL, #INSERT_SQL, stmt_ptr, nil
+    )
     if rc ~= SQLITE_OK then
-        return false, string.format("Preparing insert statement failed: %s (code %d)", self:errmsg(), rc)
+        return false, string.format(
+            "Preparing insert statement failed: %s (code %d)", self:errmsg(), rc
+        )
     end
     self.insert_stmt = stmt_ptr[0]
     return true
@@ -370,7 +396,8 @@ function BatteryDB:rollback()
     return self:exec("ROLLBACK;", "Rolling back transaction")
 end
 
--- Values are bound as parameters, so any status text (quotes, SQL, NULs) is stored verbatim.
+-- Values are bound as parameters, so any status text (quotes, SQL, NULs) is
+-- stored verbatim.
 function BatteryDB:insert_snapshot(info)
     local stmt = self.insert_stmt
     if self.db == nil or stmt == nil then
@@ -391,7 +418,9 @@ function BatteryDB:insert_snapshot(info)
     local err_text = nil
     if rc ~= SQLITE_DONE then
         -- Capture the message before reset, which may clear it
-        err_text = string.format("Failed to insert snapshot: %s (code %d)", self:errmsg(), rc)
+        err_text = string.format(
+            "Failed to insert snapshot: %s (code %d)", self:errmsg(), rc
+        )
     end
     sqlite.sqlite3_reset(stmt)
     sqlite.sqlite3_clear_bindings(stmt)
@@ -427,7 +456,9 @@ function BatteryDB:get_history(since_timestamp, limit)
     local stmt_ptr = ffi.new("sqlite3_stmt*[1]")
     local rc = sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_ptr, nil)
     if rc ~= SQLITE_OK then
-        return nil, string.format("History query prepare failed: %s (code %d)", self:errmsg(), rc)
+        return nil, string.format(
+            "History query prepare failed: %s (code %d)", self:errmsg(), rc
+        )
     end
 
     local stmt = stmt_ptr[0]
@@ -468,7 +499,9 @@ function BatteryDB:get_history(since_timestamp, limit)
 
     if rc ~= SQLITE_DONE then
         -- Do not return a silently truncated result set
-        local err_text = string.format("History query failed: %s (code %d)", self:errmsg(), rc)
+        local err_text = string.format(
+            "History query failed: %s (code %d)", self:errmsg(), rc
+        )
         sqlite.sqlite3_finalize(stmt)
         return nil, err_text
     end
@@ -483,7 +516,9 @@ function BatteryDB:count_records()
     local stmt_ptr = ffi.new("sqlite3_stmt*[1]")
     local rc = sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_ptr, nil)
     if rc ~= SQLITE_OK then
-        return nil, string.format("Count query prepare failed: %s (code %d)", self:errmsg(), rc)
+        return nil, string.format(
+            "Count query prepare failed: %s (code %d)", self:errmsg(), rc
+        )
     end
     local stmt = stmt_ptr[0]
     local count = nil
@@ -492,7 +527,9 @@ function BatteryDB:count_records()
     if rc == SQLITE_ROW then
         count = tonumber(sqlite.sqlite3_column_int64(stmt, 0))
     else
-        err_text = string.format("Count query failed: %s (code %d)", self:errmsg(), rc)
+        err_text = string.format(
+            "Count query failed: %s (code %d)", self:errmsg(), rc
+        )
     end
     sqlite.sqlite3_finalize(stmt)
     return count, err_text
@@ -686,7 +723,8 @@ function Plotter.render_chart(records, width, height, scrub_col)
             line_chars[#line_chars + 1] = color .. char .. Plotter.RESET
         end
 
-        lines[#lines + 1] = Plotter.GRAY .. label .. "│" .. Plotter.RESET .. table.concat(line_chars)
+        lines[#lines + 1] = Plotter.GRAY .. label .. "│" .. Plotter.RESET
+            .. table.concat(line_chars)
     end
 
     -- X-Axis border
@@ -698,11 +736,14 @@ function Plotter.render_chart(records, width, height, scrub_col)
             axis_dashes[#axis_dashes + 1] = "─"
         end
     end
-    lines[#lines + 1] = Plotter.GRAY .. "     └" .. table.concat(axis_dashes) .. "►" .. Plotter.RESET
+    lines[#lines + 1] = Plotter.GRAY .. "     └" .. table.concat(axis_dashes)
+        .. "►" .. Plotter.RESET
 
     -- Time labels across X-axis
     local t_start = os.date("%H:%M", matrix.min_ts)
-    local t_mid = os.date("%H:%M", math.floor(matrix.min_ts + matrix.time_span / 2))
+    local t_mid = os.date(
+        "%H:%M", math.floor(matrix.min_ts + matrix.time_span / 2)
+    )
     local t_end = os.date("%H:%M", matrix.max_ts)
 
     local spacing_half = math.floor((width - #t_start - #t_end - #t_mid) / 2)
@@ -723,9 +764,10 @@ local Term = {
     in_raw_mode = false,
 }
 
--- Block SIGHUP/SIGINT/SIGTERM while the TUI owns the terminal. They stay pending and are polled
--- by Term.termination_requested(), so the main loop can exit and restore the screen first.
--- (Running Lua code inside an async signal handler is unsafe, so we never install one.)
+-- Block SIGHUP/SIGINT/SIGTERM while the TUI owns the terminal. They stay
+-- pending and are polled by Term.termination_requested(), so the main loop can
+-- exit and restore the screen first. (Running Lua code inside an async signal
+-- handler is unsafe, so we never install one.)
 function Term.block_signals()
     local set = ffi.new("sigset_t[1]")
     ffi.C.sigemptyset(set)
@@ -752,9 +794,10 @@ function Term.termination_requested()
     return false
 end
 
--- Unblock the deferred signals. A signal that arrived while blocked is delivered here and
--- terminates the process with its default action, which is the correct exit status for
--- `kill`. Call this only after the terminal is restored and the database is closed.
+-- Unblock the deferred signals. A signal that arrived while blocked is
+-- delivered here and terminates the process with its default action, which is
+-- the correct exit status for `kill`. Call this only after the terminal is
+-- restored and the database is closed.
 function Term.release_signals()
     if Term.sigset then
         local set = Term.sigset
@@ -777,8 +820,9 @@ function Term.enable_raw_mode()
     local raw = ffi.new("struct termios")
     ffi.copy(raw, orig, ffi.sizeof("struct termios"))
 
-    -- Disable canonical mode, echo and ISIG (so Ctrl+C arrives as "\3" and is handled by the
-    -- key dispatcher, letting us restore the terminal); preserve OPOST so \n expands to \r\n.
+    -- Disable canonical mode, echo and ISIG (so Ctrl+C arrives as "\3" and is
+    -- handled by the key dispatcher, letting us restore the terminal); preserve
+    -- OPOST so \n expands to \r\n.
     raw.c_lflag = bit.band(raw.c_lflag, bit.bnot(bit.bor(ICANON, ECHO, ISIG)))
     raw.c_cc[5] = 0 -- VTIME
     raw.c_cc[6] = 1 -- VMIN
@@ -814,10 +858,14 @@ end
 
 function Term.get_size()
     local ws = ffi.new("struct winsize")
-    if ffi.C.ioctl(STDOUT_FD, TIOCGWINSZ, ws) == 0 and ws.ws_col > 0 and ws.ws_row > 0 then
+    if ffi.C.ioctl(STDOUT_FD, TIOCGWINSZ, ws) == 0
+        and ws.ws_col > 0
+        and ws.ws_row > 0 then
         return tonumber(ws.ws_col), tonumber(ws.ws_row)
     end
-    if ffi.C.ioctl(STDIN_FD, TIOCGWINSZ, ws) == 0 and ws.ws_col > 0 and ws.ws_row > 0 then
+    if ffi.C.ioctl(STDIN_FD, TIOCGWINSZ, ws) == 0
+        and ws.ws_col > 0
+        and ws.ws_row > 0 then
         return tonumber(ws.ws_col), tonumber(ws.ws_row)
     end
     return 80, 24
@@ -899,8 +947,9 @@ local function visible_width(str)
     return count
 end
 
--- Truncate text to at most max_cols visible columns, keeping ANSI escapes intact and never
--- splitting a multi-byte UTF-8 character. Appends a reset if anything was cut off.
+-- Truncate text to at most max_cols visible columns, keeping ANSI escapes
+-- intact and never splitting a multi-byte UTF-8 character. Appends a reset if
+-- anything was cut off.
 local function truncate_visible(text, max_cols)
     if visible_width(text) <= max_cols then
         return text
@@ -938,7 +987,8 @@ local function truncate_visible(text, max_cols)
     return table.concat(out)
 end
 
--- Fit text to exactly inner_width visible columns (truncating or right-padding).
+-- Fit text to exactly inner_width visible columns (truncating or
+-- right-padding).
 local function pad_box_row(inner_text, inner_width)
     local fitted = truncate_visible(inner_text, math.max(0, inner_width))
     local pad = inner_width - visible_width(fitted)
@@ -979,7 +1029,8 @@ function TUI.reload_data(state, db)
         problems[#problems + 1] = err
     end
 
-    -- Surfaced in the footer so a database failure is never mistaken for "no data"
+    -- Surfaced in the footer so a database failure is never mistaken for "no
+    -- data"
     if #problems > 0 then
         state.db_error = table.concat(problems, "; ")
     else
@@ -994,14 +1045,21 @@ function TUI.render_dashboard(state, inner_w, inner_h)
     if not info then
         lines[#lines + 1] = ""
         lines[#lines + 1] = Plotter.YELLOW .. "  [!] "
-            .. (state.hw_error or "No hardware battery detected in /sys/class/power_supply") .. Plotter.RESET
-        lines[#lines + 1] = Plotter.GRAY .. "      Press [s] to seed 24 hours of synthetic telemetry." .. Plotter.RESET
+            .. (
+                state.hw_error
+                    or "No hardware battery detected in /sys/class/power_supply"
+            )
+                .. Plotter.RESET
+        lines[#lines + 1] = Plotter.GRAY
+            .. "      Press [s] to seed 24 hours of synthetic telemetry."
+            .. Plotter.RESET
         lines[#lines + 1] = ""
         return lines
     end
 
     -- Status header line
-    local status_badge = Plotter.CYAN .. "[" .. info.status .. "]" .. Plotter.RESET
+    local status_badge = Plotter.CYAN .. "[" .. info.status .. "]"
+        .. Plotter.RESET
     if info.status == "Charging" then
         status_badge = Plotter.GREEN .. "[+ CHARGING]" .. Plotter.RESET
     elseif info.status == "Discharging" then
@@ -1010,29 +1068,39 @@ function TUI.render_dashboard(state, inner_w, inner_h)
         status_badge = Plotter.GREEN .. "[* FULL (AC)]" .. Plotter.RESET
     end
 
-    local model_str = string.format("%s %s (%s)", info.manufacturer, info.model_name, info.technology)
-    lines[#lines + 1] = string.format(" Status: %s    Hardware: %s", status_badge, model_str)
+    local model_str = string.format(
+        "%s %s (%s)", info.manufacturer, info.model_name, info.technology
+    )
+    lines[#lines + 1] = string.format(
+        " Status: %s    Hardware: %s", status_badge, model_str
+    )
 
     -- Large Capacity Bar
     local bar_w = math.max(16, math.min(inner_w - 24, 50))
     local filled = math.floor((info.capacity / 100.0) * bar_w)
     local bar_str = string.rep("█", filled) .. string.rep("░", bar_w - filled)
-    local colored_bar = Plotter.capacity_color(info.capacity) .. bar_str .. Plotter.RESET
+    local colored_bar = Plotter.capacity_color(info.capacity) .. bar_str
+        .. Plotter.RESET
 
     lines[#lines + 1] = string.format(" Capacity: %s%3d%%%s [%s]",
-        Plotter.capacity_color(info.capacity), info.capacity, Plotter.RESET, colored_bar)
+        Plotter.capacity_color(info.capacity), info.capacity, Plotter.RESET,
+        colored_bar)
     lines[#lines + 1] = ""
 
     -- Two-Column Telemetry Box
     local col_w = math.floor((inner_w - 4) / 2)
-    local p_title_1 = "┌─ HARDWARE TELEMETRY " .. string.rep("─", math.max(0, col_w - 23)) .. "┐"
-    local p_title_2 = "┌─ LIFETIME & HEALTH " .. string.rep("─", math.max(0, col_w - 22)) .. "┐"
-    local title_row = pad_box_row(p_title_1, col_w) .. "  " .. pad_box_row(p_title_2, col_w)
+    local p_title_1 = "┌─ HARDWARE TELEMETRY "
+        .. string.rep("─", math.max(0, col_w - 23)) .. "┐"
+    local p_title_2 = "┌─ LIFETIME & HEALTH "
+        .. string.rep("─", math.max(0, col_w - 22)) .. "┐"
+    local title_row = pad_box_row(p_title_1, col_w) .. "  "
+        .. pad_box_row(p_title_2, col_w)
     lines[#lines + 1] = Plotter.GRAY .. title_row .. Plotter.RESET
 
     local rows_l = {
         string.format("│ Power Rate:   %s%.2f W%s",
-            info.power_w > 0 and Plotter.YELLOW or Plotter.GREEN, info.power_w, Plotter.RESET),
+            info.power_w > 0 and Plotter.YELLOW or Plotter.GREEN, info.power_w,
+            Plotter.RESET),
         string.format("│ Voltage:      %.2f V", info.voltage_v),
         string.format("│ Energy Now:   %.2f Wh", info.energy_wh),
         string.format("│ Energy Full:  %.2f Wh", info.energy_full_wh),
@@ -1041,7 +1109,8 @@ function TUI.render_dashboard(state, inner_w, inner_h)
 
     local rows_r = {
         string.format("│ Health:       %s%.1f%%%s",
-            info.health_pct >= 80 and Plotter.GREEN or Plotter.YELLOW, info.health_pct, Plotter.RESET),
+            info.health_pct >= 80 and Plotter.GREEN or Plotter.YELLOW,
+            info.health_pct, Plotter.RESET),
         string.format("│ Design Full:  %.2f Wh", info.energy_design_wh),
         string.format("│ Cycle Count:  %d cycles", info.cycle_count),
         string.format("│ DB Snapshots: %d recorded", state.total_db_count),
@@ -1051,14 +1120,17 @@ function TUI.render_dashboard(state, inner_w, inner_h)
     for i = 1, #rows_l do
         local l_str = rows_l[i]
         local r_str = rows_r[i]
-        local l_padded = pad_box_row(l_str, col_w - 1) .. Plotter.GRAY .. "│" .. Plotter.RESET
-        local r_padded = pad_box_row(r_str, col_w - 1) .. Plotter.GRAY .. "│" .. Plotter.RESET
+        local l_padded = pad_box_row(l_str, col_w - 1) .. Plotter.GRAY .. "│"
+            .. Plotter.RESET
+        local r_padded = pad_box_row(r_str, col_w - 1) .. Plotter.GRAY .. "│"
+            .. Plotter.RESET
         lines[#lines + 1] = l_padded .. "  " .. r_padded
     end
 
     local p_bot_1 = "└" .. string.rep("─", col_w - 2) .. "┘"
     local p_bot_2 = "└" .. string.rep("─", col_w - 2) .. "┘"
-    local bottom_row = pad_box_row(p_bot_1, col_w) .. "  " .. pad_box_row(p_bot_2, col_w)
+    local bottom_row = pad_box_row(p_bot_1, col_w) .. "  "
+        .. pad_box_row(p_bot_2, col_w)
     lines[#lines + 1] = Plotter.GRAY .. bottom_row .. Plotter.RESET
     lines[#lines + 1] = ""
 
@@ -1069,7 +1141,8 @@ function TUI.render_dashboard(state, inner_w, inner_h)
             spark_vals[#spark_vals + 1] = r.capacity
         end
         local spark_str = Plotter.sparkline(spark_vals, 0, 100)
-        lines[#lines + 1] = Plotter.BOLD .. " Recent 24h Capacity Trend:" .. Plotter.RESET
+        lines[#lines + 1] = Plotter.BOLD .. " Recent 24h Capacity Trend:"
+            .. Plotter.RESET
         lines[#lines + 1] = " [" .. spark_str .. "]"
     end
 
@@ -1098,7 +1171,8 @@ function TUI.render_plot(state, inner_w, inner_h)
 
     local matrix = Plotter.build_chart_matrix(state.records, chart_w, chart_h)
     if not matrix then
-        lines[#lines + 1] = Plotter.GRAY .. "  (Failed to compute chart matrix)" .. Plotter.RESET
+        lines[#lines + 1] = Plotter.GRAY .. "  (Failed to compute chart matrix)"
+            .. Plotter.RESET
         return lines
     end
 
@@ -1118,11 +1192,14 @@ function TUI.render_plot(state, inner_w, inner_h)
                 scrub_col, chart_w)
         end
     else
-        lines[#lines + 1] = " [←/→ h/l] Scrub timeline cursor │ [0] Start │ [$] End │ [r] Record snapshot"
+        lines[#lines + 1] =
+            " [←/→ h/l] Scrub timeline cursor │ [0] Start │ [$] End │ [r] Record snapshot"
     end
 
     lines[#lines + 1] = ""
-    local chart_str = Plotter.render_chart(state.records, chart_w, chart_h, scrub_col)
+    local chart_str = Plotter.render_chart(
+        state.records, chart_w, chart_h, scrub_col
+    )
     for line in chart_str:gmatch("[^\n]+") do
         lines[#lines + 1] = line
     end
@@ -1139,22 +1216,27 @@ function TUI.render_history(state, inner_w, inner_h)
         total, state.total_db_count)
     lines[#lines + 1] = Plotter.BOLD .. header_info .. Plotter.RESET
 
-    -- Two leading columns line up with the "▶ " selection marker used by data rows
-    local table_header = string.format("  %-19s │ %-8s │ %-12s │ %-8s │ %-8s │ %-6s",
+    -- Two leading columns line up with the "▶ " selection marker used by data
+    -- rows
+    local table_header = string.format(
+        "  %-19s │ %-8s │ %-12s │ %-8s │ %-8s │ %-6s",
         "Timestamp", "Capacity", "Status", "Voltage", "Power", "Health")
     lines[#lines + 1] = Plotter.CYAN .. table_header .. Plotter.RESET
     local rule_w = math.min(inner_w, visible_width(table_header) + 2)
     lines[#lines + 1] = Plotter.GRAY .. string.rep("─", rule_w) .. Plotter.RESET
 
     if total == 0 then
-        lines[#lines + 1] = "   (No historical snapshots found in database. Press [r] to record or [s] to seed)"
+        lines[#lines + 1] =
+            "   (No historical snapshots found in database. Press [r] to record or [s] to seed)"
         return lines
     end
 
     local max_visible = math.max(3, inner_h - 4)
     state.log_scroll = math.max(1, math.min(total, state.log_scroll or total))
 
-    local start_idx = math.max(1, state.log_scroll - math.floor(max_visible / 2))
+    local start_idx = math.max(
+        1, state.log_scroll - math.floor(max_visible / 2)
+    )
     local end_idx = math.min(total, start_idx + max_visible - 1)
     if end_idx - start_idx + 1 < max_visible then
         start_idx = math.max(1, end_idx - max_visible + 1)
@@ -1166,14 +1248,16 @@ function TUI.render_history(state, inner_w, inner_h)
         local marker = is_sel and "▶ " or "  "
         local cap_color = Plotter.capacity_color(r.capacity)
 
-        local row_str = string.format("%s%-19s │ %s%7d%%%s │ %-12s │ %6.2f V │ %6.2f W │ %5.1f%%",
+        local row_str = string.format(
+            "%s%-19s │ %s%7d%%%s │ %-12s │ %6.2f V │ %6.2f W │ %5.1f%%",
             marker,
             os.date("%Y-%m-%d %H:%M:%S", r.timestamp),
             cap_color, r.capacity, Plotter.RESET,
             r.status, r.voltage_v, r.power_w, r.health_pct)
 
         if is_sel then
-            lines[#lines + 1] = Plotter.REVERSE .. Plotter.BOLD .. row_str .. Plotter.RESET
+            lines[#lines + 1] = Plotter.REVERSE .. Plotter.BOLD .. row_str
+                .. Plotter.RESET
         else
             lines[#lines + 1] = row_str
         end
@@ -1194,9 +1278,9 @@ TUI.HELP_ENTRIES = {
     { "[q] / [Ctrl+C]", "Quit Battery Monitor" },
 }
 
--- Pure generator: returns the help box as an array of strings, each exactly box_w visible
--- columns wide. Degrades gracefully (drops spacer rows, then truncates the list) when the
--- available height is small.
+-- Pure generator: returns the help box as an array of strings, each exactly
+-- box_w visible columns wide. Degrades gracefully (drops spacer rows, then
+-- truncates the list) when the available height is small.
 function TUI.build_help_lines(box_w, avail_h)
     local inner = box_w - 2
     local entries = TUI.HELP_ENTRIES
@@ -1207,7 +1291,8 @@ function TUI.build_help_lines(box_w, avail_h)
     local title = " BATTERY MONITOR HELP "
     local fill = math.max(0, inner - visible_width(title))
     local left_fill = math.floor(fill / 2)
-    local top = "┌" .. string.rep("─", left_fill) .. title .. string.rep("─", fill - left_fill) .. "┐"
+    local top = "┌" .. string.rep("─", left_fill) .. title
+        .. string.rep("─", fill - left_fill) .. "┐"
     local bottom = "└" .. string.rep("─", inner) .. "┘"
 
     local function body_row(text)
@@ -1243,7 +1328,8 @@ function TUI.build_help_lines(box_w, avail_h)
 end
 
 function TUI.overlay_modal(lines, target_w, target_h)
-    -- Rows 2 .. target_h-1 are available (top and bottom frame borders stay visible)
+    -- Rows 2 .. target_h-1 are available (top and bottom frame borders stay
+    -- visible)
     local avail_h = target_h - 2
     local box_w = math.min(60, target_w - 4)
     local modal_lines = TUI.build_help_lines(box_w, avail_h)
@@ -1252,24 +1338,30 @@ function TUI.overlay_modal(lines, target_w, target_h)
     end
 
     local start_row = math.max(2, math.floor((target_h - #modal_lines) / 2) + 1)
-    local left_pad = string.rep(" ", math.max(0, math.floor((target_w - 4 - box_w) / 2)))
+    local left_pad = string.rep(
+        " ", math.max(0, math.floor((target_w - 4 - box_w) / 2))
+    )
 
     for i = 1, #modal_lines do
         local line_idx = start_row + i - 1
         if line_idx <= target_h - 1 then
-            local m_text = Plotter.YELLOW .. left_pad .. modal_lines[i] .. Plotter.RESET
+            local m_text = Plotter.YELLOW .. left_pad .. modal_lines[i]
+                .. Plotter.RESET
             lines[line_idx] = string.format("\27[%d;1H%s│ %s │%s\27[K",
-                line_idx, Plotter.CYAN, pad_box_row(m_text, target_w - 4), Plotter.RESET)
+                line_idx, Plotter.CYAN, pad_box_row(m_text, target_w - 4),
+                Plotter.RESET)
         end
     end
 end
 
--- Pure generator for terminals below the minimum supported size. Overwrites every row so
--- no stale content from a previous (larger) layout remains.
+-- Pure generator for terminals below the minimum supported size. Overwrites
+-- every row so no stale content from a previous (larger) layout remains.
 function TUI.render_too_small_frame(cols, rows)
     local messages = {
         "Terminal too small",
-        string.format("Need %dx%d, have %dx%d", TUI.MIN_COLS, TUI.MIN_ROWS, cols, rows),
+        string.format(
+            "Need %dx%d, have %dx%d", TUI.MIN_COLS, TUI.MIN_ROWS, cols, rows
+        ),
         "Resize, or press [q] to quit",
     }
     local width = math.max(1, cols - 1)
@@ -1278,7 +1370,8 @@ function TUI.render_too_small_frame(cols, rows)
         local text = messages[row]
         if text then
             out[#out + 1] = string.format("\27[%d;1H%s%s%s\27[K",
-                row, Plotter.BOLD .. Plotter.YELLOW, text:sub(1, width), Plotter.RESET)
+                row, Plotter.BOLD .. Plotter.YELLOW, text:sub(1, width),
+                Plotter.RESET)
         else
             out[#out + 1] = string.format("\27[%d;1H\27[K", row)
         end
@@ -1300,15 +1393,19 @@ function TUI.render_frame(state, cols, rows)
 
     -- A content row inside the left/right frame borders
     local function boxed(content)
-        return Plotter.CYAN .. "│ " .. Plotter.RESET .. pad_box_row(content, inner_w)
+        return Plotter.CYAN .. "│ " .. Plotter.RESET
+            .. pad_box_row(content, inner_w)
             .. Plotter.CYAN .. " │" .. Plotter.RESET
     end
 
     local function add_row(content)
         if cur_row <= target_h then
-            -- Safety net: no row may ever exceed the frame width (auto-wrap is disabled)
+            -- Safety net: no row may ever exceed the frame width (auto-wrap is
+            -- disabled)
             content = truncate_visible(content, target_w)
-            lines[#lines + 1] = string.format("\27[%d;1H%s\27[K", cur_row, content)
+            lines[#lines + 1] = string.format(
+                "\27[%d;1H%s\27[K", cur_row, content
+            )
             cur_row = cur_row + 1
         end
     end
@@ -1318,9 +1415,11 @@ function TUI.render_frame(state, cols, rows)
     local interval_str = string.format(" [Live %.1fs] ", state.poll_interval)
     local now_str = " " .. os.date("%Y-%m-%d %H:%M:%S") .. " "
     local function top_fixed_width()
-        return 6 + visible_width(title) + visible_width(interval_str) + visible_width(now_str)
+        return 6 + visible_width(title) + visible_width(interval_str)
+            + visible_width(now_str)
     end
-    -- Narrow terminals: drop the clock, then the poll rate, then shorten the title
+    -- Narrow terminals: drop the clock, then the poll rate, then shorten the
+    -- title
     if top_fixed_width() > target_w then
         now_str = ""
     end
@@ -1332,8 +1431,11 @@ function TUI.render_frame(state, cols, rows)
     end
     local top_fill = math.max(0, target_w - top_fixed_width())
     local top_dashes = string.rep("─", top_fill)
-    add_row(Plotter.CYAN .. "┌─" .. Plotter.BOLD .. title .. Plotter.RESET .. Plotter.CYAN
-        .. "─" .. interval_str .. "─" .. top_dashes .. now_str .. "─┐" .. Plotter.RESET)
+    add_row(
+        Plotter.CYAN .. "┌─" .. Plotter.BOLD .. title .. Plotter.RESET
+            .. Plotter.CYAN
+        .. "─" .. interval_str .. "─" .. top_dashes .. now_str .. "─┐"
+            .. Plotter.RESET)
 
     -- Row 2: Tab Bar
     local function tab_label(index, active_text, idle_text)
@@ -1349,7 +1451,10 @@ function TUI.render_frame(state, cols, rows)
     add_row(boxed(tabs_str))
 
     -- Row 3: Tab Divider
-    add_row(Plotter.CYAN .. "├" .. string.rep("─", target_w - 2) .. "┤" .. Plotter.RESET)
+    add_row(
+        Plotter.CYAN .. "├" .. string.rep("─", target_w - 2) .. "┤"
+            .. Plotter.RESET
+    )
 
     -- Body Rows
     local body_h = target_h - 6
@@ -1368,25 +1473,33 @@ function TUI.render_frame(state, cols, rows)
     end
 
     -- Footer Row N-2: Divider
-    add_row(Plotter.CYAN .. "├" .. string.rep("─", target_w - 2) .. "┤" .. Plotter.RESET)
+    add_row(
+        Plotter.CYAN .. "├" .. string.rep("─", target_w - 2) .. "┤"
+            .. Plotter.RESET
+    )
 
     -- Footer Row N-1: Toast / Status
     local now_sec = os.time()
     local toast
     if state.toast_msg and now_sec <= state.toast_expire then
-        local toast_color = state.toast_is_error and Plotter.RED or Plotter.GREEN
+        local toast_color = state.toast_is_error and Plotter.RED
+            or Plotter.GREEN
         toast = Plotter.BOLD .. toast_color .. state.toast_msg .. Plotter.RESET
     elseif state.db_error then
-        toast = Plotter.BOLD .. Plotter.RED .. "[DB ERROR] " .. state.db_error .. Plotter.RESET
+        toast = Plotter.BOLD .. Plotter.RED .. "[DB ERROR] " .. state.db_error
+            .. Plotter.RESET
     else
         local db_name = state.db and state.db.db_file or ".battery_history.db"
-        toast = Plotter.GRAY .. "Database: " .. db_name .. " (" .. state.total_db_count
-            .. " snapshots recorded) │ Press [?] for keybindings" .. Plotter.RESET
+        toast = Plotter.GRAY .. "Database: " .. db_name .. " ("
+            .. state.total_db_count
+            .. " snapshots recorded) │ Press [?] for keybindings"
+                .. Plotter.RESET
     end
     add_row(boxed(toast))
 
     -- Footer Row N: Hotkey Bar
-    local hotkeys = "[Tab] View  [r] Record  [s] Seed  [+/-] Rate  [?] Help  [q] Quit"
+    local hotkeys =
+        "[Tab] View  [r] Record  [s] Seed  [+/-] Rate  [?] Help  [q] Quit"
     if 7 + visible_width(hotkeys) > target_w then
         hotkeys = "[Tab] [r] [s] [+/-] [?] [q]"
     end
@@ -1395,7 +1508,9 @@ function TUI.render_frame(state, cols, rows)
     if bot_fill < 0 then
         bot_fill = 0
     end
-    add_row(Plotter.CYAN .. "└─── " .. Plotter.BOLD .. hotkeys .. Plotter.RESET .. Plotter.CYAN
+    add_row(
+        Plotter.CYAN .. "└─── " .. Plotter.BOLD .. hotkeys .. Plotter.RESET
+            .. Plotter.CYAN
         .. " " .. string.rep("─", bot_fill) .. "┘" .. Plotter.RESET)
 
     if state.show_help then
@@ -1449,20 +1564,32 @@ function TUI.handle_key(state, key, db)
     elseif key == "r" or key == "R" then
         local info, info_err = BatteryReader.read_info()
         if not info then
-            TUI.set_toast(state, "[Failed to read battery: " .. tostring(info_err) .. "]", 4, true)
+            TUI.set_toast(
+                state,
+                "[Failed to read battery: " .. tostring(info_err) .. "]",
+                4, true
+            )
             return true
         end
         local ok, insert_err = db:insert_snapshot(info)
         if ok then
-            TUI.set_toast(state, string.format("[Recorded snapshot at %s: %d%% (%s)]",
-                os.date("%H:%M:%S", info.timestamp), info.capacity, info.status), 3, false)
+            TUI.set_toast(
+                state, string.format("[Recorded snapshot at %s: %d%% (%s)]",
+                os.date("%H:%M:%S", info.timestamp), info.capacity,
+                info.status),
+                3, false)
             TUI.reload_data(state, db)
         else
-            TUI.set_toast(state, "[Record FAILED: " .. tostring(insert_err) .. "]", 5, true)
+            TUI.set_toast(
+                state,
+                "[Record FAILED: " .. tostring(insert_err) .. "]",
+                5, true
+            )
         end
         return true
     elseif key == "s" or key == "S" then
-        -- Seeding pollutes the real history with synthetic rows, so require a second press
+        -- Seeding pollutes the real history with synthetic rows, so require a
+        -- second press
         local now = os.time()
         if not state.seed_confirm_until or now > state.seed_confirm_until then
             state.seed_confirm_until = now + 5
@@ -1475,9 +1602,14 @@ function TUI.handle_key(state, key, db)
         local ok, seed_err = cmd_seed(db)
         if ok then
             TUI.set_toast(state,
-                string.format("[Seeded %d synthetic snapshots]", SEED_SAMPLE_COUNT), 3, false)
+                string.format(
+                    "[Seeded %d synthetic snapshots]", SEED_SAMPLE_COUNT
+                ),
+                3, false)
         else
-            TUI.set_toast(state, "[Seed FAILED: " .. tostring(seed_err) .. "]", 5, true)
+            TUI.set_toast(
+                state, "[Seed FAILED: " .. tostring(seed_err) .. "]", 5, true
+            )
         end
         TUI.reload_data(state, db)
         return true
@@ -1485,13 +1617,21 @@ function TUI.handle_key(state, key, db)
         if state.poll_interval > 0.5 then
             state.poll_interval = state.poll_interval / 2
         end
-        TUI.set_toast(state, string.format("[Polling rate set to %.1fs]", state.poll_interval), 2, false)
+        TUI.set_toast(
+            state,
+            string.format("[Polling rate set to %.1fs]", state.poll_interval),
+            2, false
+        )
         return true
     elseif key == "-" or key == "_" then
         if state.poll_interval < 5.0 then
             state.poll_interval = state.poll_interval * 2
         end
-        TUI.set_toast(state, string.format("[Polling rate set to %.1fs]", state.poll_interval), 2, false)
+        TUI.set_toast(
+            state,
+            string.format("[Polling rate set to %.1fs]", state.poll_interval),
+            2, false
+        )
         return true
     elseif state.tab == 2 then
         local max_c = state.chart_cols or 60
@@ -1634,27 +1774,42 @@ local function render_status(info)
 
     local bar_width = 36
     local filled = math.floor((info.capacity / 100.0) * bar_width)
-    local bar_str = string.rep("█", filled) .. string.rep("░", bar_width - filled)
-    local colored_bar = Plotter.capacity_color(info.capacity) .. bar_str .. Plotter.RESET
+    local bar_str = string.rep("█", filled)
+        .. string.rep("░", bar_width - filled)
+    local colored_bar = Plotter.capacity_color(info.capacity) .. bar_str
+        .. Plotter.RESET
 
-    print(string.format(" Status:       [%s%s%s]", status_color, info.status, Plotter.RESET))
+    print(
+        string.format(
+            " Status:       [%s%s%s]", status_color, info.status, Plotter.RESET
+        )
+    )
     print(string.format(" Capacity:     %s%3d%%%s [%s]",
-        Plotter.capacity_color(info.capacity), info.capacity, Plotter.RESET, colored_bar))
-    print(string.format(" Power Rate:   %s%.2f W%s%s           Voltage:   %.2f V",
-        info.power_w > 0 and Plotter.YELLOW or Plotter.GREEN, info.power_w, Plotter.RESET,
+        Plotter.capacity_color(info.capacity), info.capacity, Plotter.RESET,
+        colored_bar))
+    print(
+        string.format(" Power Rate:   %s%.2f W%s%s           Voltage:   %.2f V",
+        info.power_w > 0 and Plotter.YELLOW or Plotter.GREEN, info.power_w,
+        Plotter.RESET,
         info.power_w == 0 and " (AC Connected)" or "", info.voltage_v))
-    print(string.format(" Energy:       %.2f Wh / %.2f Wh   Health:    %s%.1f%%%s (Design: %.2f Wh)",
+    print(
+        string.format(
+            " Energy:       %.2f Wh / %.2f Wh   Health:    %s%.1f%%%s (Design: %.2f Wh)",
         info.energy_wh, info.energy_full_wh,
         info.health_pct >= 80 and Plotter.GREEN or Plotter.YELLOW,
         info.health_pct, Plotter.RESET, info.energy_design_wh))
-    print(string.format(" Cycle Count:  %d cycles               Hardware:  %s %s (%s)",
+    print(
+        string.format(
+            " Cycle Count:  %d cycles               Hardware:  %s %s (%s)",
         info.cycle_count, info.manufacturer, info.model_name, info.technology))
 end
 
 local function cmd_record(db, info)
     local ok, err = db:insert_snapshot(info)
     if not ok then
-        io.stderr:write(Plotter.RED .. "[ERROR] " .. err .. Plotter.RESET .. "\n")
+        io.stderr:write(
+            Plotter.RED .. "[ERROR] " .. err .. Plotter.RESET .. "\n"
+        )
         return false
     end
     print(string.format("[%s] Recorded snapshot: %d%% (%s, %.2fV, %.2fW) -> %s",
@@ -1668,7 +1823,9 @@ local function cmd_history(db, limit)
     local records, err = db:get_history(nil, limit)
     if not err and records then
         print(Plotter.BOLD
-            .. string.format("\nRecent %d Battery Snapshots (from %s):", #records, db.db_file)
+            .. string.format(
+                "\nRecent %d Battery Snapshots (from %s):", #records, db.db_file
+            )
             .. Plotter.RESET)
         print("--------------------------------------------------------------------------------")
         print(string.format(" %-19s | %-8s | %-12s | %-8s | %-8s | %-6s",
@@ -1676,7 +1833,9 @@ local function cmd_history(db, limit)
         print("--------------------------------------------------------------------------------")
         for _, r in ipairs(records) do
             local color = Plotter.capacity_color(r.capacity)
-            print(string.format(" %-19s | %s%7d%%%s | %-12s | %6.2f V | %6.2f W | %5.1f%%",
+            print(
+                string.format(
+                    " %-19s | %s%7d%%%s | %-12s | %6.2f V | %6.2f W | %5.1f%%",
                 os.date("%Y-%m-%d %H:%M:%S", r.timestamp),
                 color, r.capacity, Plotter.RESET,
                 r.status, r.voltage_v, r.power_w, r.health_pct))
@@ -1684,7 +1843,10 @@ local function cmd_history(db, limit)
         print("--------------------------------------------------------------------------------")
         return true
     else
-        io.stderr:write(Plotter.RED .. "Failed to read history: " .. tostring(err) .. Plotter.RESET .. "\n")
+        io.stderr:write(
+            Plotter.RED .. "Failed to read history: " .. tostring(err)
+                .. Plotter.RESET .. "\n"
+        )
         return false
     end
 end
@@ -1696,20 +1858,37 @@ local function cmd_plot(db, hours)
     if not err and records then
         local total_in_db, count_err = db:count_records()
         if not total_in_db then
-            io.stderr:write(Plotter.RED .. "Plot error: " .. tostring(count_err) .. Plotter.RESET .. "\n")
+            io.stderr:write(
+                Plotter.RED .. "Plot error: " .. tostring(count_err)
+                    .. Plotter.RESET .. "\n"
+            )
             return false
         end
-        print(string.format("\nBattery Capacity History (Past %d Hours, %d samples in window):", hours, #records))
+        print(
+            string.format(
+                "\nBattery Capacity History (Past %d Hours, %d samples in window):",
+                hours, #records
+            )
+        )
         print(Plotter.render_chart(records, 66, 8))
-        print(string.format("\nDatabase: %s | Total Historical Records: %d", db.db_file, total_in_db))
+        print(
+            string.format(
+                "\nDatabase: %s | Total Historical Records: %d",
+                db.db_file, total_in_db
+            )
+        )
         return true
     else
-        io.stderr:write(Plotter.RED .. "Plot error: " .. tostring(err) .. Plotter.RESET .. "\n")
+        io.stderr:write(
+            Plotter.RED .. "Plot error: " .. tostring(err) .. Plotter.RESET
+                .. "\n"
+        )
         return false
     end
 end
 
--- Insert SEED_SAMPLE_COUNT synthetic snapshots in one transaction (one fsync, all-or-nothing).
+-- Insert SEED_SAMPLE_COUNT synthetic snapshots in one transaction (one fsync,
+-- all-or-nothing).
 -- Returns true, or false plus an error message.
 cmd_seed = function(db)
     local now = os.time()
@@ -1725,8 +1904,11 @@ cmd_seed = function(db)
         local progress = (i / SEED_SAMPLE_COUNT) * (math.pi * 2.5)
         local cap = math.floor(55 + 40 * math.sin(progress))
         cap = math.max(5, math.min(100, cap))
-        local status = (cap > 80 and "Full") or (math.sin(progress) > 0 and "Charging" or "Discharging")
-        local power = (status == "Charging" and 25.5) or (status == "Discharging" and 12.0) or 0.0
+        local status = (cap > 80 and "Full")
+            or (math.sin(progress) > 0 and "Charging" or "Discharging")
+        local power = (status == "Charging" and 25.5)
+            or (status == "Discharging" and 12.0)
+            or 0.0
 
         local ok_ins, ins_err = db:insert_snapshot({
             timestamp = t,
@@ -1767,18 +1949,45 @@ local function run_self_tests(db)
     -- Test 2: Database operations
     local count = db:count_records()
     assert(type(count) == "number", "count_records must return a number")
-    print(string.format("  [✓] Test 2 passed: Database records query (%d records).", count))
+    print(
+        string.format(
+            "  [✓] Test 2 passed: Database records query (%d records).", count
+        )
+    )
 
     -- Test 3: Sparkline generation
     local spark = Plotter.sparkline({ 10, 20, 50, 75, 100, 40, 20 }, 0, 100)
     assert(#spark > 0, "Sparkline must not be empty")
-    print("  [✓] Test 3 passed: Sparkline generation verified: [" .. spark .. "]")
+    print(
+        "  [✓] Test 3 passed: Sparkline generation verified: [" .. spark .. "]"
+    )
 
     -- Test 4: Chart rendering across dimensions
     local dummy_records = {
-        { timestamp = 1000, capacity = 50, status = "Full", voltage_v = 12.0, power_w = 0, health_pct = 80 },
-        { timestamp = 2000, capacity = 80, status = "Charging", voltage_v = 12.5, power_w = 15, health_pct = 80 },
-        { timestamp = 3000, capacity = 100, status = "Full", voltage_v = 12.8, power_w = 0, health_pct = 80 },
+        {
+            timestamp = 1000,
+            capacity = 50,
+            status = "Full",
+            voltage_v = 12.0,
+            power_w = 0,
+            health_pct = 80
+        },
+        {
+            timestamp = 2000,
+            capacity = 80,
+            status = "Charging",
+            voltage_v = 12.5,
+            power_w = 15,
+            health_pct = 80
+        },
+        {
+            timestamp = 3000,
+            capacity = 100,
+            status = "Full",
+            voltage_v = 12.8,
+            power_w = 0,
+            health_pct = 80
+        },
     }
     local chart_text = Plotter.render_chart(dummy_records, 40, 6)
     assert(#chart_text > 0, "Chart text must not be empty")
@@ -1876,15 +2085,31 @@ local function run_self_tests(db)
         for pos, row in frame:gmatch("()\27%[(%d+);1H") do
             starts[#starts + 1] = { pos = pos, row = tonumber(row) }
         end
-        assert(#starts == rows, string.format("%s: expected %d rows, got %d", label, rows, #starts))
-        assert(not frame:find("\27%[2J"), label .. ": frame must never clear the screen")
+        assert(
+            #starts == rows,
+            string.format("%s: expected %d rows, got %d", label, rows, #starts)
+        )
+        assert(
+            not frame:find("\27%[2J"),
+            label .. ": frame must never clear the screen"
+        )
         for i, st in ipairs(starts) do
             local stop = starts[i + 1] and (starts[i + 1].pos - 1) or #frame
             local seg = frame:sub(st.pos, stop):gsub("^\27%[%d+;1H", "")
-            assert(st.row == i, string.format("%s: row %d out of order", label, i))
-            assert(seg:sub(-3) == "\27[K", string.format("%s: row %d lacks trailing \\27[K", label, i))
+            assert(
+                st.row == i, string.format("%s: row %d out of order", label, i)
+            )
+            assert(
+                seg:sub(-3) == "\27[K",
+                string.format("%s: row %d lacks trailing \\27[K", label, i)
+            )
             local width = visible_width(seg:sub(1, -4))
-            assert(width <= cols, string.format("%s: row %d is %d cols wide (> %d)", label, i, width, cols))
+            assert(
+                width <= cols,
+                string.format(
+                    "%s: row %d is %d cols wide (> %d)", label, i, width, cols
+                )
+            )
         end
     end
 
@@ -1893,12 +2118,21 @@ local function run_self_tests(db)
     assert(Term.decode_sequence(" ") == "SPACE", "space must decode to SPACE")
     assert(Term.decode_sequence("\3") == "CTRL_C", "0x03 must decode to CTRL_C")
     assert(Term.decode_sequence("\27") == "ESC", "lone ESC must decode to ESC")
-    assert(Term.decode_sequence("\27[3~") == nil, "unknown escape sequences must be ignored")
-    assert(Term.decode_sequence("abc") == "a", "multi-byte bursts decode their first key")
+    assert(
+        Term.decode_sequence("\27[3~") == nil,
+        "unknown escape sequences must be ignored"
+    )
+    assert(
+        Term.decode_sequence("abc") == "a",
+        "multi-byte bursts decode their first key"
+    )
 
     local ks = new_state({ tab = 2, scrub_col = 10 })
     TUI.handle_key(ks, "h", db)
-    assert(ks.show_help == false and ks.scrub_col == 9, "h must scrub left on the Plot tab")
+    assert(
+        ks.show_help == false and ks.scrub_col == 9,
+        "h must scrub left on the Plot tab"
+    )
     TUI.handle_key(ks, "l", db)
     assert(ks.scrub_col == 10, "l must scrub right on the Plot tab")
     TUI.handle_key(ks, "LEFT", db)
@@ -1920,11 +2154,17 @@ local function run_self_tests(db)
     TUI.handle_key(ks, "[", db)
     assert(ks.plot_hours == 1, "[ must clamp at the narrowest window")
     ks.tab = 1
-    assert(TUI.handle_key(ks, "h", db) == false and ks.show_help == false, "h must not open help")
+    assert(
+        TUI.handle_key(ks, "h", db) == false and ks.show_help == false,
+        "h must not open help"
+    )
     TUI.handle_key(ks, "?", db)
     assert(ks.show_help == true, "? must open help")
     TUI.handle_key(ks, "ESC", db)
-    assert(ks.show_help == false and ks.running == true, "ESC closes help without quitting")
+    assert(
+        ks.show_help == false and ks.running == true,
+        "ESC closes help without quitting"
+    )
     TUI.handle_key(ks, "?", db)
     TUI.handle_key(ks, "CTRL_C", db)
     assert(ks.running == false, "Ctrl+C must quit even while help is open")
@@ -1933,20 +2173,42 @@ local function run_self_tests(db)
     -- Test 8: Frame invariants across sizes, tabs, help and degenerate data
     local long = string.rep("W", 300)
     local long_info = {
-        capacity = 55, status = "Discharging", voltage_v = 11.1, power_w = 9.9, energy_wh = 20,
-        energy_full_wh = 40, energy_design_wh = 50, health_pct = 80, cycle_count = 7,
-        manufacturer = long, model_name = long, technology = long, path = "/sys/" .. long,
+        capacity = 55, status = "Discharging", voltage_v = 11.1, power_w = 9.9,
+        energy_wh = 20,
+        energy_full_wh = 40, energy_design_wh = 50, health_pct = 80,
+        cycle_count = 7,
+        manufacturer = long, model_name = long, technology = long,
+        path = "/sys/" .. long,
     }
     local long_records = {
-        { timestamp = 1000, capacity = 50, status = long, voltage_v = 12, power_w = 1, health_pct = 80 },
-        { timestamp = 2000, capacity = 60, status = long, voltage_v = 12, power_w = 1, health_pct = 80 },
+        {
+            timestamp = 1000,
+            capacity = 50,
+            status = long,
+            voltage_v = 12,
+            power_w = 1,
+            health_pct = 80
+        },
+        {
+            timestamp = 2000,
+            capacity = 60,
+            status = long,
+            voltage_v = 12,
+            power_w = 1,
+            health_pct = 80
+        },
     }
-    local sizes = { { 40, 12 }, { 41, 13 }, { 80, 24 }, { 120, 40 }, { 200, 60 } }
+    local sizes = {
+        { 40, 12 }, { 41, 13 }, { 80, 24 }, { 120, 40 }, { 200, 60 }
+    }
     local variants = {
         { name = "normal", over = {} },
         { name = "empty", over = { records = {}, total_db_count = 0 } },
         { name = "no-battery", over = { info = false } },
-        { name = "long-strings", over = { info = long_info, records = long_records } },
+        {
+            name = "long-strings",
+            over = { info = long_info, records = long_records }
+        },
     }
     local frames_checked = 0
     for _, size in ipairs(sizes) do
@@ -1972,15 +2234,29 @@ local function run_self_tests(db)
             end
         end
     end
-    print(string.format("  [✓] Test 8 passed: %d frames satisfy row/width/clear invariants.", frames_checked))
+    print(
+        string.format(
+            "  [✓] Test 8 passed: %d frames satisfy row/width/clear invariants.",
+            frames_checked
+        )
+    )
 
-    -- Test 9: Terminals below the minimum size show a message and overwrite every row
-    local tiny = { { 39, 12 }, { 40, 11 }, { 30, 8 }, { 1, 1 }, { 80, 3 }, { 20, 40 } }
+    -- Test 9: Terminals below the minimum size show a message and overwrite
+    -- every row
+    local tiny = {
+        { 39, 12 }, { 40, 11 }, { 30, 8 }, { 1, 1 }, { 80, 3 }, { 20, 40 }
+    }
     for _, size in ipairs(tiny) do
         local frame = TUI.render_frame(new_state(), size[1], size[2])
-        assert_frame_invariants(frame, size[1], size[2], string.format("tiny %dx%d", size[1], size[2]))
+        assert_frame_invariants(
+            frame, size[1], size[2],
+            string.format("tiny %dx%d", size[1], size[2])
+        )
         if size[2] >= 1 and size[1] >= 20 then
-            assert(frame:find("Terminal too small", 1, true), "tiny terminal must explain itself")
+            assert(
+                frame:find("Terminal too small", 1, true),
+                "tiny terminal must explain itself"
+            )
         end
     end
     print("  [✓] Test 9 passed: undersized terminals render a full-overwrite size warning.")
@@ -1988,26 +2264,49 @@ local function run_self_tests(db)
     -- Test 10: Width helpers truncate by display columns, never splitting UTF-8
     local fitted = pad_box_row(Plotter.RED .. "ábcdéfghij" .. Plotter.RESET, 5)
     assert(visible_width(fitted) == 5, "pad_box_row must fit exactly 5 columns")
-    assert(fitted:find("^\27%[31má"), "pad_box_row must keep leading ANSI and multibyte chars intact")
-    assert(visible_width(pad_box_row("ab", 6)) == 6, "pad_box_row must right-pad short text")
-    assert(visible_width(pad_box_row("█████", 3)) == 3, "pad_box_row must cut block glyphs on a boundary")
+    assert(
+        fitted:find("^\27%[31má"),
+        "pad_box_row must keep leading ANSI and multibyte chars intact"
+    )
+    assert(
+        visible_width(pad_box_row("ab", 6)) == 6,
+        "pad_box_row must right-pad short text"
+    )
+    assert(
+        visible_width(pad_box_row("█████", 3)) == 3,
+        "pad_box_row must cut block glyphs on a boundary"
+    )
     assert(pad_box_row("abc", 0) == "", "zero width must yield empty text")
-    assert(Plotter.sparkline({ 15 }, 0, 100) == "▁", "15% must map to the lowest visible block glyph")
+    assert(
+        Plotter.sparkline({ 15 }, 0, 100) == "▁",
+        "15% must map to the lowest visible block glyph"
+    )
     print("  [✓] Test 10 passed: truncation/padding preserves ANSI + UTF-8 and glyph set is complete.")
 
     -- Test 11: Help modal degrades gracefully by available height
     for avail = 3, 20 do
         local help_lines = TUI.build_help_lines(60, avail)
-        assert(#help_lines <= avail, string.format("help overflowed %d rows with %d lines", avail, #help_lines))
+        assert(
+            #help_lines <= avail,
+            string.format(
+                "help overflowed %d rows with %d lines", avail, #help_lines
+            )
+        )
         for _, hl in ipairs(help_lines) do
-            assert(visible_width(hl) == 60, "every help row must be exactly box width")
+            assert(
+                visible_width(hl) == 60,
+                "every help row must be exactly box width"
+            )
         end
     end
-    assert(#TUI.build_help_lines(60, 2) == 0, "no room for help must yield no rows")
+    assert(
+        #TUI.build_help_lines(60, 2) == 0, "no room for help must yield no rows"
+    )
     print("  [✓] Test 11 passed: help modal fits any viewport height with aligned borders.")
 
 
-    -- Test 12: Values are bound, not interpolated (quotes / SQL / unicode / newlines)
+    -- Test 12: Values are bound, not interpolated (quotes / SQL / unicode /
+    -- newlines)
     local tdb = assert(BatteryDB.open(":memory:"))
     local nasty_values = {
         "Dis'charging\"); DROP TABLE battery_snapshots;--",
@@ -2016,28 +2315,50 @@ local function run_self_tests(db)
     }
     for idx, nasty in ipairs(nasty_values) do
         local ok_ins, ins_err = tdb:insert_snapshot({
-            timestamp = 5000 + idx, capacity = 42, status = nasty, voltage_v = 11.1, power_w = 2.5,
+            timestamp = 5000 + idx, capacity = 42, status = nasty,
+            voltage_v = 11.1, power_w = 2.5,
             energy_wh = 1.5, health_pct = 90, cycle_count = 3,
         })
-        assert(ok_ins, "insert must accept any status text: " .. tostring(ins_err))
+        assert(
+            ok_ins, "insert must accept any status text: " .. tostring(ins_err)
+        )
     end
     local stored = assert(tdb:get_history(nil, 10))
     assert(#stored == #nasty_values, "all rows must be stored")
     for idx, nasty in ipairs(nasty_values) do
-        assert(stored[idx].status == nasty, "status must round-trip byte-for-byte: " .. nasty)
+        assert(
+            stored[idx].status == nasty,
+            "status must round-trip byte-for-byte: " .. nasty
+        )
     end
-    assert(tdb:count_records() == #nasty_values, "table must survive injection attempts")
+    assert(
+        tdb:count_records() == #nasty_values,
+        "table must survive injection attempts"
+    )
     print("  [✓] Test 12 passed: parameter binding round-trips hostile and unicode status text.")
 
     -- Test 13: Transactions and seeding
     local before = tdb:count_records()
     assert(tdb:begin())
-    assert(tdb:insert_snapshot({ timestamp = 9, capacity = 1, status = "x", voltage_v = 1, power_w = 1 }))
+    assert(
+        tdb:insert_snapshot(
+            {
+                timestamp = 9,
+                capacity = 1,
+                status = "x",
+                voltage_v = 1,
+                power_w = 1
+            }
+        )
+    )
     assert(tdb:rollback())
     assert(tdb:count_records() == before, "rollback must discard rows")
     local seeded, seed_err = cmd_seed(tdb)
     assert(seeded, "seed must succeed: " .. tostring(seed_err))
-    assert(tdb:count_records() == before + SEED_SAMPLE_COUNT, "seed must insert exactly SEED_SAMPLE_COUNT rows")
+    assert(
+        tdb:count_records() == before + SEED_SAMPLE_COUNT,
+        "seed must insert exactly SEED_SAMPLE_COUNT rows"
+    )
     print("  [✓] Test 13 passed: rollback discards rows; seed is one all-or-nothing transaction.")
 
     -- Test 14: Failure paths are explicit (never silent) and leave data intact
@@ -2048,46 +2369,83 @@ local function run_self_tests(db)
 
     local closed_db = assert(BatteryDB.open(":memory:"))
     closed_db:close()
-    local closed_ok, closed_err = closed_db:insert_snapshot({ timestamp = 1, capacity = 1, status = "x",
+    local closed_ok, closed_err = closed_db:insert_snapshot(
+        { timestamp = 1, capacity = 1, status = "x",
         voltage_v = 1, power_w = 1 })
-    assert(closed_ok == false and closed_err:find("closed", 1, true), "insert on closed DB must fail loudly")
+    assert(
+        closed_ok == false and closed_err:find("closed", 1, true),
+        "insert on closed DB must fail loudly"
+    )
 
     local broken = assert(BatteryDB.open(":memory:"))
     assert(broken:exec("DROP TABLE battery_snapshots;", "drop"))
     local b_ok, b_err = broken:insert_snapshot({
         timestamp = 1, capacity = 1, status = "x", voltage_v = 1, power_w = 1,
     })
-    assert(b_ok == false and b_err ~= nil, "insert into a missing table must report an error")
+    assert(
+        b_ok == false and b_err ~= nil,
+        "insert into a missing table must report an error"
+    )
     local b_count, b_count_err = broken:count_records()
-    assert(b_count == nil and b_count_err ~= nil, "count on a missing table must report an error, not 0")
+    assert(
+        b_count == nil and b_count_err ~= nil,
+        "count on a missing table must report an error, not 0"
+    )
     local b_hist, b_hist_err = broken:get_history(nil, 5)
-    assert(b_hist == nil and b_hist_err ~= nil, "history on a missing table must report an error")
+    assert(
+        b_hist == nil and b_hist_err ~= nil,
+        "history on a missing table must report an error"
+    )
 
     local broken_state = new_state({ db = broken, tab = 1 })
     TUI.reload_data(broken_state, broken)
-    assert(broken_state.db_error ~= nil, "reload_data must record the database error")
+    assert(
+        broken_state.db_error ~= nil,
+        "reload_data must record the database error"
+    )
     local broken_frame = TUI.render_frame(broken_state, 100, 30)
-    assert(broken_frame:find("DB ERROR", 1, true), "the footer must show the database error")
+    assert(
+        broken_frame:find("DB ERROR", 1, true),
+        "the footer must show the database error"
+    )
     assert_frame_invariants(broken_frame, 100, 30, "db-error frame")
     TUI.handle_key(broken_state, "r", broken)
     if info then
-        assert(broken_state.toast_is_error and broken_state.toast_msg:find("FAILED", 1, true),
+        assert(
+            broken_state.toast_is_error
+                and broken_state.toast_msg:find("FAILED", 1, true),
             "a failed record must surface an error toast")
     end
     broken:close()
 
-    -- Lock contention: a second writer waits, then fails with a clear message (no crash)
+    -- Lock contention: a second writer waits, then fails with a clear message
+    -- (no crash)
     local lock_path = os.tmpname()
     local writer_a = assert(BatteryDB.open(lock_path))
-    local writer_b = assert(BatteryDB.open(lock_path, { busy_timeout_ms = 100 }))
+    local writer_b = assert(
+        BatteryDB.open(lock_path, { busy_timeout_ms = 100 })
+    )
     assert(writer_a:begin())
     local started = os.clock()
-    local lock_ok, lock_err = writer_b:insert_snapshot({ timestamp = 1, capacity = 1, status = "x",
+    local lock_ok, lock_err = writer_b:insert_snapshot(
+        { timestamp = 1, capacity = 1, status = "x",
         voltage_v = 1, power_w = 1 })
-    assert(lock_ok == false and tostring(lock_err):find("locked", 1, true), "busy DB must report 'locked'")
+    assert(
+        lock_ok == false and tostring(lock_err):find("locked", 1, true),
+        "busy DB must report 'locked'"
+    )
     assert(os.clock() - started < 2.0, "busy timeout must be honoured")
     assert(writer_a:rollback())
-    assert(writer_b:insert_snapshot({ timestamp = 2, capacity = 2, status = "y", voltage_v = 1, power_w = 1 }),
+    assert(
+        writer_b:insert_snapshot(
+            {
+                timestamp = 2,
+                capacity = 2,
+                status = "y",
+                voltage_v = 1,
+                power_w = 1
+            }
+        ),
         "writer must succeed once the lock is released")
     writer_a:close()
     writer_b:close()
@@ -2101,17 +2459,24 @@ local function run_self_tests(db)
     local sst = new_state({ db = sdb, tab = 1 })
     TUI.handle_key(sst, "s", sdb)
     assert(sdb:count_records() == 0, "first [s] must not seed")
-    assert(sst.toast_is_error and sst.toast_msg:find("again", 1, true), "first [s] must ask for confirmation")
+    assert(
+        sst.toast_is_error and sst.toast_msg:find("again", 1, true),
+        "first [s] must ask for confirmation"
+    )
     TUI.handle_key(sst, "s", sdb)
     assert(sdb:count_records() == SEED_SAMPLE_COUNT, "second [s] must seed")
     TUI.handle_key(sst, "s", sdb)
-    assert(sdb:count_records() == SEED_SAMPLE_COUNT, "confirmation must reset after seeding")
+    assert(
+        sdb:count_records() == SEED_SAMPLE_COUNT,
+        "confirmation must reset after seeding"
+    )
     sdb:close()
     tdb:close()
     print("  [✓] Test 15 passed: seeding needs a confirming second keypress.")
 
 
-    -- Helpers: a tiny virtual screen so frames can be applied in sequence like a terminal would
+    -- Helpers: a tiny virtual screen so frames can be applied in sequence like
+    -- a terminal would
     local function frame_rows(frame)
         local rows_out = {}
         local starts = {}
@@ -2135,7 +2500,8 @@ local function run_self_tests(db)
     local function screen_text(screen)
         local parts = {}
         for row = 1, #screen do
-            parts[#parts + 1] = visible_width(screen[row]) > 0 and screen[row] or ""
+            parts[#parts + 1] = visible_width(screen[row]) > 0 and screen[row]
+                or ""
         end
         return table.concat(parts, "\n")
     end
@@ -2144,21 +2510,50 @@ local function run_self_tests(db)
     local many = {}
     for i = 1, 144 do
         many[i] = {
-            timestamp = 1000000 + i * 600, capacity = (i % 100) + 1, status = "GhostStatus",
+            timestamp = 1000000 + i * 600, capacity = (i % 100) + 1,
+            status = "GhostStatus",
             voltage_v = 12.3, power_w = 4.5, health_pct = 77,
         }
     end
     local screen = {}
-    apply_frame(screen, TUI.render_frame(new_state({ tab = 3, records = many, log_scroll = 72 }), 100, 30))
-    assert(screen_text(screen):find("GhostStatus", 1, true), "populated log must show its rows")
-    apply_frame(screen, TUI.render_frame(new_state({ tab = 3, records = {}, total_db_count = 0 }), 100, 30))
-    assert(not screen_text(screen):find("GhostStatus", 1, true), "empty view must overwrite every populated row")
+    apply_frame(
+        screen,
+        TUI.render_frame(
+            new_state({ tab = 3, records = many, log_scroll = 72 }), 100, 30
+        )
+    )
+    assert(
+        screen_text(screen):find("GhostStatus", 1, true),
+        "populated log must show its rows"
+    )
+    apply_frame(
+        screen,
+        TUI.render_frame(
+            new_state({ tab = 3, records = {}, total_db_count = 0 }), 100, 30
+        )
+    )
+    assert(
+        not screen_text(screen):find("GhostStatus", 1, true),
+        "empty view must overwrite every populated row"
+    )
     apply_frame(screen, TUI.render_frame(new_state({ tab = 1 }), 100, 30))
-    assert(not screen_text(screen):find("Snapshot Log:", 1, true), "tab switch must not leave the old header")
+    assert(
+        not screen_text(screen):find("Snapshot Log:", 1, true),
+        "tab switch must not leave the old header"
+    )
     print("  [✓] Test 16 passed: populated -> empty -> other-tab transitions leave zero ghost text.")
 
-    -- Test 17: Help round trip preserves view state, cursor and data (no re-query)
-    local rt = new_state({ tab = 2, scrub_col = 7, plot_hours = 6, records = many, log_scroll = 3 })
+    -- Test 17: Help round trip preserves view state, cursor and data (no
+    -- re-query)
+    local rt = new_state(
+        {
+            tab = 2,
+            scrub_col = 7,
+            plot_hours = 6,
+            records = many,
+            log_scroll = 3
+        }
+    )
     local saved_records = rt.records
     local rows_before = frame_rows(TUI.render_frame(rt, 100, 30))
     TUI.handle_key(rt, "?", db)
@@ -2173,25 +2568,46 @@ local function run_self_tests(db)
     TUI.handle_key(rt, "?", db)
     local rows_after = frame_rows(TUI.render_frame(rt, 100, 30))
     for row = 2, 30 do
-        assert(rows_after[row] == rows_before[row], "row " .. row .. " must be restored exactly after help")
+        assert(
+            rows_after[row] == rows_before[row],
+            "row " .. row .. " must be restored exactly after help"
+        )
     end
-    assert(rt.tab == 2 and rt.scrub_col == 7 and rt.plot_hours == 6 and rt.log_scroll == 3,
+    assert(
+        rt.tab == 2
+            and rt.scrub_col == 7
+            and rt.plot_hours == 6
+            and rt.log_scroll == 3,
         "view state must survive the help round trip")
-    assert(rt.records == saved_records, "help must not re-query or replace the data")
+    assert(
+        rt.records == saved_records,
+        "help must not re-query or replace the data"
+    )
     print("  [✓] Test 17 passed: help open/close restores the exact previous screen and state.")
 
-    -- Test 18: Log viewport invariants at every boundary (selection always visible, exactly once)
+    -- Test 18: Log viewport invariants at every boundary (selection always
+    -- visible, exactly once)
     for _, n in ipairs({ 1, 2, 3, 10, 144 }) do
         local subset = {}
         for i = 1, n do
             subset[i] = many[i]
         end
-        for _, sel in ipairs({ -5, 0, 1, 2, math.ceil(n / 2), n, n + 1, 9999 }) do
+        for _, sel in ipairs(
+            { -5, 0, 1, 2, math.ceil(n / 2), n, n + 1, 9999 }
+        ) do
             for _, size in ipairs({ { 40, 12 }, { 80, 24 }, { 120, 50 } }) do
-                local st = new_state({ tab = 3, records = subset, log_scroll = sel })
+                local st = new_state(
+                    { tab = 3, records = subset, log_scroll = sel }
+                )
                 local frame = TUI.render_frame(st, size[1], size[2])
-                assert_frame_invariants(frame, size[1], size[2], string.format("log n=%d sel=%d", n, sel))
-                assert(st.log_scroll >= 1 and st.log_scroll <= n, "log_scroll must be clamped into 1..n")
+                assert_frame_invariants(
+                    frame, size[1], size[2],
+                    string.format("log n=%d sel=%d", n, sel)
+                )
+                assert(
+                    st.log_scroll >= 1 and st.log_scroll <= n,
+                    "log_scroll must be clamped into 1..n"
+                )
                 local _, markers = frame:gsub("▶", "")
                 assert(markers == 1, string.format(
                     "selected row must be visible exactly once (n=%d sel=%d %dx%d got %d)",
@@ -2202,8 +2618,8 @@ local function run_self_tests(db)
     print("  [✓] Test 18 passed: log selection is clamped and always visible across sizes and boundaries.")
 
 
-    -- Test 19: Log table header separators line up with data-row separators, and the
-    -- plot/help text fits an 84-column terminal without being cut off
+    -- Test 19: Log table header separators line up with data-row separators,
+    -- and the plot/help text fits an 84-column terminal without being cut off
     local function bar_columns(text)
         local plain = text:gsub("\27%[[%d;]*%a", "")
         local cols = {}
@@ -2216,7 +2632,11 @@ local function run_self_tests(db)
         end
         return table.concat(cols, ",")
     end
-    local log_rows = frame_rows(TUI.render_frame(new_state({ tab = 3, records = many, log_scroll = 1 }), 100, 30))
+    local log_rows = frame_rows(
+        TUI.render_frame(
+            new_state({ tab = 3, records = many, log_scroll = 1 }), 100, 30
+        )
+    )
     local header_bars, data_bars, selected_bars
     for row = 1, 30 do
         local text = log_rows[row] or ""
@@ -2228,20 +2648,40 @@ local function run_self_tests(db)
             data_bars = bar_columns(text)
         end
     end
-    assert(header_bars and data_bars and selected_bars, "log table rows must be found")
-    assert(header_bars == data_bars, "header separators must align with rows: " .. header_bars .. " vs " .. data_bars)
-    assert(selected_bars == data_bars, "selected row separators must align with other rows")
+    assert(
+        header_bars and data_bars and selected_bars,
+        "log table rows must be found"
+    )
+    assert(
+        header_bars == data_bars,
+        "header separators must align with rows: " .. header_bars .. " vs "
+            .. data_bars
+    )
+    assert(
+        selected_bars == data_bars,
+        "selected row separators must align with other rows"
+    )
 
-    local plot_rows = frame_rows(TUI.render_frame(new_state({ tab = 2, records = many, plot_hours = 168 }), 84, 22))
+    local plot_rows = frame_rows(
+        TUI.render_frame(
+            new_state({ tab = 2, records = many, plot_hours = 168 }), 84, 22
+        )
+    )
     local plot_header = ""
     for row = 1, 22 do
         if (plot_rows[row] or ""):find("Window:", 1, true) then
             plot_header = plot_rows[row]
         end
     end
-    assert(plot_header:find("7d", 1, true), "plot header must show the full window choices at 84 cols")
+    assert(
+        plot_header:find("7d", 1, true),
+        "plot header must show the full window choices at 84 cols"
+    )
     for _, entry in ipairs(TUI.HELP_ENTRIES) do
-        assert(2 + 16 + visible_width(entry[2]) <= 58, "help text too long for the 60-col box: " .. entry[2])
+        assert(
+            2 + 16 + visible_width(entry[2]) <= 58,
+            "help text too long for the 60-col box: " .. entry[2]
+        )
     end
     print("  [✓] Test 19 passed: table separators align; plot/help labels fit without truncation.")
 
@@ -2294,7 +2734,8 @@ local function main(args)
                 opt_val = tonumber(next_arg)
                 if not opt_val or opt_val <= 0 then
                     io.stderr:write(string.format(
-                        "[ERROR] %s expects a positive number, got '%s'\n", a, next_arg))
+                        "[ERROR] %s expects a positive number, got '%s'\n", a,
+                        next_arg))
                     os.exit(2)
                 end
                 i = i + 1
@@ -2326,13 +2767,17 @@ local function main(args)
 
     local db, dberr = BatteryDB.open(db_path)
     if not db then
-        io.stderr:write(Plotter.RED .. "[DB ERROR] " .. tostring(dberr) .. Plotter.RESET .. "\n")
+        io.stderr:write(
+            Plotter.RED .. "[DB ERROR] " .. tostring(dberr) .. Plotter.RESET
+                .. "\n"
+        )
         os.exit(1)
     end
 
     if mode == "tui" then
-        -- xpcall's first result only reports whether TUI.run raised an error; TUI.run itself
-        -- returns false for handled fatal failures (e.g. stdin is not a terminal).
+        -- xpcall's first result only reports whether TUI.run raised an error;
+        -- TUI.run itself returns false for handled fatal failures (e.g. stdin
+        -- is not a terminal).
         local ok, run_result = xpcall(function()
             return TUI.run(db)
         end, function(err_msg)
@@ -2341,7 +2786,8 @@ local function main(args)
         end)
         Term.restore()
         db:close()
-        -- Terminal restored and DB closed: now let any deferred SIGINT/SIGTERM/SIGHUP take effect
+        -- Terminal restored and DB closed: now let any deferred
+        -- SIGINT/SIGTERM/SIGHUP take effect
         Term.release_signals()
         if not ok then
             io.stderr:write("[TUI ERROR] " .. tostring(run_result) .. "\n")
@@ -2354,7 +2800,10 @@ local function main(args)
     elseif mode == "record" then
         local info, err = BatteryReader.read_info()
         if not info then
-            io.stderr:write(Plotter.RED .. "[ERROR] " .. tostring(err) .. Plotter.RESET .. "\n")
+            io.stderr:write(
+                Plotter.RED .. "[ERROR] " .. tostring(err) .. Plotter.RESET
+                    .. "\n"
+            )
             db:close()
             os.exit(1)
         end
@@ -2366,7 +2815,10 @@ local function main(args)
     elseif mode == "status" then
         local info, err = BatteryReader.read_info()
         if not info then
-            io.stderr:write(Plotter.RED .. "[ERROR] " .. tostring(err) .. Plotter.RESET .. "\n")
+            io.stderr:write(
+                Plotter.RED .. "[ERROR] " .. tostring(err) .. Plotter.RESET
+                    .. "\n"
+            )
             db:close()
             os.exit(1)
         end
@@ -2396,7 +2848,10 @@ local function main(args)
             SEED_SAMPLE_COUNT, db.db_file))
         local ok_seed, seed_err = cmd_seed(db)
         if not ok_seed then
-            io.stderr:write(Plotter.RED .. "[ERROR] Seeding failed: " .. tostring(seed_err) .. Plotter.RESET .. "\n")
+            io.stderr:write(
+                Plotter.RED .. "[ERROR] Seeding failed: " .. tostring(seed_err)
+                    .. Plotter.RESET .. "\n"
+            )
             db:close()
             os.exit(1)
         end
@@ -2415,13 +2870,19 @@ local function main(args)
     else -- default
         local info, err = BatteryReader.read_info()
         if not info then
-            io.stderr:write(Plotter.RED .. "[ERROR] " .. tostring(err) .. Plotter.RESET .. "\n")
+            io.stderr:write(
+                Plotter.RED .. "[ERROR] " .. tostring(err) .. Plotter.RESET
+                    .. "\n"
+            )
             db:close()
             os.exit(1)
         end
         local ok_ins, err_ins = db:insert_snapshot(info)
         if not ok_ins then
-            io.stderr:write(Plotter.RED .. "[ERROR] " .. tostring(err_ins) .. Plotter.RESET .. "\n")
+            io.stderr:write(
+                Plotter.RED .. "[ERROR] " .. tostring(err_ins) .. Plotter.RESET
+                    .. "\n"
+            )
             db:close()
             os.exit(1)
         end

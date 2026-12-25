@@ -56,7 +56,8 @@ if is_windows then
     local qpc_count = ffi.new("int64_t[1]")
     local qpc_freq = ffi.new("int64_t[1]")
     local ok_qpc = pcall(function()
-        return ffi.C.QueryPerformanceFrequency(qpc_freq) ~= 0 and qpc_freq[0] > 0
+        return ffi.C.QueryPerformanceFrequency(qpc_freq) ~= 0
+            and qpc_freq[0] > 0
     end)
     if ok_qpc then
         local freq = tonumber(qpc_freq[0])
@@ -90,7 +91,9 @@ else
     end
 
     local mono_ts = ffi.new("struct timespec_progressbar")
-    local ok_mono = pcall(function() return ffi.C.clock_gettime(1, mono_ts) == 0 end)
+    local ok_mono = pcall(function()
+        return ffi.C.clock_gettime(1, mono_ts) == 0
+    end)
     if ok_mono then
         get_now_sec = function()
             ffi.C.clock_gettime(1, mono_ts)
@@ -157,7 +160,10 @@ function ProgressBar.new(opts)
 end
 
 function ProgressBar:format_eta(seconds)
-    if not seconds or seconds ~= seconds or seconds < 0 or seconds > 86400 * 7 then
+    if not seconds
+        or seconds ~= seconds
+        or seconds < 0
+        or seconds > 86400 * 7 then
         return "--:--"
     end
     local s = math_floor(seconds)
@@ -179,7 +185,8 @@ function ProgressBar:render_bar(pct)
         local arrow = (filled < total_slots and filled > 0) and ">" or ""
         local fill_len = math_max(0, filled - #arrow)
         local empty_len = math_max(0, total_slots - fill_len - #arrow)
-        bar_str = string_rep("=", fill_len) .. arrow .. string_rep(" ", empty_len)
+        bar_str = string_rep("=", fill_len) .. arrow
+            .. string_rep(" ", empty_len)
     elseif self.style == "shaded" then
         local filled = math_floor(clamped * total_slots)
         local empty_len = math_max(0, total_slots - filled)
@@ -339,7 +346,15 @@ end
 
 local function draw_progress(progress, width)
     width = width or 30
-    local bar = ProgressBar.new({ total = 100, width = width, show_rate = false, show_eta = false, show_counts = false })
+    local bar = ProgressBar.new(
+        {
+            total = 100,
+            width = width,
+            show_rate = false,
+            show_eta = false,
+            show_counts = false
+        }
+    )
     local frame = bar:render(progress * 100)
     io_write("\r" .. frame .. "\27[K")
     io_flush()
@@ -446,7 +461,9 @@ local function run_demo()
     p3:finish("Finished!")
 
     -- Demo 4: Iterator loop wrapper
-    local files = { "kernel.c", "fs.c", "net.c", "sched.c", "mem.c", "drivers.c" }
+    local files = {
+        "kernel.c", "fs.c", "net.c", "sched.c", "mem.c", "drivers.c"
+    }
     local p4 = ProgressBar.new({
         width = 20,
         style = "unicode",
@@ -525,8 +542,12 @@ cli_main = function(args)
         elseif a == "--no-percent" then
             opts.show_percent = false
         else
-            io.stderr:write(string_format("Error: Unrecognized option '%s'.\n", a))
-            io.stderr:write("Try 'luajit progressbar.lua --help' for available options.\n")
+            io.stderr:write(
+                string_format("Error: Unrecognized option '%s'.\n", a)
+            )
+            io.stderr:write(
+                "Try 'luajit progressbar.lua --help' for available options.\n"
+            )
             return 1
         end
         i = i + 1
@@ -550,7 +571,10 @@ end
 -- =============================================================================
 
 local is_standalone = false
-if not pcall(debug.getlocal, 4, 1) and arg and arg[0] and arg[0]:match("progressbar%.lua$") then
+if not pcall(debug.getlocal, 4, 1)
+    and arg
+    and arg[0]
+    and arg[0]:match("progressbar%.lua$") then
     is_standalone = true
 end
 

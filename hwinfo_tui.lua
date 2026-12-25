@@ -24,7 +24,8 @@
 local ffi = require("ffi")
 local bit = require("bit")
 
--- Find termkit.lua next to this script even when launched from another directory.
+-- Find termkit.lua next to this script even when launched from another
+-- directory.
 local script_dir = (arg and arg[0] or ""):match("^(.*)[/\\][^/\\]*$")
 if script_dir then
     package.path = script_dir .. "/?.lua;" .. package.path
@@ -253,8 +254,8 @@ local function add_na(group, label, value, fallback)
     add(group, label, value == nil and (fallback or "N/A") or value)
 end
 
---- Append a numeric row. `key` identifies it in the sensor history, `num` is the
---- plotted value and `unit` selects the sparkline number format.
+--- Append a numeric row. `key` identifies it in the sensor history, `num` is
+--- the plotted value and `unit` selects the sparkline number format.
 local function add_metric(group, label, text, key, num, unit)
     group.items[#group.items + 1] = {
         label = label,
@@ -277,18 +278,23 @@ local function join(sep, ...)
     return table.concat(parts, sep)
 end
 
---- Format a PCIe link as "8.0 GT/s PCIe x4 (max 16.0 GT/s PCIe x4)"; nil when the
---- device reports no usable link (e.g. an integrated GPU).
+--- Format a PCIe link as "8.0 GT/s PCIe x4 (max 16.0 GT/s PCIe x4)"; nil when
+--- the device reports no usable link (e.g. an integrated GPU).
 local function pcie_link(dir)
     local speed = read_str(dir .. "current_link_speed")
     local width = read_str(dir .. "current_link_width")
     local max_speed = read_str(dir .. "max_link_speed")
     local max_width = read_str(dir .. "max_link_width")
-    if not speed or not width or speed:find("Unknown", 1, true) or width == "0" then
+    if not speed
+        or not width
+        or speed:find("Unknown", 1, true)
+        or width == "0" then
         return nil
     end
     local text = string.format("%s x%s", speed, width)
-    if max_speed and max_width and (max_speed ~= speed or max_width ~= width) then
+    if max_speed
+        and max_width
+        and (max_speed ~= speed or max_width ~= width) then
         text = text .. string.format(" (max %s x%s)", max_speed, max_width)
     end
     return text
@@ -304,11 +310,14 @@ local NO_DMI = "N/A (no DMI)"
 
 -- SMBIOS chassis type codes (DMTF DSP0134, "System Enclosure").
 local CHASSIS = {
-    [1] = "Other", [2] = "Unknown", [3] = "Desktop", [4] = "Low Profile Desktop",
+    [1] = "Other", [2] = "Unknown", [3] = "Desktop",
+    [4] = "Low Profile Desktop",
     [6] = "Mini Tower", [7] = "Tower", [8] = "Portable", [9] = "Laptop",
-    [10] = "Notebook", [11] = "Handheld", [13] = "All-in-One", [14] = "Sub Notebook",
+    [10] = "Notebook", [11] = "Handheld", [13] = "All-in-One",
+    [14] = "Sub Notebook",
     [15] = "Space-saving", [16] = "Lunch Box", [17] = "Main Server",
-    [23] = "Rack Mount", [30] = "Tablet", [31] = "Convertible", [32] = "Detachable",
+    [23] = "Rack Mount", [30] = "Tablet", [31] = "Convertible",
+    [32] = "Detachable",
     [35] = "Mini PC", [36] = "Stick PC",
 }
 
@@ -333,7 +342,10 @@ local function firmware_group()
     add(g, "BIOS version", read_str(DMI_DIR .. "bios_version"))
     add(g, "BIOS date", read_str(DMI_DIR .. "bios_date"))
     -- /sys/firmware/efi exists only when the kernel was booted through UEFI.
-    add(g, "Boot mode", list_dir("/sys/firmware/efi") and "UEFI" or "Legacy BIOS / unknown")
+    add(
+        g, "Boot mode",
+        list_dir("/sys/firmware/efi") and "UEFI" or "Legacy BIOS / unknown"
+    )
     return g
 end
 
@@ -341,7 +353,10 @@ local function os_group()
     local g = new_group("Operating System")
     local uts = ffi.new("struct hw_utsname")
     if ffi.C.uname(uts) == 0 then
-        add(g, "Kernel", ffi.string(uts.sysname) .. " " .. ffi.string(uts.release))
+        add(
+            g, "Kernel",
+            ffi.string(uts.sysname) .. " " .. ffi.string(uts.release)
+        )
         add(g, "Hostname", ffi.string(uts.nodename))
         add(g, "Architecture", ffi.string(uts.machine))
     else
@@ -366,7 +381,8 @@ end
 -- CPU ---------------------------------------------------------------------
 local CPU_DIR = "/sys/devices/system/cpu/cpu0/"
 
---- Parse /proc/cpuinfo text. Handles x86 ("model name") and ARM ("Model") layouts.
+--- Parse /proc/cpuinfo text. Handles x86 ("model name") and ARM ("Model")
+--- layouts.
 --- Returns { model, vendor, flags, mhz, logical, physical }.
 function HW.parse_cpuinfo(text)
     local info = { logical = 0 }
@@ -415,7 +431,10 @@ local function frequency_group(info)
     local max_khz = read_num(base .. "cpuinfo_max_freq")
     local cur_khz = read_num(base .. "scaling_cur_freq")
     if min_khz and max_khz then
-        add(g, "Range", string.format("%.0f MHz - %.0f MHz", min_khz / 1000, max_khz / 1000))
+        add(
+            g, "Range",
+            string.format("%.0f MHz - %.0f MHz", min_khz / 1000, max_khz / 1000)
+        )
     end
     if cur_khz then
         add(g, "Current", string.format("%.0f MHz", cur_khz / 1000))
@@ -435,9 +454,14 @@ local function cache_group()
     for _, name in ipairs(list_dir(CPU_DIR .. "cache") or {}) do
         if name:match("^index%d+$") then
             local dir = CPU_DIR .. "cache/" .. name .. "/"
-            local level, size = read_str(dir .. "level"), read_str(dir .. "size")
+            local level, size = read_str(dir .. "level"),
+                read_str(dir .. "size")
             if level and size then
-                add(g, "L" .. level .. " " .. (read_str(dir .. "type") or ""), size)
+                add(
+                    g,
+                    "L" .. level .. " " .. (read_str(dir .. "type") or ""),
+                    size
+                )
             end
         end
     end
@@ -452,11 +476,16 @@ function HW.collect_cpu()
     local text, err = read_raw("/proc/cpuinfo")
     if not text then
         local g = new_group("Processor")
-        add(g, "Model", "N/A (cannot read /proc/cpuinfo: " .. tostring(err) .. ")")
+        add(
+            g, "Model",
+            "N/A (cannot read /proc/cpuinfo: " .. tostring(err) .. ")"
+        )
         return { g }
     end
     local info = HW.parse_cpuinfo(text)
-    local groups = { processor_group(info), frequency_group(info), cache_group() }
+    local groups = {
+        processor_group(info), frequency_group(info), cache_group()
+    }
     if info.flags then
         local flags = new_group("Flags")
         add(flags, "Flags", info.flags)
@@ -470,7 +499,8 @@ local DMI_ENTRIES = "/sys/firmware/dmi/entries"
 
 -- SMBIOS type 17 "Memory Device" memory-type codes.
 local SMBIOS_MEMORY_TYPES = {
-    [0x13] = "DDR2", [0x18] = "DDR3", [0x1A] = "DDR4", [0x1B] = "LPDDR", [0x1C] = "LPDDR2",
+    [0x13] = "DDR2", [0x18] = "DDR3", [0x1A] = "DDR4", [0x1B] = "LPDDR",
+    [0x1C] = "LPDDR2",
     [0x1D] = "LPDDR3", [0x1E] = "LPDDR4", [0x22] = "DDR5", [0x23] = "LPDDR5",
 }
 
@@ -487,7 +517,8 @@ local function decode_dimm_size(field, extended)
     return field
 end
 
---- Parse one raw SMBIOS type 17 (Memory Device) structure; nil if it is not one.
+--- Parse one raw SMBIOS type 17 (Memory Device) structure; nil if it is not
+--- one.
 --- Field offsets are 0-based byte offsets from the DMTF SMBIOS specification.
 function HW.parse_smbios_type17(raw)
     local MIN_LENGTH, TYPE_MEMORY_DEVICE = 0x1B, 17
@@ -495,7 +526,8 @@ function HW.parse_smbios_type17(raw)
         return nil
     end
     local formatted_len = raw:byte(2)
-    local strings = {} -- the string table follows the formatted area, NUL separated
+    -- the string table follows the formatted area, NUL separated
+    local strings = {}
     for s in raw:sub(formatted_len + 1):gmatch("([^%z]+)") do
         strings[#strings + 1] = s
     end
@@ -505,13 +537,17 @@ function HW.parse_smbios_type17(raw)
     local function word_at(off)
         return byte_at(off) + byte_at(off + 1) * 256
     end
-    local function string_at(off) -- the byte is a 1-based index into the string table
+    -- the byte is a 1-based index into the string table
+    local function string_at(off)
         local index = byte_at(off)
         return index > 0 and strings[index] or nil
     end
 
     local size_field = word_at(0x0C)
-    local extended = size_field == 0x7FFF and formatted_len >= 0x20 and word_at(0x1C) or nil
+    local extended = size_field == 0x7FFF
+        and formatted_len >= 0x20
+        and word_at(0x1C)
+        or nil
     local size_mb = decode_dimm_size(size_field, extended)
     local speed = word_at(0x15)
     return {
@@ -537,7 +573,10 @@ local function capacity_group(meminfo)
     add(g, "Total", format_bytes(total))
     if total and available then
         local used = total - available
-        add(g, "Used", string.format("%s (%.0f%%)", format_bytes(used), used * 100 / total))
+        add(
+            g, "Used",
+            string.format("%s (%.0f%%)", format_bytes(used), used * 100 / total)
+        )
         add(g, "Available", format_bytes(available))
     end
     local cached = meminfo_bytes(meminfo, "Cached")
@@ -554,9 +593,12 @@ local function capacity_group(meminfo)
 end
 
 local function describe_dimm(dimm)
-    local size = dimm.size_mb and format_bytes(dimm.size_mb * 1024 * 1024) or "empty"
+    local size = dimm.size_mb and format_bytes(dimm.size_mb * 1024 * 1024)
+        or "empty"
     local speed = dimm.speed and ("@" .. dimm.speed .. " MT/s")
-    return join(" ", size, dimm.type, speed, dimm.manufacturer and clean(dimm.manufacturer),
+    return join(
+        " ", size, dimm.type, speed,
+        dimm.manufacturer and clean(dimm.manufacturer),
         dimm.part)
 end
 
@@ -587,7 +629,10 @@ function HW.collect_memory()
     local meminfo, err = read_raw("/proc/meminfo")
     if not meminfo then
         local g = new_group("Capacity")
-        add(g, "Memory", "N/A (cannot read /proc/meminfo: " .. tostring(err) .. ")")
+        add(
+            g, "Memory",
+            "N/A (cannot read /proc/meminfo: " .. tostring(err) .. ")"
+        )
         return { g }
     end
     return { capacity_group(meminfo), dimm_group() }
@@ -602,23 +647,28 @@ local PCI_IDS_PATHS = { "/usr/share/hwdata/pci.ids", "/usr/share/misc/pci.ids" }
 -- PCI class codes: first four hex digits of the class (base + sub-class), then
 -- the base class alone as a fallback.
 local PCI_CLASSES = {
-    ["0300"] = "VGA controller", ["0302"] = "3D controller", ["0380"] = "Display controller",
-    ["0108"] = "NVMe controller", ["0106"] = "SATA controller", ["0200"] = "Ethernet controller",
-    ["0280"] = "Network controller", ["0403"] = "Audio device", ["0401"] = "Multimedia audio",
+    ["0300"] = "VGA controller", ["0302"] = "3D controller",
+    ["0380"] = "Display controller",
+    ["0108"] = "NVMe controller", ["0106"] = "SATA controller",
+    ["0200"] = "Ethernet controller",
+    ["0280"] = "Network controller", ["0403"] = "Audio device",
+    ["0401"] = "Multimedia audio",
     ["0600"] = "Host bridge", ["0601"] = "ISA bridge", ["0604"] = "PCI bridge",
     ["0c03"] = "USB controller", ["0c05"] = "SMBus", ["0d11"] = "Bluetooth",
 }
 local PCI_BASE_CLASSES = {
-    ["00"] = "Unclassified", ["01"] = "Storage", ["02"] = "Network", ["03"] = "Display",
-    ["04"] = "Multimedia", ["05"] = "Memory", ["06"] = "Bridge", ["07"] = "Communication",
+    ["00"] = "Unclassified", ["01"] = "Storage", ["02"] = "Network",
+    ["03"] = "Display",
+    ["04"] = "Multimedia", ["05"] = "Memory", ["06"] = "Bridge",
+    ["07"] = "Communication",
     ["08"] = "System peripheral", ["09"] = "Input", ["0b"] = "Processor",
     ["0c"] = "Serial bus", ["0d"] = "Wireless", ["10"] = "Encryption",
     ["11"] = "Signal processing", ["12"] = "Accelerator",
 }
 
 --- Resolve vendor/device names from pci.ids, keeping only vendors in `wanted`
---- (a set of 4-digit hex ids). Returns { vendors = {id=name}, devices = {"v:d"=name} };
---- both tables are empty when no pci.ids file is installed.
+--- (a set of 4-digit hex ids). Returns { vendors = {id=name}, devices =
+--- {"v:d"=name} }; both tables are empty when no pci.ids file is installed.
 function HW.load_pci_names(wanted)
     local names = { vendors = {}, devices = {} }
     local file
@@ -650,8 +700,8 @@ function HW.load_pci_names(wanted)
     return names
 end
 
---- Read every PCI device's ids and driver. Returns the device list and the set of
---- vendor ids seen, or nil when /sys/bus/pci is unreadable.
+--- Read every PCI device's ids and driver. Returns the device list and the set
+--- of vendor ids seen, or nil when /sys/bus/pci is unreadable.
 local function read_pci_devices()
     local addresses = list_dir(PCI_DIR)
     if not addresses then
@@ -671,7 +721,9 @@ local function read_pci_devices()
             vendor = vendor,
             device = device,
             class = class,
-            kind = PCI_CLASSES[class] or PCI_BASE_CLASSES[class:sub(1, 2)] or "Device",
+            kind = PCI_CLASSES[class]
+                or PCI_BASE_CLASSES[class:sub(1, 2)]
+                or "Device",
             driver = link_base(dir .. "driver"),
         }
         vendors[vendor] = true
@@ -681,8 +733,11 @@ end
 
 local function describe_pci_device(dev, names)
     local vendor = names.vendors[dev.vendor] or ("vendor " .. dev.vendor)
-    local device = names.devices[dev.vendor .. ":" .. dev.device] or ("device " .. dev.device)
-    local text = string.format("%s %s [%s:%s]", vendor, device, dev.vendor, dev.device)
+    local device = names.devices[dev.vendor .. ":" .. dev.device]
+        or ("device " .. dev.device)
+    local text = string.format(
+        "%s %s [%s:%s]", vendor, device, dev.vendor, dev.device
+    )
     if dev.driver then
         text = text .. "  driver: " .. dev.driver
     end
@@ -700,7 +755,8 @@ function HW.parse_edid(raw)
     if #raw < EDID_BLOCK_SIZE or raw:sub(1, 8) ~= EDID_MAGIC then
         return nil
     end
-    -- Manufacturer id: three 5-bit letters packed into a big-endian 16-bit word.
+    -- Manufacturer id: three 5-bit letters packed into a big-endian 16-bit
+    -- word.
     local packed = raw:byte(9) * 256 + raw:byte(10)
     local function letter(shift)
         return string.char(64 + bit.band(bit.rshift(packed, shift), 31))
@@ -712,8 +768,9 @@ function HW.parse_edid(raw)
         height_cm = raw:byte(23),
         year = 1990 + raw:byte(18),
     }
-    -- Four 18-byte descriptors start at (1-based) byte 55; a monitor-name descriptor
-    -- is 0,0,0,0xFC,0 followed by up to 13 text bytes ending in a newline.
+    -- Four 18-byte descriptors start at (1-based) byte 55; a monitor-name
+    -- descriptor is 0,0,0,0xFC,0 followed by up to 13 text bytes ending in a
+    -- newline.
     for first = 55, 109, 18 do
         local is_text = raw:byte(first) == 0 and raw:byte(first + 1) == 0
         if is_text and raw:byte(first + 3) == EDID_DESCRIPTOR_MONITOR_NAME then
@@ -731,8 +788,12 @@ local function describe_display(dir)
     if edid then
         name = edid.name and (edid.name .. " (" .. edid.mfr .. ")") or edid.mfr
         if edid.width_cm > 0 and edid.height_cm > 0 then
-            local diagonal_in = math.sqrt(edid.width_cm ^ 2 + edid.height_cm ^ 2) / 2.54
-            size = string.format("%dx%d cm (%.1f\")", edid.width_cm, edid.height_cm, diagonal_in)
+            local diagonal_in = math.sqrt(
+                edid.width_cm ^ 2 + edid.height_cm ^ 2
+            ) / 2.54
+            size = string.format(
+                "%dx%d cm (%.1f\")", edid.width_cm, edid.height_cm, diagonal_in
+            )
         end
     end
     return join("  ", "connected", modes and modes:match("^(%S+)"), name, size)
@@ -766,10 +827,14 @@ local function intel_frequency_row(g, card_dir, card)
     local actual = read_num(card_dir .. "gt_act_freq_mhz")
     local low = read_num(card_dir .. "gt_min_freq_mhz")
     local high = read_num(card_dir .. "gt_max_freq_mhz")
-    local text = string.format("requested %d MHz%s  (range %s-%s MHz)", requested,
-        actual and (", actual " .. actual .. " MHz") or "", tostring(low or "?"),
+    local text = string.format(
+        "requested %d MHz%s  (range %s-%s MHz)", requested,
+        actual and (", actual " .. actual .. " MHz") or "",
+        tostring(low or "?"),
         tostring(high or "?"))
-    add_metric(g, "GT frequency", text, card .. "/gt_freq", actual or requested, "MHz")
+    add_metric(
+        g, "GT frequency", text, card .. "/gt_freq", actual or requested, "MHz"
+    )
 end
 
 local function amdgpu_rows(g, dev, card)
@@ -780,11 +845,18 @@ local function amdgpu_rows(g, dev, card)
     local vram_used, vram_total = read_num(dev .. "mem_info_vram_used"),
         read_num(dev .. "mem_info_vram_total")
     if vram_used and vram_total then
-        add(g, "VRAM", format_bytes(vram_used) .. " / " .. format_bytes(vram_total))
+        add(
+            g, "VRAM",
+            format_bytes(vram_used) .. " / " .. format_bytes(vram_total)
+        )
     end
-    local core = (read_raw(dev .. "pp_dpm_sclk") or ""):match(DPM_ACTIVE_PATTERN)
+    local core = (
+        read_raw(dev .. "pp_dpm_sclk") or ""
+    ):match(DPM_ACTIVE_PATTERN)
     add(g, "Core clock", core and (core .. " MHz"))
-    local memory = (read_raw(dev .. "pp_dpm_mclk") or ""):match(DPM_ACTIVE_PATTERN)
+    local memory = (
+        read_raw(dev .. "pp_dpm_mclk") or ""
+    ):match(DPM_ACTIVE_PATTERN)
     add(g, "Memory clock", memory and (memory .. " MHz"))
 end
 
@@ -794,11 +866,15 @@ local function gpu_hwmon_rows(g, dev, card)
         local dir = dev .. "hwmon/" .. hwmon .. "/"
         local temp_mc = read_num(dir .. "temp1_input")
         if temp_mc then
-            add_metric(g, "Temperature", string.format("%.1f °C", temp_mc / 1000),
+            add_metric(
+                g, "Temperature", string.format("%.1f °C", temp_mc / 1000),
                 card .. "/temp", temp_mc / 1000, "°C")
         end
-        local power_uw = read_num(dir .. "power1_average") or read_num(dir .. "power1_input")
-        add(g, "Power", power_uw and string.format("%.1f W", power_uw / 1000000))
+        local power_uw = read_num(dir .. "power1_average")
+            or read_num(dir .. "power1_input")
+        add(
+            g, "Power", power_uw and string.format("%.1f W", power_uw / 1000000)
+        )
         local fan_rpm = read_num(dir .. "fan1_input")
         add(g, "Fan", fan_rpm and (fan_rpm .. " RPM"))
     end
@@ -819,13 +895,17 @@ end
 local function nvidia_groups()
     local groups = {}
     for _, gpu_id in ipairs(list_dir("/proc/driver/nvidia/gpus") or {}) do
-        local info = read_raw("/proc/driver/nvidia/gpus/" .. gpu_id .. "/information")
+        local info = read_raw(
+            "/proc/driver/nvidia/gpus/" .. gpu_id .. "/information"
+        )
         if info then
             local g = new_group("NVIDIA GPU (" .. gpu_id .. ")")
             add(g, "Model", info:match("Model:%s*([^\n]+)"))
             add(g, "Video BIOS", info:match("Video BIOS:%s*([^\n]+)"))
             add(g, "Bus location", info:match("Bus Location:%s*([^\n]+)"))
-            add(g, "Live stats", "N/A (needs nvidia-smi; not read by this tool)")
+            add(
+                g, "Live stats", "N/A (needs nvidia-smi; not read by this tool)"
+            )
             groups[#groups + 1] = g
         end
     end
@@ -861,7 +941,8 @@ function HW.collect_gpu_pci()
     local names = HW.load_pci_names(vendors)
     local gpu, pci = new_group("Graphics"), new_group("PCI Devices")
     for _, dev in ipairs(devices) do
-        local label, text = dev.addr .. " " .. dev.kind, describe_pci_device(dev, names)
+        local label, text = dev.addr .. " "
+            .. dev.kind, describe_pci_device(dev, names)
         add(pci, label, text)
         if dev.class:sub(1, 2) == PCI_BASE_CLASS_DISPLAY then
             add(gpu, label, text)
@@ -888,7 +969,8 @@ end
 local NVME_DIR = "/sys/class/nvme"
 local SECTOR_BYTES = 512
 
--- NVMe admin passthrough: ioctl NVME_IOCTL_ADMIN_CMD = _IOWR('N', 0x41, 72-byte command).
+-- NVMe admin passthrough: ioctl NVME_IOCTL_ADMIN_CMD = _IOWR('N', 0x41, 72-byte
+-- command).
 local NVME_IOCTL_ADMIN_CMD = 0xC0484E41
 local NVME_ADMIN_GET_LOG_PAGE = 0x02
 local NVME_LOG_SMART_HEALTH = 0x02
@@ -904,8 +986,10 @@ local SMART_OFFSET = {
     unsafe_shutdowns = 144,
     media_errors = 160,
 }
-local SMART_MIN_BYTES = 192 -- through the error-log-entries counter at offset 176
-local SMART_DATA_UNIT_BYTES = 512000 -- one "data unit" is 1000 sectors of 512 bytes
+-- through the error-log-entries counter at offset 176
+local SMART_MIN_BYTES = 192
+-- one "data unit" is 1000 sectors of 512 bytes
+local SMART_DATA_UNIT_BYTES = 512000
 
 --- Read a little-endian 64-bit counter at 0-based `off` (exact below 2^53).
 local function le64(buf, off)
@@ -916,7 +1000,8 @@ local function le64(buf, off)
     return value
 end
 
---- Parse a 512-byte NVMe SMART / Health log page; nil when the buffer is too short.
+--- Parse a 512-byte NVMe SMART / Health log page; nil when the buffer is too
+--- short.
 function HW.parse_nvme_smart(buf)
     if #buf < SMART_MIN_BYTES then
         return nil
@@ -928,8 +1013,12 @@ function HW.parse_nvme_smart(buf)
         spare_pct = buf:byte(4),
         spare_threshold = buf:byte(5),
         used_pct = buf:byte(6),
-        read_bytes = le64(buf, SMART_OFFSET.data_units_read) * SMART_DATA_UNIT_BYTES,
-        written_bytes = le64(buf, SMART_OFFSET.data_units_written) * SMART_DATA_UNIT_BYTES,
+        read_bytes = le64(
+            buf, SMART_OFFSET.data_units_read
+        ) * SMART_DATA_UNIT_BYTES,
+        written_bytes = le64(
+            buf, SMART_OFFSET.data_units_written
+        ) * SMART_DATA_UNIT_BYTES,
         power_cycles = le64(buf, SMART_OFFSET.power_cycles),
         power_on_hours = le64(buf, SMART_OFFSET.power_on_hours),
         unsafe_shutdowns = le64(buf, SMART_OFFSET.unsafe_shutdowns),
@@ -945,7 +1034,8 @@ function HW.read_nvme_smart(devpath)
     if fd < 0 then
         local errno = ffi.errno()
         return nil, string.format("cannot open %s: %s", devpath,
-            errno == EACCES and "permission denied (run as root)" or ("errno " .. errno))
+            errno == EACCES and "permission denied (run as root)"
+                or ("errno " .. errno))
     end
     local data = ffi.new("uint8_t[?]", SMART_LOG_BYTES)
     local cmd = ffi.new("struct hw_nvme_admin_cmd")
@@ -954,12 +1044,15 @@ function HW.read_nvme_smart(devpath)
     cmd.addr = tonumber(ffi.cast("uintptr_t", data))
     cmd.data_len = SMART_LOG_BYTES
     -- cdw10: bits 31..16 = number of dwords - 1, bits 7..0 = log page id.
-    cmd.cdw10 = bit.bor(bit.lshift(SMART_LOG_BYTES / 4 - 1, 16), NVME_LOG_SMART_HEALTH)
+    cmd.cdw10 = bit.bor(
+        bit.lshift(SMART_LOG_BYTES / 4 - 1, 16), NVME_LOG_SMART_HEALTH
+    )
     local rc = ffi.C.ioctl(fd, NVME_IOCTL_ADMIN_CMD, cmd)
     local errno = ffi.errno()
     ffi.C.close(fd)
     if rc ~= 0 then
-        return nil, string.format("NVMe SMART ioctl on %s failed (rc=%d, errno %d)", devpath,
+        return nil, string.format(
+            "NVMe SMART ioctl on %s failed (rc=%d, errno %d)", devpath,
             rc, errno)
     end
     local parsed = HW.parse_nvme_smart(ffi.string(data, SMART_LOG_BYTES))
@@ -996,9 +1089,11 @@ local function nvme_controller_group(name)
     add(g, "I/O queues", read_str(dir .. "queue_count"))
     add(g, "PCIe link", pcie_link(dir .. "device/"))
     for _, entry in ipairs(list_dir(dir) or {}) do
-        local temp_mc = entry:match("^hwmon%d+$") and read_num(dir .. entry .. "/temp1_input")
+        local temp_mc = entry:match("^hwmon%d+$")
+            and read_num(dir .. entry .. "/temp1_input")
         if temp_mc then
-            add_metric(g, "Temperature", string.format("%.1f °C", temp_mc / 1000),
+            add_metric(
+                g, "Temperature", string.format("%.1f °C", temp_mc / 1000),
                 name .. "/temp", temp_mc / 1000, "°C")
         end
     end
@@ -1037,7 +1132,8 @@ local function describe_block_device(name)
         kind,
         read_str(dir .. "device/model"),
         read_num(dir .. "removable") == 1 and "(removable)" or nil,
-        scheduler and ("sched: " .. (scheduler:match("%[([^%]]+)%]") or scheduler)))
+        scheduler
+            and ("sched: " .. (scheduler:match("%[([^%]]+)%]") or scheduler)))
 end
 
 local function block_devices_group()
@@ -1058,8 +1154,9 @@ local function block_devices_group()
     return g
 end
 
---- Group /proc/mounts lines by backing device (only device-backed mounts), keeping
---- first-seen order. Returns a list of { dev, fs, mounts = { mountpoints } }.
+--- Group /proc/mounts lines by backing device (only device-backed mounts),
+--- keeping first-seen order. Returns a list of { dev, fs, mounts = {
+--- mountpoints } }.
 local function mounts_by_device(mounts_text)
     local ordered, by_dev = {}, {}
     for line in mounts_text:gmatch("[^\n]+") do
@@ -1087,13 +1184,15 @@ local function describe_mount(entry)
     end
     local sv = ffi.new("struct hw_statvfs")
     if ffi.C.statvfs(mountpoint, sv) ~= 0 or tonumber(sv.f_blocks) == 0 then
-        return mountpoint, join("  ", entry.dev, entry.fs, "(statvfs unavailable)", extra)
+        return mountpoint,
+            join("  ", entry.dev, entry.fs, "(statvfs unavailable)", extra)
     end
     local block = tonumber(sv.f_frsize)
     local total = tonumber(sv.f_blocks) * block
     local used = total - tonumber(sv.f_bfree) * block
     local free = tonumber(sv.f_bavail) * block
-    local usage = string.format("used %s / %s (%.0f%%)  free %s", format_bytes(used),
+    local usage = string.format(
+        "used %s / %s (%.0f%%)  free %s", format_bytes(used),
         format_bytes(total), used * 100 / total, format_bytes(free))
     return mountpoint, join("  ", entry.dev, entry.fs, usage, extra)
 end
@@ -1138,8 +1237,11 @@ local function ipv4_by_interface()
     local node = head[0]
     while node ~= nil do
         if node.ifa_addr ~= nil and node.ifa_addr.sa_family == AF_INET then
-            local d = node.ifa_addr.sa_data -- sockaddr_in: 2 port bytes, then the address
-            result[ffi.string(node.ifa_name)] = string.format("%d.%d.%d.%d", d[2], d[3], d[4], d[5])
+            -- sockaddr_in: 2 port bytes, then the address
+            local d = node.ifa_addr.sa_data
+            result[ffi.string(node.ifa_name)] = string.format(
+                "%d.%d.%d.%d", d[2], d[3], d[4], d[5]
+            )
         end
         node = node.ifa_next
     end
@@ -1185,8 +1287,8 @@ end
 -- Sensors -------------------------------------------------------------------
 local HWMON_DIR = "/sys/class/hwmon"
 
--- hwmon "<kind>N_input" attributes: `divisor` converts the raw sysfs integer to the
--- displayed unit (millidegrees, millivolts, microwatts), `fmt` renders it.
+-- hwmon "<kind>N_input" attributes: `divisor` converts the raw sysfs integer to
+-- the displayed unit (millidegrees, millivolts, microwatts), `fmt` renders it.
 local HWMON_KINDS = {
     temp = { divisor = 1000, unit = "°C", fmt = "%.1f °C" },
     fan = { divisor = 1, unit = "RPM", fmt = "%d RPM" },
@@ -1196,15 +1298,21 @@ local HWMON_KINDS = {
 
 local function hwmon_group(hwmon)
     local dir = HWMON_DIR .. "/" .. hwmon .. "/"
-    local g = new_group((read_str(dir .. "name") or hwmon) .. " (" .. hwmon .. ")")
+    local g = new_group(
+        (read_str(dir .. "name") or hwmon) .. " (" .. hwmon .. ")"
+    )
     for _, file in ipairs(list_dir(HWMON_DIR .. "/" .. hwmon) or {}) do
         local kind, index = file:match("^(%a+)(%d+)_input$")
         local spec = kind and HWMON_KINDS[kind]
         local raw = spec and read_num(dir .. file)
         if raw then
-            local label = read_str(dir .. kind .. index .. "_label") or (kind .. index)
+            local label = read_str(dir .. kind .. index .. "_label")
+                or (kind .. index)
             local value = raw / spec.divisor
-            add_metric(g, label, string.format(spec.fmt, value), hwmon .. "/" .. file, value,
+            add_metric(
+                g, label,
+                string.format(spec.fmt, value),
+                hwmon .. "/" .. file, value,
                 spec.unit)
         end
     end
@@ -1215,21 +1323,30 @@ local function describe_power_supply(name)
     local dir = "/sys/class/power_supply/" .. name .. "/"
     local kind = read_str(dir .. "type") or "?"
     if kind == "Mains" then
-        return join("  ", kind, read_num(dir .. "online") == 1 and "online" or "offline")
+        return join(
+            "  ", kind, read_num(dir .. "online") == 1 and "online" or "offline"
+        )
     elseif kind ~= "Battery" then
         return kind
     end
     local capacity = read_str(dir .. "capacity")
-    local full = read_num(dir .. "energy_full") or read_num(dir .. "charge_full")
-    local design = read_num(dir .. "energy_full_design") or read_num(dir .. "charge_full_design")
+    local full = read_num(dir .. "energy_full")
+        or read_num(dir .. "charge_full")
+    local design = read_num(dir .. "energy_full_design")
+        or read_num(dir .. "charge_full_design")
     local health = full and design and design > 0
         and string.format("health %.0f%%", full * 100 / design)
     local cycles = read_num(dir .. "cycle_count")
-    return join("  ", kind, read_str(dir .. "status"), capacity and (capacity .. "%"), health,
-        read_str(dir .. "model_name"), cycles and cycles > 0 and (cycles .. " cycles") or nil)
+    return join(
+        "  ", kind, read_str(dir .. "status"),
+        capacity and (capacity .. "%"),
+        health,
+        read_str(dir .. "model_name"),
+        cycles and cycles > 0 and (cycles .. " cycles") or nil)
 end
 
---- Sensors tab: every hwmon temperature/fan/voltage/power input, plus batteries and
+--- Sensors tab: every hwmon temperature/fan/voltage/power input, plus batteries
+--- and
 --- AC adapters from /sys/class/power_supply.
 function HW.collect_sensors()
     local groups = {}
@@ -1265,7 +1382,8 @@ function HW.collect_usb()
     end
     for _, name in ipairs(names) do
         local dir = "/sys/bus/usb/devices/" .. name .. "/"
-        local vendor, product = read_str(dir .. "idVendor"), read_str(dir .. "idProduct")
+        local vendor, product = read_str(dir .. "idVendor"),
+            read_str(dir .. "idProduct")
         if not name:find(":", 1, true) and vendor and product then
             local speed = read_str(dir .. "speed")
             add(g, name, join(" ", string.format("[%s:%s]", vendor, product),
@@ -1291,7 +1409,8 @@ HW.TABS = {
     { id = "usb", title = "USB", collect = HW.collect_usb },
 }
 
---- Run one collector; a crash becomes a visible error group, never a silent blank.
+--- Run one collector; a crash becomes a visible error group, never a silent
+--- blank.
 function HW.safe_collect(tab)
     local ok, result = pcall(tab.collect)
     if ok then
@@ -1306,7 +1425,11 @@ end
 function HW.collect_all()
     local data = {}
     for i, tab in ipairs(HW.TABS) do
-        data[i] = { id = tab.id, title = tab.title, groups = HW.safe_collect(tab) }
+        data[i] = {
+            id = tab.id,
+            title = tab.title,
+            groups = HW.safe_collect(tab)
+        }
     end
     return data
 end
@@ -1315,7 +1438,8 @@ end
 -- 4. JSON export
 -- =============================================================================
 local JSON_ESCAPES = {
-    ['"'] = '\\"', ["\\"] = "\\\\", ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t",
+    ['"'] = '\\"', ["\\"] = "\\\\", ["\n"] = "\\n", ["\r"] = "\\r",
+    ["\t"] = "\\t",
 }
 
 local function json_str(s)
@@ -1335,7 +1459,9 @@ local function json_array(list, encode)
 end
 
 local function json_item(item)
-    return string.format('{"label":%s,"value":%s}', json_str(item.label), json_str(item.value))
+    return string.format(
+        '{"label":%s,"value":%s}', json_str(item.label), json_str(item.value)
+    )
 end
 
 local function json_group(group)
@@ -1348,7 +1474,8 @@ local function json_tab(tab)
         json_str(tab.title), json_array(tab.groups, json_group))
 end
 
---- Serialize the collected tabs as {"tabs":[{id,title,groups:[{title,items}]}]}.
+--- Serialize the collected tabs as
+--- {"tabs":[{id,title,groups:[{title,items}]}]}.
 function HW.to_json(data)
     return '{"tabs":' .. json_array(data, json_tab) .. "}\n"
 end
@@ -1419,8 +1546,8 @@ local function truncate(s, width)
     return s:sub(1, pos - 1) .. "…"
 end
 
---- Longest prefix of `s` that is at most `max_bytes` long and ends on a character
---- boundary.
+--- Longest prefix of `s` that is at most `max_bytes` long and ends on a
+--- character boundary.
 local function utf8_prefix(s, max_bytes)
     if #s <= max_bytes then
         return s
@@ -1485,7 +1612,8 @@ local function push_sample(history, key, value)
     end
 end
 
---- Append the current value of every metric row (rows with a `key`) to `history`.
+--- Append the current value of every metric row (rows with a `key`) to
+--- `history`.
 function HW.record_history(history, data)
     for _, tab in ipairs(data) do
         for _, group in ipairs(tab.groups) do
@@ -1512,12 +1640,16 @@ function HW.sparkline(samples, unit)
     for i, v in ipairs(samples) do
         local level = 4 -- a flat series is drawn at mid height
         if high > low then
-            level = 1 + math.floor((v - low) / (high - low) * (#SPARK_CHARS - 1) + 0.5)
+            level = 1 + math.floor(
+                (v - low) / (high - low) * (#SPARK_CHARS - 1) + 0.5
+            )
         end
         bars[i] = SPARK_CHARS[level]
     end
     local number = unit == "RPM" and "%.0f" or "%.1f"
-    return string.format("%s min " .. number .. " max " .. number, table.concat(bars), low, high)
+    return string.format(
+        "%s min " .. number .. " max " .. number, table.concat(bars), low, high
+    )
 end
 
 --- Width of the label column: widest label, clamped to a third of the screen.
@@ -1525,7 +1657,9 @@ local function label_column_width(groups, width)
     local label_w = LABEL_MIN_COLS
     for _, group in ipairs(groups) do
         for _, item in ipairs(group.items) do
-            label_w = math.max(label_w, math.min(ulen(item.label), LABEL_MAX_COLS))
+            label_w = math.max(
+                label_w, math.min(ulen(item.label), LABEL_MAX_COLS)
+            )
         end
     end
     return math.min(label_w, math.max(8, math.floor(width / 3)))
@@ -1546,7 +1680,9 @@ local function matching_items(group, needle)
 end
 
 local function item_text(item, history)
-    local spark = history and item.key and HW.sparkline(history[item.key], item.unit)
+    local spark = history
+        and item.key
+        and HW.sparkline(history[item.key], item.unit)
     if spark and spark ~= "" then
         return item.value .. "  " .. spark
     end
@@ -1555,7 +1691,8 @@ end
 
 --- Flatten a tab's groups into display lines for the given width and filter.
 --- Lines are { kind = "hdr" | "kv" | "blank", ... }; long values wrap onto extra "kv"
---- lines with an empty label. `history` (optional) adds sparklines to metric rows.
+--- lines with an empty label. `history` (optional) adds sparklines to metric
+--- rows.
 function HW.flatten(groups, width, filter, history)
     local needle = filter and filter ~= "" and filter:lower() or nil
     local label_w = label_column_width(groups, width)
@@ -1569,7 +1706,9 @@ function HW.flatten(groups, width, filter, history)
             end
             lines[#lines + 1] = { kind = "hdr", text = group.title }
             for _, item in ipairs(kept) do
-                for i, part in ipairs(wrap(item_text(item, history), value_w)) do
+                for i, part in ipairs(
+                    wrap(item_text(item, history), value_w)
+                ) do
                     lines[#lines + 1] = {
                         kind = "kv",
                         label = i == 1 and truncate(item.label, label_w) or "",
@@ -1587,7 +1726,8 @@ end
 -- 7. Pure frame generators
 -- =============================================================================
 local MIN_COLS, MIN_ROWS = 24, 7
-local CHROME_ROWS = 4 -- tab bar, two rules and the footer; the rest shows content
+-- tab bar, two rules and the footer; the rest shows content
+local CHROME_ROWS = 4
 
 -- SGR colour escapes (Tokyo Night palette).
 local C = {
@@ -1606,8 +1746,8 @@ local C = {
     na = "\27[38;2;224;175;104m",
 }
 
---- Create the UI state for collected `data`: active tab, per-tab scroll offsets,
---- filter text, one-shot status message and the sensor history.
+--- Create the UI state for collected `data`: active tab, per-tab scroll
+--- offsets, filter text, one-shot status message and the sensor history.
 local function new_state(data)
     local state = {
         data = data,
@@ -1652,36 +1792,44 @@ local function render_tabbar(state, width)
     if ulen(" HWINFO " .. table.concat(labels)) > width then
         -- Too narrow for every tab: show only the active one.
         local tab = state.data[state.tab]
-        local compact = string.format(" HWINFO  ‹ %s %d/%d ›", tab.title, state.tab, #state.data)
+        local compact = string.format(
+            " HWINFO  ‹ %s %d/%d ›", tab.title, state.tab, #state.data
+        )
         return C.title .. truncate(compact, width) .. C.reset
     end
     local out = { C.title, " HWINFO ", C.reset }
     for i, label in ipairs(labels) do
-        out[#out + 1] = (i == state.tab and C.tab_on or C.tab_off) .. label .. C.reset
+        out[#out + 1] = (i == state.tab and C.tab_on or C.tab_off) .. label
+            .. C.reset
     end
     return table.concat(out)
 end
 
 local function render_footer(state, width)
     if state.filter_mode then
-        return C.accent .. truncate(" /" .. state.filter .. "█", width) .. C.reset
+        return C.accent .. truncate(" /" .. state.filter .. "█", width)
+            .. C.reset
     end
     if state.status then
         local color = state.status_err and C.err or C.ok
         return color .. truncate(" " .. state.status, width) .. C.reset
     end
-    local help = " ←/→ tab  ↑/↓ PgUp/PgDn scroll  / filter  e export  r refresh  q quit"
+    local help =
+        " ←/→ tab  ↑/↓ PgUp/PgDn scroll  / filter  e export  r refresh  q quit"
     if state.filter ~= "" then
         help = " filter: " .. state.filter .. "  (Esc clears)  " .. help:sub(2)
     end
     return C.dim .. truncate(help, width) .. C.reset
 end
 
---- Footer row plus, when the content scrolls, a "first-last/total" position marker.
+--- Footer row plus, when the content scrolls, a "first-last/total" position
+--- marker.
 local function render_footer_row(state, width, offset, body_h, total)
     local position = ""
     if total > body_h then
-        position = string.format(" %d-%d/%d ", offset + 1, math.min(total, offset + body_h), total)
+        position = string.format(
+            " %d-%d/%d ", offset + 1, math.min(total, offset + body_h), total
+        )
     end
     local reserved = position ~= "" and ulen(position) + 2 or 0
     local footer = render_footer(state, width - reserved)
@@ -1700,10 +1848,15 @@ local function render_body_row(line, width, show_empty_hint)
     elseif line.kind == "hdr" then
         return " " .. C.hdr .. truncate(line.text, width - 1) .. C.reset
     elseif line.kind == "kv" then
-        local pad = string.rep(" ", math.max(0, line.label_w - ulen(line.label)))
+        local pad = string.rep(
+            " ", math.max(0, line.label_w - ulen(line.label))
+        )
         local value_color = line.value:find("^N/A") and C.na or C.value
-        local value = truncate(line.value, math.max(1, width - line.label_w - 5))
-        return "   " .. C.label .. line.label .. pad .. C.reset .. "  " .. value_color .. value
+        local value = truncate(
+            line.value, math.max(1, width - line.label_w - 5)
+        )
+        return "   " .. C.label .. line.label .. pad .. C.reset .. "  "
+            .. value_color .. value
             .. C.reset
     end
     return "" -- blank separator line
@@ -1716,13 +1869,17 @@ local function render_too_small(width, rows)
     end
     screen[1] = C.err .. truncate("Terminal too small", width) .. C.reset
     if rows >= 2 then
-        screen[2] = truncate(string.format("need at least %dx%d", MIN_COLS, MIN_ROWS), width)
+        screen[2] = truncate(
+            string.format("need at least %dx%d", MIN_COLS, MIN_ROWS), width
+        )
     end
     return screen
 end
 
---- Build the whole screen as an array of `h` row strings (no cursor addressing).
---- Rows are one column narrower than the terminal so nothing touches the last column.
+--- Build the whole screen as an array of `h` row strings (no cursor
+--- addressing).
+--- Rows are one column narrower than the terminal so nothing touches the last
+--- column.
 function HW.frame_rows(state, w, h)
     local width = math.max(1, w - 1)
     if w < MIN_COLS or h < MIN_ROWS then
@@ -1733,15 +1890,18 @@ function HW.frame_rows(state, w, h)
     local rule = C.rule .. string.rep("─", width) .. C.reset
     local rows = { render_tabbar(state, width), rule }
     for i = 1, body_h do
-        rows[#rows + 1] = render_body_row(lines[offset + i], width, i == 1 and #lines == 0)
+        rows[#rows + 1] = render_body_row(
+            lines[offset + i], width, i == 1 and #lines == 0
+        )
     end
     rows[#rows + 1] = rule
     rows[#rows + 1] = render_footer_row(state, width, offset, body_h, #lines)
     return rows
 end
 
---- Emit only the rows that differ from `prev` (cursor-addressed, each cleared to EOL),
---- wrapped in synchronized-update escapes. Returns "" when nothing changed.
+--- Emit only the rows that differ from `prev` (cursor-addressed, each cleared
+--- to EOL), wrapped in synchronized-update escapes. Returns "" when nothing
+--- changed.
 function HW.diff_frame(prev, rows)
     local out = { "\27[?2026h" }
     for i, row in ipairs(rows) do
@@ -1786,7 +1946,8 @@ local function edit_filter(state, key)
         if key == "SPACE" then
             key = " "
         end
-        local is_symbolic = key:match("^[A-Z][A-Z_]+$") ~= nil -- UP, TAB, PAGE_DOWN, ...
+        -- UP, TAB, PAGE_DOWN, ...
+        local is_symbolic = key:match("^[A-Z][A-Z_]+$") ~= nil
         if not is_symbolic and key:byte(1) >= 32 then
             state.filter = state.filter .. key
         end
@@ -1828,8 +1989,9 @@ local function scroll_view(state, key, page)
     state.scroll[state.tab] = offset
 end
 
---- Apply one key token to `state`. Returns "quit", "refresh" or "export" when the
---- caller must act, otherwise nil. `w`, `h` (optional) enable scroll clamping.
+--- Apply one key token to `state`. Returns "quit", "refresh" or "export" when
+--- the caller must act, otherwise nil. `w`, `h` (optional) enable scroll
+--- clamping.
 function HW.handle_key(state, key, w, h)
     if type(key) ~= "string" then
         return nil
@@ -1909,7 +2071,9 @@ local function run_action(state, action, opts)
         HW.record_history(state.history, state.data)
         state.status = "Refreshed"
     elseif action == "export" then
-        local saved, message = HW.export_json(state.data, opts.export_path or DEFAULT_EXPORT_PATH)
+        local saved, message = HW.export_json(
+            state.data, opts.export_path or DEFAULT_EXPORT_PATH
+        )
         state.status = message
         state.status_err = not saved
     end
@@ -1939,7 +2103,8 @@ local function event_loop(state, opts, interactive)
             local new_w, new_h = termkit.size()
             if new_w ~= w or new_h ~= h then
                 w, h, previous = new_w, new_h, nil
-                io.write(CLEAR_SCREEN) -- resize is one of the few times a full clear is allowed
+                -- resize is one of the few times a full clear is allowed
+                io.write(CLEAR_SCREEN)
             end
         end
         previous = paint(state, w, h, previous)
@@ -2008,7 +2173,8 @@ function HW.text_report(data, width)
             if line.kind == "hdr" then
                 out[#out + 1] = line.text
             elseif line.kind == "kv" then
-                out[#out + 1] = string.format("  %-" .. line.label_w .. "s  %s", line.label,
+                out[#out + 1] = string.format(
+                    "  %-" .. line.label_w .. "s  %s", line.label,
                     line.value)
             else
                 out[#out + 1] = ""
@@ -2029,7 +2195,8 @@ local function is_tab_id(id)
 end
 
 --- Parse command-line arguments into { mode = "tui"|"json"|"text", tab = id }.
---- Returns nil plus an exit code when the program should stop (help or bad usage).
+--- Returns nil plus an exit code when the program should stop (help or bad
+--- usage).
 local function parse_args(args)
     local opts = { mode = "tui" }
     local i = 1
@@ -2089,7 +2256,10 @@ HW.helpers = {
 }
 
 local script = arg and arg[0]
-if script and (script == "hwinfo_tui.lua" or script:match("[/\\]hwinfo_tui%.lua$")) then
+if script
+    and (
+        script == "hwinfo_tui.lua" or script:match("[/\\]hwinfo_tui%.lua$")
+    ) then
     os.exit(HW.main(arg))
 end
 

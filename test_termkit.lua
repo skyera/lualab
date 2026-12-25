@@ -47,7 +47,8 @@ local function tokenize(bytes)
         local token
         token, bytes = termkit.next_token(bytes)
         if type(token) == "table" then
-            token = string.format("mouse:%d,%d,%d,%s", token.btn, token.x, token.y,
+            token = string.format(
+                "mouse:%d,%d,%d,%s", token.btn, token.x, token.y,
                 token.release and "m" or "M")
         end
         tokens[#tokens + 1] = token
@@ -61,26 +62,41 @@ describe("1. Tokenizer", function()
     it("maps arrow, navigation and function keys", function()
         assert_eq(tokenize("\27[A\27[B\27[C\27[D"), "UP DOWN RIGHT LEFT")
         assert_eq(tokenize("\27[H\27[F\27[1~\27[4~"), "HOME END HOME END")
-        assert_eq(tokenize("\27[5~\27[6~\27[Z\27[15~"), "PAGE_UP PAGE_DOWN SHIFT_TAB F5")
+        assert_eq(
+            tokenize("\27[5~\27[6~\27[Z\27[15~"),
+            "PAGE_UP PAGE_DOWN SHIFT_TAB F5"
+        )
     end)
 
     it("maps control bytes to named keys", function()
-        assert_eq(tokenize("\r\n \t\8\127"), "ENTER ENTER SPACE TAB BACKSPACE BACKSPACE")
+        assert_eq(
+            tokenize("\r\n \t\8\127"),
+            "ENTER ENTER SPACE TAB BACKSPACE BACKSPACE"
+        )
     end)
 
-    it("returns printable ASCII and multi-byte UTF-8 characters whole", function()
+    it(
+        "returns printable ASCII and multi-byte UTF-8 characters whole",
+        function()
         assert_eq(tokenize("aZ9/é中😀"), "a Z 9 / é 中 😀")
     end)
 
-    it("treats a lone ESC and unknown sequences as ESC, consuming them", function()
+    it(
+        "treats a lone ESC and unknown sequences as ESC, consuming them",
+        function()
         assert_eq(tokenize("\27"), "ESC")
         assert_eq(tokenize("\27x"), "ESC x")
-        assert_eq(tokenize("\27[1;5A"), "ESC", "ctrl-arrow is consumed as one ESC")
+        assert_eq(
+            tokenize("\27[1;5A"), "ESC", "ctrl-arrow is consumed as one ESC"
+        )
         assert_eq(tokenize("\27[99~q"), "ESC q")
     end)
 
     it("parses SGR mouse press, release and wheel events", function()
-        assert_eq(tokenize("\27[<0;10;5M\27[<0;10;5m"), "mouse:0,10,5,M mouse:0,10,5,m")
+        assert_eq(
+            tokenize("\27[<0;10;5M\27[<0;10;5m"),
+            "mouse:0,10,5,M mouse:0,10,5,m"
+        )
         assert_eq(tokenize("\27[<64;120;40M"), "mouse:64,120,40,M")
     end)
 
@@ -115,14 +131,19 @@ describe("2. read_key on piped input (subprocess)", function()
 
     local function run_with_input(input_shell)
         local program = code:gsub("'", "'\\''")
-        local file = io.popen(input_shell .. " | luajit -e '" .. program .. "' 2>&1")
+        local file = io.popen(
+            input_shell .. " | luajit -e '" .. program .. "' 2>&1"
+        )
         local out = file:read("*a")
         file:close()
         return (out:gsub("%s+$", ""))
     end
 
     it("delivers every token of a burst, then EOF", function()
-        assert_eq(run_with_input("printf 'ab\\033[C\\033[<0;1;2Mq'"), "a,b,RIGHT,mouse,q")
+        assert_eq(
+            run_with_input("printf 'ab\\033[C\\033[<0;1;2Mq'"),
+            "a,b,RIGHT,mouse,q"
+        )
     end)
 
     it("handles a long burst larger than one read chunk", function()
@@ -145,25 +166,33 @@ describe("2. read_key on piped input (subprocess)", function()
 end)
 
 describe("3. Terminal-independent behaviour", function()
-    it("size() returns positive integers (default when not a terminal)", function()
+    it(
+        "size() returns positive integers (default when not a terminal)",
+        function()
         local cols, rows = termkit.size()
         assert_true(cols > 0 and rows > 0, "positive size")
         assert_eq(cols % 1, 0, "integer columns")
     end)
 
-    it("enter() declines cleanly without a terminal and changes nothing", function()
+    it(
+        "enter() declines cleanly without a terminal and changes nothing",
+        function()
         local code = [[
             package.path = "./?.lua;" .. package.path
             local termkit = require("termkit")
             io.write(tostring(termkit.enter({ mouse = true })), " ", tostring(termkit.is_raw()))
         ]]
-        local file = io.popen("echo | luajit -e '" .. code:gsub("'", "'\\''") .. "' 2>&1")
+        local file = io.popen(
+            "echo | luajit -e '" .. code:gsub("'", "'\\''") .. "' 2>&1"
+        )
         local out = file:read("*a")
         file:close()
         assert_eq(out, "false false", "enter refused when stdin is a pipe")
     end)
 
-    it("leave(), suspend() and resume() are harmless when not in raw mode", function()
+    it(
+        "leave(), suspend() and resume() are harmless when not in raw mode",
+        function()
         termkit.leave()
         termkit.suspend()
         termkit.resume()

@@ -50,7 +50,8 @@ end
 
 local function get_terminal_size()
     if is_windows then
-        local hOut = kernel32.GetStdHandle(0xFFFFFFF5) -- STD_OUTPUT_HANDLE = -11
+        -- STD_OUTPUT_HANDLE = -11
+        local hOut = kernel32.GetStdHandle(0xFFFFFFF5)
         local csbi = ffi.new("CONSOLE_SCREEN_BUFFER_INFO")
         if kernel32.GetConsoleScreenBufferInfo(hOut, csbi) ~= 0 then
             local w = csbi.srWindow.Right - csbi.srWindow.Left + 1
@@ -60,9 +61,12 @@ local function get_terminal_size()
         return 80, 24
     else
         local ws = ffi.new("struct winsize")
-        local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+        local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+            or 0x5413
         -- fd 1 is stdout
-        if ffi.C.ioctl(1, TIOCGWINSZ, ws) == 0 and ws.ws_col > 0 and ws.ws_row > 0 then
+        if ffi.C.ioctl(1, TIOCGWINSZ, ws) == 0
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
         return 80, 24 -- standard fallback
@@ -96,7 +100,8 @@ local function parse_ppm_stream(f)
 
     local magic = next_token()
     if magic ~= "P6" and magic ~= "P3" then
-        return nil, "Unsupported PPM magic header: " .. tostring(magic) .. " (expected P6 or P3)"
+        return nil, "Unsupported PPM magic header: " .. tostring(magic)
+            .. " (expected P6 or P3)"
     end
 
     local width = tonumber(next_token())
@@ -164,14 +169,18 @@ local function load_image(filepath)
         return img, err
     end
 
-    -- For PNG, JPG, WEBP, GIF, BMP: Stream decode via ImageMagick (magick/convert) or ffmpeg
+    -- For PNG, JPG, WEBP, GIF, BMP: Stream decode via ImageMagick
+    -- (magick/convert) or ffmpeg
     local devnull = is_windows and "nul" or "/dev/null"
     local popen_rb = is_windows and "rb" or "r"
     local cmd
     if is_windows then
         cmd = string.format('magick %q ppm:- 2>%s', filepath, devnull)
     else
-        cmd = string.format('magick %q ppm:- 2>%s || convert %q ppm:- 2>%s', filepath, devnull, filepath, devnull)
+        cmd = string.format(
+            'magick %q ppm:- 2>%s || convert %q ppm:- 2>%s',
+            filepath, devnull, filepath, devnull
+        )
     end
     local pipe = io.popen(cmd, popen_rb)
     if pipe then
@@ -181,7 +190,10 @@ local function load_image(filepath)
     end
 
     -- Fallback to ffmpeg if ImageMagick is not found
-    local ffmpeg_cmd = string.format('ffmpeg -v error -i %q -f image2pipe -vcodec ppm - 2>%s', filepath, devnull)
+    local ffmpeg_cmd = string.format(
+        'ffmpeg -v error -i %q -f image2pipe -vcodec ppm - 2>%s',
+        filepath, devnull
+    )
     local ffmpeg_pipe = io.popen(ffmpeg_cmd, popen_rb)
     if ffmpeg_pipe then
         local img = parse_ppm_stream(ffmpeg_pipe)
@@ -189,7 +201,8 @@ local function load_image(filepath)
         if img then return img end
     end
 
-    return nil, "Failed to decode image format. Ensure the file is a valid image (PNG, JPG, PPM, BMP, WEBP)."
+    return nil,
+        "Failed to decode image format. Ensure the file is a valid image (PNG, JPG, PPM, BMP, WEBP)."
 end
 
 -- 4. Terminal Renderer with Bilinear Resampling
@@ -214,15 +227,22 @@ local function render_image_to_terminal(img, max_w, max_h)
     for y = 0, out_h - 1, 2 do
         local line = {}
         for x = 0, out_w - 1 do
-            local src_x = math.min(img.width - 1, math.floor(x * (img.width / out_w)))
-            local src_y_top = math.min(img.height - 1, math.floor(y * (img.height / out_h)))
-            local src_y_bot = math.min(img.height - 1, math.floor((y + 1) * (img.height / out_h)))
+            local src_x = math.min(
+                img.width - 1, math.floor(x * (img.width / out_w))
+            )
+            local src_y_top = math.min(
+                img.height - 1, math.floor(y * (img.height / out_h))
+            )
+            local src_y_bot = math.min(
+                img.height - 1, math.floor((y + 1) * (img.height / out_h))
+            )
 
             local top = px[src_y_top * iw + src_x]
             local bot = px[src_y_bot * iw + src_x]
 
             -- ANSI Truecolor: Background = Top Pixel, Foreground = Bottom Pixel with '▄'
-            table.insert(line, string.format("\27[48;2;%d;%d;%dm\27[38;2;%d;%d;%dm▄",
+            table.insert(
+                line, string.format("\27[48;2;%d;%d;%dm\27[38;2;%d;%d;%dm▄",
                 top.r, top.g, top.b,
                 bot.r, bot.g, bot.b
             ))
@@ -252,7 +272,9 @@ end
 
 local img, err = load_image(filepath)
 if not img then
-    io.stderr:write("\27[1;31mError loading image:\27[0m " .. tostring(err) .. "\n")
+    io.stderr:write(
+        "\27[1;31mError loading image:\27[0m " .. tostring(err) .. "\n"
+    )
     os.exit(1)
 end
 
@@ -260,5 +282,7 @@ local max_w = tonumber(arg[2])
 local max_h = tonumber(arg[3])
 
 local disp_w, disp_h = render_image_to_terminal(img, max_w, max_h)
-print(string.format("\27[90mDisplayed %s (Original: %dx%d, Rescaled: %dx%d pixels)\27[0m",
+print(
+    string.format(
+        "\27[90mDisplayed %s (Original: %dx%d, Rescaled: %dx%d pixels)\27[0m",
     filepath, img.width, img.height, disp_w, disp_h))

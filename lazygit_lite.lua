@@ -49,7 +49,8 @@ end
 
 local function decode_key(pending, final)
     local sequences = {
-        ["\27[A"] = "UP", ["\27[B"] = "DOWN", ["\27[C"] = "RIGHT", ["\27[D"] = "LEFT",
+        ["\27[A"] = "UP", ["\27[B"] = "DOWN", ["\27[C"] = "RIGHT",
+        ["\27[D"] = "LEFT",
         ["\27[5~"] = "PAGE_UP", ["\27[6~"] = "PAGE_DOWN",
     }
     for sequence, token in pairs(sequences) do
@@ -61,7 +62,11 @@ local function decode_key(pending, final)
         end
     end
     local first = pending:byte(1)
-    local length = first and (first >= 240 and 4 or first >= 224 and 3 or first >= 192 and 2 or 1) or 0
+    local length = first
+        and (
+            first >= 240 and 4 or first >= 224 and 3 or first >= 192 and 2 or 1
+        )
+        or 0
     if length > 1 then
         if #pending < length and not final then
             return nil, pending
@@ -110,7 +115,9 @@ if is_windows then
             return string.char(0xe0 + math.floor(code / 4096),
                 0x80 + math.floor(code / 64) % 64, 0x80 + code % 64)
         end
-        return string.char(0xf0 + math.floor(code / 262144), 0x80 + math.floor(code / 4096) % 64,
+        return string.char(
+            0xf0 + math.floor(code / 262144),
+            0x80 + math.floor(code / 4096) % 64,
             0x80 + math.floor(code / 64) % 64, 0x80 + code % 64)
     end
 
@@ -120,17 +127,33 @@ if is_windows then
         if kernel32.GetConsoleMode(hIn, orig_in_mode) == 0 then
             return false
         end
-        assert(kernel32.GetConsoleMode(hOut, orig_out_mode) ~= 0, "Cannot read console output mode")
+        assert(
+            kernel32.GetConsoleMode(hOut, orig_out_mode) ~= 0,
+            "Cannot read console output mode"
+        )
 
         orig_code_page = kernel32.GetConsoleOutputCP()
-        in_raw_mode = true -- protected cleanup also covers partial initialization.
-        assert(kernel32.SetConsoleOutputCP(65001) ~= 0, "Cannot enable UTF-8 console output")
+        -- protected cleanup also covers partial initialization.
+        in_raw_mode = true
+        assert(
+            kernel32.SetConsoleOutputCP(65001) ~= 0,
+            "Cannot enable UTF-8 console output"
+        )
         local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-        assert(kernel32.SetConsoleMode(hOut, bit.bor(orig_out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)) ~= 0,
+        assert(
+            kernel32.SetConsoleMode(
+                hOut,
+                bit.bor(orig_out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            ) ~= 0,
             "Cannot enable terminal escape sequences")
 
-        local raw_mode = bit.band(orig_in_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004))
-        assert(kernel32.SetConsoleMode(hIn, raw_mode) ~= 0, "Cannot enable raw console input")
+        local raw_mode = bit.band(
+            orig_in_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004)
+        )
+        assert(
+            kernel32.SetConsoleMode(hIn, raw_mode) ~= 0,
+            "Cannot enable raw console input"
+        )
 
         in_raw_mode = true
         io.write("\27[?1049h\27[?25l\27[?7l")
@@ -224,14 +247,19 @@ if is_windows then
         return nil
     end
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
     -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
     -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
     -- On Linux the definition below passes through byte-for-byte unchanged.
     local function posix_termios_cdef(def)
         if ffi.os == "OSX" or ffi.os == "BSD" then
-            def = def:gsub("unsigned%s+int(%s+[%w_]*tcflag_t)", "unsigned long%1")
-            def = def:gsub("unsigned%s+int(%s+[%w_]*speed_t)", "unsigned long%1")
+            def = def:gsub(
+                "unsigned%s+int(%s+[%w_]*tcflag_t)", "unsigned long%1"
+            )
+            def = def:gsub(
+                "unsigned%s+int(%s+[%w_]*speed_t)", "unsigned long%1"
+            )
             def = def:gsub("c_cc%[32%]", "c_cc[20]")
         end
         return def
@@ -276,7 +304,8 @@ else
             lg_signal_handler signal(int, lg_signal_handler);
     ]])
 
-    local TIOCGWINSZ   = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+    local TIOCGWINSZ   = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+        or 0x5413
     local STDIN_FILENO = 0
     local TCSANOW      = 0
     local ICANON       = 2
@@ -294,18 +323,30 @@ else
         if ffi.C.isatty(STDIN_FILENO) ~= 1 then
             return false
         end
-        assert(ffi.C.tcgetattr(STDIN_FILENO, orig_termios) == 0, "Cannot read terminal attributes")
+        assert(
+            ffi.C.tcgetattr(STDIN_FILENO, orig_termios) == 0,
+            "Cannot read terminal attributes"
+        )
         ffi.copy(raw_termios, orig_termios, ffi.sizeof(raw_termios))
-        raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO)))
-        assert(ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios) == 0, "Cannot enable raw terminal mode")
+        raw_termios.c_lflag = bit.band(
+            raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO))
+        )
+        assert(
+            ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios) == 0,
+            "Cannot enable raw terminal mode"
+        )
         in_raw_mode = true
         for _, number in ipairs({ 2, 15 }) do
             local previous = ffi.C.signal(number, signal_handler)
-            assert(previous ~= ffi.cast("lg_signal_handler", -1), "Cannot install terminal signal handler")
+            assert(
+                previous ~= ffi.cast("lg_signal_handler", -1),
+                "Cannot install terminal signal handler"
+            )
             original_signals[number] = previous
         end
 
-        -- Switch to alternate screen buffer, hide cursor, enable bracketed paste
+        -- Switch to alternate screen buffer, hide cursor, enable bracketed
+        -- paste
         io.write("\27[?1049h\27[?25l\27[?7l")
         io.flush()
         return true
@@ -327,13 +368,17 @@ else
 
     get_terminal_size = function()
         local ws = ffi.new("struct winsize")
-        if ffi.C.ioctl(1, TIOCGWINSZ, ws) == 0 and ws.ws_col > 0 and ws.ws_row > 0 then
+        if ffi.C.ioctl(1, TIOCGWINSZ, ws) == 0
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
         return 100, 30
     end
 
-    local pfd = ffi.new("struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 })
+    local pfd = ffi.new(
+        "struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 }
+    )
     local key_buf = ffi.new("char[256]")
     local pending = ""
 
@@ -352,7 +397,9 @@ else
                 return key
             end
         end
-        local ret = ffi.C.poll(pfd, 1, #pending > 0 and 30 or (timeout_ms or 50))
+        local ret = ffi.C.poll(
+            pfd, 1, #pending > 0 and 30 or (timeout_ms or 50)
+        )
         if ret > 0 and bit.band(pfd.revents, POLLIN) ~= 0 then
             local n = ffi.C.read(STDIN_FILENO, key_buf, 256)
             if n > 0 then
@@ -360,7 +407,9 @@ else
             elseif n == 0 then
                 return "q"
             else
-                error("Cannot read terminal input (errno " .. ffi.errno() .. ")")
+                error(
+                    "Cannot read terminal input (errno " .. ffi.errno() .. ")"
+                )
             end
         elseif ret < 0 and ffi.errno() ~= 4 then
             error("Cannot poll terminal input (errno " .. ffi.errno() .. ")")
@@ -388,7 +437,8 @@ local C = {
     header_title = "\27[1;38;2;241;245;249m",
 
     -- Selection
-    sel_bg       = "\27[48;2;30;58;138m\27[1;38;2;255;255;255m", -- Royal blue highlight
+    -- Royal blue highlight
+    sel_bg       = "\27[48;2;30;58;138m\27[1;38;2;255;255;255m",
     active_tag   = "\27[1;38;2;52;211;153m",   -- Emerald
 
     -- Git status indicators
@@ -419,13 +469,17 @@ local function character_width(char)
     elseif a >= 192 and b then
         code = (a - 192) * 64 + b - 128
     end
-    if (code >= 0x300 and code <= 0x36f) or (code >= 0xfe00 and code <= 0xfe0f) then
+    if (code >= 0x300 and code <= 0x36f)
+        or (code >= 0xfe00 and code <= 0xfe0f) then
         return 0
     end
     if code >= 0x1100 and (code <= 0x115f or code == 0x2329 or code == 0x232a
-        or (code >= 0x2e80 and code <= 0xa4cf) or (code >= 0xac00 and code <= 0xd7a3)
-        or (code >= 0xf900 and code <= 0xfaff) or (code >= 0xfe10 and code <= 0xfe6f)
-        or (code >= 0xff01 and code <= 0xff60) or (code >= 0xffe0 and code <= 0xffe6)
+        or (code >= 0x2e80 and code <= 0xa4cf)
+            or (code >= 0xac00 and code <= 0xd7a3)
+        or (code >= 0xf900 and code <= 0xfaff)
+            or (code >= 0xfe10 and code <= 0xfe6f)
+        or (code >= 0xff01 and code <= 0xff60)
+            or (code >= 0xffe0 and code <= 0xffe6)
         or (code >= 0x1f300 and code <= 0x1faff) or code >= 0x20000) then
         return 2
     end
@@ -497,12 +551,16 @@ local function compose_rows(chunks, width, height)
             end
             pos = pos + #escape
         else
-            local char = remaining:match("^[%z\1-\127\194-\244][\128-\191]*") or remaining:sub(1, 1)
+            local char = remaining:match("^[%z\1-\127\194-\244][\128-\191]*")
+                or remaining:sub(1, 1)
             if char == "\n" then
                 row, col = row + 1, 1
             elseif char ~= "\r" then
                 local size = character_width(char)
-                if row >= 1 and row <= height and col >= 1 and col + size - 1 <= width then
+                if row >= 1
+                    and row <= height
+                    and col >= 1
+                    and col + size - 1 <= width then
                     cells[row] = cells[row] or {}
                     if size == 0 then
                         local previous = cells[row][col - 1]
@@ -542,7 +600,9 @@ end
 -- 3. Git Querying Engine
 -- =============================================================================
 local function exec_git(args, allowed_exit)
-    local argv = { "git", "--no-pager", "--literal-pathspecs", "-c", "color.ui=false" }
+    local argv = {
+        "git", "--no-pager", "--literal-pathspecs", "-c", "color.ui=false"
+    }
     for _, value in ipairs(args) do
         argv[#argv + 1] = value
     end
@@ -562,13 +622,17 @@ local function get_git_status()
     local files = {}
     local pos = 1
     while pos <= #raw do
-        local stop = assert(raw:find("\0", pos, true), "Malformed Git status record")
+        local stop = assert(
+            raw:find("\0", pos, true), "Malformed Git status record"
+        )
         local line = raw:sub(pos, stop - 1)
         pos = stop + 1
         local x, y, path = line:sub(1, 1), line:sub(2, 2), line:sub(4)
         local original_path
         if x == "R" or x == "C" or y == "R" or y == "C" then
-            stop = assert(raw:find("\0", pos, true), "Malformed Git rename record")
+            stop = assert(
+                raw:find("\0", pos, true), "Malformed Git rename record"
+            )
             original_path = raw:sub(pos, stop - 1)
             pos = stop + 1
         end
@@ -579,7 +643,9 @@ local function get_git_status()
             original_path = original_path,
             status_tag = x .. y,
             color = is_untracked and C.untracked_col
-                or (is_staged and y == " " and C.staged_color or C.unstaged_col),
+                or (
+                    is_staged and y == " " and C.staged_color or C.unstaged_col
+                ),
             is_staged = is_staged,
             is_untracked = is_untracked,
             x = x,
@@ -611,7 +677,9 @@ end
 
 local function get_git_commits(limit)
     limit = limit or 25
-    local raw, err = exec_git({ "log", "-n", tostring(limit), "--pretty=format:%h|%an|%cr|%s" })
+    local raw, err = exec_git(
+        { "log", "-n", tostring(limit), "--pretty=format:%h|%an|%cr|%s" }
+    )
     if not raw then
         if query_git({ "rev-list", "--all", "--count" }):match("^0%s*$") then
             return {}
@@ -621,7 +689,9 @@ local function get_git_commits(limit)
     local commits = {}
 
     for line in raw:gmatch("[^\r\n]+") do
-        local hash, author, time, subject = line:match("([^|]+)|([^|]+)|([^|]+)|(.*)")
+        local hash, author, time, subject = line:match(
+            "([^|]+)|([^|]+)|([^|]+)|(.*)"
+        )
         if hash then
             table.insert(commits, {
                 hash = hash,
@@ -644,27 +714,40 @@ local function get_git_diff(filepath, is_staged)
     local raw = query_git(args)
     if #raw == 0 then
         -- Might be untracked or empty diff
-        local untracked_check = query_git({ "status", "--porcelain", "--", filepath })
+        local untracked_check = query_git(
+            { "status", "--porcelain", "--", filepath }
+        )
         if untracked_check:sub(1, 2) == "??" then
             if filepath:sub(-1) == "/" then
-                return { C.dim .. "Untracked directory. Stage it to inspect its files." .. C.reset }
+                return {
+                    C.dim
+                        .. "Untracked directory. Stage it to inspect its files."
+                        .. C.reset
+                }
             end
-            -- Git handles UTF-8 Windows paths and binary files; diff exit 1 means differences.
+            -- Git handles UTF-8 Windows paths and binary files; diff exit 1
+            -- means differences.
             local err
-            raw, err = exec_git({ "diff", "--no-index", "--", "/dev/null", filepath }, 1)
+            raw, err = exec_git(
+                { "diff", "--no-index", "--", "/dev/null", filepath }, 1
+            )
             if not raw then
                 error("Cannot preview " .. filepath .. ": " .. err, 0)
             end
         end
         if #raw == 0 then
-            return { C.dim .. "(No diff content or working tree clean)" .. C.reset }
+            return {
+                C.dim .. "(No diff content or working tree clean)" .. C.reset
+            }
         end
     end
 
     local lines = {}
     for line in raw:gmatch("[^\r\n]+") do
         local first = line:sub(1, 1)
-        if line:sub(1, 4) == "+++" or line:sub(1, 4) == "---" or line:sub(1, 4) == "diff" then
+        if line:sub(1, 4) == "+++"
+            or line:sub(1, 4) == "---"
+            or line:sub(1, 4) == "diff" then
             table.insert(lines, C.diff_hdr .. line .. C.reset)
         elseif line:sub(1, 2) == "@@" then
             table.insert(lines, C.diff_hunk .. line .. C.reset)
@@ -684,7 +767,9 @@ local function get_commit_details(hash)
     local lines = {}
     for line in raw:gmatch("[^\r\n]+") do
         local first = line:sub(1, 1)
-        if line:sub(1, 6) == "commit" or line:sub(1, 6) == "Author" or line:sub(1, 4) == "Date" then
+        if line:sub(1, 6) == "commit"
+            or line:sub(1, 6) == "Author"
+            or line:sub(1, 4) == "Date" then
             table.insert(lines, C.header_title .. line .. C.reset)
         elseif line:sub(1, 2) == "@@" then
             table.insert(lines, C.diff_hunk .. line .. C.reset)
@@ -716,19 +801,37 @@ local function draw_border_rect(x, y, w, h, title, is_focused)
 
     -- Top border with title
     title = title and truncate(title, math.max(0, w - 4))
-    local title_str = title and string.format(" %s%s%s ", C.header_title, title, bcol) or ""
+    local title_str = title
+        and string.format(" %s%s%s ", C.header_title, title, bcol)
+        or ""
     local t_len = title and (visual_len(title) + 2) or 0
     local top_fill = string.rep("─", math.max(0, w - 2 - t_len))
-    table.insert(out, string.format("\27[%d;%dH%s╭%s%s╮%s", y, x, bcol, title_str, top_fill, C.reset))
+    table.insert(
+        out,
+        string.format(
+            "\27[%d;%dH%s╭%s%s╮%s", y, x, bcol, title_str, top_fill, C.reset
+        )
+    )
 
     -- Side borders
     for i = 1, h - 2 do
-        table.insert(out, string.format("\27[%d;%dH%s│\27[%d;%dH│%s", y + i, x, bcol, y + i, x + w - 1, C.reset))
+        table.insert(
+            out,
+            string.format(
+                "\27[%d;%dH%s│\27[%d;%dH│%s",
+                y + i, x, bcol, y + i, x + w - 1, C.reset
+            )
+        )
     end
 
     -- Bottom border
     local bot_fill = string.rep("─", math.max(0, w - 2))
-    table.insert(out, string.format("\27[%d;%dH%s╰%s╯%s", y + h - 1, x, bcol, bot_fill, C.reset))
+    table.insert(
+        out,
+        string.format(
+            "\27[%d;%dH%s╰%s╯%s", y + h - 1, x, bcol, bot_fill, C.reset
+        )
+    )
 
     return table.concat(out)
 end
@@ -738,7 +841,9 @@ end
 -- =============================================================================
 local function main()
     -- Ensure we are in a Git repository
-    local is_repo = query_git({ "rev-parse", "--is-inside-work-tree" }):match("true")
+    local is_repo = query_git(
+        { "rev-parse", "--is-inside-work-tree" }
+    ):match("true")
     if not is_repo then
         io.stderr:write("\27[1;31mError: Not a git repository.\27[0m\n")
         os.exit(1)
@@ -758,14 +863,19 @@ local function main()
     local files = get_git_status()
     local branches = get_git_branches()
     local commits = get_git_commits(40)
-    local status_msg = "Ready. Press [Space] to stage, [c] to commit, [Tab] to switch panes."
+    local status_msg =
+        "Ready. Press [Space] to stage, [c] to commit, [Tab] to switch panes."
     local status_msg_color = C.msg_info
 
     local needs_redraw = true
     local previous_rows = {}
     local cached_diff_key, cached_diff_lines
-    local repo_name = query_git({ "rev-parse", "--show-toplevel" }):gsub("%s+$", ""):match("([^/\\]+)$") or "repository"
-    local current_branch = query_git({ "branch", "--show-current" }):gsub("%s+", "")
+    local repo_name = query_git({ "rev-parse", "--show-toplevel" })
+        :gsub("%s+$", ""):match("([^/\\]+)$")
+        or "repository"
+    local current_branch = query_git(
+        { "branch", "--show-current" }
+    ):gsub("%s+", "")
 
     local function run_git_action(args, success)
         local output, err = exec_git(args)
@@ -780,7 +890,9 @@ local function main()
     end
 
     local function visible_offset(selected, offset, height)
-        return math.max(0, math.min(math.max(offset, selected - height), selected - 1))
+        return math.max(
+            0, math.min(math.max(offset, selected - height), selected - 1)
+        )
     end
 
     local function display_path(path)
@@ -798,7 +910,9 @@ local function main()
         sel_commit = math.max(1, math.min(sel_commit, math.max(1, #commits)))
         diff_scroll = 0
         cached_diff_key = nil
-        current_branch = query_git({ "branch", "--show-current" }):gsub("%s+", "")
+        current_branch = query_git(
+            { "branch", "--show-current" }
+        ):gsub("%s+", "")
         needs_redraw = true
     end
 
@@ -823,17 +937,27 @@ local function main()
             table.insert(out, "\27[?2026h")
 
             if term_w < 60 or term_h < 20 then
-                table.insert(out, "\27[H" .. truncate("Terminal too small; resize to at least 61 x 20. [q] Quit", term_w))
+                table.insert(
+                    out,
+                    "\27[H"
+                        .. truncate(
+                            "Terminal too small; resize to at least 61 x 20. [q] Quit",
+                            term_w
+                        )
+                )
                 table.insert(out, "\27[K")
                 for row = 2, term_h do
                     table.insert(out, string.format("\27[%d;1H\27[K", row))
                 end
             else
 
-                -- Home cursor without blanking the screen (never emit \27[2J in regular loops to avoid screen flash)
+                -- Home cursor without blanking the screen (never emit \27[2J in
+                -- regular loops to avoid screen flash)
                 table.insert(out, "\27[H")
-                local header_text = string.format("  \27[1;38;2;56;189;248m⚡ LAZYGIT-LITE\27[0m \27[90m│\27[0m \27[1;97m%s\27[0m \27[90m(\27[1;38;2;52;211;153m%s\27[0m\27[90m)\27[0m\27[K",
-                    repo_name, current_branch ~= "" and current_branch or "detached")
+                local header_text = string.format(
+                    "  \27[1;38;2;56;189;248m⚡ LAZYGIT-LITE\27[0m \27[90m│\27[0m \27[1;97m%s\27[0m \27[90m(\27[1;38;2;52;211;153m%s\27[0m\27[90m)\27[0m\27[K",
+                    repo_name,
+                    current_branch ~= "" and current_branch or "detached")
                 table.insert(out, header_text .. "\n")
 
                 -- Layout Geometry Calculation
@@ -850,7 +974,14 @@ local function main()
                 local y_commits = y_branches + h_branches
 
                 -- Draw Pane 1: Files / Status
-                table.insert(out, draw_border_rect(1, y_files, left_w, h_files, "1. Files (" .. #files .. ")", active_pane == 1))
+                table.insert(
+                    out,
+                    draw_border_rect(
+                        1, y_files, left_w, h_files,
+                        "1. Files (" .. #files .. ")",
+                        active_pane == 1
+                    )
+                )
                 local f_visible = h_files - 2
                 file_offset = visible_offset(sel_file, file_offset, f_visible)
                 for i = 1, f_visible do
@@ -858,45 +989,102 @@ local function main()
                     if f_idx <= #files then
                         local f = files[f_idx]
                         local is_sel = (active_pane == 1 and f_idx == sel_file)
-                        local line_str = string.format("%s %s", f.status_tag, display_path(f.path))
-                        local content = is_sel and (C.sel_bg .. "▶ " .. line_str .. C.reset) or (f.color .. "  " .. line_str .. C.reset)
-                        table.insert(out, draw_box_row(1, y_files + i, left_w, content))
+                        local line_str = string.format(
+                            "%s %s", f.status_tag, display_path(f.path)
+                        )
+                        local content = is_sel
+                            and (C.sel_bg .. "▶ " .. line_str .. C.reset)
+                            or (f.color .. "  " .. line_str .. C.reset)
+                        table.insert(
+                            out, draw_box_row(1, y_files + i, left_w, content)
+                        )
                     else
-                        table.insert(out, draw_box_row(1, y_files + i, left_w, ""))
+                        table.insert(
+                            out, draw_box_row(1, y_files + i, left_w, "")
+                        )
                     end
                 end
 
                 -- Draw Pane 2: Branches
-                table.insert(out, draw_border_rect(1, y_branches, left_w, h_branches, "2. Branches (" .. #branches .. ")", active_pane == 2))
+                table.insert(
+                    out,
+                    draw_border_rect(
+                        1, y_branches, left_w, h_branches,
+                        "2. Branches (" .. #branches .. ")",
+                        active_pane == 2
+                    )
+                )
                 local b_visible = h_branches - 2
-                branch_offset = visible_offset(sel_branch, branch_offset, b_visible)
+                branch_offset = visible_offset(
+                    sel_branch, branch_offset, b_visible
+                )
                 for i = 1, b_visible do
                     local b_idx = branch_offset + i
                     if b_idx <= #branches then
                         local b = branches[b_idx]
-                        local is_sel = (active_pane == 2 and b_idx == sel_branch)
-                        local prefix = b.is_current and (C.active_tag .. "* " .. C.reset) or "  "
-                        local content = is_sel and (C.sel_bg .. "▶ " .. b.name .. C.reset) or (prefix .. (b.is_remote and (C.dim .. b.name .. C.reset) or b.name))
-                        table.insert(out, draw_box_row(1, y_branches + i, left_w, content))
+                        local is_sel = (
+                            active_pane == 2 and b_idx == sel_branch
+                        )
+                        local prefix = b.is_current
+                            and (C.active_tag .. "* " .. C.reset)
+                            or "  "
+                        local content = is_sel
+                            and (C.sel_bg .. "▶ " .. b.name .. C.reset)
+                            or (
+                                prefix
+                                    .. (
+                                        b.is_remote
+                                            and (C.dim .. b.name .. C.reset)
+                                            or b.name
+                                    )
+                            )
+                        table.insert(
+                            out,
+                            draw_box_row(1, y_branches + i, left_w, content)
+                        )
                     else
-                        table.insert(out, draw_box_row(1, y_branches + i, left_w, ""))
+                        table.insert(
+                            out, draw_box_row(1, y_branches + i, left_w, "")
+                        )
                     end
                 end
 
                 -- Draw Pane 3: Commits
-                table.insert(out, draw_border_rect(1, y_commits, left_w, h_commits, "3. Commits (" .. #commits .. ")", active_pane == 3))
+                table.insert(
+                    out,
+                    draw_border_rect(
+                        1, y_commits, left_w, h_commits,
+                        "3. Commits (" .. #commits .. ")",
+                        active_pane == 3
+                    )
+                )
                 local c_visible = h_commits - 2
-                commit_offset = visible_offset(sel_commit, commit_offset, c_visible)
+                commit_offset = visible_offset(
+                    sel_commit, commit_offset, c_visible
+                )
                 for i = 1, c_visible do
                     local c_idx = commit_offset + i
                     if c_idx <= #commits then
                         local cm = commits[c_idx]
-                        local is_sel = (active_pane == 3 and c_idx == sel_commit)
-                        local line_str = string.format("%s %s", cm.hash, cm.subject)
-                        local content = is_sel and (C.sel_bg .. "▶ " .. line_str .. C.reset) or ("  " .. C.header_title .. cm.hash .. C.reset .. " " .. cm.subject)
-                        table.insert(out, draw_box_row(1, y_commits + i, left_w, content))
+                        local is_sel = (
+                            active_pane == 3 and c_idx == sel_commit
+                        )
+                        local line_str = string.format(
+                            "%s %s", cm.hash, cm.subject
+                        )
+                        local content = is_sel
+                            and (C.sel_bg .. "▶ " .. line_str .. C.reset)
+                            or (
+                                "  " .. C.header_title .. cm.hash .. C.reset
+                                    .. " " .. cm.subject
+                            )
+                        table.insert(
+                            out, draw_box_row(1, y_commits + i, left_w, content)
+                        )
                     else
-                        table.insert(out, draw_box_row(1, y_commits + i, left_w, ""))
+                        table.insert(
+                            out, draw_box_row(1, y_commits + i, left_w, "")
+                        )
                     end
                 end
 
@@ -905,47 +1093,83 @@ local function main()
                 local diff_lines = {}
 
                 if active_pane == 3 and commits[sel_commit] then
-                    diff_title = "Commit: " .. commits[sel_commit].hash .. " (" .. commits[sel_commit].author .. ", " .. commits[sel_commit].time .. ")"
+                    diff_title = "Commit: " .. commits[sel_commit].hash .. " ("
+                        .. commits[sel_commit].author .. ", "
+                        .. commits[sel_commit].time .. ")"
                     local key = "commit:" .. commits[sel_commit].hash
                     if cached_diff_key ~= key then
-                        cached_diff_lines = get_commit_details(commits[sel_commit].hash)
+                        cached_diff_lines = get_commit_details(
+                            commits[sel_commit].hash
+                        )
                         cached_diff_key = key
                         diff_scroll = 0
                     end
                     diff_lines = cached_diff_lines
                 elseif files[sel_file] then
                     diff_title = "Diff: " .. display_path(files[sel_file].path)
-                    local key = "file:" .. files[sel_file].path .. tostring(files[sel_file].is_staged)
+                    local key = "file:" .. files[sel_file].path
+                        .. tostring(files[sel_file].is_staged)
                     if cached_diff_key ~= key then
-                        cached_diff_lines = get_git_diff(files[sel_file].path, files[sel_file].is_staged)
+                        cached_diff_lines = get_git_diff(
+                            files[sel_file].path, files[sel_file].is_staged
+                        )
                         cached_diff_key = key
                         diff_scroll = 0
                     end
                     diff_lines = cached_diff_lines
                 else
-                    diff_lines = { C.dim .. "Working tree clean. No files changed." .. C.reset }
+                    diff_lines = {
+                        C.dim .. "Working tree clean. No files changed."
+                            .. C.reset
+                    }
                 end
 
-                table.insert(out, draw_border_rect(left_w + 1, y_files, right_w, usable_h, diff_title, active_pane == 4))
+                table.insert(
+                    out,
+                    draw_border_rect(
+                        left_w + 1, y_files, right_w, usable_h, diff_title,
+                        active_pane == 4
+                    )
+                )
                 local d_visible = usable_h - 2
-                diff_scroll = math.max(0, math.min(diff_scroll, #diff_lines - d_visible))
+                diff_scroll = math.max(
+                    0, math.min(diff_scroll, #diff_lines - d_visible)
+                )
                 for i = 1, d_visible do
                     local d_idx = i + diff_scroll
                     local content = diff_lines[d_idx] or ""
-                    table.insert(out, draw_box_row(left_w + 1, y_files + i, right_w, content))
+                    table.insert(
+                        out,
+                        draw_box_row(left_w + 1, y_files + i, right_w, content)
+                    )
                 end
 
                 -- Footer / Keybinding & Message Bar
                 local footer_y = term_h - 2
-                local help_keys = "[Tab] Switch Pane  [Space] Stage/Unstage  [c] Commit  [d] Discard  [r] Refresh  [q] Quit"
-                local message = pending_discard and ("Discard unstaged changes in " .. display_path(pending_discard) .. "? [y/N]")
-                    or (commit_message and ("Commit message: " .. commit_message .. " [Enter] Save [Esc] Cancel"))
+                local help_keys =
+                    "[Tab] Switch Pane  [Space] Stage/Unstage  [c] Commit  [d] Discard  [r] Refresh  [q] Quit"
+                local message = pending_discard
+                    and (
+                        "Discard unstaged changes in "
+                            .. display_path(pending_discard) .. "? [y/N]"
+                    )
+                    or (
+                        commit_message
+                            and (
+                                "Commit message: " .. commit_message
+                                    .. " [Enter] Save [Esc] Cancel"
+                            )
+                    )
                     or help_keys
                 local footer_str = string.format("\27[%d;1H%s\27[K",
-                    footer_y, truncate("  " .. C.msg_info .. message .. C.reset, term_w))
+                    footer_y,
+                    truncate("  " .. C.msg_info .. message .. C.reset, term_w))
                 table.insert(out, footer_str)
                 table.insert(out, string.format("\27[%d;1H%s\27[K", term_h - 1,
-                    truncate("  " .. status_msg_color .. status_msg .. C.reset, term_w)))
+                    truncate(
+                        "  " .. status_msg_color .. status_msg .. C.reset,
+                        term_w
+                    )))
             end
             table.insert(out, "\27[?2026l")
 
@@ -953,7 +1177,9 @@ local function main()
             local changes = { "\27[?2026h" }
             for index, row in ipairs(rows) do
                 if previous_rows[index] ~= row then
-                    changes[#changes + 1] = string.format("\27[%d;1H%s\27[K\n", index, row)
+                    changes[#changes + 1] = string.format(
+                        "\27[%d;1H%s\27[K\n", index, row
+                    )
                 end
             end
             changes[#changes + 1] = "\27[?2026l"
@@ -963,7 +1189,8 @@ local function main()
             needs_redraw = false
         end
 
-        -- Key handling: blocks up to 200ms when idle without spinning CPU or causing flashes
+        -- Key handling: blocks up to 200ms when idle without spinning CPU or
+        -- causing flashes
         local k = read_key(200)
         if k then
             needs_redraw = true
@@ -973,7 +1200,10 @@ local function main()
                 end
             elseif pending_discard then
                 if k == "y" or k == "Y" then
-                    if run_git_action({ "restore", "--", pending_discard }, "Discarded changes in " .. display_path(pending_discard)) then
+                    if run_git_action(
+                        { "restore", "--", pending_discard },
+                        "Discarded changes in " .. display_path(pending_discard)
+                    ) then
                         refresh_git()
                     end
                 else
@@ -989,15 +1219,21 @@ local function main()
                     if #commit_message == 0 then
                         commit_message = nil
                         status_msg = "Commit cancelled."
-                    elseif run_git_action({ "commit", "-m", commit_message }, "Committed: " .. commit_message) then
+                    elseif run_git_action(
+                        { "commit", "-m", commit_message },
+                        "Committed: " .. commit_message
+                    ) then
                         commit_message = nil
                         refresh_git()
                     end
                 elseif k == "BACKSPACE" then
-                    commit_message = commit_message:gsub("[%z\1-\127\194-\244][\128-\191]*$", "")
+                    commit_message = commit_message:gsub(
+                        "[%z\1-\127\194-\244][\128-\191]*$", ""
+                    )
                 elseif k == "SPACE" then
                     commit_message = commit_message .. " "
-                elseif (#k == 1 and k:byte() >= 32) or k:match("^[\194-\244][\128-\191]+$") then
+                elseif (#k == 1 and k:byte() >= 32)
+                    or k:match("^[\194-\244][\128-\191]+$") then
                     commit_message = commit_message .. k
                 end
             elseif k == "q" or k == "ESC" then
@@ -1028,7 +1264,9 @@ local function main()
                 if active_pane == 1 then
                     sel_file = math.max(1, math.min(#files, sel_file + 1))
                 elseif active_pane == 2 then
-                    sel_branch = math.max(1, math.min(#branches, sel_branch + 1))
+                    sel_branch = math.max(
+                        1, math.min(#branches, sel_branch + 1)
+                    )
                 elseif active_pane == 3 then
                     sel_commit = math.max(1, math.min(#commits, sel_commit + 1))
                 elseif active_pane == 4 then
@@ -1046,13 +1284,16 @@ local function main()
                 -- Stage or unstage file
                 if #files > 0 and files[sel_file] then
                     local f = files[sel_file]
-                    local args = f.is_staged and { "restore", "--staged", "--", f.path }
+                    local args = f.is_staged
+                        and { "restore", "--staged", "--", f.path }
                         or { "add", "--", f.path }
                     if f.original_path then
                         args[#args + 1] = f.original_path
                     end
                     if f.is_staged then
-                        run_git_action(args, "Unstaged " .. display_path(f.path))
+                        run_git_action(
+                            args, "Unstaged " .. display_path(f.path)
+                        )
                     else
                         run_git_action(args, "Staged " .. display_path(f.path))
                     end
@@ -1078,7 +1319,9 @@ local function main()
                 if #files > 0 and files[sel_file] then
                     local f = files[sel_file]
                     if f.is_untracked or f.y == " " then
-                        status_msg = "No tracked unstaged changes to discard in " .. display_path(f.path)
+                        status_msg =
+                            "No tracked unstaged changes to discard in "
+                            .. display_path(f.path)
                         status_msg_color = C.msg_warn
                     else
                         pending_discard = f.path
@@ -1098,7 +1341,8 @@ local function main()
     print("\n\27[1;36mExited lazygit-lite. Goodbye!\27[0m")
 end
 
--- Run with protected terminal cleanup; the review harness also exercises main directly.
+-- Run with protected terminal cleanup; the review harness also exercises main
+-- directly.
 io.stderr:write("lazygit-lite: checking Git repository...\n")
 io.stderr:flush()
 local ok, err = xpcall(main, debug.traceback)

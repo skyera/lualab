@@ -74,11 +74,14 @@ sighandler_t signal(int signum, sighandler_t handler);
 
 -- Common POSIX constants
 local STDIN, STDOUT = 0, 1
-local TCSANOW, TIOCGWINSZ, POLLIN = 0, (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413, 0x001
+local TCSANOW, TIOCGWINSZ, POLLIN = 0, (ffi.os == "OSX" or ffi.os == "BSD")
+    and 0x40087468
+    or 0x5413, 0x001
 
 -- termios flags for disabling canonical mode and echo
 local ICANON, ECHO, ISIG, IEXTEN = 0x0002, 0x0008, 0x0001, 0x8000
-local IXON, ICRNL, BRKINT, INPCK, ISTRIP = 0x0400, 0x0100, 0x0002, 0x0010, 0x0020
+local IXON, ICRNL, BRKINT, INPCK, ISTRIP = 0x0400, 0x0100, 0x0002, 0x0010,
+    0x0020
 local OPOST, CS8 = 0x0001, 0x0030
 local DT_DIR = 4 -- dirent.d_type value indicating a directory
 
@@ -158,7 +161,8 @@ local function read_preview(filepath, max_lines, max_bytes)
   local chunk = f:read(max_bytes or 16384)
   f:close()
   if not chunk or #chunk == 0 then return { "(empty file)" } end
-  -- If chunk contains null byte \0, treat it as a binary file to avoid screen corruption
+  -- If chunk contains null byte \0, treat it as a binary file to avoid screen
+  -- corruption
   if chunk:find("%z") then return nil, "(binary file)" end
 
   local lines = {}
@@ -181,31 +185,41 @@ end
 
 --------------------------------------------------------------------------------
 -- Step 4: Terminal raw mode configuration
--- By default, Unix terminals run in canonical mode: input is buffered line-by-line
--- until Enter is pressed, and characters are echoed back to the screen.
+-- By default, Unix terminals run in canonical mode: input is buffered
+-- line-by-line until Enter is pressed, and characters are echoed back to the
+-- screen.
 -- In raw mode:
 --   - ICANON is disabled: keystrokes arrive immediately as they are pressed.
 --   - ECHO is disabled: the program explicitly decides what to draw.
 --   - VMIN=0, VTIME=0: non-blocking reads combined with poll().
 --------------------------------------------------------------------------------
 local original = ffi.new("struct termios[1]")
-assert(ffi.C.tcgetattr(STDIN, original) == 0, "This program must run in a terminal.")
+assert(
+    ffi.C.tcgetattr(STDIN, original) == 0,
+    "This program must run in a terminal."
+)
 local raw = ffi.new("struct termios[1]", original[0])
-raw[0].c_lflag = bit.band(raw[0].c_lflag, bit.bnot(bit.bor(ICANON, ECHO, ISIG, IEXTEN)))
-raw[0].c_iflag = bit.band(raw[0].c_iflag, bit.bnot(bit.bor(IXON, ICRNL, BRKINT, INPCK, ISTRIP)))
+raw[0].c_lflag = bit.band(
+    raw[0].c_lflag, bit.bnot(bit.bor(ICANON, ECHO, ISIG, IEXTEN))
+)
+raw[0].c_iflag = bit.band(
+    raw[0].c_iflag, bit.bnot(bit.bor(IXON, ICRNL, BRKINT, INPCK, ISTRIP))
+)
 raw[0].c_oflag = bit.band(raw[0].c_oflag, bit.bnot(OPOST))
 raw[0].c_cflag = bit.bor(raw[0].c_cflag, CS8)
 raw[0].c_cc[6], raw[0].c_cc[5] = 0, 0 -- VMIN, VTIME on Linux
 assert(ffi.C.tcsetattr(STDIN, TCSANOW, raw) == 0, "could not enable raw mode")
 
--- Switch into full TUI display (alternate buffer, hide cursor, disable auto-wrap)
+-- Switch into full TUI display (alternate buffer, hide cursor, disable
+-- auto-wrap)
 local function enable_terminal()
   assert(ffi.C.tcsetattr(STDIN, TCSANOW, raw) == 0, "could not enable raw mode")
   write(esc("?1049h") .. esc("?25l") .. esc("?7l"))
   io.stdout:flush()
 end
 
--- Restore terminal back to normal canonical mode (primary buffer, show cursor, re-enable auto-wrap)
+-- Restore terminal back to normal canonical mode (primary buffer, show cursor,
+-- re-enable auto-wrap)
 local function restore_terminal()
   ffi.C.tcsetattr(STDIN, TCSANOW, original)
   write(esc("?7h") .. esc("?25h") .. esc("?1049l"))
@@ -297,7 +311,8 @@ local function main()
     local preview_lines = {}
     if entries[selected] then
       local item = entries[selected]
-      local item_path = path == "/" and "/" .. item.name or path .. "/" .. item.name
+      local item_path = path == "/" and "/" .. item.name
+          or path .. "/" .. item.name
       if item.is_dir then
         preview_header = " [Directory] " .. item.name
         preview_lines = { "  (directory)" }
@@ -316,7 +331,8 @@ local function main()
   end
 
   -- Full screen redraw with atomic synchronized update
-  -- full_clear is ONLY true for initial start, window resize, return from editor, or reload
+  -- full_clear is ONLY true for initial start, window resize, return from
+  -- editor, or reload
   render_full_screen = function(full_clear)
     local rows, cols, visible, split, list_cols, preview_cols = compute_layout()
     local preview_header, preview_lines = "", {}
@@ -335,7 +351,8 @@ local function main()
     if show_help then
       -- Top title bar for help screen
       local title = " luals browser  Help — Keyboard Shortcuts"
-      buf[#buf + 1] = esc("7m") .. title:sub(1, cols) .. string.rep(" ", math.max(0, cols - #title)) .. esc("0m\r\n")
+      buf[#buf + 1] = esc("7m") .. title:sub(1, cols)
+          .. string.rep(" ", math.max(0, cols - #title)) .. esc("0m\r\n")
 
       local help_lines = {
         "",
@@ -356,17 +373,20 @@ local function main()
 
       for row = 1, visible do
         local line = help_lines[row] or ""
-        buf[#buf + 1] = line:sub(1, cols) .. string.rep(" ", math.max(0, cols - #line)) .. esc("K\r\n")
+        buf[#buf + 1] = line:sub(1, cols)
+            .. string.rep(" ", math.max(0, cols - #line)) .. esc("K\r\n")
       end
 
       local status = " Help View  (press ?, q, or Esc to return)"
-      buf[#buf + 1] = esc("7m") .. status:sub(1, cols) .. string.rep(" ", math.max(0, cols - #status)) .. esc("0m\r\n")
+      buf[#buf + 1] = esc("7m") .. status:sub(1, cols)
+          .. string.rep(" ", math.max(0, cols - #status)) .. esc("0m\r\n")
       local help = " Press ?, q, or Esc to close help"
       buf[#buf + 1] = help:sub(1, cols) .. esc("K")
     else
       -- Render top title bar in inverted colors
       local title = " luals browser  " .. path
-      buf[#buf + 1] = esc("7m") .. title:sub(1, cols) .. string.rep(" ", math.max(0, cols - #title)) .. esc("0m\r\n")
+      buf[#buf + 1] = esc("7m") .. title:sub(1, cols)
+          .. string.rep(" ", math.max(0, cols - #title)) .. esc("0m\r\n")
 
       -- Render main body rows (left file list + optional right preview pane)
       for row = 1, visible do
@@ -378,12 +398,15 @@ local function main()
           local right_str = ""
           if row == 1 then
             local hdr = preview_header:sub(1, preview_cols)
-            right_str = esc("7m") .. hdr .. string.rep(" ", math.max(0, preview_cols - #hdr)) .. esc("0m")
+            right_str = esc("7m") .. hdr
+                .. string.rep(" ", math.max(0, preview_cols - #hdr))
+                .. esc("0m")
           else
             local pline = preview_lines[row - 1]
             if pline then
               pline = pline:sub(1, preview_cols)
-              right_str = pline .. string.rep(" ", math.max(0, preview_cols - #pline))
+              right_str = pline
+                  .. string.rep(" ", math.max(0, preview_cols - #pline))
             else
               right_str = string.rep(" ", preview_cols)
             end
@@ -396,8 +419,10 @@ local function main()
       end
 
       -- Render bottom status bar and keybinding help
-      local status = message or ("%d item%s"):format(#entries, #entries == 1 and "" or "s")
-      buf[#buf + 1] = esc("7m") .. status:sub(1, cols) .. string.rep(" ", math.max(0, cols - #status)) .. esc("0m\r\n")
+      local status = message
+          or ("%d item%s"):format(#entries, #entries == 1 and "" or "s")
+      buf[#buf + 1] = esc("7m") .. status:sub(1, cols)
+          .. string.rep(" ", math.max(0, cols - #status)) .. esc("0m\r\n")
       local help = " ↑↓/j k move  Enter/l open  h/Back up  ? help  q quit"
       buf[#buf + 1] = help:sub(1, cols) .. esc("K")
     end
@@ -417,8 +442,9 @@ local function main()
       return
     end
     local rows, cols, visible, split, list_cols, preview_cols = compute_layout()
-    -- If viewport scrolled or in split pane mode (where preview pane reflects current file),
-    -- fall back to atomic synchronized full screen refresh (without full clear \27[2J).
+    -- If viewport scrolled or in split pane mode (where preview pane reflects
+    -- current file), fall back to atomic synchronized full screen refresh
+    -- (without full clear \27[2J).
     if offset ~= prev_offset or split then
       render_full_screen(false)
       return
@@ -432,19 +458,23 @@ local function main()
 
     if old_row >= 2 and old_row <= visible + 1 then
       buf[#buf + 1] = esc(string.format("%d;1H", old_row))
-      buf[#buf + 1] = format_left_entry(entries[old_sel], false, list_cols) .. esc("K")
+      buf[#buf + 1] = format_left_entry(entries[old_sel], false, list_cols)
+          .. esc("K")
     end
 
     if new_row >= 2 and new_row <= visible + 1 then
       buf[#buf + 1] = esc(string.format("%d;1H", new_row))
-      buf[#buf + 1] = format_left_entry(entries[new_sel], true, list_cols) .. esc("K")
+      buf[#buf + 1] = format_left_entry(entries[new_sel], true, list_cols)
+          .. esc("K")
     end
 
     -- Update status bar
     local status_row = visible + 2
     buf[#buf + 1] = esc(string.format("%d;1H", status_row))
-    local status = message or ("%d item%s"):format(#entries, #entries == 1 and "" or "s")
-    buf[#buf + 1] = esc("7m") .. status:sub(1, cols) .. string.rep(" ", math.max(0, cols - #status)) .. esc("0m") .. esc("K")
+    local status = message
+        or ("%d item%s"):format(#entries, #entries == 1 and "" or "s")
+    buf[#buf + 1] = esc("7m") .. status:sub(1, cols)
+        .. string.rep(" ", math.max(0, cols - #status)) .. esc("0m") .. esc("K")
 
     buf[#buf + 1] = esc("?2026l")
     io.stdout:write(table.concat(buf))
@@ -470,8 +500,10 @@ local function main()
       path = path == "/" and "/" .. item.name or path .. "/" .. item.name
       reload()
     elseif item then
-      local filename = path == "/" and "/" .. item.name or path .. "/" .. item.name
-      -- Temporarily restore terminal so nvim can take over standard input and output
+      local filename = path == "/" and "/" .. item.name
+          or path .. "/" .. item.name
+      -- Temporarily restore terminal so nvim can take over standard input and
+      -- output
       restore_terminal()
       local pid = ffi.C.fork()
       if pid == 0 then
@@ -486,7 +518,9 @@ local function main()
       ffi.C.waitpid(pid, status, 0)
       -- Re-enter raw mode and restore TUI screen after editor exits
       enable_terminal()
-      message = bit.band(status[0], 0x7f) == 0 and ("closed nvim: " .. item.name) or ("nvim failed: " .. item.name)
+      message = bit.band(status[0], 0x7f) == 0
+          and ("closed nvim: " .. item.name)
+          or ("nvim failed: " .. item.name)
       render_full_screen(true)
     end
   end
@@ -577,7 +611,12 @@ local function main()
           input = input:sub(2)
           if key == "\3" then return end
           if show_help then
-            if key == "?" or key == "q" or key == "\27" or key == "\r" or key == "\n" or key == " " then
+            if key == "?"
+                or key == "q"
+                or key == "\27"
+                or key == "\r"
+                or key == "\n"
+                or key == " " then
               show_help = false
               render_full_screen(false)
             end
@@ -594,7 +633,9 @@ local function main()
               moved = true
             elseif key == "l" or key == "\r" or key == "\n" then
               if moved then
-                selected = math.max(1, math.min(math.max(1, #entries), selected))
+                selected = math.max(
+                    1, math.min(math.max(1, #entries), selected)
+                )
                 compute_layout()
                 moved = false
               end
@@ -602,7 +643,9 @@ local function main()
               old_sel, old_off = selected, offset
             elseif key == "h" or key == "\127" then
               if moved then
-                selected = math.max(1, math.min(math.max(1, #entries), selected))
+                selected = math.max(
+                    1, math.min(math.max(1, #entries), selected)
+                )
                 compute_layout()
                 moved = false
               end
@@ -640,7 +683,8 @@ end
 --------------------------------------------------------------------------------
 -- Step 7: Safe execution wrapper
 -- Always ensure restore_terminal() executes even if a Lua runtime error occurs.
--- Without this, the user's terminal would remain in raw mode and invisible cursor!
+-- Without this, the user's terminal would remain in raw mode and invisible
+-- cursor!
 --------------------------------------------------------------------------------
 local ok, err = xpcall(main, debug.traceback)
 restore_terminal()
