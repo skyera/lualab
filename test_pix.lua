@@ -81,6 +81,15 @@ do
     touch(".dot_dir/inside.png")
 end
 
+-- Prelude for the tests below that search the text of pix.lua: collapses line
+-- breaks and spacing, so they match code however its lines are wrapped.
+local FLAT = [[
+local function flat(text)
+    text = text:gsub("%s+", " "):gsub("%( ", "("):gsub(" %)", ")")
+    return text
+end
+]]
+
 local tests = {
     {
         name = "Help display (--help)",
@@ -257,7 +266,8 @@ print("OK_VIDEO_DIMS_PARSE")' ]==],
     },
     {
         name = "[q] backs out of player/viewer to the file list, [Q]/Ctrl+C quits",
-        cmd = luajit .. [==[ -e 'local s = io.open("pix.lua"):read("*a"); assert(s:find([[if k == "Q" or k == "CTRL_C" then]], 1, true)); assert(s:find([[elseif k == "q" or k == "ESC" or k == "b" then]], 1, true)); assert(s:find([[elseif k == "q" or k == "ESC" or k == "ENTER" or k == "b" or k == "BACKSPACE" then]], 1, true)); assert(s:find([[\27[91m[q]\27[0m Back]], 1, true)); assert(s:find("Return to the file list", 1, true)); print("OK_Q_BACK")' ]==],
+        cmd = luajit .. " -e '" .. FLAT .. [==[
+local s = flat(io.open("pix.lua"):read("*a")); assert(s:find([[if k == "Q" or k == "CTRL_C" then]], 1, true)); assert(s:find([[elseif k == "q" or k == "ESC" or k == "b" then]], 1, true)); assert(s:find([[elseif k == "q" or k == "ESC" or k == "ENTER" or k == "b" or k == "BACKSPACE" then]], 1, true)); assert(s:find([[\27[91m[q]\27[0m Back]], 1, true)); assert(s:find("Return to the file list", 1, true)); print("OK_Q_BACK")' ]==],
         expect = "OK_Q_BACK"
     },
     {
@@ -320,8 +330,8 @@ print("OK_UTF8_TEXT")' ]==],
     },
     {
         name = "Windows filenames are transcoded for the UTF-8 console (both text paths wired)",
-        cmd = luajit .. [==[ -e '
-local s = io.open("pix.lua"):read("*a")
+        cmd = luajit .. " -e '" .. FLAT .. [==[
+local s = flat(io.open("pix.lua"):read("*a"))
 assert(s:find("local to_display_text", 1, true), "to_display_text not declared")
 assert(s:find("to_display_text = function(s) return s end", 1, true), "POSIX identity missing")
 assert(s:find("if kernel32.GetACP() == 65001 then", 1, true), "Windows UTF-8 fast path missing")
@@ -351,7 +361,8 @@ local gbk = "\214\208\206\196\205\188\198\172.png"  -- 中文图片.png stored a
 local g = assert(io.open(dir .. "/" .. gbk, "wb")); g:write("P6\n1 1\n255\n\255\0\0"); g:close()
 local a = assert(io.open(dir .. "/ascii_one.png", "wb")); a:write("P6\n1 1\n255\n\0\0\255"); a:close()
 local src = io.open("pix.lua"):read("*a")
-local ident = "    -- POSIX filenames are already UTF-8 bytes, exactly what the terminal expects\n    to_display_text = function(s) return s end\n"
+-- Four spaces: the POSIX assignment, not the deeper Windows fast path
+local ident = "\n    to_display_text = function(s) return s end\n"
 local at = src:find(ident, 1, true)
 assert(at, "POSIX to_display_text assignment not found")
 local stub = [[    local CP936 = { ["\214\208"] = "\228\184\173", ["\206\196"] = "\230\150\135", ["\205\188"] = "\229\155\190", ["\198\172"] = "\231\137\135" }
@@ -368,7 +379,7 @@ local stub = [[    local CP936 = { ["\214\208"] = "\228\184\173", ["\206\196"] =
 ]]
 local sim = tmp .. "/test_pix_cjk_sim.lua"
 local out = assert(io.open(sim, "wb"))
-out:write(src:sub(1, at - 1), stub, src:sub(at + #ident)); out:close()
+out:write(src:sub(1, at), stub, src:sub(at + #ident)); out:close()
 local function listing(script) return sh("echo q | " .. LJ .. " " .. script .. " " .. dir .. " --no-interactive 2>&1") end
 local expect = "\228\184\173\230\150\135\229\155\190\231\137\135.png"  -- 中文图片.png in UTF-8
 local before, after = listing("pix.lua"), listing(sim)
@@ -418,7 +429,7 @@ print("OK_UTF8_SEARCH")' ]==],
     },
     {
         name = "[d] arms a confirmation before deleting, folders and search mode untouched",
-        cmd = luajit .. [==[ -e '
+        cmd = luajit .. " -e '" .. FLAT .. [==[
 local s = io.open("pix.lua"):read("*a")
 assert(s:find("local function delete_file_from_disk", 1, true), "delete helper missing")
 assert(s:find("local pending_delete = nil", 1, true), "confirmation state missing")
@@ -435,7 +446,7 @@ local gate = s:find("if pending_delete then", 1, true)
 assert(gate, "confirmation gate missing from the key loop")
 local before_gate = s:sub(math.max(1, gate - 60), gate - 1)
 assert(before_gate:find(NL .. "                else" .. NL, 1, true), "confirmation gate is not the first thing in the list branch")
-local list_block = s:sub(gate, gate + 2000)
+local list_block = flat(s:sub(gate)):sub(1, 1050)
 assert(list_block:find("elseif k == " .. DQ .. "d" .. DQ .. " then", 1, true), "[d] handler missing from the list branch")
 assert(list_block:find("delete_file_from_disk(item.filepath)", 1, true), "confirmed delete does not remove the armed file")
 print("OK_DELETE_KEY")' ]==],

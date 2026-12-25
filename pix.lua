@@ -4,36 +4,54 @@
 
     Features:
     1. Directory Scanning:
-       - Scans current working directory ('.') by default, or an input directory provided via argument / prompt.
+       - Scans current working directory ('.') by default, or an input directory
+         provided via argument / prompt.
        - Level 1 scanning default, or recursive scanning via -r / --recursive.
        - Supports standard image formats: PNG, JPG/JPEG, PPM, WEBP, GIF, BMP.
        - Supports video formats: MP4, MKV, WEBM, AVI, MOV, M4V, FLV, RMVB, RM.
        - Supports music formats: MP3, FLAC, WAV, OGG/OGA, M4A, AAC, OPUS, WMA.
     2. Interactive File Selector & TUI:
-       - Hidden (dot) entries are skipped by default; [.] toggles them, or start with --hidden / -a.
-       - Uses Terminal Alternate Screen Buffer (\27[?1049h) for clean enter and exit.
+       - Hidden (dot) entries are skipped by default; [.] toggles them, or start
+         with --hidden / -a.
+       - Uses Terminal Alternate Screen Buffer (\27[?1049h) for clean enter and
+         exit.
        - Live interactive substring search / filter with [/] and [Esc].
        - Sort cycle with [s] (Name -> Date -> Size) and reverse sort with [r].
-       - Displays sorted list of media files with index numbers, filenames, file sizes, formats, and dates.
-       - Supports arrow keys (↑ / ↓ / k / j), direct number entry, Enter/Space to view, 'q' to quit.
+       - Displays sorted list of media files with index numbers, filenames, file
+         sizes, formats, and dates.
+       - Supports arrow keys (↑ / ↓ / k / j), direct number entry, Enter/Space
+         to view, 'q' to quit.
        - Interactive Help popup modal with [?].
        - CLI direct selection flag: --select <n> or -s <n>.
-       - [d] deletes the selected file after an inline [y]/[n] confirmation prompt (files only).
+       - [d] deletes the selected file after an inline [y]/[n] confirmation
+         prompt (files only).
        - Non-interactive / pipe friendly fallback.
     3. Dual Graphics Rendering Engine:
-       - Kitty Graphics Protocol: Auto-detected (Kitty, Ghostty, WezTerm). Renders native pixel-perfect images.
-       - iTerm2 Inline Image Protocol: Auto-detected for WezTerm / iTerm2 with tmux passthrough.
-       - ANSI Truecolor Half-Block: Clean fallback using 24-bit ANSI '▄' (2 vertical pixels per cell).
-       - Auto-detects terminal width & height via POSIX ioctl(TIOCGWINSZ) and scales image to fit cleanly.
-       - Command-line overrides: --kitty (force Kitty protocol), --iterm, --half-block (force ANSI half-block).
-       - In view mode: allows browsing previous/next images with ← / → / [P] / [N] or returning to menu with [Enter] / [B] / [q] / [Esc].
-       - [Q] (or [Ctrl+C]) quits pix; [q] backs out of a viewer to the file list, keeping the selection.
+       - Kitty Graphics Protocol: Auto-detected (Kitty, Ghostty, WezTerm).
+         Renders native pixel-perfect images.
+       - iTerm2 Inline Image Protocol: Auto-detected for WezTerm / iTerm2 with
+         tmux passthrough.
+       - ANSI Truecolor Half-Block: Clean fallback using 24-bit ANSI '▄' (2
+         vertical pixels per cell).
+       - Auto-detects terminal width & height via POSIX ioctl(TIOCGWINSZ) and
+         scales image to fit cleanly.
+       - Command-line overrides: --kitty (force Kitty protocol), --iterm,
+         --half-block (force ANSI half-block).
+       - In view mode: allows browsing previous/next images with ← / → / [P] /
+         [N] or returning to menu with [Enter] / [B] / [q] / [Esc].
+       - [Q] (or [Ctrl+C]) quits pix; [q] backs out of a viewer to the file
+         list, keeping the selection.
     4. Video Playback Engines:
-       - Cycle play engines with [m] inside the video player: LuaJIT FFI (libavcodec) -> FFmpeg CLI -> mpv.
-       - FFI and FFmpeg CLI decode in-process inside the TUI (seek, speed, loop, frame step, playlist).
-       - mpv is a hand-off engine with real audio; plays in terminal via --vo=tct or external window with --window / -w (or toggle with [w]).
-       - mpv dependency stderr (libvdpau/VA-API/mesa) is captured to a log and shown only on failure.
-       - Default engine is the first available inline engine; override with --play-engine <auto|ffi|ffmpeg|mpv>.
+       - Cycle play engines with [m] inside the video player: LuaJIT FFI
+         (libavcodec) -> FFmpeg CLI -> mpv.
+       - FFI and FFmpeg CLI decode in-process inside the TUI (seek, speed, loop,
+         frame step, playlist).
+       - mpv is a hand-off engine with real audio; plays in terminal via
+         --vo=tct or external window with --window / -w (or toggle with [w]).
+       - mpv dependency stderr (libvdpau/VA-API/mesa) is captured to a log and
+         shown only on failure.
+       - Default engine is the first available inline engine; override with
+         --play-engine <auto|ffi|ffmpeg|mpv>.
 ]]
 
 local ffi = require("ffi")
@@ -44,8 +62,9 @@ local posix_stat
 -- =============================================================================
 local is_windows = (ffi.os == "Windows")
 
--- POSIX popen() only accepts exactly "r" or "w" (glibc >= 2.34 rejects "rb" with EINVAL),
--- while Windows _popen needs the binary flag to avoid text-mode translation.
+-- POSIX popen() only accepts exactly "r" or "w" (glibc >= 2.34 rejects "rb"
+-- with EINVAL), while Windows _popen needs the binary flag to avoid text-mode
+-- translation.
 local POPEN_READ_BIN = is_windows and "rb" or "r"
 
 ffi.cdef[[
@@ -169,7 +188,10 @@ local function is_animated_webp(path)
     local f = io.open(path, "rb")
     if not f then return false end
     local head = f:read(12)
-    if not head or #head < 12 or head:sub(1, 4) ~= "RIFF" or head:sub(9, 12) ~= "WEBP" then
+    if not head
+        or #head < 12
+        or head:sub(1, 4) ~= "RIFF"
+        or head:sub(9, 12) ~= "WEBP" then
         f:close(); return false
     end
     local chunk_tag = f:read(4)
@@ -307,9 +329,10 @@ local function format_date(timestamp)
     return ok and res or "-"
 end
 
--- Remove one file from disk for the [d] key. os.remove() goes through the CRT, whose path
--- handling is ANSI on Windows, so a non-ASCII name that displayed fine can still fail there;
--- retry once via the 8.3 short path (identity on POSIX) before reporting an error.
+-- Remove one file from disk for the [d] key. os.remove() goes through the CRT,
+-- whose path handling is ANSI on Windows, so a non-ASCII name that displayed
+-- fine can still fail there; retry once via the 8.3 short path (identity on
+-- POSIX) before reporting an error.
 local function delete_file_from_disk(filepath)
     if type(filepath) ~= "string" or filepath == "" then
         return false, "no file path"
@@ -331,13 +354,15 @@ end
 --------------------------------------------------------------------------------
 -- Text helpers: what the OS gives us vs what the terminal expects
 --------------------------------------------------------------------------------
--- Windows hands pix ANSI filenames (CP_ACP, e.g. GBK/CP936 on a Chinese install) from the
--- FindFirstFileA/argv side, while the console output code page is switched to UTF-8 below.
--- to_display_text bridges that gap; it is assigned per platform and is the identity on POSIX
--- and on Windows installations that already run the UTF-8 code page.
+-- Windows hands pix ANSI filenames (CP_ACP, e.g. GBK/CP936 on a Chinese
+-- install) from the
+-- FindFirstFileA/argv side, while the console output code page is switched to
+-- UTF-8 below. to_display_text bridges that gap; it is assigned per platform
+-- and is the identity on POSIX and on Windows installations that already run
+-- the UTF-8 code page.
 
--- Display width of one code point: wide glyphs (CJK, Hangul, fullwidth forms, emoji) fill two
--- terminal cells. Everything else counts as one.
+-- Display width of one code point: wide glyphs (CJK, Hangul, fullwidth forms,
+-- emoji) fill two terminal cells. Everything else counts as one.
 local function codepoint_width(cp)
     if cp < 0x1100 then return 1 end
     if (cp >= 0x1100 and cp <= 0x115F)     -- Hangul Jamo
@@ -348,7 +373,8 @@ local function codepoint_width(cp)
         or (cp >= 0xA000 and cp <= 0xA4CF) -- Yi
         or (cp >= 0xAC00 and cp <= 0xD7A3) -- Hangul syllables
         or (cp >= 0xF900 and cp <= 0xFAFF) -- CJK compatibility ideographs
-        or (cp >= 0xFE30 and cp <= 0xFE6F) -- CJK compatibility forms / small forms
+        -- CJK compatibility forms / small forms
+        or (cp >= 0xFE30 and cp <= 0xFE6F)
         or (cp >= 0xFF00 and cp <= 0xFF60) -- fullwidth forms
         or (cp >= 0xFFE0 and cp <= 0xFFE6)
         or (cp >= 0x1F300 and cp <= 0x1FAFF) -- emoji
@@ -358,20 +384,37 @@ local function codepoint_width(cp)
     return 1
 end
 
--- Decode one UTF-8 sequence at byte offset i: returns code point and its byte length.
--- A stray continuation or malformed byte is reported as one single-cell character.
+-- Decode one UTF-8 sequence at byte offset i: returns code point and its byte
+-- length.
+-- A stray continuation or malformed byte is reported as one single-cell
+-- character.
 local function utf8_next(s, i)
     local b = s:byte(i)
     if not b then return nil end
     if b < 0x80 then return b, 1 end
     if b >= 0xF0 then
         local b2, b3, b4 = s:byte(i + 1), s:byte(i + 2), s:byte(i + 3)
-        if b2 and b3 and b4 and b2 >= 0x80 and b2 < 0xC0 and b3 >= 0x80 and b3 < 0xC0 and b4 >= 0x80 and b4 < 0xC0 then
-            return (b - 0xF0) * 0x40000 + (b2 - 0x80) * 0x1000 + (b3 - 0x80) * 0x40 + (b4 - 0x80), 4
+        if b2
+            and b3
+            and b4
+            and b2 >= 0x80
+            and b2 < 0xC0
+            and b3 >= 0x80
+            and b3 < 0xC0
+            and b4 >= 0x80
+            and b4 < 0xC0 then
+            return (b - 0xF0) * 0x40000 + (b2 - 0x80) * 0x1000
+                + (b3 - 0x80) * 0x40 + (b4 - 0x80),
+                4
         end
     elseif b >= 0xE0 then
         local b2, b3 = s:byte(i + 1), s:byte(i + 2)
-        if b2 and b3 and b2 >= 0x80 and b2 < 0xC0 and b3 >= 0x80 and b3 < 0xC0 then
+        if b2
+            and b3
+            and b2 >= 0x80
+            and b2 < 0xC0
+            and b3 >= 0x80
+            and b3 < 0xC0 then
             return (b - 0xE0) * 0x1000 + (b2 - 0x80) * 0x40 + (b3 - 0x80), 3
         end
     elseif b >= 0xC0 then
@@ -399,14 +442,20 @@ local function is_valid_utf8(s)
             if not b2 or not b3 then return false end
             if b == 0xE0 and (b2 < 0xA0 or b2 > 0xBF) then return false end
             if b == 0xED and (b2 < 0x80 or b2 > 0x9F) then return false end
-            if (b2 < 0x80 or b2 > 0xBF) or (b3 < 0x80 or b3 > 0xBF) then return false end
+            if (b2 < 0x80 or b2 > 0xBF) or (b3 < 0x80 or b3 > 0xBF) then
+                return false
+            end
             i = i + 3
         elseif b >= 0xF0 and b <= 0xF4 then
             local b2, b3, b4 = s:byte(i + 1), s:byte(i + 2), s:byte(i + 3)
             if not b2 or not b3 or not b4 then return false end
             if b == 0xF0 and (b2 < 0x90 or b2 > 0xBF) then return false end
             if b == 0xF4 and (b2 < 0x80 or b2 > 0x8F) then return false end
-            if (b2 < 0x80 or b2 > 0xBF) or (b3 < 0x80 or b3 > 0xBF) or (b4 < 0x80 or b4 > 0xBF) then return false end
+            if (b2 < 0x80 or b2 > 0xBF)
+                or (b3 < 0x80 or b3 > 0xBF)
+                or (b4 < 0x80 or b4 > 0xBF) then
+                return false
+            end
             i = i + 4
         else
             return false
@@ -415,7 +464,8 @@ local function is_valid_utf8(s)
     return true
 end
 
--- Columns a string occupies on screen (byte length is wrong for any non-ASCII name)
+-- Columns a string occupies on screen (byte length is wrong for any non-ASCII
+-- name)
 local function display_width(s)
     local w, i = 0, 1
     while i <= #s do
@@ -426,8 +476,10 @@ local function display_width(s)
     return w
 end
 
--- Keep the first `max_cols` columns, ending in "..." when something had to be dropped.
--- Never splits a multi-byte sequence and never lets a wide glyph straddle the limit.
+-- Keep the first `max_cols` columns, ending in "..." when something had to be
+-- dropped.
+-- Never splits a multi-byte sequence and never lets a wide glyph straddle the
+-- limit.
 local function utf8_truncate(s, max_cols)
     if display_width(s) <= max_cols then return s end
     local budget = math.max(0, max_cols - 3)
@@ -443,7 +495,8 @@ local function utf8_truncate(s, max_cols)
     return s:sub(1, cut) .. "..."
 end
 
--- Keep the last `max_cols` columns, prefixed with "..." (used for long file paths)
+-- Keep the last `max_cols` columns, prefixed with "..." (used for long file
+-- paths)
 local function utf8_tail(s, max_cols)
     if display_width(s) <= max_cols then return s end
     local budget = math.max(0, max_cols - 3)
@@ -469,7 +522,12 @@ if is_windows then
 
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -510,23 +568,39 @@ if is_windows then
         } WIN32_FIND_DATAW;
 
         void*    __stdcall GetStdHandle(uint32_t nStdHandle);
-        int      __stdcall GetConsoleScreenBufferInfo(void* hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
-        int      __stdcall GetConsoleMode(void* hConsoleHandle, uint32_t* lpMode);
-        int      __stdcall SetConsoleMode(void* hConsoleHandle, uint32_t dwMode);
+        int      __stdcall GetConsoleScreenBufferInfo(
+            void* hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
+        int      __stdcall GetConsoleMode(
+            void* hConsoleHandle, uint32_t* lpMode);
+        int      __stdcall SetConsoleMode(
+            void* hConsoleHandle, uint32_t dwMode);
         int      __stdcall SetConsoleOutputCP(uint32_t wCodePageID);
         uint32_t __stdcall GetACP(void);
-        int      __stdcall MultiByteToWideChar(uint32_t CodePage, uint32_t dwFlags, const char* lpMultiByteStr, int cbMultiByte, wchar_t* lpWideCharStr, int cchWideChar);
-        int      __stdcall WideCharToMultiByte(uint32_t CodePage, uint32_t dwFlags, const wchar_t* lpWideCharStr, int cchWideChar, char* lpMultiByteStr, int cbMultiByte, const char* lpDefaultChar, int* lpUsedDefaultChar);
-        uint32_t __stdcall GetShortPathNameW(const wchar_t* lpszLongPath, wchar_t* lpszShortPath, uint32_t cchBuffer);
+        int      __stdcall MultiByteToWideChar(
+            uint32_t CodePage, uint32_t dwFlags, const char* lpMultiByteStr,
+            int cbMultiByte, wchar_t* lpWideCharStr, int cchWideChar);
+        int      __stdcall WideCharToMultiByte(
+            uint32_t CodePage, uint32_t dwFlags, const wchar_t* lpWideCharStr,
+            int cchWideChar, char* lpMultiByteStr, int cbMultiByte,
+            const char* lpDefaultChar, int* lpUsedDefaultChar);
+        uint32_t __stdcall GetShortPathNameW(
+            const wchar_t* lpszLongPath, wchar_t* lpszShortPath,
+            uint32_t cchBuffer);
         uint32_t __stdcall GetFileType(void* hFile);
-        void*    __stdcall FindFirstFileA(const char* lpFileName, WIN32_FIND_DATAA* lpFindFileData);
-        int      __stdcall FindNextFileA(void* hFindFile, WIN32_FIND_DATAA* lpFindFileData);
-        void*    __stdcall FindFirstFileW(const wchar_t* lpFileName, WIN32_FIND_DATAW* lpFindFileData);
-        int      __stdcall FindNextFileW(void* hFindFile, WIN32_FIND_DATAW* lpFindFileData);
+        void*    __stdcall FindFirstFileA(
+            const char* lpFileName, WIN32_FIND_DATAA* lpFindFileData);
+        int      __stdcall FindNextFileA(
+            void* hFindFile, WIN32_FIND_DATAA* lpFindFileData);
+        void*    __stdcall FindFirstFileW(
+            const wchar_t* lpFileName, WIN32_FIND_DATAW* lpFindFileData);
+        int      __stdcall FindNextFileW(
+            void* hFindFile, WIN32_FIND_DATAW* lpFindFileData);
         int      __stdcall FindClose(void* hFindFile);
         void     __stdcall Sleep(uint32_t dwMilliseconds);
         wchar_t* __stdcall GetCommandLineW(void);
-        wchar_t** __stdcall CommandLineToArgvW(const wchar_t* lpCmdLine, int* pNumArgs);
+        wchar_t** __stdcall CommandLineToArgvW(
+            const wchar_t* lpCmdLine, int* pNumArgs);
         void*    __stdcall LocalFree(void* hMem);
 
         typedef struct {
@@ -589,7 +663,9 @@ if is_windows then
         int64_t _telli64(int fd);
     ]]
 
-    local msvcrt = pcall(function() return ffi.load("msvcrt") end) and ffi.load("msvcrt") or nil
+    local msvcrt = pcall(function() return ffi.load("msvcrt") end)
+        and ffi.load("msvcrt")
+        or nil
 
     local STD_INPUT_HANDLE  = 0xFFFFFFF6 -- ((uint32_t)-10)
     local STD_OUTPUT_HANDLE = 0xFFFFFFF5 -- ((uint32_t)-11)
@@ -599,14 +675,17 @@ if is_windows then
     local orig_in_mode = ffi.new("uint32_t[1]")
     local raw_mode_enabled = false
 
-    -- Initialize Windows UTF-8 console output and ANSI Virtual Terminal Processing
+    -- Initialize Windows UTF-8 console output and ANSI Virtual Terminal
+    -- Processing
     pcall(function()
         local hOut = kernel32.GetStdHandle(STD_OUTPUT_HANDLE)
         kernel32.SetConsoleOutputCP(65001) -- UTF-8
         local out_mode = ffi.new("uint32_t[1]")
         if kernel32.GetConsoleMode(hOut, out_mode) ~= 0 then
             local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-            kernel32.SetConsoleMode(hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            kernel32.SetConsoleMode(
+                hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            )
         end
     end)
 
@@ -616,28 +695,35 @@ if is_windows then
         return kernel32.GetConsoleMode(hIn, mode) ~= 0
     end
 
-    -- Platform sleep (video player frame pacing); kernel32 stays inside this block
+    -- Platform sleep (video player frame pacing); kernel32 stays inside this
+    -- block
     sleep_ms = function(ms)
         kernel32.Sleep(ms)
     end
     get_now_sec = os.clock
 
-    -- OS text -> terminal text. Names reach us as ANSI bytes (FindFirstFileA, the CRT argv) while
-    -- the console above is set to codepage 65001, so they must be transcoded before display.
+    -- OS text -> terminal text. Names reach us as ANSI bytes (FindFirstFileA,
+    -- the CRT argv) while the console above is set to codepage 65001, so they
+    -- must be transcoded before display.
     if kernel32.GetACP() == 65001 then
         to_display_text = function(s) return s end
     else
         to_display_text = function(s)
             if type(s) ~= "string" or #s == 0 then return s end
             if is_valid_utf8(s) then return s end
-            local wlen = kernel32.MultiByteToWideChar(0, 0, s, #s, nil, 0) -- CP_ACP
+            -- CP_ACP
+            local wlen = kernel32.MultiByteToWideChar(0, 0, s, #s, nil, 0)
             if wlen <= 0 then return s end
             local wbuf = ffi.new("wchar_t[?]", wlen + 1)
             kernel32.MultiByteToWideChar(0, 0, s, #s, wbuf, wlen)
-            local ulen = kernel32.WideCharToMultiByte(65001, 0, wbuf, wlen, nil, 0, nil, nil)
+            local ulen = kernel32.WideCharToMultiByte(
+                65001, 0, wbuf, wlen, nil, 0, nil, nil
+            )
             if ulen <= 0 then return s end
             local ubuf = ffi.new("char[?]", ulen + 1)
-            kernel32.WideCharToMultiByte(65001, 0, wbuf, wlen, ubuf, ulen, nil, nil)
+            kernel32.WideCharToMultiByte(
+                65001, 0, wbuf, wlen, ubuf, ulen, nil, nil
+            )
             return ffi.string(ubuf, ulen)
         end
     end
@@ -662,11 +748,15 @@ if is_windows then
 
         local ENABLE_LINE_INPUT = 0x0002
         local ENABLE_ECHO_INPUT = 0x0004
-        local new_mode = bit.band(orig_in_mode[0], bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT)))
+        local new_mode = bit.band(
+            orig_in_mode[0],
+            bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT))
+        )
         kernel32.SetConsoleMode(hIn, new_mode)
         raw_mode_enabled = true
 
-        io.write("\27[?1049h\27[?25l\27[?7l") -- Alternate screen buffer + Hide cursor + Disable autowrap
+        -- Alternate screen buffer + Hide cursor + Disable autowrap
+        io.write("\27[?1049h\27[?25l\27[?7l")
         io.flush()
         return true
     end
@@ -674,7 +764,8 @@ if is_windows then
     disable_raw_mode = function()
         if win_stop_audio then win_stop_audio() end
         if raw_mode_enabled then
-            io.write("\27[?1049l\27[?25h\27[?7h\27[0m") -- Restore main screen + show cursor + Restore autowrap
+            -- Restore main screen + show cursor + Restore autowrap
+            io.write("\27[?1049l\27[?25h\27[?7h\27[0m")
             io.flush()
             local hIn = kernel32.GetStdHandle(STD_INPUT_HANDLE)
             kernel32.SetConsoleMode(hIn, orig_in_mode[0])
@@ -751,7 +842,9 @@ if is_windows then
                 return parse_win_key()
             end
             if timeout_ms >= 0 then
-                local sleep_chunk = math.min(10, math.max(1, timeout_ms - elapsed))
+                local sleep_chunk = math.min(
+                    10, math.max(1, timeout_ms - elapsed)
+                )
                 kernel32.Sleep(sleep_chunk)
                 elapsed = elapsed + sleep_chunk
             else
@@ -763,7 +856,8 @@ if is_windows then
 
     local function to_win_wide(str)
         if type(str) ~= "string" then return nil end
-        local cp = (is_valid_utf8(str) or kernel32.GetACP() == 65001) and 65001 or 0
+        local cp = (is_valid_utf8(str) or kernel32.GetACP() == 65001) and 65001
+            or 0
         local len = kernel32.MultiByteToWideChar(cp, 0, str, #str, nil, 0)
         if len <= 0 then return nil end
         local wbuf = ffi.new("wchar_t[?]", len + 1)
@@ -773,7 +867,9 @@ if is_windows then
     end
 
     local function win_wide_to_utf8(wstr)
-        local len = kernel32.WideCharToMultiByte(65001, 0, wstr, -1, nil, 0, nil, nil)
+        local len = kernel32.WideCharToMultiByte(
+            65001, 0, wstr, -1, nil, 0, nil, nil
+        )
         if len <= 0 then return "" end
         local buf = ffi.new("char[?]", len)
         kernel32.WideCharToMultiByte(65001, 0, wstr, -1, buf, len, nil, nil)
@@ -804,7 +900,11 @@ if is_windows then
 
     win_stop_audio = function()
         if active_audio_pid then
-            os.execute(string.format("taskkill /F /T /PID %d >nul 2>&1", active_audio_pid))
+            os.execute(
+                string.format(
+                    "taskkill /F /T /PID %d >nul 2>&1", active_audio_pid
+                )
+            )
             active_audio_pid = nil
         end
         if active_audio_proc then
@@ -830,7 +930,9 @@ if is_windows then
         si.wShowWindow = 0 -- SW_HIDE
         local pi = ffi.new("PROCESS_INFORMATION")
         local CREATE_NO_WINDOW = 0x08000000
-        local ok = kernel32.CreateProcessW(nil, wcmd, nil, nil, 0, CREATE_NO_WINDOW, nil, nil, si, pi)
+        local ok = kernel32.CreateProcessW(
+            nil, wcmd, nil, nil, 0, CREATE_NO_WINDOW, nil, nil, si, pi
+        )
         if ok ~= 0 then
             active_audio_proc = pi.hProcess
             active_audio_thread = pi.hThread
@@ -844,7 +946,9 @@ if is_windows then
         mode = mode or "r"
         local wcmd = to_win_wide(cmd)
         local wmode = to_win_wide(mode)
-        if not wcmd or not wmode or not msvcrt or not msvcrt._wpopen then return nil end
+        if not wcmd or not wmode or not msvcrt or not msvcrt._wpopen then
+            return nil
+        end
         local fp = msvcrt._wpopen(wcmd, wmode)
         if fp == nil then return nil end
 
@@ -872,7 +976,9 @@ if is_windows then
                 local cbuf = ffi.new("char[?]", nbytes)
                 local total_read = 0
                 while total_read < nbytes do
-                    local n = msvcrt.fread(cbuf + total_read, 1, nbytes - total_read, self.fp)
+                    local n = msvcrt.fread(
+                        cbuf + total_read, 1, nbytes - total_read, self.fp
+                    )
                     if n > 0 then
                         total_read = total_read + tonumber(n)
                     else
@@ -919,7 +1025,9 @@ if is_windows then
         mode = mode or "r"
         local wpath = to_win_wide(path)
         local wmode = to_win_wide(mode)
-        if not wpath or not wmode or not msvcrt or not msvcrt._wfopen then return nil end
+        if not wpath or not wmode or not msvcrt or not msvcrt._wfopen then
+            return nil
+        end
         local fp = msvcrt._wfopen(wpath, wmode)
         if fp == nil then return nil end
 
@@ -947,7 +1055,9 @@ if is_windows then
                 local cbuf = ffi.new("char[?]", nbytes)
                 local total_read = 0
                 while total_read < nbytes do
-                    local n = msvcrt.fread(cbuf + total_read, 1, nbytes - total_read, self.fp)
+                    local n = msvcrt.fread(
+                        cbuf + total_read, 1, nbytes - total_read, self.fp
+                    )
                     if n > 0 then
                         total_read = total_read + tonumber(n)
                     else
@@ -1061,22 +1171,35 @@ if is_windows then
     local function scan_win_dir(dir_path, entries, recursive, show_hidden)
         local norm_dir = dir_path:gsub("/", "\\"):gsub("\\+$", "")
         if norm_dir == "" then norm_dir = "." end
-        local search_pattern = (norm_dir == ".") and ".\\*" or (norm_dir .. "\\*")
+        local search_pattern = (norm_dir == ".") and ".\\*"
+            or (norm_dir .. "\\*")
         local find_data = ffi.new("WIN32_FIND_DATAW")
         local wpattern = to_win_wide(search_pattern)
-        local hFind = wpattern and kernel32.FindFirstFileW(wpattern, find_data) or INVALID_HANDLE_VALUE
+        local hFind = wpattern and kernel32.FindFirstFileW(wpattern, find_data)
+            or INVALID_HANDLE_VALUE
 
-        if hFind == INVALID_HANDLE_VALUE or hFind == nil or hFind == ffi.cast("void*", 0) then
+        if hFind == INVALID_HANDLE_VALUE
+            or hFind == nil
+            or hFind == ffi.cast("void*", 0) then
             return
         end
 
         repeat
             local fname = win_wide_to_utf8(find_data.cFileName)
-            local is_dir = bit.band(find_data.dwFileAttributes, FILE_ATTRIBUTE_DIRECTORY) ~= 0
+            local is_dir = bit.band(
+                find_data.dwFileAttributes, FILE_ATTRIBUTE_DIRECTORY
+            ) ~= 0
 
-            if fname ~= "." and fname ~= ".." and (show_hidden or not fname:match("^%.")) then
-                local full_path = (norm_dir == ".") and fname or (norm_dir .. "\\" .. fname)
-                local ft = tonumber(find_data.ftLastWriteTime.dwHighDateTime) * 4294967296 + tonumber(find_data.ftLastWriteTime.dwLowDateTime)
+            if fname ~= "."
+                and fname ~= ".."
+                and (show_hidden or not fname:match("^%.")) then
+                local full_path = (norm_dir == ".") and fname
+                    or (norm_dir .. "\\" .. fname)
+                local ft = tonumber(
+                    find_data.ftLastWriteTime.dwHighDateTime
+                ) * 4294967296 + tonumber(
+                    find_data.ftLastWriteTime.dwLowDateTime
+                )
                 local mtime = math.floor((ft - 116444736000000000) / 10000000)
 
                 if is_dir then
@@ -1097,7 +1220,9 @@ if is_windows then
                 else
                     local ext = fname:match("%.([^.]+)$")
                     if ext and SUPPORTED_EXTENSIONS[ext:lower()] then
-                        local size = tonumber(find_data.nFileSizeHigh) * 4294967296 + tonumber(find_data.nFileSizeLow)
+                        local size = tonumber(
+                            find_data.nFileSizeHigh
+                        ) * 4294967296 + tonumber(find_data.nFileSizeLow)
                         table.insert(entries, {
                             filename = fname,
                             filepath = full_path,
@@ -1120,9 +1245,14 @@ if is_windows then
         local norm = filepath:gsub("/", "\\")
         local find_data = ffi.new("WIN32_FIND_DATAW")
         local wpath = to_win_wide(norm)
-        local hFind = wpath and kernel32.FindFirstFileW(wpath, find_data) or INVALID_HANDLE_VALUE
-        if hFind ~= INVALID_HANDLE_VALUE and hFind ~= nil and hFind ~= ffi.cast("void*", 0) then
-            local ft = tonumber(find_data.ftLastWriteTime.dwHighDateTime) * 4294967296 + tonumber(find_data.ftLastWriteTime.dwLowDateTime)
+        local hFind = wpath and kernel32.FindFirstFileW(wpath, find_data)
+            or INVALID_HANDLE_VALUE
+        if hFind ~= INVALID_HANDLE_VALUE
+            and hFind ~= nil
+            and hFind ~= ffi.cast("void*", 0) then
+            local ft = tonumber(
+                find_data.ftLastWriteTime.dwHighDateTime
+            ) * 4294967296 + tonumber(find_data.ftLastWriteTime.dwLowDateTime)
             kernel32.FindClose(hFind)
             return math.floor((ft - 116444736000000000) / 10000000)
         end
@@ -1135,7 +1265,11 @@ if is_windows then
         if dir_path == "" then dir_path = "." end
 
         local entries = {}
-        if not recursive and dir_path ~= "." and not dir_path:match("^[A-Za-z]:[/\\]?$") and dir_path ~= "/" and dir_path ~= "\\" then
+        if not recursive
+            and dir_path ~= "."
+            and not dir_path:match("^[A-Za-z]:[/\\]?$")
+            and dir_path ~= "/"
+            and dir_path ~= "\\" then
             local parent_path = dir_path:match("^(.*)[/\\][^/\\]+$") or "."
             if parent_path == "" then parent_path = "." end
             table.insert(entries, {
@@ -1153,7 +1287,8 @@ if is_windows then
 
         scan_win_dir(dir_path, entries, recursive, show_hidden)
 
-        -- Fallback if FindFirstFileA discovered no entries (e.g. permission or shell path quirk)
+        -- Fallback if FindFirstFileA discovered no entries (e.g. permission or
+        -- shell path quirk)
         local has_content = false
         for _, e in ipairs(entries) do
             if not e.is_parent then has_content = true; break end
@@ -1161,13 +1296,19 @@ if is_windows then
 
         if not has_content then
             local win_path = dir_path:gsub("/", "\\")
-            local cmd = string.format("dir /b /a %q 2>nul", (win_path == ".") and "." or win_path)
+            local cmd = string.format(
+                "dir /b /a %q 2>nul", (win_path == ".") and "." or win_path
+            )
             local p = io.popen(cmd, "r")
             if p then
                 for line in p:lines() do
                     local fname = line:gsub("[\r\n]+$", "")
-                    if fname ~= "" and fname ~= "." and fname ~= ".." and (show_hidden or not fname:match("^%.")) then
-                        local full_path = (dir_path == ".") and fname or (dir_path .. "\\" .. fname)
+                    if fname ~= ""
+                        and fname ~= "."
+                        and fname ~= ".."
+                        and (show_hidden or not fname:match("^%.")) then
+                        local full_path = (dir_path == ".") and fname
+                            or (dir_path .. "\\" .. fname)
                         local ext = fname:match("%.([^.]+)$")
                         if ext and SUPPORTED_EXTENSIONS[ext:lower()] then
                             local f = io.open(full_path, "rb")
@@ -1197,7 +1338,8 @@ if is_windows then
     end
 else
     -- POSIX / Linux / macOS
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -1236,7 +1378,8 @@ ffi.cdef(posix_termios_cdef[[
         };
 
         int tcgetattr(int fd, struct termios *termios_p);
-        int tcsetattr(int fd, int optional_actions, const struct termios *termios_p);
+        int tcsetattr(
+            int fd, int optional_actions, const struct termios *termios_p);
 
         struct pollfd {
             int   fd;
@@ -1298,7 +1441,8 @@ ffi.cdef(posix_termios_cdef[[
         posix_stat = function(path, st) return -1 end
     end
 
-    local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+    local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+        or 0x5413
     local STDIN_FILENO = 0
     local TCSANOW = 0
     local ICANON = 2
@@ -1322,7 +1466,9 @@ ffi.cdef(posix_termios_cdef[[
         int clock_gettime(int clk_id, struct timespec *tp);
     ]])
     local mono_ts = ffi.new("struct timespec")
-    local has_clock_gettime = pcall(function() return ffi.C.clock_gettime(1, mono_ts) end)
+    local has_clock_gettime = pcall(function()
+        return ffi.C.clock_gettime(1, mono_ts)
+    end)
     if has_clock_gettime then
         get_now_sec = function()
             ffi.C.clock_gettime(1, mono_ts)
@@ -1332,14 +1478,18 @@ ffi.cdef(posix_termios_cdef[[
         get_now_sec = os.clock
     end
 
-    -- POSIX filenames are already UTF-8 bytes, exactly what the terminal expects
+    -- POSIX filenames are already UTF-8 bytes, exactly what the terminal
+    -- expects
     to_display_text = function(s) return s end
     get_win_short_path = function(path) return path end
 
     get_terminal_size = function()
         local ws = ffi.new("struct winsize")
-        if pcall(function() return ffi.C.ioctl(1, TIOCGWINSZ, ws) end) and ws.ws_col > 0 and ws.ws_row > 0 then
-            return tonumber(ws.ws_col), tonumber(ws.ws_row), tonumber(ws.ws_xpixel), tonumber(ws.ws_ypixel)
+        if pcall(function() return ffi.C.ioctl(1, TIOCGWINSZ, ws) end)
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
+            return tonumber(ws.ws_col), tonumber(ws.ws_row),
+                tonumber(ws.ws_xpixel), tonumber(ws.ws_ypixel)
         end
         return 80, 24
     end
@@ -1353,11 +1503,14 @@ ffi.cdef(posix_termios_cdef[[
         ffi.C.tcgetattr(STDIN_FILENO, orig_termios)
         ffi.C.tcgetattr(STDIN_FILENO, raw_termios)
 
-        raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO)))
+        raw_termios.c_lflag = bit.band(
+            raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO))
+        )
         ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios)
         raw_mode_enabled = true
 
-        io.write("\27[?1049h\27[?25l\27[?7l") -- Alternate screen buffer + Hide cursor + Disable autowrap
+        -- Alternate screen buffer + Hide cursor + Disable autowrap
+        io.write("\27[?1049h\27[?25l\27[?7l")
         io.flush()
         return true
     end
@@ -1367,7 +1520,11 @@ ffi.cdef(posix_termios_cdef[[
     posix_stop_audio = function()
         if active_audio_pid then
             pcall(function()
-                os.execute(string.format("kill -9 %d >/dev/null 2>&1", active_audio_pid))
+                os.execute(
+                    string.format(
+                        "kill -9 %d >/dev/null 2>&1", active_audio_pid
+                    )
+                )
             end)
             active_audio_pid = nil
         else
@@ -1390,14 +1547,17 @@ ffi.cdef(posix_termios_cdef[[
     disable_raw_mode = function()
         if posix_stop_audio then posix_stop_audio() end
         if raw_mode_enabled then
-            io.write("\27[?1049l\27[?25h\27[?7h\27[0m") -- Restore main screen + show cursor + Restore autowrap
+            -- Restore main screen + show cursor + Restore autowrap
+            io.write("\27[?1049l\27[?25h\27[?7h\27[0m")
             io.flush()
             ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, orig_termios)
             raw_mode_enabled = false
         end
     end
 
-    local pfd = ffi.new("struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 })
+    local pfd = ffi.new(
+        "struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 }
+    )
     local key_buf = ffi.new("char[16]")
 
     read_key = function(timeout_ms)
@@ -1414,8 +1574,12 @@ ffi.cdef(posix_termios_cdef[[
                         if c2 == 66 then return "DOWN" end
                         if c2 == 67 then return "RIGHT" end
                         if c2 == 68 then return "LEFT" end
-                        if c2 == 53 and n >= 4 and key_buf[3] == 126 then return "PAGE_UP" end
-                        if c2 == 54 and n >= 4 and key_buf[3] == 126 then return "PAGE_DOWN" end
+                        if c2 == 53 and n >= 4 and key_buf[3] == 126 then
+                            return "PAGE_UP"
+                        end
+                        if c2 == 54 and n >= 4 and key_buf[3] == 126 then
+                            return "PAGE_DOWN"
+                        end
                         if c2 == 72 then return "HOME" end
                         if c2 == 70 then return "END" end
                         -- Modifier+Arrow: \e[1;{mod}{dir}  (Shift=2, Ctrl=5)
@@ -1458,11 +1622,15 @@ ffi.cdef(posix_termios_cdef[[
                     return "CTRL_Y"
                 else
                     if c0 >= 192 and c0 < 248 then
-                        local expected = (c0 >= 240 and 4) or (c0 >= 224 and 3) or 2
+                        local expected = (c0 >= 240 and 4)
+                            or (c0 >= 224 and 3)
+                            or 2
                         while n < expected do
                             local r = ffi.C.poll(pfd, 1, 15)
                             if r > 0 and bit.band(pfd.revents, POLLIN) ~= 0 then
-                                local rn = ffi.C.read(STDIN_FILENO, key_buf + n, expected - n)
+                                local rn = ffi.C.read(
+                                    STDIN_FILENO, key_buf + n, expected - n
+                                )
                                 if rn > 0 then n = n + rn else break end
                             else
                                 break
@@ -1488,8 +1656,11 @@ ffi.cdef(posix_termios_cdef[[
             if ent == nil then break end
             local fname = ffi.string(ent.d_name)
 
-            if fname ~= "." and fname ~= ".." and (show_hidden or not fname:match("^%.")) then
-                local full_path = (dir_path == ".") and fname or (dir_path .. "/" .. fname)
+            if fname ~= "."
+                and fname ~= ".."
+                and (show_hidden or not fname:match("^%.")) then
+                local full_path = (dir_path == ".") and fname
+                    or (dir_path .. "/" .. fname)
                 local d_type = ent.d_type
                 local is_dir = (d_type == 4)
                 local is_reg = (d_type == 8)
@@ -1693,7 +1864,9 @@ local function extract_image_exif_date(filepath)
             if m == 0xDA or m == 0xD9 then break end -- SOS / EOI
             local len = head:byte(p + 2) * 256 + head:byte(p + 3)
             if len < 2 then break end
-            if m == 0xE1 and p + 9 <= #head and head:sub(p + 4, p + 9) == "Exif\0\0" then
+            if m == 0xE1
+                and p + 9 <= #head
+                and head:sub(p + 4, p + 9) == "Exif\0\0" then
                 local tiff_data = head:sub(p + 10, math.min(#head, p + 1 + len))
                 local raw_date = parse_tiff_exif(tiff_data)
                 if raw_date then return raw_date, "EXIF" end
@@ -1706,7 +1879,8 @@ local function extract_image_exif_date(filepath)
         local p = 13
         while p + 8 <= #head do
             local fourcc = head:sub(p, p + 3)
-            local clen = head:byte(p + 4) + head:byte(p + 5) * 256 + head:byte(p + 6) * 65536 + head:byte(p + 7) * 16777216
+            local clen = head:byte(p + 4) + head:byte(p + 5) * 256 + head
+                :byte(p + 6) * 65536 + head:byte(p + 7) * 16777216
             p = p + 8
             if fourcc == "EXIF" then
                 local cdata = head:sub(p, math.min(#head, p + clen - 1))
@@ -1724,21 +1898,29 @@ local function extract_image_exif_date(filepath)
         local p = 9
         local time_date
         while p + 8 <= #head do
-            local clen = head:byte(p) * 16777216 + head:byte(p + 1) * 65536 + head:byte(p + 2) * 256 + head:byte(p + 3)
+            local clen = head:byte(p) * 16777216 + head
+                :byte(p + 1) * 65536 + head:byte(p + 2) * 256 + head:byte(p + 3)
             local ctype = head:sub(p + 4, p + 7)
             local data_start = p + 8
             if ctype == "eXIf" then
-                local cdata = head:sub(data_start, math.min(#head, data_start + clen - 1))
+                local cdata = head:sub(
+                    data_start, math.min(#head, data_start + clen - 1)
+                )
                 local raw_date = parse_tiff_exif(cdata)
                 if raw_date then return raw_date, "EXIF" end
-            elseif ctype == "tIME" and clen >= 7 and data_start + 6 <= #head then
-                local y = head:byte(data_start) * 256 + head:byte(data_start + 1)
+            elseif ctype == "tIME"
+                and clen >= 7
+                and data_start + 6 <= #head then
+                local y = head:byte(data_start) * 256 + head
+                    :byte(data_start + 1)
                 local mo = head:byte(data_start + 2)
                 local d = head:byte(data_start + 3)
                 local h = head:byte(data_start + 4)
                 local mi = head:byte(data_start + 5)
                 local s = head:byte(data_start + 6)
-                time_date = string.format("%04d:%02d:%02d %02d:%02d:%02d", y, mo, d, h, mi, s)
+                time_date = string.format(
+                    "%04d:%02d:%02d %02d:%02d:%02d", y, mo, d, h, mi, s
+                )
             elseif ctype == "IEND" then
                 break
             end
@@ -1757,12 +1939,20 @@ end
 
 local function normalize_timestamp(raw_date)
     if not raw_date or type(raw_date) ~= "string" then return nil end
-    local y, m, d, h, min, s = raw_date:match("(%d%d%d%d)[:/-](%d%d)[:/-](%d%d)[%sT](%d%d):(%d%d):?(%d*)")
+    local y, m, d, h, min, s = raw_date:match(
+        "(%d%d%d%d)[:/-](%d%d)[:/-](%d%d)[%sT](%d%d):(%d%d):?(%d*)"
+    )
     if y and m and d and h and min then
         local sec = (s ~= "" and tonumber(s)) or 0
-        local yr, mo, dy, hr, mn = tonumber(y), tonumber(m), tonumber(d), tonumber(h), tonumber(min)
-        local formatted = string.format("%04d-%02d-%02d %02d:%02d:%02d", yr, mo, dy, hr, mn, sec)
-        local ok, epoch = pcall(os.time, { year = yr, month = mo, day = dy, hour = hr, min = mn, sec = sec })
+        local yr, mo, dy, hr, mn = tonumber(y), tonumber(m), tonumber(d),
+            tonumber(h), tonumber(min)
+        local formatted = string.format(
+            "%04d-%02d-%02d %02d:%02d:%02d", yr, mo, dy, hr, mn, sec
+        )
+        local ok, epoch = pcall(
+            os.time,
+            { year = yr, month = mo, day = dy, hour = hr, min = mn, sec = sec }
+        )
         return formatted, (ok and epoch or 0)
     end
     return raw_date, 0
@@ -1771,7 +1961,8 @@ end
 local function get_image_timestamp(img_entry)
     if not img_entry then return "-", "None", 0 end
     if img_entry.timestamp_formatted then
-        return img_entry.timestamp_formatted, img_entry.timestamp_source, img_entry.timestamp_sec
+        return img_entry.timestamp_formatted, img_entry.timestamp_source,
+            img_entry.timestamp_sec
     end
 
     if img_entry.filepath and not img_entry.is_dir then
@@ -1994,7 +2185,12 @@ local function decode_bmp_ffi(filepath)
         end
     end
 
-    return { width = w, height = abs_h, pixels = pixels, engine = "FFI (Native BMP)" }
+    return {
+        width = w,
+        height = abs_h,
+        pixels = pixels,
+        engine = "FFI (Native BMP)"
+    }
 end
 
 -- 2. FFI PNG Decoder via libpng Simplified API
@@ -2019,8 +2215,11 @@ local function get_libpng()
             char         message[64];
         } png_image, *png_imagep;
 
-        int png_image_begin_read_from_file(png_imagep image, const char *file_name);
-        int png_image_finish_read(png_imagep image, const png_color *background, void *buffer, int32_t row_stride, void *colormap);
+        int png_image_begin_read_from_file(
+            png_imagep image, const char *file_name);
+        int png_image_finish_read(
+            png_imagep image, const png_color *background, void *buffer,
+            int32_t row_stride, void *colormap);
         void png_image_free(png_imagep image);
     ]])
 
@@ -2057,7 +2256,12 @@ local function decode_png_ffi(filepath)
             return nil, "Failed to read PNG scanlines"
         end
 
-        return { width = w, height = h, pixels = pixels, engine = "FFI (libpng)" }
+        return {
+            width = w,
+            height = h,
+            pixels = pixels,
+            engine = "FFI (libpng)"
+        }
     end)
 
     if ok and res then return res end
@@ -2074,13 +2278,19 @@ local function get_libturbojpeg()
 
     pcall(ffi.cdef, [[
         void* tjInitDecompress(void);
-        int tjDecompressHeader3(void* handle, const unsigned char* jpegBuf, unsigned long jpegSize, int* width, int* height, int* jpegSubsamp, int* jpegColorspace);
-        int tjDecompress2(void* handle, const unsigned char* jpegBuf, unsigned long jpegSize, unsigned char* dstBuf, int width, int pitch, int height, int pixelFormat, int flags);
+        int tjDecompressHeader3(
+            void* handle, const unsigned char* jpegBuf, unsigned long jpegSize,
+            int* width, int* height, int* jpegSubsamp, int* jpegColorspace);
+        int tjDecompress2(
+            void* handle, const unsigned char* jpegBuf, unsigned long jpegSize,
+            unsigned char* dstBuf, int width, int pitch, int height,
+            int pixelFormat, int flags);
         int tjDestroy(void* handle);
     ]])
 
     libturbojpeg_instance = load_first_lib({
-        "turbojpeg", "libturbojpeg.so.0", "libturbojpeg.so", "turbojpeg.dylib", "turbojpeg.dll"
+        "turbojpeg", "libturbojpeg.so.0", "libturbojpeg.so", "turbojpeg.dylib",
+        "turbojpeg.dll"
     })
     return libturbojpeg_instance
 end
@@ -2098,14 +2308,18 @@ local function decode_jpeg_ffi(filepath)
         if not data or #data < 4 then return nil, "Corrupt JPEG data" end
 
         local handle = tj.tjInitDecompress()
-        if handle == nil then return nil, "Failed to initialize TurboJPEG decompressor" end
+        if handle == nil then
+            return nil, "Failed to initialize TurboJPEG decompressor"
+        end
 
         local w = ffi.new("int[1]")
         local h = ffi.new("int[1]")
         local subsamp = ffi.new("int[1]")
         local cs = ffi.new("int[1]")
 
-        local ret_hdr = tj.tjDecompressHeader3(handle, data, #data, w, h, subsamp, cs)
+        local ret_hdr = tj.tjDecompressHeader3(
+            handle, data, #data, w, h, subsamp, cs
+        )
         if ret_hdr ~= 0 then
             tj.tjDestroy(handle)
             return nil, "Invalid JPEG header"
@@ -2116,14 +2330,23 @@ local function decode_jpeg_ffi(filepath)
         local TJPF_RGB = 0
         local pixels = ffi.new("PixelRGB[?]", width * height)
 
-        local ret_dec = tj.tjDecompress2(handle, data, #data, ffi.cast("unsigned char*", pixels), width, 0, height, TJPF_RGB, 0)
+        local ret_dec = tj.tjDecompress2(
+            handle, data, #data,
+            ffi.cast("unsigned char*", pixels),
+            width, 0, height, TJPF_RGB, 0
+        )
         tj.tjDestroy(handle)
 
         if ret_dec ~= 0 then
             return nil, "Failed to decompress JPEG image"
         end
 
-        return { width = width, height = height, pixels = pixels, engine = "FFI (TurboJPEG)" }
+        return {
+            width = width,
+            height = height,
+            pixels = pixels,
+            engine = "FFI (TurboJPEG)"
+        }
     end)
 
     if ok and res then return res end
@@ -2139,7 +2362,8 @@ local function get_libwebp()
     libwebp_attempted = true
 
     pcall(ffi.cdef, [[
-        uint8_t* WebPDecodeRGB(const uint8_t* data, size_t data_size, int* width, int* height);
+        uint8_t* WebPDecodeRGB(
+            const uint8_t* data, size_t data_size, int* width, int* height);
         void WebPFree(void* ptr);
     ]])
 
@@ -2174,14 +2398,20 @@ local function decode_webp_ffi(filepath)
         ffi.copy(pixels, raw_rgb, width * height * 3)
         webp.WebPFree(raw_rgb)
 
-        return { width = width, height = height, pixels = pixels, engine = "FFI (libwebp)" }
+        return {
+            width = width,
+            height = height,
+            pixels = pixels,
+            engine = "FFI (libwebp)"
+        }
     end)
 
     if ok and res then return res end
     return nil, tostring(res or "WebP decoding error")
 end
 
--- 5. Universal FFI Image Decoder via GdkPixbuf (JPEG, PNG, WEBP, GIF, BMP, PPM, etc.)
+-- 5. Universal FFI Image Decoder via GdkPixbuf (JPEG, PNG, WEBP, GIF, BMP, PPM,
+-- etc.)
 local libgdk_pixbuf_instance = nil
 local libgdk_pixbuf_attempted = false
 
@@ -2239,7 +2469,12 @@ local function decode_gdk_pixbuf_ffi(filepath)
                 end
             end
             pixbuf_lib.g_object_unref(pb)
-            return { width = w, height = h, pixels = pixels, engine = "FFI (GdkPixbuf)" }
+            return {
+                width = w,
+                height = h,
+                pixels = pixels,
+                engine = "FFI (GdkPixbuf)"
+            }
         end
 
         for y = 0, h - 1 do
@@ -2264,7 +2499,12 @@ local function decode_gdk_pixbuf_ffi(filepath)
         end
 
         pixbuf_lib.g_object_unref(pb)
-        return { width = w, height = h, pixels = pixels, engine = "FFI (GdkPixbuf)" }
+        return {
+            width = w,
+            height = h,
+            pixels = pixels,
+            engine = "FFI (GdkPixbuf)"
+        }
     end)
 
     if ok and res then return res end
@@ -2307,15 +2547,22 @@ local function get_gdiplus()
             int Height;
         } GpRect;
 
-        int __stdcall GdiplusStartup(void** token, const GdiplusStartupInput* input, void* output);
+        int __stdcall GdiplusStartup(
+            void** token, const GdiplusStartupInput* input, void* output);
         void __stdcall GdiplusShutdown(void* token);
-        int __stdcall GdipCreateBitmapFromFile(const wchar_t* filename, void** bitmap);
+        int __stdcall GdipCreateBitmapFromFile(
+            const wchar_t* filename, void** bitmap);
         int __stdcall GdipGetImageWidth(void* image, uint32_t* width);
         int __stdcall GdipGetImageHeight(void* image, uint32_t* height);
-        int __stdcall GdipBitmapLockBits(void* bitmap, const GpRect* rect, uint32_t flags, int32_t format, GdiplusBitmapData* lockedBitmapData);
-        int __stdcall GdipBitmapUnlockBits(void* bitmap, GdiplusBitmapData* lockedBitmapData);
+        int __stdcall GdipBitmapLockBits(
+            void* bitmap, const GpRect* rect, uint32_t flags, int32_t format,
+            GdiplusBitmapData* lockedBitmapData);
+        int __stdcall GdipBitmapUnlockBits(
+            void* bitmap, GdiplusBitmapData* lockedBitmapData);
         int __stdcall GdipDisposeImage(void* image);
-        int __stdcall MultiByteToWideChar(uint32_t CodePage, uint32_t dwFlags, const char* lpMultiByteStr, int cbMultiByte, wchar_t* lpWideCharStr, int cchWideChar);
+        int __stdcall MultiByteToWideChar(
+            uint32_t CodePage, uint32_t dwFlags, const char* lpMultiByteStr,
+            int cbMultiByte, wchar_t* lpWideCharStr, int cchWideChar);
     ]])
 
     local input = ffi.new("GdiplusStartupInput", { GdiplusVersion = 1 })
@@ -2334,24 +2581,33 @@ local function decode_gdiplus_ffi(filepath)
     local ok, res = pcall(function()
         local kernel32 = ffi.load("kernel32")
 
-        -- Paths from the Windows A-APIs/CRT argv are ANSI (e.g. GBK), but MSYS/Git-Bash style
-        -- shells and UTF-8 code page installs hand us UTF-8. Try the system code page first,
-        -- then UTF-8, so Chinese names decode instead of failing.
+        -- Paths from the Windows A-APIs/CRT argv are ANSI (e.g. GBK), but
+        -- MSYS/Git-Bash style shells and UTF-8 code page installs hand us
+        -- UTF-8. Try the system code page first, then UTF-8, so Chinese names
+        -- decode instead of failing.
         local function to_wide(code_page)
-            local len = kernel32.MultiByteToWideChar(code_page, 0, filepath, #filepath, nil, 0)
+            local len = kernel32.MultiByteToWideChar(
+                code_page, 0, filepath, #filepath, nil, 0
+            )
             if len <= 0 then return nil end
             local wpath = ffi.new("wchar_t[?]", len + 1)
-            kernel32.MultiByteToWideChar(code_page, 0, filepath, #filepath, wpath, len)
+            kernel32.MultiByteToWideChar(
+                code_page, 0, filepath, #filepath, wpath, len
+            )
             wpath[len] = 0
             return wpath
         end
 
         local wpath = to_wide(0) -- CP_ACP
         local bmp_ptr = ffi.new("void*[1]")
-        if not wpath or gdi.GdipCreateBitmapFromFile(wpath, bmp_ptr) ~= 0 or bmp_ptr[0] == nil then
+        if not wpath
+            or gdi.GdipCreateBitmapFromFile(wpath, bmp_ptr) ~= 0
+            or bmp_ptr[0] == nil then
             wpath = to_wide(65001) -- CP_UTF8
             bmp_ptr = ffi.new("void*[1]")
-            if not wpath or gdi.GdipCreateBitmapFromFile(wpath, bmp_ptr) ~= 0 or bmp_ptr[0] == nil then
+            if not wpath
+                or gdi.GdipCreateBitmapFromFile(wpath, bmp_ptr) ~= 0
+                or bmp_ptr[0] == nil then
                 return nil, "GDI+ failed to load image file"
             end
         end
@@ -2369,12 +2625,16 @@ local function decode_gdiplus_ffi(filepath)
             return nil, "Invalid GDI+ image dimensions"
         end
 
-        local rect = ffi.new("GpRect", { X = 0, Y = 0, Width = width, Height = height })
+        local rect = ffi.new(
+            "GpRect", { X = 0, Y = 0, Width = width, Height = height }
+        )
         local bdata = ffi.new("GdiplusBitmapData")
         local PixelFormat24bppRGB = 0x21808
         local ImageLockModeRead = 1
 
-        if gdi.GdipBitmapLockBits(bmp, rect, ImageLockModeRead, PixelFormat24bppRGB, bdata) ~= 0 then
+        if gdi.GdipBitmapLockBits(
+            bmp, rect, ImageLockModeRead, PixelFormat24bppRGB, bdata
+        ) ~= 0 then
             gdi.GdipDisposeImage(bmp)
             return nil, "GDI+ failed to lock bits"
         end
@@ -2397,7 +2657,12 @@ local function decode_gdiplus_ffi(filepath)
 
         gdi.GdipBitmapUnlockBits(bmp, bdata)
         gdi.GdipDisposeImage(bmp)
-        return { width = width, height = height, pixels = pixels, engine = "FFI (Windows GDI+)" }
+        return {
+            width = width,
+            height = height,
+            pixels = pixels,
+            engine = "FFI (Windows GDI+)"
+        }
     end)
 
     if ok and res then return res end
@@ -2405,7 +2670,8 @@ local function decode_gdiplus_ffi(filepath)
 end
 
 -- =============================================================================
--- 4c. Native Video Decoding via LuaJIT FFI (libavformat, libavcodec, libswscale)
+-- 4c. Native Video Decoding via LuaJIT FFI (libavformat, libavcodec,
+-- libswscale)
 -- =============================================================================
 local function format_video_time(sec)
     sec = math.max(0, math.floor(sec or 0))
@@ -2508,20 +2774,29 @@ local function init_av_ffi()
                 int stream_index;
             } AVPacket;
 
-            int avformat_open_input(AVFormatContext **ps, const char *url, void *fmt, void *options);
+            int avformat_open_input(
+                AVFormatContext **ps, const char *url, void *fmt,
+                void *options);
             void avformat_close_input(AVFormatContext **s);
             int avformat_find_stream_info(AVFormatContext *ic, void *options);
             int av_read_frame(AVFormatContext *s, AVPacket *pkt);
-            int av_seek_frame(AVFormatContext *s, int stream_index, int64_t timestamp, int flags);
-            int av_find_best_stream(AVFormatContext *ic, int type, int wanted_stream_nb, int related_stream, const AVCodec **decoder_ret, int flags);
+            int av_seek_frame(
+                AVFormatContext *s, int stream_index, int64_t timestamp,
+                int flags);
+            int av_find_best_stream(
+                AVFormatContext *ic, int type, int wanted_stream_nb,
+                int related_stream, const AVCodec **decoder_ret, int flags);
 
             AVCodec *avcodec_find_decoder(int id);
             AVCodecContext *avcodec_alloc_context3(const AVCodec *codec);
-            int avcodec_parameters_to_context(AVCodecContext *codec, const AVCodecParameters *par);
-            int avcodec_open2(AVCodecContext *avctx, const AVCodec *codec, void *options);
+            int avcodec_parameters_to_context(
+                AVCodecContext *codec, const AVCodecParameters *par);
+            int avcodec_open2(
+                AVCodecContext *avctx, const AVCodec *codec, void *options);
             void avcodec_free_context(AVCodecContext **avctx);
             void avcodec_flush_buffers(AVCodecContext *avctx);
-            int avcodec_send_packet(AVCodecContext *avctx, const AVPacket *avpkt);
+            int avcodec_send_packet(
+                AVCodecContext *avctx, const AVPacket *avpkt);
             int avcodec_receive_frame(AVCodecContext *avctx, AVFrame *frame);
 
             AVFrame *av_frame_alloc(void);
@@ -2533,7 +2808,8 @@ local function init_av_ffi()
             typedef struct SwsContext SwsContext;
             SwsContext *sws_getContext(int srcW, int srcH, int srcFormat,
                                        int dstW, int dstH, int dstFormat,
-                                       int flags, void *srcFilter, void *dstFilter, const double *param);
+                                       int flags, void *srcFilter, void *dstFilter,
+                                       const double *param);
             void sws_freeContext(SwsContext *swsContext);
             int sws_scale(SwsContext *c, const uint8_t *const *srcSlice,
                           const int *srcStride, int srcSliceY, int srcSliceH,
@@ -2542,19 +2818,24 @@ local function init_av_ffi()
     end)
 
     lib_avformat = load_first_lib({
-        "avformat", "libavformat.so.61", "libavformat.so.60", "libavformat.so.59", "libavformat.so.58",
-        "avformat-61", "avformat-60", "avformat-59", "avformat-58", "libavformat"
+        "avformat", "libavformat.so.61", "libavformat.so.60",
+        "libavformat.so.59", "libavformat.so.58",
+        "avformat-61", "avformat-60", "avformat-59", "avformat-58",
+        "libavformat"
     })
     lib_avcodec = load_first_lib({
-        "avcodec", "libavcodec.so.61", "libavcodec.so.60", "libavcodec.so.59", "libavcodec.so.58",
+        "avcodec", "libavcodec.so.61", "libavcodec.so.60", "libavcodec.so.59",
+        "libavcodec.so.58",
         "avcodec-61", "avcodec-60", "avcodec-59", "avcodec-58", "libavcodec"
     })
     lib_swscale = load_first_lib({
-        "swscale", "libswscale.so.8", "libswscale.so.7", "libswscale.so.6", "libswscale.so.5",
+        "swscale", "libswscale.so.8", "libswscale.so.7", "libswscale.so.6",
+        "libswscale.so.5",
         "swscale-8", "swscale-7", "swscale-6", "swscale-5", "libswscale"
     })
     lib_avutil = load_first_lib({
-        "avutil", "libavutil.so.59", "libavutil.so.58", "libavutil.so.57", "libavutil.so.56",
+        "avutil", "libavutil.so.59", "libavutil.so.58", "libavutil.so.57",
+        "libavutil.so.56",
         "avutil-59", "avutil-58", "avutil-57", "avutil-56", "libavutil"
     })
 
@@ -2575,19 +2856,29 @@ local function get_video_info(filepath)
         if lib_avformat.avformat_open_input(ps, filepath, nil, nil) == 0 then
             local fmt = ps[0]
             if lib_avformat.avformat_find_stream_info(fmt, nil) == 0 then
-                local total_sec = (fmt.duration > 0) and (tonumber(fmt.duration) / 1000000.0) or 0
+                local total_sec = (fmt.duration > 0)
+                    and (tonumber(fmt.duration) / 1000000.0)
+                    or 0
                 local width, height, fps = 0, 0, 25
                 local dec = ffi.new("const AVCodec*[1]")
-                local v_idx = lib_avformat.av_find_best_stream(fmt, 0, -1, -1, dec, 0)
-                local a_idx = lib_avformat.av_find_best_stream(fmt, 1, -1, -1, nil, 0)
+                local v_idx = lib_avformat.av_find_best_stream(
+                    fmt, 0, -1, -1, dec, 0
+                )
+                local a_idx = lib_avformat.av_find_best_stream(
+                    fmt, 1, -1, -1, nil, 0
+                )
                 local has_audio = (a_idx >= 0)
                 if v_idx >= 0 then
                     local st = fmt.streams[v_idx]
                     width = st.codecpar.width
                     height = st.codecpar.height
-                    if st.avg_frame_rate and st.avg_frame_rate.den > 0 and st.avg_frame_rate.num > 0 then
+                    if st.avg_frame_rate
+                        and st.avg_frame_rate.den > 0
+                        and st.avg_frame_rate.num > 0 then
                         fps = st.avg_frame_rate.num / st.avg_frame_rate.den
-                    elseif st.r_frame_rate and st.r_frame_rate.den > 0 and st.r_frame_rate.num > 0 then
+                    elseif st.r_frame_rate
+                        and st.r_frame_rate.den > 0
+                        and st.r_frame_rate.num > 0 then
                         fps = st.r_frame_rate.num / st.r_frame_rate.den
                     end
                 end
@@ -2613,16 +2904,29 @@ local function get_video_info(filepath)
     local devnull = is_windows and "2>nul" or "2>/dev/null"
     local p = io.popen(string.format('ffmpeg -i %q 2>&1', filepath))
     if not p then
-        return { duration = 0, duration_str = "00:00", width = 0, height = 0, fps = 25, has_audio = false }
+        return {
+            duration = 0,
+            duration_str = "00:00",
+            width = 0,
+            height = 0,
+            fps = 25,
+            has_audio = false
+        }
     end
     local info = p:read("*a") or ""
     p:close()
 
     local width, height = 0, 0
 
-    -- Prefer ffprobe: machine-readable, so no banner parsing ambiguity. Missing ffprobe just
-    -- yields empty output (its stderr is discarded), and the banner parse below takes over.
-    local fp = io.popen(string.format('ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 %q %s', filepath, devnull))
+    -- Prefer ffprobe: machine-readable, so no banner parsing ambiguity. Missing
+    -- ffprobe just yields empty output (its stderr is discarded), and the
+    -- banner parse below takes over.
+    local fp = io.popen(
+        string.format(
+            'ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 %q %s',
+            filepath, devnull
+        )
+    )
     if fp then
         local out = fp:read("*a") or ""
         fp:close()
@@ -2633,9 +2937,10 @@ local function get_video_info(filepath)
         end
     end
 
-    -- Banner fallback. Real dimensions are `WxH` introduced by a separator, while a hex fourcc
-    -- such as `(avc1 / 0x31637661)` can masquerade as one and yields width 0 - which dropped the
-    -- player onto its fixed default box and distorted the aspect ratio of every MP4/MOV/AVI.
+    -- Banner fallback. Real dimensions are `WxH` introduced by a separator,
+    -- while a hex fourcc such as `(avc1 / 0x31637661)` can masquerade as one
+    -- and yields width 0 - which dropped the player onto its fixed default box
+    -- and distorted the aspect ratio of every MP4/MOV/AVI.
     if width == 0 then
         local bw, bh = info:match("Video:.-[,%s](%d%d+)x(%d%d+)")
         bw, bh = tonumber(bw), tonumber(bh)
@@ -2646,7 +2951,12 @@ local function get_video_info(filepath)
 
     -- Probe audio stream via ffprobe or banner
     local has_audio = false
-    local fa = io.popen(string.format('ffprobe -v error -select_streams a:0 -show_entries stream=codec_type -of csv=p=0 %q %s', filepath, devnull))
+    local fa = io.popen(
+        string.format(
+            'ffprobe -v error -select_streams a:0 -show_entries stream=codec_type -of csv=p=0 %q %s',
+            filepath, devnull
+        )
+    )
     if fa then
         local out = fa:read("*a") or ""
         fa:close()
@@ -2667,7 +2977,9 @@ local function get_video_info(filepath)
         end
     end
 
-    local fps = info:match("([%d%.]+)%s*fps") or info:match("([%d%.]+)%s*tbr") or 25
+    local fps = info:match("([%d%.]+)%s*fps")
+        or info:match("([%d%.]+)%s*tbr")
+        or 25
 
     return {
         duration = total_sec,
@@ -2682,7 +2994,9 @@ end
 local function create_video_reader(filepath, out_w, out_h)
     if not has_ffi_video() then return nil end
     local ps = ffi.new("AVFormatContext*[1]")
-    if lib_avformat.avformat_open_input(ps, filepath, nil, nil) ~= 0 then return nil end
+    if lib_avformat.avformat_open_input(ps, filepath, nil, nil) ~= 0 then
+        return nil
+    end
     local fmt = ps[0]
     if lib_avformat.avformat_find_stream_info(fmt, nil) ~= 0 then
         lib_avformat.avformat_close_input(ps)
@@ -2698,14 +3012,22 @@ local function create_video_reader(filepath, out_w, out_h)
 
     local stream = fmt.streams[v_idx]
     local codec_ctx = lib_avcodec.avcodec_alloc_context3(dec[0])
-    if not codec_ctx or lib_avcodec.avcodec_parameters_to_context(codec_ctx, stream.codecpar) ~= 0 then
-        if codec_ctx then lib_avcodec.avcodec_free_context(ffi.new("AVCodecContext*[1]", { codec_ctx })) end
+    if not codec_ctx
+        or lib_avcodec.avcodec_parameters_to_context(codec_ctx, stream.codecpar)
+            ~= 0 then
+        if codec_ctx then
+            lib_avcodec.avcodec_free_context(
+                ffi.new("AVCodecContext*[1]", { codec_ctx })
+            )
+        end
         lib_avformat.avformat_close_input(ps)
         return nil
     end
 
     if lib_avcodec.avcodec_open2(codec_ctx, dec[0], nil) ~= 0 then
-        lib_avcodec.avcodec_free_context(ffi.new("AVCodecContext*[1]", { codec_ctx }))
+        lib_avcodec.avcodec_free_context(
+            ffi.new("AVCodecContext*[1]", { codec_ctx })
+        )
         lib_avformat.avformat_close_input(ps)
         return nil
     end
@@ -2730,14 +3052,24 @@ local function create_video_reader(filepath, out_w, out_h)
             local ret = lib_avcodec.avcodec_receive_frame(codec_ctx, frame)
             if ret == 0 then
                 if not sws then
-                    sws = lib_swscale.sws_getContext(frame.width, frame.height, frame.format,
-                                                     out_w, out_h, 2, 2, nil, nil, nil)
+                    sws = lib_swscale.sws_getContext(
+                        frame.width, frame.height, frame.format,
+                                                     out_w, out_h, 2, 2, nil,
+                                                     nil, nil)
                 end
                 local src_data = ffi.cast("const uint8_t *const *", frame.data)
-                lib_swscale.sws_scale(sws, src_data, frame.linesize, 0, frame.height, dst_data, dst_linesize)
+                lib_swscale.sws_scale(
+                    sws, src_data, frame.linesize, 0, frame.height, dst_data,
+                    dst_linesize
+                )
                 local pts_sec = -1
-                if frame.pts ~= nil and frame.pts >= 0 and reader.time_base_den > 0 and reader.time_base_num > 0 then
-                    pts_sec = tonumber(frame.pts) * (reader.time_base_num / reader.time_base_den)
+                if frame.pts ~= nil
+                    and frame.pts >= 0
+                    and reader.time_base_den > 0
+                    and reader.time_base_num > 0 then
+                    pts_sec = tonumber(frame.pts) * (
+                        reader.time_base_num / reader.time_base_den
+                    )
                 end
                 return ffi.string(rgb_buf, out_w * out_h * 3), pts_sec
             end
@@ -2759,7 +3091,9 @@ local function create_video_reader(filepath, out_w, out_h)
 
     function reader:seek(sec)
         if reader.time_base_den > 0 and reader.time_base_num > 0 then
-            local target_ts = math.floor(sec / (reader.time_base_num / reader.time_base_den))
+            local target_ts = math.floor(
+                sec / (reader.time_base_num / reader.time_base_den)
+            )
             lib_avformat.av_seek_frame(fmt, v_idx, target_ts, 1)
             lib_avcodec.avcodec_flush_buffers(codec_ctx)
             is_flushing = false
@@ -2768,9 +3102,17 @@ local function create_video_reader(filepath, out_w, out_h)
 
     function reader:close()
         if sws then lib_swscale.sws_freeContext(sws); sws = nil end
-        if frame then lib_avcodec.av_frame_free(ffi.new("AVFrame*[1]", { frame })) end
-        if pkt then lib_avcodec.av_packet_free(ffi.new("AVPacket*[1]", { pkt })) end
-        if codec_ctx then lib_avcodec.avcodec_free_context(ffi.new("AVCodecContext*[1]", { codec_ctx })) end
+        if frame then
+            lib_avcodec.av_frame_free(ffi.new("AVFrame*[1]", { frame }))
+        end
+        if pkt then
+            lib_avcodec.av_packet_free(ffi.new("AVPacket*[1]", { pkt }))
+        end
+        if codec_ctx then
+            lib_avcodec.avcodec_free_context(
+                ffi.new("AVCodecContext*[1]", { codec_ctx })
+            )
+        end
         if ps[0] ~= nil then lib_avformat.avformat_close_input(ps) end
     end
 
@@ -2789,13 +3131,15 @@ local function load_image_uncached(filepath)
     local header = test_f:read(16) or ""
     test_f:close()
 
-    -- 0. Universal GDI+ loader on Windows (built-in, zero dependencies: PNG, JPG, BMP, GIF)
+    -- 0. Universal GDI+ loader on Windows (built-in, zero dependencies: PNG,
+    -- JPG, BMP, GIF)
     if is_windows then
         local gdi_img, _ = decode_gdiplus_ffi(filepath)
         if gdi_img then return gdi_img end
     end
 
-    -- 0b. Universal GdkPixbuf loader if available (PNG, JPG, WEBP, GIF, BMP, PPM)
+    -- 0b. Universal GdkPixbuf loader if available (PNG, JPG, WEBP, GIF, BMP,
+    -- PPM)
     local gdk_img, _ = decode_gdk_pixbuf_ffi(filepath)
     if gdk_img then return gdk_img end
 
@@ -2839,11 +3183,18 @@ local function load_image_uncached(filepath)
             local th = (v_info and v_info.height > 0) and v_info.height or 480
             local r = create_video_reader(filepath, tw, th)
             if r then
-                if v_info and v_info.duration and v_info.duration > 2.0 and r.seek then
+                if v_info
+                    and v_info.duration
+                    and v_info.duration > 2.0
+                    and r.seek then
                     r:seek(1.0)
                 end
                 local raw, _ = r:read_frame()
-                if not raw and v_info and v_info.duration and v_info.duration > 2.0 and r.seek then
+                if not raw
+                    and v_info
+                    and v_info.duration
+                    and v_info.duration > 2.0
+                    and r.seek then
                     r:seek(0.0)
                     raw, _ = r:read_frame()
                 end
@@ -2862,7 +3213,10 @@ local function load_image_uncached(filepath)
         end
 
         local devnull = is_windows and "2>nul" or "2>/dev/null"
-        local cmd = string.format("ffmpeg -nostdin -loglevel quiet -ss 00:00:01 -i %q -vframes 1 -f image2pipe -vcodec ppm - %s || ffmpeg -nostdin -loglevel quiet -i %q -vframes 1 -f image2pipe -vcodec ppm - %s", filepath, devnull, filepath, devnull)
+        local cmd = string.format(
+            "ffmpeg -nostdin -loglevel quiet -ss 00:00:01 -i %q -vframes 1 -f image2pipe -vcodec ppm - %s || ffmpeg -nostdin -loglevel quiet -i %q -vframes 1 -f image2pipe -vcodec ppm - %s",
+            filepath, devnull, filepath, devnull
+        )
         local pipe = io.popen(cmd, POPEN_READ_BIN)
         if pipe then
             local img = parse_ppm_stream(pipe)
@@ -2878,9 +3232,15 @@ local function load_image_uncached(filepath)
     local devnull = is_windows and "nul" or "/dev/null"
     local cmd
     if is_windows then
-        cmd = string.format("magick %q ppm:- 2>%s || ffmpeg -v error -i %q -f image2pipe -vcodec ppm - 2>%s", filepath, devnull, filepath, devnull)
+        cmd = string.format(
+            "magick %q ppm:- 2>%s || ffmpeg -v error -i %q -f image2pipe -vcodec ppm - 2>%s",
+            filepath, devnull, filepath, devnull
+        )
     else
-        cmd = string.format("magick %q ppm:- 2>%s || convert %q ppm:- 2>%s || ffmpeg -v error -i %q -f image2pipe -vcodec ppm - 2>%s", filepath, devnull, filepath, devnull, filepath, devnull)
+        cmd = string.format(
+            "magick %q ppm:- 2>%s || convert %q ppm:- 2>%s || ffmpeg -v error -i %q -f image2pipe -vcodec ppm - 2>%s",
+            filepath, devnull, filepath, devnull, filepath, devnull
+        )
     end
     local pipe = io.popen(cmd, POPEN_READ_BIN)
     if pipe then
@@ -2892,7 +3252,8 @@ local function load_image_uncached(filepath)
         end
     end
 
-    return nil, "Failed to decode image. Ensure image is valid (PNG, JPG, BMP, WEBP, PPM) and FFI libraries (gdk_pixbuf, libpng, libturbojpeg, libwebp) or ImageMagick/ffmpeg are available."
+    return nil,
+        "Failed to decode image. Ensure image is valid (PNG, JPG, BMP, WEBP, PPM) and FFI libraries (gdk_pixbuf, libpng, libturbojpeg, libwebp) or ImageMagick/ffmpeg are available."
 end
 
 local function load_image(filepath)
@@ -2999,17 +3360,21 @@ local function area_average_scale(img, out_w, out_h, zoom, pan_x, pan_y)
     local src_x0 = center_x - view_w * 0.5
     local src_y0 = center_y - view_h * 0.5
 
-    local xs = view_w / out_w       -- x scale factor (src pixels per output pixel)
+    -- x scale factor (src pixels per output pixel)
+    local xs = view_w / out_w
     local ys = view_h / out_h       -- y scale factor
 
     local out = ffi.new("LinearRGB[?]", out_w * out_h)
     for oy = 0, out_h - 1 do
         local y0 = src_y0 + oy * ys;         local y1 = y0 + ys
-        local iy0 = math.max(0, math.floor(y0)); local iy1 = math.min(ih-1, math.ceil(y1)-1)
+        local iy0 = math.max(0, math.floor(y0))
+        local iy1 = math.min(ih-1, math.ceil(y1)-1)
         for ox = 0, out_w - 1 do
             local x0 = src_x0 + ox * xs;         local x1 = x0 + xs
-            local ix0 = math.max(0, math.floor(x0)); local ix1 = math.min(iw-1, math.ceil(x1)-1)
-            -- Accumulate linear values weighted by overlap area directly from FFI buffer
+            local ix0 = math.max(0, math.floor(x0))
+            local ix1 = math.min(iw-1, math.ceil(x1)-1)
+            -- Accumulate linear values weighted by overlap area directly from
+            -- FFI buffer
             local wr, wg, wb, wa = 0, 0, 0, 0
             for sy = iy0, iy1 do
                 -- Vertical overlap fraction
@@ -3043,10 +3408,14 @@ end
 --      For half-block:    cell_x=1, cell_y=2   → 1 pixel/col, 2 pixels/row
 --      For quarter-block: cell_x=2, cell_y=2   → 2 pixels/col, 2 pixels/row
 --------------------------------------------------------------------------------
-local function calc_scale_to_fit(img_w, img_h, term_cols, term_rows, cell_x, cell_y)
+local function calc_scale_to_fit(
+    img_w, img_h, term_cols, term_rows, cell_x, cell_y
+)
     cell_x = cell_x or 1;  cell_y = cell_y or 2
-    -- In quarter-block mode (2x2 subpixels in an ~8x16 char cell), each subpixel is 4x8 px (1:2 aspect).
-    -- Match timg's width_stretch = 2.0 to compensate and preserve true image aspect ratio.
+    -- In quarter-block mode (2x2 subpixels in an ~8x16 char cell), each
+    -- subpixel is 4x8 px (1:2 aspect).
+    -- Match timg's width_stretch = 2.0 to compensate and preserve true image
+    -- aspect ratio.
     local width_stretch = (cell_x == 2) and 2.0 or 1.0
     local disp_w = (term_cols * cell_x) / width_stretch
     local disp_h = term_rows * cell_y
@@ -3073,7 +3442,8 @@ end
 --        16 possible glyphs.  Each glyph is described by a 4-bit FG mask:
 --          bit0=TL  bit1=TR  bit2=BL  bit3=BR   (1 = filled by FG colour)
 --------------------------------------------------------------------------------
-local GLYPH_LOWER = "\xE2\x96\x84"   -- ▄  U+2584  lower half block   (timg default)
+-- ▄ U+2584 lower half block (timg default)
+local GLYPH_LOWER = "\xE2\x96\x84"
 local GLYPH_UPPER = "\xE2\x96\x80"   -- ▀  U+2580  upper half block
 
 -- Quarter glyphs: { utf8_string, fg_mask }
@@ -3122,7 +3492,8 @@ end
 --------------------------------------------------------------------------------
 local bit_at = { 0x1, 0x2, 0x4, 0x8 }   -- bit mask for TL, TR, BL, BR
 
--- Precomputed static partition masks (eliminates table churn in inner rendering loop)
+-- Precomputed static partition masks (eliminates table churn in inner rendering
+-- loop)
 local QUARTER_PARTITIONS = {}
 for mask = 0, 15 do
     local fg_idx, bg_idx = {}, {}
@@ -3187,13 +3558,17 @@ end
 --      use_quarter=false → half-block  (timg -p h)
 --      use_quarter=true  → quarter-block (timg -p q)
 --------------------------------------------------------------------------------
-local function render_image_unicode_block(img_entry, current_idx, total_count, term_w, term_h, use_quarter, cur_e, total_e, zoom, pan_x, pan_y)
+local function render_image_unicode_block(
+    img_entry, current_idx, total_count, term_w, term_h, use_quarter, cur_e,
+    total_e, zoom, pan_x, pan_y
+)
     local img, err = load_image(img_entry.filepath)
     if not img then return false, err end
 
     use_quarter = use_quarter or false
     local cell_x = use_quarter and 2 or 1   -- pixels per character column
-    local cell_y = 2                         -- pixels per character row (always 2)
+    -- pixels per character row (always 2)
+    local cell_y = 2
 
     -- Reserve rows for header banner (5 lines)
     local header_rows = 5
@@ -3204,7 +3579,8 @@ local function render_image_unicode_block(img_entry, current_idx, total_count, t
     local out_w, out_h = calc_scale_to_fit(
         img.width, img.height, max_char_w, max_char_h, cell_x, cell_y)
 
-    -- Area-average downscale to out_w × out_h pixel canvas (linear space) with zoom/pan
+    -- Area-average downscale to out_w × out_h pixel canvas (linear space) with
+    -- zoom/pan
     local scaled = area_average_scale(img, out_w, out_h, zoom, pan_x, pan_y)
 
     -- Character-cell dimensions
@@ -3221,23 +3597,42 @@ local function render_image_unicode_block(img_entry, current_idx, total_count, t
     local blen = math.max(20, term_w - 4)
     table.insert(out, "\27[H")
     table.insert(out, "\27[1;36m" .. string.rep("═", blen) .. "\27[0m\n")
-    table.insert(out, string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
+    table.insert(
+        out,
+        string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
         current_idx, total_count, to_display_text(img_entry.filename)))
     local date_disp, date_src = get_image_timestamp(img_entry)
-    local date_info = (date_src == "EXIF" or date_src == "tIME") and (date_disp .. " (" .. date_src .. ")") or (date_src == "File" and (date_disp .. " (File)") or date_disp)
+    local date_info = (date_src == "EXIF" or date_src == "tIME")
+        and (date_disp .. " (" .. date_src .. ")")
+        or (date_src == "File" and (date_disp .. " (File)") or date_disp)
     local dpath = to_display_text(img_entry.filepath)
     local path_cols = math.max(15, term_w - 60)
-    if display_width(dpath) > path_cols then dpath = utf8_tail(dpath, path_cols) end
-    local eng_prefix = (cur_e and total_e) and string.format("[%d/%d] ", cur_e, total_e) or ""
+    if display_width(dpath) > path_cols then
+        dpath = utf8_tail(dpath, path_cols)
+    end
+    local eng_prefix = (cur_e and total_e)
+        and string.format("[%d/%d] ", cur_e, total_e)
+        or ""
     local eng = use_quarter
-        and (eng_prefix .. "\27[1;93mtimg Quarter-Block ▛▜▙▟ (Native LuaJIT)\27[90m")
+        and (
+            eng_prefix
+                .. "\27[1;93mtimg Quarter-Block ▛▜▙▟ (Native LuaJIT)\27[90m"
+        )
         or  (eng_prefix .. "\27[1;92mtimg Half-Block ▄ (Native LuaJIT)\27[90m")
     table.insert(out, string.format(
         "  \27[90mSize: %s | Original: %dx%d | Date: %s | Engine: %s | Path: %s\27[0m\n",
         img_entry.size_str, img.width, img.height, date_info, eng, dpath))
     local cycle_hint = (zoom and zoom > 1.0)
-        and string.format("  \27[1;93m[Zoom %.1fx]\27[0m  \27[93m[+ / -]\27[0m Zoom  \27[93m[Arrows/WASD]\27[0m Pan  \27[93m[0]\27[0m Reset  \27[91m[d]\27[0m Del  \27[92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n", zoom)
-        or (total_e and string.format("  \27[93m[←/P]\27[0m Prev  \27[93m[→/N]\27[0m Next  \27[93m[+/-]\27[0m Zoom  \27[1;96m[t]\27[0m Cycle Engine (%d available)  \27[91m[d]\27[0m Del  \27[1;92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n", total_e)
+        and string.format(
+            "  \27[1;93m[Zoom %.1fx]\27[0m  \27[93m[+ / -]\27[0m Zoom  \27[93m[Arrows/WASD]\27[0m Pan  \27[93m[0]\27[0m Reset  \27[91m[d]\27[0m Del  \27[92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n",
+            zoom
+        )
+        or (
+            total_e
+                and string.format(
+                    "  \27[93m[←/P]\27[0m Prev  \27[93m[→/N]\27[0m Next  \27[93m[+/-]\27[0m Zoom  \27[1;96m[t]\27[0m Cycle Engine (%d available)  \27[91m[d]\27[0m Del  \27[1;92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n",
+                    total_e
+                )
             or "  \27[93m[←/P]\27[0m Prev  \27[93m[→/N]\27[0m Next  \27[93m[+/-]\27[0m Zoom  \27[1;96m[t]\27[0m Cycle Engine  \27[91m[d]\27[0m Del  \27[1;92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n")
     table.insert(out, cycle_hint)
     table.insert(out, "\27[90m" .. string.rep("─", blen) .. "\27[0m\n")
@@ -3273,20 +3668,36 @@ local function render_image_unicode_block(img_entry, current_idx, total_count, t
                 local bl = scaled[py_bot*out_w + px_l] or {0,0,0}
                 local br = scaled[py_bot*out_w + px_r] or {0,0,0}
 
-                local fg_lin, bg_lin, glyph = find_best_glyph_quarter(tl, tr, bl, br)
+                local fg_lin, bg_lin, glyph = find_best_glyph_quarter(
+                    tl, tr, bl, br
+                )
                 local fg = repack(fg_lin)
                 local bg = repack(bg_lin)
 
                 -- FG: emit only if changed (timg: last_fg_unknown || pick.fg != last_foreground)
                 if glyph ~= " " then
-                    if not last_fg or last_fg.r~=fg.r or last_fg.g~=fg.g or last_fg.b~=fg.b then
-                        table.insert(line, string.format("\27[38;2;%d;%d;%dm", fg.r, fg.g, fg.b))
+                    if not last_fg
+                        or last_fg.r~=fg.r
+                        or last_fg.g~=fg.g
+                        or last_fg.b~=fg.b then
+                        table.insert(
+                            line,
+                            string.format(
+                                "\27[38;2;%d;%d;%dm", fg.r, fg.g, fg.b
+                            )
+                        )
                         last_fg = fg
                     end
                 end
                 -- BG: emit only if changed
-                if not last_bg or last_bg.r~=bg.r or last_bg.g~=bg.g or last_bg.b~=bg.b then
-                    table.insert(line, string.format("\27[48;2;%d;%d;%dm", bg.r, bg.g, bg.b))
+                if not last_bg
+                    or last_bg.r~=bg.r
+                    or last_bg.g~=bg.g
+                    or last_bg.b~=bg.b then
+                    table.insert(
+                        line,
+                        string.format("\27[48;2;%d;%d;%dm", bg.r, bg.g, bg.b)
+                    )
                     last_bg = bg
                 end
                 table.insert(line, glyph)
@@ -3300,19 +3711,36 @@ local function render_image_unicode_block(img_entry, current_idx, total_count, t
                 local top_lin = scaled[py_top*out_w + cx] or {0,0,0}
                 local bot_lin = scaled[py_bot*out_w + cx] or {0,0,0}
 
-                local fg_lin, bg_lin, glyph = find_best_glyph_half(top_lin, bot_lin)
+                local fg_lin, bg_lin, glyph = find_best_glyph_half(
+                    top_lin, bot_lin
+                )
                 local fg = repack(fg_lin)
                 local bg = repack(bg_lin)
 
-                -- BG always emitted first (timg: background check before foreground)
-                if not last_bg or last_bg.r~=bg.r or last_bg.g~=bg.g or last_bg.b~=bg.b then
-                    table.insert(line, string.format("\27[48;2;%d;%d;%dm", bg.r, bg.g, bg.b))
+                -- BG always emitted first (timg: background check before
+                -- foreground)
+                if not last_bg
+                    or last_bg.r~=bg.r
+                    or last_bg.g~=bg.g
+                    or last_bg.b~=bg.b then
+                    table.insert(
+                        line,
+                        string.format("\27[48;2;%d;%d;%dm", bg.r, bg.g, bg.b)
+                    )
                     last_bg = bg
                 end
                 if glyph then
                     -- Actual glyph (▄): emit FG only if changed
-                    if not last_fg or last_fg.r~=fg.r or last_fg.g~=fg.g or last_fg.b~=fg.b then
-                        table.insert(line, string.format("\27[38;2;%d;%d;%dm", fg.r, fg.g, fg.b))
+                    if not last_fg
+                        or last_fg.r~=fg.r
+                        or last_fg.g~=fg.g
+                        or last_fg.b~=fg.b then
+                        table.insert(
+                            line,
+                            string.format(
+                                "\27[38;2;%d;%d;%dm", fg.r, fg.g, fg.b
+                            )
+                        )
                         last_fg = fg
                     end
                     table.insert(line, GLYPH_LOWER)
@@ -3327,7 +3755,8 @@ local function render_image_unicode_block(img_entry, current_idx, total_count, t
 
         -- End of line: reset all attributes  (timg: SCREEN_END_OF_LINE = "\033[0m\n")
         table.insert(line, "\27[0m\n")
-        last_fg, last_bg = nil, nil    -- reset colour state each row (timg also resets)
+        -- reset colour state each row (timg also resets)
+        last_fg, last_bg = nil, nil
 
         table.insert(out, table.concat(line))
     end
@@ -3357,22 +3786,32 @@ local function get_libchafa()
         typedef struct ChafaCanvasConfig ChafaCanvasConfig;
         typedef struct ChafaSymbolMap ChafaSymbolMap;
         typedef struct ChafaTermInfo ChafaTermInfo;
-        typedef struct GString { char *str; size_t len; size_t allocated_len; } GString;
+        typedef struct GString {
+            char *str;
+            size_t len;
+            size_t allocated_len;
+        } GString;
 
         ChafaCanvasConfig *chafa_canvas_config_new(void);
         void chafa_canvas_config_unref(ChafaCanvasConfig *config);
-        void chafa_canvas_config_set_geometry(ChafaCanvasConfig *config, int width, int height);
-        void chafa_canvas_config_set_canvas_mode(ChafaCanvasConfig *config, int mode);
+        void chafa_canvas_config_set_geometry(
+            ChafaCanvasConfig *config, int width, int height);
+        void chafa_canvas_config_set_canvas_mode(
+            ChafaCanvasConfig *config, int mode);
 
         ChafaSymbolMap *chafa_symbol_map_new(void);
         void chafa_symbol_map_unref(ChafaSymbolMap *symbol_map);
         void chafa_symbol_map_add_by_tags(ChafaSymbolMap *symbol_map, int tags);
-        void chafa_canvas_config_set_symbol_map(ChafaCanvasConfig *config, const ChafaSymbolMap *symbol_map);
+        void chafa_canvas_config_set_symbol_map(
+            ChafaCanvasConfig *config, const ChafaSymbolMap *symbol_map);
 
         ChafaCanvas *chafa_canvas_new(const ChafaCanvasConfig *config);
         void chafa_canvas_unref(ChafaCanvas *canvas);
-        void chafa_canvas_draw_all_pixels(ChafaCanvas *canvas, int pixel_type, const uint8_t *src_pixels, int width, int height, int rowstride);
-        GString *chafa_canvas_print(ChafaCanvas *canvas, ChafaTermInfo *term_info);
+        void chafa_canvas_draw_all_pixels(
+            ChafaCanvas *canvas, int pixel_type, const uint8_t *src_pixels,
+            int width, int height, int rowstride);
+        GString *chafa_canvas_print(
+            ChafaCanvas *canvas, ChafaTermInfo *term_info);
         char *g_string_free(GString *string, int free_segment);
     ]])
 
@@ -3402,20 +3841,22 @@ local function utf8_braille(mask)
     )
 end
 
--- Braille dot mapping matrix (2 cols x 4 rows = 8 subpixels per character cell):
--- (0,0)->bit 0, (0,1)->bit 1, (0,2)->bit 2, (0,3)->bit 6
+-- Braille dot mapping matrix (2 cols x 4 rows = 8 subpixels per character
+-- cell): (0,0)->bit 0, (0,1)->bit 1, (0,2)->bit 2, (0,3)->bit 6
 -- (1,0)->bit 3, (1,1)->bit 4, (1,2)->bit 5, (1,3)->bit 7
 local BRAILLE_DOTS = {
     {0, 0, 0x01}, {0, 1, 0x02}, {0, 2, 0x04}, {0, 3, 0x40},
     {1, 0, 0x08}, {1, 1, 0x10}, {1, 2, 0x20}, {1, 3, 0x80}
 }
 
--- Tier 3: Pure LuaJIT Native Chafa-style Braille 2x4 Matrix Renderer (Zero Dependencies)
+-- Tier 3: Pure LuaJIT Native Chafa-style Braille 2x4 Matrix Renderer (Zero
+-- Dependencies)
 local function render_image_native_braille(img, fit_cols, fit_rows)
     local sub_w = fit_cols * 2
     local sub_h = fit_rows * 4
 
-    -- Downscale image to (sub_w x sub_h) subpixel grid using linear area averaging
+    -- Downscale image to (sub_w x sub_h) subpixel grid using linear area
+    -- averaging
     local scaled = area_average_scale(img, sub_w, sub_h)
 
     local lines = {}
@@ -3438,7 +3879,13 @@ local function render_image_native_braille(img, fit_cols, fit_rows)
                 local col = repack(p)
                 local lum = 0.299 * col.r + 0.587 * col.g + 0.114 * col.b
                 sum_lum = sum_lum + lum
-                subpixels[i] = { r = col.r, g = col.g, b = col.b, lum = lum, bit = dot[3] }
+                subpixels[i] = {
+                    r = col.r,
+                    g = col.g,
+                    b = col.b,
+                    lum = lum,
+                    bit = dot[3]
+                }
             end
 
             local avg_lum = sum_lum / 8
@@ -3450,27 +3897,52 @@ local function render_image_native_braille(img, fit_cols, fit_rows)
                 local sp = subpixels[i]
                 if sp.lum >= avg_lum then
                     mask = bit.bor(mask, sp.bit)
-                    fg_r = fg_r + sp.r; fg_g = fg_g + sp.g; fg_b = fg_b + sp.b; fg_n = fg_n + 1
+                    fg_r = fg_r + sp.r
+                    fg_g = fg_g + sp.g
+                    fg_b = fg_b + sp.b
+                    fg_n = fg_n + 1
                 else
-                    bg_r = bg_r + sp.r; bg_g = bg_g + sp.g; bg_b = bg_b + sp.b; bg_n = bg_n + 1
+                    bg_r = bg_r + sp.r
+                    bg_g = bg_g + sp.g
+                    bg_b = bg_b + sp.b
+                    bg_n = bg_n + 1
                 end
             end
 
             if fg_n == 0 then fg_r, fg_g, fg_b = bg_r, bg_g, bg_b; fg_n = 1 end
             if bg_n == 0 then bg_r, bg_g, bg_b = fg_r, fg_g, fg_b; bg_n = 1 end
 
-            local fg = { r = math.floor(fg_r / fg_n), g = math.floor(fg_g / fg_n), b = math.floor(fg_b / fg_n) }
-            local bg = { r = math.floor(bg_r / bg_n), g = math.floor(bg_g / bg_n), b = math.floor(bg_b / bg_n) }
+            local fg = {
+                r = math.floor(fg_r / fg_n),
+                g = math.floor(fg_g / fg_n),
+                b = math.floor(fg_b / fg_n)
+            }
+            local bg = {
+                r = math.floor(bg_r / bg_n),
+                g = math.floor(bg_g / bg_n),
+                b = math.floor(bg_b / bg_n)
+            }
 
             -- BG emit if changed
-            if not last_bg or last_bg.r ~= bg.r or last_bg.g ~= bg.g or last_bg.b ~= bg.b then
-                table.insert(line, string.format("\27[48;2;%d;%d;%dm", bg.r, bg.g, bg.b))
+            if not last_bg
+                or last_bg.r ~= bg.r
+                or last_bg.g ~= bg.g
+                or last_bg.b ~= bg.b then
+                table.insert(
+                    line, string.format("\27[48;2;%d;%d;%dm", bg.r, bg.g, bg.b)
+                )
                 last_bg = bg
             end
             -- FG emit if changed (and not empty mask)
             if mask ~= 0 then
-                if not last_fg or last_fg.r ~= fg.r or last_fg.g ~= fg.g or last_fg.b ~= fg.b then
-                    table.insert(line, string.format("\27[38;2;%d;%d;%dm", fg.r, fg.g, fg.b))
+                if not last_fg
+                    or last_fg.r ~= fg.r
+                    or last_fg.g ~= fg.g
+                    or last_fg.b ~= fg.b then
+                    table.insert(
+                        line,
+                        string.format("\27[38;2;%d;%d;%dm", fg.r, fg.g, fg.b)
+                    )
                     last_fg = fg
                 end
                 table.insert(line, utf8_braille(mask))
@@ -3486,8 +3958,12 @@ local function render_image_native_braille(img, fit_cols, fit_rows)
     return lines
 end
 
--- Unified Chafa renderer (dispatches Tier 1 FFI -> Tier 2 CLI -> Tier 3 Pure Lua)
-local function render_image_chafa(img_entry, current_idx, total_count, term_w, term_h, symbol_mode, cur_e, total_e)
+-- Unified Chafa renderer (dispatches Tier 1 FFI -> Tier 2 CLI -> Tier 3 Pure
+-- Lua)
+local function render_image_chafa(
+    img_entry, current_idx, total_count, term_w, term_h, symbol_mode, cur_e,
+    total_e
+)
     local img, err = load_image(img_entry.filepath)
     if not img then return false, err end
 
@@ -3514,7 +3990,8 @@ local function render_image_chafa(img_entry, current_idx, total_count, term_w, t
     if chafa then
         local cfg = chafa.chafa_canvas_config_new()
         chafa.chafa_canvas_config_set_geometry(cfg, fit_cols, fit_rows)
-        chafa.chafa_canvas_config_set_canvas_mode(cfg, 0) -- CHAFA_CANVAS_MODE_TRUECOLOR
+        -- CHAFA_CANVAS_MODE_TRUECOLOR
+        chafa.chafa_canvas_config_set_canvas_mode(cfg, 0)
 
         local sm = chafa.chafa_symbol_map_new()
         if symbol_mode == "braille" then
@@ -3530,7 +4007,10 @@ local function render_image_chafa(img_entry, current_idx, total_count, term_w, t
         local canvas = chafa.chafa_canvas_new(cfg)
         local CHAFA_PIXEL_RGB8 = 8
         local raw_bytes = ffi.cast("const uint8_t*", img.pixels)
-        chafa.chafa_canvas_draw_all_pixels(canvas, CHAFA_PIXEL_RGB8, raw_bytes, img.width, img.height, img.width * 3)
+        chafa.chafa_canvas_draw_all_pixels(
+            canvas, CHAFA_PIXEL_RGB8, raw_bytes, img.width, img.height,
+            img.width * 3
+        )
 
         local gs = chafa.chafa_canvas_print(canvas, nil)
         if gs and gs.str ~= nil and gs.len > 0 then
@@ -3550,9 +4030,13 @@ local function render_image_chafa(img_entry, current_idx, total_count, term_w, t
 
     -- Tier 2: CLI Fallback if FFI failed but chafa command is in PATH
     if not rendered_lines and is_chafa_cli_available() then
-        local sym_flag = (symbol_mode == "braille") and "--symbols braille" or "--symbols block"
+        local sym_flag = (symbol_mode == "braille") and "--symbols braille"
+            or "--symbols block"
         local devnull = is_windows and "nul" or "/dev/null"
-        local cmd = string.format("chafa -f symbols -s %dx%d %s %q 2>%s", fit_cols, fit_rows, sym_flag, img_entry.filepath, devnull)
+        local cmd = string.format(
+            "chafa -f symbols -s %dx%d %s %q 2>%s",
+            fit_cols, fit_rows, sym_flag, img_entry.filepath, devnull
+        )
         local p = io.popen(cmd, "r")
         if p then
             local text = p:read("*a")
@@ -3560,7 +4044,8 @@ local function render_image_chafa(img_entry, current_idx, total_count, term_w, t
             if text and #text > 0 then
                 rendered_lines = {}
                 for l in text:gmatch("([^\n]*)\n?") do
-                    local vis = l:gsub("\27%[[%d;?]*[a-zA-Z]", ""):gsub("\r", "")
+                    local vis = l:gsub("\27%[[%d;?]*[a-zA-Z]", "")
+                        :gsub("\r", "")
                     if #vis > 0 then table.insert(rendered_lines, l) end
                 end
                 engine_label = (symbol_mode == "braille")
@@ -3589,20 +4074,34 @@ local function render_image_chafa(img_entry, current_idx, total_count, term_w, t
     local bar_len = math.max(20, term_w - 4)
     table.insert(out, "\27[H")
     table.insert(out, "\27[1;36m" .. string.rep("═", bar_len) .. "\27[0m\n")
-    table.insert(out, string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
+    table.insert(
+        out,
+        string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
         current_idx, total_count, to_display_text(img_entry.filename)))
     local date_disp, date_src = get_image_timestamp(img_entry)
-    local date_info = (date_src == "EXIF" or date_src == "tIME") and (date_disp .. " (" .. date_src .. ")") or (date_src == "File" and (date_disp .. " (File)") or date_disp)
+    local date_info = (date_src == "EXIF" or date_src == "tIME")
+        and (date_disp .. " (" .. date_src .. ")")
+        or (date_src == "File" and (date_disp .. " (File)") or date_disp)
     local disp_path = to_display_text(img_entry.filepath)
     local path_cols = math.max(15, term_w - 60)
-    if display_width(disp_path) > path_cols then disp_path = utf8_tail(disp_path, path_cols) end
+    if display_width(disp_path) > path_cols then
+        disp_path = utf8_tail(disp_path, path_cols)
+    end
     local eng_label = engine_label or "Chafa"
     if cur_e and total_e then
         eng_label = string.format("[%d/%d] %s", cur_e, total_e, eng_label)
     end
-    table.insert(out, string.format("  \27[90mSize: %s | Original: %dx%d | Date: %s | Engine: %s | Path: %s\27[0m\n",
-        img_entry.size_str, img.width, img.height, date_info, eng_label, disp_path))
-    local cycle_hint = total_e and string.format("  \27[93m[←/P]\27[0m Prev  \27[93m[→/N]\27[0m Next  \27[1;96m[t]\27[0m Cycle Engine (%d available)  \27[91m[d]\27[0m Del  \27[1;92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n", total_e)
+    table.insert(
+        out,
+        string.format(
+            "  \27[90mSize: %s | Original: %dx%d | Date: %s | Engine: %s | Path: %s\27[0m\n",
+        img_entry.size_str, img.width, img.height, date_info, eng_label,
+        disp_path))
+    local cycle_hint = total_e
+        and string.format(
+            "  \27[93m[←/P]\27[0m Prev  \27[93m[→/N]\27[0m Next  \27[1;96m[t]\27[0m Cycle Engine (%d available)  \27[91m[d]\27[0m Del  \27[1;92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n",
+            total_e
+        )
         or "  \27[93m[←/P]\27[0m Prev  \27[93m[→/N]\27[0m Next  \27[1;96m[t]\27[0m Cycle Engine  \27[91m[d]\27[0m Del  \27[1;92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n"
     table.insert(out, cycle_hint)
     table.insert(out, "\27[90m" .. string.rep("─", bar_len) .. "\27[0m\n")
@@ -3640,15 +4139,18 @@ end
 
 local has_chafa_cli_direct = nil
 local function get_has_chafa_cli_direct()
-    if has_chafa_cli_direct == nil then has_chafa_cli_direct = is_cmd_available("chafa") end
+    if has_chafa_cli_direct == nil then
+        has_chafa_cli_direct = is_cmd_available("chafa")
+    end
     return has_chafa_cli_direct
 end
 
 local has_ffmpeg = nil
 local function get_has_ffmpeg()
     if has_ffmpeg == nil then
-        -- ffmpeg uses the single-dash `-version` form; `--version` exits non-zero on some builds,
-        -- which made the ffmpeg CLI engine look missing even when it was installed.
+        -- ffmpeg uses the single-dash `-version` form; `--version` exits
+        -- non-zero on some builds, which made the ffmpeg CLI engine look
+        -- missing even when it was installed.
         local devnull = is_windows and "nul" or "/dev/null"
         local ret = os.execute("ffmpeg -version >" .. devnull .. " 2>&1")
         if not (ret == 0 or ret == true) then
@@ -3706,18 +4208,22 @@ start_companion_audio = function(filepath, seek_sec, speed)
     stop_companion_audio()
     if not filepath or not get_has_ffplay() then return end
 
-    local ss_part = (seek_sec and seek_sec > 0.05) and string.format("-ss %.2f", seek_sec) or ""
+    local ss_part = (seek_sec and seek_sec > 0.05)
+        and string.format("-ss %.2f", seek_sec)
+        or ""
     local af_filter = build_atempo_filter(speed)
     local af_part = af_filter and string.format('-af "%s"', af_filter) or ""
 
     if is_windows then
-        local cmd = string.format('ffplay -nodisp -vn -sn -autoexit -loglevel quiet %s %s -i "%s"',
+        local cmd = string.format(
+            'ffplay -nodisp -vn -sn -autoexit -loglevel quiet %s %s -i "%s"',
             ss_part, af_part, filepath)
         if win_start_audio then
             win_start_audio(cmd)
         end
     else
-        local cmd = string.format('ffplay -nodisp -vn -sn -autoexit -loglevel quiet %s %s -i %q',
+        local cmd = string.format(
+            'ffplay -nodisp -vn -sn -autoexit -loglevel quiet %s %s -i %q',
             ss_part, af_part, filepath)
         if posix_start_audio then
             posix_start_audio(cmd)
@@ -3725,7 +4231,9 @@ start_companion_audio = function(filepath, seek_sec, speed)
     end
 end
 
-local function render_image_timg_cli(img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e)
+local function render_image_timg_cli(
+    img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e
+)
     local img, err = load_image(img_entry.filepath)
     if not img then return false, err end
 
@@ -3742,13 +4250,19 @@ local function render_image_timg_cli(img_entry, current_idx, total_count, term_w
     end
 
     local devnull = is_windows and "nul" or "/dev/null"
-    local cmd = string.format("timg -g %dx%d --no-tmux-check %q 2>%s", fit_cols, fit_rows, img_entry.filepath, devnull)
+    local cmd = string.format(
+        "timg -g %dx%d --no-tmux-check %q 2>%s",
+        fit_cols, fit_rows, img_entry.filepath, devnull
+    )
     local p = io.popen(cmd, "r")
     local text = p and p:read("*a")
     if p then p:close() end
 
     if not text or #text == 0 then
-        local cmd2 = string.format("timg -g %dx%d %q 2>%s", fit_cols, fit_rows, img_entry.filepath, devnull)
+        local cmd2 = string.format(
+            "timg -g %dx%d %q 2>%s", fit_cols, fit_rows, img_entry.filepath,
+            devnull
+        )
         local p2 = io.popen(cmd2, "r")
         if p2 then
             text = p2:read("*a")
@@ -3773,17 +4287,33 @@ local function render_image_timg_cli(img_entry, current_idx, total_count, term_w
     local bar_len = math.max(20, term_w - 4)
     table.insert(out, "\27[H")
     table.insert(out, "\27[1;36m" .. string.rep("═", bar_len) .. "\27[0m\n")
-    table.insert(out, string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
+    table.insert(
+        out,
+        string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
         current_idx, total_count, to_display_text(img_entry.filename)))
     local date_disp, date_src = get_image_timestamp(img_entry)
-    local date_info = (date_src == "EXIF" or date_src == "tIME") and (date_disp .. " (" .. date_src .. ")") or (date_src == "File" and (date_disp .. " (File)") or date_disp)
+    local date_info = (date_src == "EXIF" or date_src == "tIME")
+        and (date_disp .. " (" .. date_src .. ")")
+        or (date_src == "File" and (date_disp .. " (File)") or date_disp)
     local disp_path = to_display_text(img_entry.filepath)
     local path_cols = math.max(15, term_w - 60)
-    if display_width(disp_path) > path_cols then disp_path = utf8_tail(disp_path, path_cols) end
-    local eng_prefix = (cur_e and total_e) and string.format("[%d/%d] ", cur_e, total_e) or ""
-    table.insert(out, string.format("  \27[90mSize: %s | Original: %dx%d | Date: %s | Engine: %s\27[1;96mtimg (External CLI)\27[90m | Path: %s\27[0m\n",
-        img_entry.size_str, img.width, img.height, date_info, eng_prefix, disp_path))
-    local cycle_hint = total_e and string.format("  \27[93m[←/P]\27[0m Prev  \27[93m[→/N]\27[0m Next  \27[1;96m[t]\27[0m Cycle Engine (%d available)  \27[91m[d]\27[0m Del  \27[1;92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n", total_e)
+    if display_width(disp_path) > path_cols then
+        disp_path = utf8_tail(disp_path, path_cols)
+    end
+    local eng_prefix = (cur_e and total_e)
+        and string.format("[%d/%d] ", cur_e, total_e)
+        or ""
+    table.insert(
+        out,
+        string.format(
+            "  \27[90mSize: %s | Original: %dx%d | Date: %s | Engine: %s\27[1;96mtimg (External CLI)\27[90m | Path: %s\27[0m\n",
+        img_entry.size_str, img.width, img.height, date_info, eng_prefix,
+        disp_path))
+    local cycle_hint = total_e
+        and string.format(
+            "  \27[93m[←/P]\27[0m Prev  \27[93m[→/N]\27[0m Next  \27[1;96m[t]\27[0m Cycle Engine (%d available)  \27[91m[d]\27[0m Del  \27[1;92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n",
+            total_e
+        )
         or "  \27[93m[←/P]\27[0m Prev  \27[93m[→/N]\27[0m Next  \27[1;96m[t]\27[0m Cycle Engine  \27[91m[d]\27[0m Del  \27[1;92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n"
     table.insert(out, cycle_hint)
     table.insert(out, "\27[90m" .. string.rep("─", bar_len) .. "\27[0m\n")
@@ -3799,7 +4329,9 @@ local function render_image_timg_cli(img_entry, current_idx, total_count, term_w
     return true
 end
 
-local function render_image_chafa_cli_direct(img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e)
+local function render_image_chafa_cli_direct(
+    img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e
+)
     local img, err = load_image(img_entry.filepath)
     if not img then return false, err end
 
@@ -3816,7 +4348,10 @@ local function render_image_chafa_cli_direct(img_entry, current_idx, total_count
     end
 
     local devnull = is_windows and "nul" or "/dev/null"
-    local cmd = string.format("chafa -f symbols -s %dx%d -c full %q 2>%s", fit_cols, fit_rows, img_entry.filepath, devnull)
+    local cmd = string.format(
+        "chafa -f symbols -s %dx%d -c full %q 2>%s",
+        fit_cols, fit_rows, img_entry.filepath, devnull
+    )
     local p = io.popen(cmd, "r")
     if not p then return false, "Failed to invoke chafa CLI" end
     local text = p:read("*a")
@@ -3840,17 +4375,33 @@ local function render_image_chafa_cli_direct(img_entry, current_idx, total_count
     local bar_len = math.max(20, term_w - 4)
     table.insert(out, "\27[H")
     table.insert(out, "\27[1;36m" .. string.rep("═", bar_len) .. "\27[0m\n")
-    table.insert(out, string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
+    table.insert(
+        out,
+        string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
         current_idx, total_count, to_display_text(img_entry.filename)))
     local date_disp, date_src = get_image_timestamp(img_entry)
-    local date_info = (date_src == "EXIF" or date_src == "tIME") and (date_disp .. " (" .. date_src .. ")") or (date_src == "File" and (date_disp .. " (File)") or date_disp)
+    local date_info = (date_src == "EXIF" or date_src == "tIME")
+        and (date_disp .. " (" .. date_src .. ")")
+        or (date_src == "File" and (date_disp .. " (File)") or date_disp)
     local disp_path = to_display_text(img_entry.filepath)
     local path_cols = math.max(15, term_w - 60)
-    if display_width(disp_path) > path_cols then disp_path = utf8_tail(disp_path, path_cols) end
-    local eng_prefix = (cur_e and total_e) and string.format("[%d/%d] ", cur_e, total_e) or ""
-    table.insert(out, string.format("  \27[90mSize: %s | Original: %dx%d | Date: %s | Engine: %s\27[1;95mChafa (External CLI)\27[90m | Path: %s\27[0m\n",
-        img_entry.size_str, img.width, img.height, date_info, eng_prefix, disp_path))
-    local cycle_hint = total_e and string.format("  \27[93m[←/P]\27[0m Prev  \27[93m[→/N]\27[0m Next  \27[1;96m[t]\27[0m Cycle Engine (%d available)  \27[91m[d]\27[0m Del  \27[1;92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n", total_e)
+    if display_width(disp_path) > path_cols then
+        disp_path = utf8_tail(disp_path, path_cols)
+    end
+    local eng_prefix = (cur_e and total_e)
+        and string.format("[%d/%d] ", cur_e, total_e)
+        or ""
+    table.insert(
+        out,
+        string.format(
+            "  \27[90mSize: %s | Original: %dx%d | Date: %s | Engine: %s\27[1;95mChafa (External CLI)\27[90m | Path: %s\27[0m\n",
+        img_entry.size_str, img.width, img.height, date_info, eng_prefix,
+        disp_path))
+    local cycle_hint = total_e
+        and string.format(
+            "  \27[93m[←/P]\27[0m Prev  \27[93m[→/N]\27[0m Next  \27[1;96m[t]\27[0m Cycle Engine (%d available)  \27[91m[d]\27[0m Del  \27[1;92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n",
+            total_e
+        )
         or "  \27[93m[←/P]\27[0m Prev  \27[93m[→/N]\27[0m Next  \27[1;96m[t]\27[0m Cycle Engine  \27[91m[d]\27[0m Del  \27[1;92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n"
     table.insert(out, cycle_hint)
     table.insert(out, "\27[90m" .. string.rep("─", bar_len) .. "\27[0m\n")
@@ -3869,7 +4420,8 @@ end
 -- =============================================================================
 -- 6. Kitty Graphics Protocol & Fallback Truecolor Renderer
 -- =============================================================================
-local b64_chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+local b64_chars =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 local function base64_encode(data, len)
     len = len or #data
     local t = {}
@@ -3885,8 +4437,10 @@ local function base64_encode(data, len)
         local c4 = bit.band(n3, 63)
         n = n + 1; t[n] = b64_chars:sub(c1 + 1, c1 + 1)
         n = n + 1; t[n] = b64_chars:sub(c2 + 1, c2 + 1)
-        n = n + 1; t[n] = (i + 1 <= len) and b64_chars:sub(c3 + 1, c3 + 1) or "="
-        n = n + 1; t[n] = (i + 2 <= len) and b64_chars:sub(c4 + 1, c4 + 1) or "="
+        n = n + 1
+        t[n] = (i + 1 <= len) and b64_chars:sub(c3 + 1, c3 + 1) or "="
+        n = n + 1
+        t[n] = (i + 2 <= len) and b64_chars:sub(c4 + 1, c4 + 1) or "="
     end
     return table.concat(t)
 end
@@ -3899,7 +4453,8 @@ end
 -- Write escape sequence with tmux DCS passthrough wrapper if inside tmux
 local function write_raw_terminal_seq(seq)
     if is_inside_tmux() then
-        -- In tmux, graphics escape sequences need to be wrapped in DCS passthrough:
+        -- In tmux, graphics escape sequences need to be wrapped in DCS
+        -- passthrough:
         -- \027Ptmux;\027<escaped_seq_where_esc_is_doubled>\027\\
         local escaped = seq:gsub("\027", "\027\027")
         io.write("\027Ptmux;" .. escaped .. "\027\\")
@@ -3908,7 +4463,8 @@ local function write_raw_terminal_seq(seq)
     end
 end
 
--- Detect terminal graphics protocol support: "kitty", "iterm", "wezterm", or "halfblock"
+-- Detect terminal graphics protocol support: "kitty", "iterm", "wezterm", or
+-- "halfblock"
 local function detect_terminal_graphics(force_mode)
     if force_mode == "kitty" then return "kitty" end
     if force_mode == "iterm" then return "iterm" end
@@ -3921,8 +4477,12 @@ local function detect_terminal_graphics(force_mode)
     local ghostty_res = os.getenv("GHOSTTY_RESOURCES_DIR")
     local wezterm_pane = os.getenv("WEZTERM_PANE")
 
-    -- Kitty and Ghostty strictly support Kitty graphics protocol (NOT iTerm2 inline image protocol).
-    if kitty_pid or term:find("kitty") or ghostty_res or term_prog:find("ghostty") then
+    -- Kitty and Ghostty strictly support Kitty graphics protocol (NOT iTerm2
+    -- inline image protocol).
+    if kitty_pid
+        or term:find("kitty")
+        or ghostty_res
+        or term_prog:find("ghostty") then
         return "kitty"
     end
 
@@ -3938,7 +4498,10 @@ local function detect_terminal_graphics(force_mode)
 
     -- If inside tmux, query the outer terminal client type
     if is_inside_tmux() then
-        local p = io.popen("tmux display-message -p '#{client_termname} #{client_termtype}' 2>/dev/null", "r")
+        local p = io.popen(
+            "tmux display-message -p '#{client_termname} #{client_termtype}' 2>/dev/null",
+            "r"
+        )
         if p then
             local client_info = (p:read("*a") or ""):lower()
             p:close()
@@ -3967,7 +4530,9 @@ local function kitty_clear_screen()
 end
 
 -- Render image using Kitty Graphics Protocol
-local function render_image_kitty(img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e)
+local function render_image_kitty(
+    img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e
+)
     local ext = img_entry.extension:lower()
     local png_data = nil
     local raw_rgb_data = nil
@@ -3981,24 +4546,35 @@ local function render_image_kitty(img_entry, current_idx, total_count, term_w, t
         end
     end
 
-    -- If not direct PNG, first try decoding with in-process FFI decoders for raw RGB transmission
+    -- If not direct PNG, first try decoding with in-process FFI decoders for
+    -- raw RGB transmission
     if not png_data then
         local ffi_img = load_image(img_entry.filepath)
         if ffi_img and ffi_img.pixels then
-            raw_rgb_data = ffi.string(ffi_img.pixels, ffi_img.width * ffi_img.height * 3)
+            raw_rgb_data = ffi.string(
+                ffi_img.pixels, ffi_img.width * ffi_img.height * 3
+            )
             rgb_w = ffi_img.width
             rgb_h = ffi_img.height
         end
     end
 
-    -- Fallback to ImageMagick / ffmpeg conversion if FFI raw decode didn't succeed
+    -- Fallback to ImageMagick / ffmpeg conversion if FFI raw decode didn't
+    -- succeed
     if not png_data and not raw_rgb_data then
         local devnull = is_windows and "nul" or "/dev/null"
         local cmd
         if is_windows then
-            cmd = string.format("magick %q png:- 2>%s || ffmpeg -v error -i %q -f image2pipe -vcodec png - 2>%s", img_entry.filepath, devnull, img_entry.filepath, devnull)
+            cmd = string.format(
+                "magick %q png:- 2>%s || ffmpeg -v error -i %q -f image2pipe -vcodec png - 2>%s",
+                img_entry.filepath, devnull, img_entry.filepath, devnull
+            )
         else
-            cmd = string.format("magick %q png:- 2>%s || convert %q png:- 2>%s || ffmpeg -v error -i %q -f image2pipe -vcodec png - 2>%s", img_entry.filepath, devnull, img_entry.filepath, devnull, img_entry.filepath, devnull)
+            cmd = string.format(
+                "magick %q png:- 2>%s || convert %q png:- 2>%s || ffmpeg -v error -i %q -f image2pipe -vcodec png - 2>%s",
+                img_entry.filepath, devnull, img_entry.filepath, devnull,
+                img_entry.filepath, devnull
+            )
         end
         local pipe = io.popen(cmd, POPEN_READ_BIN)
         if pipe then
@@ -4021,9 +4597,13 @@ local function render_image_kitty(img_entry, current_idx, total_count, term_w, t
 
     -- Quick image dimension detection for Kitty
     local img_w, img_h = rgb_w, rgb_h
-    if is_direct_png and #png_data >= 24 and png_data:sub(1, 8) == "\137PNG\r\n\026\n" then
-        img_w = png_data:byte(17)*16777216 + png_data:byte(18)*65536 + png_data:byte(19)*256 + png_data:byte(20)
-        img_h = png_data:byte(21)*16777216 + png_data:byte(22)*65536 + png_data:byte(23)*256 + png_data:byte(24)
+    if is_direct_png
+        and #png_data >= 24
+        and png_data:sub(1, 8) == "\137PNG\r\n\026\n" then
+        img_w = png_data:byte(17)*16777216 + png_data:byte(18)*65536 + png_data
+            :byte(19)*256 + png_data:byte(20)
+        img_h = png_data:byte(21)*16777216 + png_data:byte(22)*65536 + png_data
+            :byte(23)*256 + png_data:byte(24)
     end
     if img_w <= 0 or img_h <= 0 then
         local fi = load_image(img_entry.filepath)
@@ -4056,17 +4636,32 @@ local function render_image_kitty(img_entry, current_idx, total_count, term_w, t
 
     local out = { "\27[H" }
     table.insert(out, "\27[1;36m" .. string.rep("═", bar_len) .. "\27[0m\n")
-    table.insert(out, string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
+    table.insert(
+        out,
+        string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
         current_idx, total_count, to_display_text(img_entry.filename)))
     local date_disp, date_src = get_image_timestamp(img_entry)
-    local date_info = (date_src == "EXIF" or date_src == "tIME") and (date_disp .. " (" .. date_src .. ")") or (date_src == "File" and (date_disp .. " (File)") or date_disp)
+    local date_info = (date_src == "EXIF" or date_src == "tIME")
+        and (date_disp .. " (" .. date_src .. ")")
+        or (date_src == "File" and (date_disp .. " (File)") or date_disp)
     local disp_path = to_display_text(img_entry.filepath)
     local path_cols = math.max(15, term_w - 60)
-    if display_width(disp_path) > path_cols then disp_path = utf8_tail(disp_path, path_cols) end
-    local eng_prefix = (cur_e and total_e) and string.format("[%d/%d] ", cur_e, total_e) or ""
-    table.insert(out, string.format("  \27[90mSize: %s | Original: %dx%d | Date: %s | Engine: %s\27[1;95mKitty Graphics Protocol\27[90m | Path: %s\27[0m\n",
+    if display_width(disp_path) > path_cols then
+        disp_path = utf8_tail(disp_path, path_cols)
+    end
+    local eng_prefix = (cur_e and total_e)
+        and string.format("[%d/%d] ", cur_e, total_e)
+        or ""
+    table.insert(
+        out,
+        string.format(
+            "  \27[90mSize: %s | Original: %dx%d | Date: %s | Engine: %s\27[1;95mKitty Graphics Protocol\27[90m | Path: %s\27[0m\n",
         img_entry.size_str, iw, ih, date_info, eng_prefix, disp_path))
-    local cycle_hint = total_e and string.format("  \27[93m[←/P/PgUp]\27[0m Prev   \27[93m[→/N/PgDn]\27[0m Next   \27[1;96m[t]\27[0m Cycle Engine (%d available)   \27[91m[d]\27[0m Del   \27[1;92m[Enter/B]\27[0m Back   \27[91m[Q]\27[0m Quit\n", total_e)
+    local cycle_hint = total_e
+        and string.format(
+            "  \27[93m[←/P/PgUp]\27[0m Prev   \27[93m[→/N/PgDn]\27[0m Next   \27[1;96m[t]\27[0m Cycle Engine (%d available)   \27[91m[d]\27[0m Del   \27[1;92m[Enter/B]\27[0m Back   \27[91m[Q]\27[0m Quit\n",
+            total_e
+        )
         or "  \27[93m[←/P/PgUp]\27[0m Prev   \27[93m[→/N/PgDn]\27[0m Next   \27[1;96m[t]\27[0m Cycle Engine   \27[91m[d]\27[0m Del   \27[1;92m[Enter/B]\27[0m Back   \27[91m[Q]\27[0m Quit\n"
     table.insert(out, cycle_hint)
     table.insert(out, "\27[90m" .. string.rep("─", bar_len) .. "\27[0m\n")
@@ -4087,13 +4682,27 @@ local function render_image_kitty(img_entry, current_idx, total_count, term_w, t
         if pos - chunk_size == 1 then
             if is_direct_png then
                 -- PNG transmission (f=100)
-                write_raw_terminal_seq(pad .. string.format("\27_Gf=100,a=T,c=%d,r=%d,m=%d;%s\27\\", fit_cols, fit_rows, has_more, chunk))
+                write_raw_terminal_seq(
+                    pad
+                        .. string.format(
+                            "\27_Gf=100,a=T,c=%d,r=%d,m=%d;%s\27\\",
+                            fit_cols, fit_rows, has_more, chunk
+                        )
+                )
             else
                 -- Raw 24-bit RGB transmission (f=24)
-                write_raw_terminal_seq(pad .. string.format("\27_Gf=24,s=%d,v=%d,a=T,c=%d,r=%d,m=%d;%s\27\\", rgb_w, rgb_h, fit_cols, fit_rows, has_more, chunk))
+                write_raw_terminal_seq(
+                    pad
+                        .. string.format(
+                            "\27_Gf=24,s=%d,v=%d,a=T,c=%d,r=%d,m=%d;%s\27\\",
+                            rgb_w, rgb_h, fit_cols, fit_rows, has_more, chunk
+                        )
+                )
             end
         else
-            write_raw_terminal_seq(string.format("\27_Gm=%d;%s\27\\", has_more, chunk))
+            write_raw_terminal_seq(
+                string.format("\27_Gm=%d;%s\27\\", has_more, chunk)
+            )
         end
     end
 
@@ -4103,7 +4712,10 @@ local function render_image_kitty(img_entry, current_idx, total_count, term_w, t
 end
 
 -- Render image using ANSI Truecolor Half-Block (▄)
-local function render_image_halfblock(img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e, zoom, pan_x, pan_y)
+local function render_image_halfblock(
+    img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e, zoom,
+    pan_x, pan_y
+)
     local img, err = load_image(img_entry.filepath)
     if not img then
         return false, err
@@ -4119,24 +4731,45 @@ local function render_image_halfblock(img_entry, current_idx, total_count, term_
     -- Top header bar
     local bar_len = math.max(20, term_w - 4)
     table.insert(out, "\27[1;36m" .. string.rep("═", bar_len) .. "\27[0m\n")
-    table.insert(out, string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
+    table.insert(
+        out,
+        string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
         current_idx, total_count, to_display_text(img_entry.filename)))
     local date_disp, date_src = get_image_timestamp(img_entry)
-    local date_info = (date_src == "EXIF" or date_src == "tIME") and (date_disp .. " (" .. date_src .. ")") or (date_src == "File" and (date_disp .. " (File)") or date_disp)
+    local date_info = (date_src == "EXIF" or date_src == "tIME")
+        and (date_disp .. " (" .. date_src .. ")")
+        or (date_src == "File" and (date_disp .. " (File)") or date_disp)
     local disp_path = to_display_text(img_entry.filepath)
     local path_cols = math.max(15, term_w - 60)
-    if display_width(disp_path) > path_cols then disp_path = utf8_tail(disp_path, path_cols) end
-    local eng_prefix = (cur_e and total_e) and string.format("[%d/%d] ", cur_e, total_e) or ""
-    table.insert(out, string.format("  \27[90mSize: %s | Original: %dx%d | Date: %s | Engine: %s\27[1;92mANSI 24-bit Truecolor Half-Block (▄)\27[90m | Path: %s\27[0m\n",
-        img_entry.size_str, img.width, img.height, date_info, eng_prefix, disp_path))
+    if display_width(disp_path) > path_cols then
+        disp_path = utf8_tail(disp_path, path_cols)
+    end
+    local eng_prefix = (cur_e and total_e)
+        and string.format("[%d/%d] ", cur_e, total_e)
+        or ""
+    table.insert(
+        out,
+        string.format(
+            "  \27[90mSize: %s | Original: %dx%d | Date: %s | Engine: %s\27[1;92mANSI 24-bit Truecolor Half-Block (▄)\27[90m | Path: %s\27[0m\n",
+        img_entry.size_str, img.width, img.height, date_info, eng_prefix,
+        disp_path))
     local cycle_hint = (zoom > 1.0)
-        and string.format("  \27[1;93m[Zoom %.1fx]\27[0m  \27[93m[+ / -]\27[0m Zoom  \27[93m[Arrows/WASD]\27[0m Pan  \27[93m[0]\27[0m Reset  \27[91m[d]\27[0m Del  \27[92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n", zoom)
-        or (total_e and string.format("  \27[93m[←/P/PgUp]\27[0m Prev   \27[93m[→/N/PgDn]\27[0m Next   \27[93m[+/-]\27[0m Zoom   \27[1;96m[t]\27[0m Cycle Engine (%d available)   \27[91m[d]\27[0m Del   \27[1;92m[Enter/B]\27[0m Back   \27[91m[Q]\27[0m Quit\n", total_e)
+        and string.format(
+            "  \27[1;93m[Zoom %.1fx]\27[0m  \27[93m[+ / -]\27[0m Zoom  \27[93m[Arrows/WASD]\27[0m Pan  \27[93m[0]\27[0m Reset  \27[91m[d]\27[0m Del  \27[92m[Enter/B]\27[0m Back  \27[91m[Q]\27[0m Quit\n",
+            zoom
+        )
+        or (
+            total_e
+                and string.format(
+                    "  \27[93m[←/P/PgUp]\27[0m Prev   \27[93m[→/N/PgDn]\27[0m Next   \27[93m[+/-]\27[0m Zoom   \27[1;96m[t]\27[0m Cycle Engine (%d available)   \27[91m[d]\27[0m Del   \27[1;92m[Enter/B]\27[0m Back   \27[91m[Q]\27[0m Quit\n",
+                    total_e
+                )
             or "  \27[93m[←/P/PgUp]\27[0m Prev   \27[93m[→/N/PgDn]\27[0m Next   \27[93m[+/-]\27[0m Zoom   \27[1;96m[t]\27[0m Cycle Engine   \27[91m[d]\27[0m Del   \27[1;92m[Enter/B]\27[0m Back   \27[91m[Q]\27[0m Quit\n")
     table.insert(out, cycle_hint)
     table.insert(out, "\27[90m" .. string.rep("─", bar_len) .. "\27[0m\n")
 
-    -- Calculate render scale to fit window while preserving original aspect ratio.
+    -- Calculate render scale to fit window while preserving original aspect
+    -- ratio.
     local reserved_header_rows = 7
     local max_char_h = math.max(4, term_h - reserved_header_rows)
     local target_w = math.max(10, term_w - 4)
@@ -4145,7 +4778,8 @@ local function render_image_halfblock(img_entry, current_idx, total_count, term_
     -- Character cell aspect ratio correction: terminal font height/width ~ 2.0
     local optical_aspect = (img.width / img.height) * 2.0
     local out_h, out_w
-    if img.height > target_h or math.floor((img.height / 2) * optical_aspect) > target_w then
+    if img.height > target_h
+        or math.floor((img.height / 2) * optical_aspect) > target_w then
         out_h = target_h
         out_w = math.max(2, math.floor((out_h / 2) * optical_aspect))
         if out_w > target_w then
@@ -4168,7 +4802,9 @@ local function render_image_halfblock(img_entry, current_idx, total_count, term_
     -- 2D Centering
     local pad_left = math.max(0, math.floor((term_w - out_w) / 2))
     local pad = string.rep(" ", pad_left)
-    local pad_top = math.max(0, math.floor((max_char_h - math.floor(out_h / 2)) / 2))
+    local pad_top = math.max(
+        0, math.floor((max_char_h - math.floor(out_h / 2)) / 2)
+    )
 
     if pad_top > 0 then
         table.insert(out, string.rep("\n", pad_top))
@@ -4192,9 +4828,16 @@ local function render_image_halfblock(img_entry, current_idx, total_count, term_
         local last_top_r, last_top_g, last_top_b = -1, -1, -1
         local last_bot_r, last_bot_g, last_bot_b = -1, -1, -1
         for x = 0, out_w - 1 do
-            local src_x = math.min(iw - 1, math.max(0, math.floor(src_x0 + x * (view_w / out_w))))
-            local src_y_top = math.min(ih - 1, math.max(0, math.floor(src_y0 + y * (view_h / out_h))))
-            local src_y_bot = math.min(ih - 1, math.max(0, math.floor(src_y0 + (y + 1) * (view_h / out_h))))
+            local src_x = math.min(
+                iw - 1, math.max(0, math.floor(src_x0 + x * (view_w / out_w)))
+            )
+            local src_y_top = math.min(
+                ih - 1, math.max(0, math.floor(src_y0 + y * (view_h / out_h)))
+            )
+            local src_y_bot = math.min(
+                ih - 1,
+                math.max(0, math.floor(src_y0 + (y + 1) * (view_h / out_h)))
+            )
 
             local top = px[src_y_top * iw + src_x]
             local bot = px[src_y_bot * iw + src_x]
@@ -4202,11 +4845,15 @@ local function render_image_halfblock(img_entry, current_idx, total_count, term_
             local br, bg, bb = bot.r, bot.g, bot.b
 
             if tr ~= last_top_r or tg ~= last_top_g or tb ~= last_top_b then
-                table.insert(line, string.format("\27[48;2;%d;%d;%dm", tr, tg, tb))
+                table.insert(
+                    line, string.format("\27[48;2;%d;%d;%dm", tr, tg, tb)
+                )
                 last_top_r, last_top_g, last_top_b = tr, tg, tb
             end
             if br ~= last_bot_r or bg ~= last_bot_g or bb ~= last_bot_b then
-                table.insert(line, string.format("\27[38;2;%d;%d;%dm", br, bg, bb))
+                table.insert(
+                    line, string.format("\27[38;2;%d;%d;%dm", br, bg, bb)
+                )
                 last_bot_r, last_bot_g, last_bot_b = br, bg, bb
             end
             table.insert(line, "▄")
@@ -4221,19 +4868,27 @@ local function render_image_halfblock(img_entry, current_idx, total_count, term_
     return true
 end
 
--- Render image using iTerm2 Graphics Protocol (widely supported by WezTerm, iTerm2, and tmux)
-local function render_image_iterm2(img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e)
+-- Render image using iTerm2 Graphics Protocol (widely supported by WezTerm,
+-- iTerm2, and tmux)
+local function render_image_iterm2(
+    img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e
+)
     local f = io.open(img_entry.filepath, "rb")
     if not f then return false, "Cannot open image file" end
     local raw_data = f:read("*all")
     f:close()
 
     local ext = img_entry.extension:lower()
-    if ext == "ppm" or raw_data:sub(1, 2) == "P6" or raw_data:sub(1, 2) == "P3" then
-        -- iTerm2 inline image protocol does not support Netpbm PPM. Convert to PNG if possible.
+    if ext == "ppm"
+        or raw_data:sub(1, 2) == "P6"
+        or raw_data:sub(1, 2) == "P3" then
+        -- iTerm2 inline image protocol does not support Netpbm PPM. Convert to
+        -- PNG if possible.
         local devnull = is_windows and "nul" or "/dev/null"
-        local cmd = string.format("magick %q png:- 2>%s || convert %q png:- 2>%s || ffmpeg -v error -i %q -f image2pipe -vcodec png - 2>%s",
-            img_entry.filepath, devnull, img_entry.filepath, devnull, img_entry.filepath, devnull)
+        local cmd = string.format(
+            "magick %q png:- 2>%s || convert %q png:- 2>%s || ffmpeg -v error -i %q -f image2pipe -vcodec png - 2>%s",
+            img_entry.filepath, devnull, img_entry.filepath, devnull,
+            img_entry.filepath, devnull)
         local pipe = io.popen(cmd, POPEN_READ_BIN)
         if pipe then
             local converted = pipe:read("*all")
@@ -4241,7 +4896,8 @@ local function render_image_iterm2(img_entry, current_idx, total_count, term_w, 
             if converted and #converted > 0 then
                 raw_data = converted
             else
-                return false, "PPM format not supported by iTerm2 protocol without ImageMagick/ffmpeg"
+                return false,
+                    "PPM format not supported by iTerm2 protocol without ImageMagick/ffmpeg"
             end
         else
             return false, "PPM format not supported by iTerm2 protocol"
@@ -4255,9 +4911,13 @@ local function render_image_iterm2(img_entry, current_idx, total_count, term_w, 
 
     -- Quick image dimension detection
     local img_w, img_h = 0, 0
-    if raw_data and #raw_data >= 24 and raw_data:sub(1, 8) == "\137PNG\r\n\026\n" then
-        img_w = raw_data:byte(17)*16777216 + raw_data:byte(18)*65536 + raw_data:byte(19)*256 + raw_data:byte(20)
-        img_h = raw_data:byte(21)*16777216 + raw_data:byte(22)*65536 + raw_data:byte(23)*256 + raw_data:byte(24)
+    if raw_data
+        and #raw_data >= 24
+        and raw_data:sub(1, 8) == "\137PNG\r\n\026\n" then
+        img_w = raw_data:byte(17)*16777216 + raw_data:byte(18)*65536 + raw_data
+            :byte(19)*256 + raw_data:byte(20)
+        img_h = raw_data:byte(21)*16777216 + raw_data:byte(22)*65536 + raw_data
+            :byte(23)*256 + raw_data:byte(24)
     end
     if img_w <= 0 or img_h <= 0 then
         local fi = load_image(img_entry.filepath)
@@ -4283,17 +4943,32 @@ local function render_image_iterm2(img_entry, current_idx, total_count, term_w, 
 
     local out = { "\27[H" }
     table.insert(out, "\27[1;36m" .. string.rep("═", bar_len) .. "\27[0m\n")
-    table.insert(out, string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
+    table.insert(
+        out,
+        string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
         current_idx, total_count, to_display_text(img_entry.filename)))
     local date_disp, date_src = get_image_timestamp(img_entry)
-    local date_info = (date_src == "EXIF" or date_src == "tIME") and (date_disp .. " (" .. date_src .. ")") or (date_src == "File" and (date_disp .. " (File)") or date_disp)
+    local date_info = (date_src == "EXIF" or date_src == "tIME")
+        and (date_disp .. " (" .. date_src .. ")")
+        or (date_src == "File" and (date_disp .. " (File)") or date_disp)
     local disp_path = to_display_text(img_entry.filepath)
     local path_cols = math.max(15, term_w - 60)
-    if display_width(disp_path) > path_cols then disp_path = utf8_tail(disp_path, path_cols) end
-    local eng_prefix = (cur_e and total_e) and string.format("[%d/%d] ", cur_e, total_e) or ""
-    table.insert(out, string.format("  \27[90mSize: %s | Original: %dx%d | Date: %s | Engine: %s\27[1;94miTerm2 Inline Protocol\27[90m | Path: %s\27[0m\n",
+    if display_width(disp_path) > path_cols then
+        disp_path = utf8_tail(disp_path, path_cols)
+    end
+    local eng_prefix = (cur_e and total_e)
+        and string.format("[%d/%d] ", cur_e, total_e)
+        or ""
+    table.insert(
+        out,
+        string.format(
+            "  \27[90mSize: %s | Original: %dx%d | Date: %s | Engine: %s\27[1;94miTerm2 Inline Protocol\27[90m | Path: %s\27[0m\n",
         img_entry.size_str, iw, ih, date_info, eng_prefix, disp_path))
-    local cycle_hint = total_e and string.format("  \27[93m[←/P/PgUp]\27[0m Prev   \27[93m[→/N/PgDn]\27[0m Next   \27[1;96m[t]\27[0m Cycle Engine (%d available)   \27[91m[d]\27[0m Del   \27[1;92m[Enter/B]\27[0m Back   \27[91m[Q]\27[0m Quit\n", total_e)
+    local cycle_hint = total_e
+        and string.format(
+            "  \27[93m[←/P/PgUp]\27[0m Prev   \27[93m[→/N/PgDn]\27[0m Next   \27[1;96m[t]\27[0m Cycle Engine (%d available)   \27[91m[d]\27[0m Del   \27[1;92m[Enter/B]\27[0m Back   \27[91m[Q]\27[0m Quit\n",
+            total_e
+        )
         or "  \27[93m[←/P/PgUp]\27[0m Prev   \27[93m[→/N/PgDn]\27[0m Next   \27[1;96m[t]\27[0m Cycle Engine   \27[91m[d]\27[0m Del   \27[1;92m[Enter/B]\27[0m Back   \27[91m[Q]\27[0m Quit\n"
     table.insert(out, cycle_hint)
     table.insert(out, "\27[90m" .. string.rep("─", bar_len) .. "\27[0m\n")
@@ -4301,7 +4976,8 @@ local function render_image_iterm2(img_entry, current_idx, total_count, term_w, 
     local frame = table.concat(out):gsub("\n", "\27[K\n") .. "\27[J"
     io.write(frame)
 
-    local iterm_seq = string.format("\27]1337;File=inline=1;width=%d;height=%d;preserveAspectRatio=1:%s\007\n",
+    local iterm_seq = string.format(
+        "\27]1337;File=inline=1;width=%d;height=%d;preserveAspectRatio=1:%s\007\n",
         fit_cols, fit_rows, b64)
     write_raw_terminal_seq(pad .. iterm_seq)
     io.flush()
@@ -4312,8 +4988,15 @@ end
 local function detect_sixel_support()
     local term = (os.getenv("TERM") or ""):lower()
     local term_prog = (os.getenv("TERM_PROGRAM") or ""):lower()
-    if term:find("sixel") or term:find("foot") or term:find("mlterm") or term:find("mintty") or
-       term_prog:find("mintty") or term_prog:find("foot") or term_prog:find("wezterm") or
+    if term:find("sixel")
+        or term:find("foot")
+        or term:find("mlterm")
+        or term:find("mintty")
+        or
+       term_prog:find("mintty")
+           or term_prog:find("foot")
+           or term_prog:find("wezterm")
+           or
        os.getenv("MINTTY_SHORTCUT") then
         return true
     end
@@ -4346,7 +5029,13 @@ local function encode_image_to_sixel(img, max_cols, max_rows)
         for g = 0, 3 do
             for b = 0, 3 do
                 local c_idx = r * 16 + g * 4 + b
-                table.insert(out, string.format("#%d;2;%d;%d;%d", c_idx, math.floor(r * 33.3), math.floor(g * 33.3), math.floor(b * 33.3)))
+                table.insert(
+                    out,
+                    string.format(
+                        "#%d;2;%d;%d;%d", c_idx, math.floor(r * 33.3),
+                        math.floor(g * 33.3), math.floor(b * 33.3)
+                    )
+                )
             end
         end
     end
@@ -4365,7 +5054,9 @@ local function encode_image_to_sixel(img, max_cols, max_rows)
                     local qb = math.min(3, math.floor(p.b / 64))
                     local c = qr * 16 + qg * 4 + qb
                     if not col_colors[c] then col_colors[c] = {} end
-                    col_colors[c][x] = bit.bor(col_colors[c][x] or 0, bit.lshift(1, y_sub))
+                    col_colors[c][x] = bit.bor(
+                        col_colors[c][x] or 0, bit.lshift(1, y_sub)
+                    )
                 end
             end
         end
@@ -4392,24 +5083,41 @@ local function encode_image_to_sixel(img, max_cols, max_rows)
 end
 
 -- Render image using Sixel Graphics Protocol
-local function render_image_sixel(img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e)
+local function render_image_sixel(
+    img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e
+)
     local max_rows = math.max(4, term_h - 7)
     local max_cols = math.max(10, term_w - 4)
 
     local bar_len = math.max(20, term_w - 4)
     local out = { "\27[H" }
     table.insert(out, "\27[1;36m" .. string.rep("═", bar_len) .. "\27[0m\n")
-    table.insert(out, string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
+    table.insert(
+        out,
+        string.format("  \27[1;37mIMAGE VIEWER [%d/%d]: \27[1;93m%s\27[0m\n",
         current_idx, total_count, to_display_text(img_entry.filename)))
     local date_disp, date_src = get_image_timestamp(img_entry)
-    local date_info = (date_src == "EXIF" or date_src == "tIME") and (date_disp .. " (" .. date_src .. ")") or (date_src == "File" and (date_disp .. " (File)") or date_disp)
+    local date_info = (date_src == "EXIF" or date_src == "tIME")
+        and (date_disp .. " (" .. date_src .. ")")
+        or (date_src == "File" and (date_disp .. " (File)") or date_disp)
     local disp_path = to_display_text(img_entry.filepath)
     local path_cols = math.max(15, term_w - 60)
-    if display_width(disp_path) > path_cols then disp_path = utf8_tail(disp_path, path_cols) end
-    local eng_prefix = (cur_e and total_e) and string.format("[%d/%d] ", cur_e, total_e) or ""
-    table.insert(out, string.format("  \27[90mSize: %s | Date: %s | Engine: %s\27[1;95mSixel Graphics Protocol\27[90m | Path: %s\27[0m\n",
+    if display_width(disp_path) > path_cols then
+        disp_path = utf8_tail(disp_path, path_cols)
+    end
+    local eng_prefix = (cur_e and total_e)
+        and string.format("[%d/%d] ", cur_e, total_e)
+        or ""
+    table.insert(
+        out,
+        string.format(
+            "  \27[90mSize: %s | Date: %s | Engine: %s\27[1;95mSixel Graphics Protocol\27[90m | Path: %s\27[0m\n",
         img_entry.size_str, date_info, eng_prefix, disp_path))
-    local cycle_hint = total_e and string.format("  \27[93m[←/P/PgUp]\27[0m Prev   \27[93m[→/N/PgDn]\27[0m Next   \27[1;96m[t]\27[0m Cycle Engine (%d available)   \27[91m[d]\27[0m Del   \27[1;92m[Enter/B]\27[0m Back   \27[91m[Q]\27[0m Quit\n", total_e)
+    local cycle_hint = total_e
+        and string.format(
+            "  \27[93m[←/P/PgUp]\27[0m Prev   \27[93m[→/N/PgDn]\27[0m Next   \27[1;96m[t]\27[0m Cycle Engine (%d available)   \27[91m[d]\27[0m Del   \27[1;92m[Enter/B]\27[0m Back   \27[91m[Q]\27[0m Quit\n",
+            total_e
+        )
         or "  \27[93m[←/P/PgUp]\27[0m Prev   \27[93m[→/N/PgDn]\27[0m Next   \27[1;96m[t]\27[0m Cycle Engine   \27[91m[d]\27[0m Del   \27[1;92m[Enter/B]\27[0m Back   \27[91m[Q]\27[0m Quit\n"
     table.insert(out, cycle_hint)
     table.insert(out, "\27[90m" .. string.rep("─", bar_len) .. "\27[0m\n")
@@ -4418,7 +5126,10 @@ local function render_image_sixel(img_entry, current_idx, total_count, term_w, t
 
     if get_has_chafa_cli_direct() then
         local devnull = is_windows and "nul" or "/dev/null"
-        local cmd = string.format("chafa -f sixels -s %dx%d %q 2>%s", max_cols, max_rows, img_entry.filepath, devnull)
+        local cmd = string.format(
+            "chafa -f sixels -s %dx%d %q 2>%s",
+            max_cols, max_rows, img_entry.filepath, devnull
+        )
         local pipe = io.popen(cmd, POPEN_READ_BIN)
         if pipe then
             local data = pipe:read("*all")
@@ -4444,19 +5155,68 @@ end
 
 -- Available Render Engines Definition & Dynamic Detection
 local RENDER_ENGINES = {
-    { id = "truecolor",     name = "ANSI 24-bit Truecolor Half-Block", short_name = "Truecolor",     is_available = function() return true end },
-    { id = "timg-half",     name = "timg Half-Block",                  short_name = "timg Half",     is_available = function() return true end },
-    { id = "timg-quarter",  name = "timg Quarter-Block",               short_name = "timg Quarter",  is_available = function() return true end },
-    { id = "timg-cli",      name = "timg CLI Engine",                  short_name = "timg CLI",      is_available = function() return get_has_timg_cli() end },
-    { id = "chafa",         name = "Chafa Symbols",                    short_name = "Chafa Symbol",  is_available = function() return true end },
-    { id = "chafa-braille", name = "Chafa Braille",                    short_name = "Chafa Braille", is_available = function() return true end },
-    { id = "chafa-cli",     name = "Chafa CLI Engine",                 short_name = "Chafa CLI",     is_available = function() return get_has_chafa_cli_direct() end },
-    { id = "kitty",         name = "Kitty Protocol",                   short_name = "Kitty Proto",   is_available = function() return detect_kitty_support() end },
-    { id = "iterm",         name = "iTerm2 Protocol",                  short_name = "iTerm2 Proto",  is_available = function()
+    {
+        id = "truecolor",
+        name = "ANSI 24-bit Truecolor Half-Block",
+        short_name = "Truecolor",
+        is_available = function() return true end
+    },
+    {
+        id = "timg-half",
+        name = "timg Half-Block",
+        short_name = "timg Half",
+        is_available = function() return true end
+    },
+    {
+        id = "timg-quarter",
+        name = "timg Quarter-Block",
+        short_name = "timg Quarter",
+        is_available = function() return true end
+    },
+    {
+        id = "timg-cli",
+        name = "timg CLI Engine",
+        short_name = "timg CLI",
+        is_available = function() return get_has_timg_cli() end
+    },
+    {
+        id = "chafa",
+        name = "Chafa Symbols",
+        short_name = "Chafa Symbol",
+        is_available = function() return true end
+    },
+    {
+        id = "chafa-braille",
+        name = "Chafa Braille",
+        short_name = "Chafa Braille",
+        is_available = function() return true end
+    },
+    {
+        id = "chafa-cli",
+        name = "Chafa CLI Engine",
+        short_name = "Chafa CLI",
+        is_available = function() return get_has_chafa_cli_direct() end
+    },
+    {
+        id = "kitty",
+        name = "Kitty Protocol",
+        short_name = "Kitty Proto",
+        is_available = function() return detect_kitty_support() end
+    },
+    {
+        id = "iterm",
+        name = "iTerm2 Protocol",
+        short_name = "iTerm2 Proto",
+        is_available = function()
         local g = detect_terminal_graphics()
         return g == "iterm" or g == "wezterm"
     end },
-    { id = "sixel",         name = "Sixel Graphics Protocol",          short_name = "Sixel Proto",   is_available = function() return detect_sixel_support() end },
+    {
+        id = "sixel",
+        name = "Sixel Graphics Protocol",
+        short_name = "Sixel Proto",
+        is_available = function() return detect_sixel_support() end
+    },
 }
 
 local function normalize_protocol(protocol)
@@ -4514,54 +5274,89 @@ end
 
 -- Unified image renderer: Dispatches to the selected protocol.
 -- Supported protocols: "truecolor" | "timg-half" | "timg-quarter" | "timg-cli" | "chafa" | "chafa-braille" | "chafa-cli" | "kitty" | "iterm"
-local function render_image_screen(img_entry, current_idx, total_count, protocol, zoom, pan_x, pan_y)
+local function render_image_screen(
+    img_entry, current_idx, total_count, protocol, zoom, pan_x, pan_y
+)
     local term_w, term_h = get_terminal_size()
     protocol = protocol or "truecolor"
     local cur_e, total_e = get_engine_position(protocol)
 
     if protocol == "kitty" then
-        local ok = render_image_kitty(img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e)
+        local ok = render_image_kitty(
+            img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e
+        )
         if ok then return true end
     elseif protocol == "iterm" then
-        local ok = render_image_iterm2(img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e)
+        local ok = render_image_iterm2(
+            img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e
+        )
         if ok then return true end
     elseif protocol == "timg-cli" then
         if get_has_timg_cli() then
-            local ok = render_image_timg_cli(img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e)
+            local ok = render_image_timg_cli(
+                img_entry, current_idx, total_count, term_w, term_h, cur_e,
+                total_e
+            )
             if ok then return true end
         end
         -- fallback to native timg
-        local ok = render_image_unicode_block(img_entry, current_idx, total_count, term_w, term_h, false, cur_e, total_e, zoom, pan_x, pan_y)
+        local ok = render_image_unicode_block(
+            img_entry, current_idx, total_count, term_w, term_h, false, cur_e,
+            total_e, zoom, pan_x, pan_y
+        )
         if ok then return true end
     elseif protocol == "chafa-cli" then
         if get_has_chafa_cli_direct() then
-            local ok = render_image_chafa_cli_direct(img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e)
+            local ok = render_image_chafa_cli_direct(
+                img_entry, current_idx, total_count, term_w, term_h, cur_e,
+                total_e
+            )
             if ok then return true end
         end
         -- fallback to chafa symbols / braille
-        local ok = render_image_chafa(img_entry, current_idx, total_count, term_w, term_h, "symbols", cur_e, total_e)
+        local ok = render_image_chafa(
+            img_entry, current_idx, total_count, term_w, term_h, "symbols",
+            cur_e, total_e
+        )
         if ok then return true end
     elseif protocol == "chafa-braille" or protocol == "braille" then
-        local ok = render_image_chafa(img_entry, current_idx, total_count, term_w, term_h, "braille", cur_e, total_e)
+        local ok = render_image_chafa(
+            img_entry, current_idx, total_count, term_w, term_h, "braille",
+            cur_e, total_e
+        )
         if ok then return true end
     elseif protocol == "chafa" or protocol == "chafa-symbols" then
-        local ok = render_image_chafa(img_entry, current_idx, total_count, term_w, term_h, "symbols", cur_e, total_e)
+        local ok = render_image_chafa(
+            img_entry, current_idx, total_count, term_w, term_h, "symbols",
+            cur_e, total_e
+        )
         if ok then return true end
     elseif protocol == "timg-quarter" or protocol == "quarter" then
         -- timg -p q  (quarter-block, 2x2 pixels per cell, linear-space avd minimisation, aspect-corrected)
-        local ok, err = render_image_unicode_block(img_entry, current_idx, total_count, term_w, term_h, true, cur_e, total_e, zoom, pan_x, pan_y)
+        local ok, err = render_image_unicode_block(
+            img_entry, current_idx, total_count, term_w, term_h, true, cur_e,
+            total_e, zoom, pan_x, pan_y
+        )
         if ok then return true end
     elseif protocol == "timg-half" then
         -- timg -p h  (half-block, linear-space area-average)
-        local ok, err = render_image_unicode_block(img_entry, current_idx, total_count, term_w, term_h, false, cur_e, total_e, zoom, pan_x, pan_y)
+        local ok, err = render_image_unicode_block(
+            img_entry, current_idx, total_count, term_w, term_h, false, cur_e,
+            total_e, zoom, pan_x, pan_y
+        )
         if ok then return true end
     elseif protocol == "sixel" then
-        local ok = render_image_sixel(img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e)
+        local ok = render_image_sixel(
+            img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e
+        )
         if ok then return true end
     end
 
     -- Default: Original ANSI 24-bit Truecolor Half-Block (▄) renderer
-    return render_image_halfblock(img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e, zoom, pan_x, pan_y)
+    return render_image_halfblock(
+        img_entry, current_idx, total_count, term_w, term_h, cur_e, total_e,
+        zoom, pan_x, pan_y
+    )
 end
 
 -- =============================================================================
@@ -4569,7 +5364,9 @@ end
 -- =============================================================================
 local function render_video_progress_bar(cur_sec, total_sec, bar_w)
     bar_w = math.max(10, bar_w or 30)
-    local frac = (total_sec > 0) and math.min(1.0, math.max(0.0, cur_sec / total_sec)) or 0
+    local frac = (total_sec > 0)
+        and math.min(1.0, math.max(0.0, cur_sec / total_sec))
+        or 0
     local pos = math.floor(frac * (bar_w - 1)) + 1
     local bar = {}
     for i = 1, bar_w do
@@ -4595,7 +5392,9 @@ local function render_video_viewport_background(term_h)
     return table.concat(out)
 end
 
-local function render_video_frame_halfblock(raw_bytes, frame_w, frame_h, pad, row_start)
+local function render_video_frame_halfblock(
+    raw_bytes, frame_w, frame_h, pad, row_start
+)
     local fit_rows = math.floor(frame_h / 2)
     local out = {}
     table.insert(out, string.format("\27[%d;1H", row_start))
@@ -4619,11 +5418,15 @@ local function render_video_frame_halfblock(raw_bytes, frame_w, frame_h, pad, ro
             local bg_c = (tr * 65536) + (tg * 256) + tb
 
             if bg_c ~= last_bg then
-                table.insert(out, string.format("\27[48;2;%d;%d;%dm", tr, tg, tb))
+                table.insert(
+                    out, string.format("\27[48;2;%d;%d;%dm", tr, tg, tb)
+                )
                 last_bg = bg_c
             end
             if fg ~= last_fg then
-                table.insert(out, string.format("\27[38;2;%d;%d;%dm", br, bg, bb))
+                table.insert(
+                    out, string.format("\27[38;2;%d;%d;%dm", br, bg, bb)
+                )
                 last_fg = fg
             end
             table.insert(out, "▄")
@@ -4641,14 +5444,27 @@ local function render_video_frame_halfblock(raw_bytes, frame_w, frame_h, pad, ro
     io.flush()
 end
 
--- Video play engines, in cycle order. [m] in the video player walks the detected ones.
+-- Video play engines, in cycle order. [m] in the video player walks the
+-- detected ones.
 --   ffi    : in-process LuaJIT FFI decode (libavformat / libavcodec / libswscale)
 --   ffmpeg : external ffmpeg CLI raw-frame (rgb24) pipeline
 --   mpv    : hand-off to mpv's own terminal player (separate process, real audio)
 local VIDEO_PLAY_ENGINES = {
-    { id = "ffi",    name = "LuaJIT FFI (libavcodec)",         is_available = function() return has_ffi_video() end },
-    { id = "ffmpeg", name = "FFmpeg CLI (rgb24 pipe)",         is_available = function() return get_has_ffmpeg() end },
-    { id = "mpv",    name = "mpv --vo=tct (hand-off, audio)",  is_available = function() return get_has_mpv() end },
+    {
+        id = "ffi",
+        name = "LuaJIT FFI (libavcodec)",
+        is_available = function() return has_ffi_video() end
+    },
+    {
+        id = "ffmpeg",
+        name = "FFmpeg CLI (rgb24 pipe)",
+        is_available = function() return get_has_ffmpeg() end
+    },
+    {
+        id = "mpv",
+        name = "mpv --vo=tct (hand-off, audio)",
+        is_available = function() return get_has_mpv() end
+    },
 }
 
 local function get_available_play_engines()
@@ -4665,7 +5481,8 @@ local use_mpv_window = false
 
 local function get_play_engine_name(engine_id)
     if engine_id == "mpv" then
-        return use_mpv_window and "mpv (external GUI window, audio)" or "mpv --vo=tct (hand-off, audio)"
+        return use_mpv_window and "mpv (external GUI window, audio)"
+            or "mpv --vo=tct (hand-off, audio)"
     end
     for _, eng in ipairs(VIDEO_PLAY_ENGINES) do
         if eng.id == engine_id then return eng.name end
@@ -4694,35 +5511,43 @@ local function cycle_play_engine(engine_id)
     return available[1].id
 end
 
--- In-TUI engines: prefer native FFI decode, then the ffmpeg CLI pipe. nil when neither exists.
+-- In-TUI engines: prefer native FFI decode, then the ffmpeg CLI pipe. nil when
+-- neither exists.
 local function resolve_inline_play_engine()
     if has_ffi_video() then return "ffi" end
     if get_has_ffmpeg() then return "ffmpeg" end
     return nil
 end
 
--- Default: first inline engine so [m] cycling is usable right away; mpv only when it is all we have.
+-- Default: first inline engine so [m] cycling is usable right away; mpv only
+-- when it is all we have.
 local function default_play_engine()
     return resolve_inline_play_engine() or "mpv"
 end
 
 local video_play_engine = default_play_engine()
 
--- mpv's own log is muted with --msg-level=all=no, but library dependencies (libvdpau, VA-API,
--- mesa, fontconfig) write raw diagnostics straight to stderr, e.g.
+-- mpv's own log is muted with --msg-level=all=no, but library dependencies
+-- (libvdpau, VA-API, mesa, fontconfig) write raw diagnostics straight to
+-- stderr, e.g.
 --   Failed to open VDPAU backend libvdpau_nvidia.so: cannot open shared object file
--- Those cannot be suppressed by mpv options, and they land on the main screen because the
--- alternate buffer is released while mpv owns the terminal. Capture them to a log instead and
--- surface the tail only when mpv actually fails; tct frames are drawn on stdout, so playback
--- is unaffected by the redirect.
+-- Those cannot be suppressed by mpv options, and they land on the main screen
+-- because the alternate buffer is released while mpv owns the terminal. Capture
+-- them to a log instead and surface the tail only when mpv actually fails; tct
+-- frames are drawn on stdout, so playback is unaffected by the redirect.
 local function get_mpv_stderr_log_path()
-    local tmpdir = is_windows and (os.getenv("TEMP") or ".") or (os.getenv("TMPDIR") or "/tmp")
+    local tmpdir = is_windows and (os.getenv("TEMP") or ".")
+        or (os.getenv("TMPDIR") or "/tmp")
     return tmpdir .. (is_windows and "\\" or "/") .. "pix_mpv_stderr.log"
 end
 
 local function show_mpv_failure(log_path, status)
     io.write("\27[H\27[J")
-    io.write(string.format("\27[1;31m  ⚠ mpv exited with status %s\27[0m\n\n", tostring(status)))
+    io.write(
+        string.format(
+            "\27[1;31m  ⚠ mpv exited with status %s\27[0m\n\n", tostring(status)
+        )
+    )
 
     local tail = {}
     local f = io.open(log_path, "r")
@@ -4754,22 +5579,33 @@ local function launch_mpv(filepath, seek_sec, use_window)
     io.write("\27[?25h\27[0m") -- show cursor, reset attrs
     io.flush()
     local term_w, term_h = get_terminal_size()
-    local seek_part = (seek_sec and seek_sec > 0) and string.format(" --start=%.2f", seek_sec) or ""
+    local seek_part = (seek_sec and seek_sec > 0)
+        and string.format(" --start=%.2f", seek_sec)
+        or ""
     local mpv_log = get_mpv_stderr_log_path()
-    local stderr_part = is_windows and " 2>nul" or (" 2>" .. string.format("%q", mpv_log))
+    local stderr_part = is_windows and " 2>nul"
+        or (" 2>" .. string.format("%q", mpv_log))
     local ext = (filepath:match("%.([^.]+)$") or ""):lower()
     local is_rm = (ext == "rmvb" or ext == "rm")
-    local rm_opts = is_rm and " --video-sync=audio --autosync=30 --framedrop=vo --hr-seek=no --msg-level=ffmpeg=error" or ""
+    local rm_opts = is_rm
+        and " --video-sync=audio --autosync=30 --framedrop=vo --hr-seek=no --msg-level=ffmpeg=error"
+        or ""
     local mpv_cmd
     if use_window then
         io.write("\27[H\27[J")
-        io.write("\27[1;36m> Launching MPV window: \27[1;33m" .. filepath .. "\27[0m\n")
+        io.write(
+            "\27[1;36m> Launching MPV window: \27[1;33m" .. filepath
+                .. "\27[0m\n"
+        )
         if is_rm then
             io.write("  \27[90m(RealMedia A/V sync recovery active: --video-sync=audio --autosync=30 --framedrop=vo --hr-seek=no)\27[0m\n")
         end
         io.write("  \27[90m(Playing in external window; control playback in MPV, close window or press 'q' to return)\27[0m\n\n")
         io.flush()
-        mpv_cmd = string.format('mpv --hwdec=auto%s%s %q%s', rm_opts, seek_part, filepath, stderr_part)
+        mpv_cmd = string.format(
+            'mpv --hwdec=auto%s%s %q%s',
+            rm_opts, seek_part, filepath, stderr_part
+        )
     else
         mpv_cmd = string.format(
             'mpv --vo=tct --vo-tct-width=%d --vo-tct-height=%d'
@@ -4794,7 +5630,8 @@ local function launch_mpv(filepath, seek_sec, use_window)
 
     if not is_windows then
         if not (ret == 0 or ret == true) then
-            local status = (type(ret) == "number") and math.floor(ret / 256) or ret
+            local status = (type(ret) == "number") and math.floor(ret / 256)
+                or ret
             show_mpv_failure(mpv_log, status)
         end
         os.remove(mpv_log)
@@ -4805,7 +5642,8 @@ local launch_mpv_tct = launch_mpv
 local function play_video_screen(img_entry, current_idx, total_count, protocol)
     local inline_engine = resolve_inline_play_engine()
 
-    -- mpv is a hand-off engine: it owns the terminal while running, then we return to the list.
+    -- mpv is a hand-off engine: it owns the terminal while running, then we
+    -- return to the list.
     if video_play_engine == "mpv" and get_has_mpv() then
         launch_mpv(img_entry.filepath, 0, use_mpv_window)
         if not use_mpv_window then
@@ -4832,9 +5670,10 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
     local target_dt = 1.0 / fps
 
     local term_w, term_h = get_terminal_size()
-    -- Half-block rendering uses two decoded pixel rows per terminal row. Keep the
-    -- conventional 2:1 character-cell ratio because terminal pixel dimensions can
-    -- be stale or refer to the outer display rather than the current terminal pane.
+    -- Half-block rendering uses two decoded pixel rows per terminal row. Keep
+    -- the conventional 2:1 character-cell ratio because terminal pixel
+    -- dimensions can be stale or refer to the outer display rather than the
+    -- current terminal pane.
     local cell_height_width_ratio = 2.0
     local reserved_header_rows = 5
     local max_char_h = math.max(4, term_h - reserved_header_rows)
@@ -4842,7 +5681,9 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
 
     local fit_cols, fit_rows
     if v_info.width > 0 and v_info.height > 0 then
-        local optical_aspect = (v_info.width / v_info.height) * cell_height_width_ratio
+        local optical_aspect = (
+            v_info.width / v_info.height
+        ) * cell_height_width_ratio
         fit_rows = max_char_h
         fit_cols = math.max(2, math.floor(fit_rows * optical_aspect))
         if fit_cols > max_char_w then
@@ -4867,7 +5708,9 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
     local is_eof = false
     local is_anim = is_animated_media(img_entry.filepath)
     local is_loop = is_anim
-    local audio_enabled = (v_info.has_audio == true) and (get_has_ffplay() == true) and not is_anim
+    local audio_enabled = (v_info.has_audio == true)
+        and (get_has_ffplay() == true)
+        and not is_anim
     local show_osd = true
     local playback_speed = 1.0
     local stream_reader = nil
@@ -4905,15 +5748,21 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
         is_eof = false
 
         if use_ffi then
-            stream_reader = create_video_reader(img_entry.filepath, frame_w, frame_h)
+            stream_reader = create_video_reader(
+                img_entry.filepath, frame_w, frame_h
+            )
             if stream_reader and seek_sec > 0 then
                 stream_reader:seek(seek_sec)
             end
         else
-            local ss_part = (seek_sec > 0) and string.format("-ss %.2f", seek_sec) or ""
+            local ss_part = (seek_sec > 0)
+                and string.format("-ss %.2f", seek_sec)
+                or ""
             local devnull = is_windows and "nul" or "/dev/null"
-            -- stderr to devnull so decode/hwaccel warnings cannot scribble across the TUI
-            local cmd = string.format('ffmpeg -nostdin -loglevel quiet %s -i %q -vf "scale=%d:%d:flags=fast_bilinear" -f rawvideo -pix_fmt rgb24 - 2>%s',
+            -- stderr to devnull so decode/hwaccel warnings cannot scribble
+            -- across the TUI
+            local cmd = string.format(
+                'ffmpeg -nostdin -loglevel quiet %s -i %q -vf "scale=%d:%d:flags=fast_bilinear" -f rawvideo -pix_fmt rgb24 - 2>%s',
                 ss_part, img_entry.filepath, frame_w, frame_h, devnull)
             stream_proc = io.popen(cmd, POPEN_READ_BIN)
         end
@@ -4928,7 +5777,11 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
             if not stream_reader then return nil end
             local raw, pts = stream_reader:read_frame()
             if raw then
-                if pts and pts >= 0 and (v_info.duration <= 0 or pts <= v_info.duration + 5) then
+                if pts
+                    and pts >= 0
+                    and (
+                        v_info.duration <= 0 or pts <= v_info.duration + 5
+                    ) then
                     cur_time = pts
                 else
                     cur_time = cur_time + target_dt
@@ -4953,17 +5806,39 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
         io.write("\27[H")
         local out = {}
         table.insert(out, "\27[1;34m" .. string.rep("═", bar_len) .. "\27[0m\n")
-        local dim_str = (v_info.width > 0) and string.format("%dx%d, %.1ffps", v_info.width, v_info.height, fps) or string.format("%.1ffps", fps)
+        local dim_str = (v_info.width > 0)
+            and string.format(
+                "%dx%d, %.1ffps", v_info.width, v_info.height, fps
+            )
+            or string.format("%.1ffps", fps)
         local pe_idx, pe_total = get_play_engine_position(video_play_engine)
         local player_type = is_anim and "ANIMATION PLAYER" or "VIDEO PLAYER"
-        table.insert(out, string.format("  \27[1;37m%s\27[0m \27[1;36m[%d/%d]\27[0m: \27[1;93m%s\27[0m \27[90m(%s, %s)\27[0m  \27[90m│\27[0m \27[1;96mEngine: %s\27[0m \27[90m[%d/%d] [m] cycle\27[0m\27[K\n",
-            player_type, current_idx, total_count, to_display_text(img_entry.filename), dim_str, img_entry.size_str,
+        table.insert(
+            out,
+            string.format(
+                "  \27[1;37m%s\27[0m \27[1;36m[%d/%d]\27[0m: \27[1;93m%s\27[0m \27[90m(%s, %s)\27[0m  \27[90m│\27[0m \27[1;96mEngine: %s\27[0m \27[90m[%d/%d] [m] cycle\27[0m\27[K\n",
+            player_type, current_idx, total_count,
+            to_display_text(img_entry.filename), dim_str, img_entry.size_str,
             get_play_engine_name(video_play_engine), pe_idx, pe_total))
         table.insert(out, "\n")
-        local play_engine_hint = string.format("  \27[1;96m[m]\27[0m Engine (%d)", #get_available_play_engines())
-        local audio_hint = (v_info.has_audio and not is_anim and get_has_ffplay()) and "  \27[93m[a]\27[0m Audio" or ""
-        table.insert(out, string.format("  \27[93m[Space/p]\27[0m Pause  \27[93m[←/→]\27[0m ±5s  \27[93m[↑/↓]\27[0m ±60s  \27[93m[0-9]\27[0m %%  \27[93m[[/]]\27[0m Spd%s  \27[93m[l]\27[0m Loop%s  \27[91m[d]\27[0m Del  \27[91m[q]\27[0m Back\27[K\n", audio_hint, play_engine_hint))
-        table.insert(out, "\27[90m" .. string.rep("─", bar_len) .. "\27[0m\27[K\n")
+        local play_engine_hint = string.format(
+            "  \27[1;96m[m]\27[0m Engine (%d)", #get_available_play_engines()
+        )
+        local audio_hint = (
+            v_info.has_audio and not is_anim and get_has_ffplay()
+        )
+            and "  \27[93m[a]\27[0m Audio"
+            or ""
+        table.insert(
+            out,
+            string.format(
+                "  \27[93m[Space/p]\27[0m Pause  \27[93m[←/→]\27[0m ±5s  \27[93m[↑/↓]\27[0m ±60s  \27[93m[0-9]\27[0m %%  \27[93m[[/]]\27[0m Spd%s  \27[93m[l]\27[0m Loop%s  \27[91m[d]\27[0m Del  \27[91m[q]\27[0m Back\27[K\n",
+                audio_hint, play_engine_hint
+            )
+        )
+        table.insert(
+            out, "\27[90m" .. string.rep("─", bar_len) .. "\27[0m\27[K\n"
+        )
         io.write(table.concat(out))
         io.flush()
     end
@@ -4971,7 +5846,9 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
     local function update_dynamic_header(measured_fps)
         if not show_osd then return end
         local status_tag
-        local speed_tag = (playback_speed ~= 1.0) and string.format(" %.1fx", playback_speed) or ""
+        local speed_tag = (playback_speed ~= 1.0)
+            and string.format(" %.1fx", playback_speed)
+            or ""
         local loop_tag = is_loop and " 🔁" or ""
         local audio_tag = ""
         if v_info.has_audio and not is_anim and get_has_ffplay() then
@@ -4980,19 +5857,37 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
         if is_eof then
             status_tag = "\27[1;91m[⏹ ENDED]\27[0m"
         elseif is_paused then
-            status_tag = string.format("\27[1;93m[⏸ PAUSED%s%s%s]\27[0m", speed_tag, loop_tag, audio_tag)
+            status_tag = string.format(
+                "\27[1;93m[⏸ PAUSED%s%s%s]\27[0m",
+                speed_tag, loop_tag, audio_tag
+            )
         else
-            status_tag = string.format("\27[1;92m[▶ PLAY%s%s%s]\27[0m", speed_tag, loop_tag, audio_tag)
+            status_tag = string.format(
+                "\27[1;92m[▶ PLAY%s%s%s]\27[0m", speed_tag, loop_tag, audio_tag
+            )
         end
 
         local pbar_w = math.min(32, math.max(10, term_w - 48))
-        local pbar = render_video_progress_bar(cur_time, v_info.duration, pbar_w)
-        local time_str = string.format("%s / %s", format_video_time(cur_time), format_video_time(v_info.duration))
-        local fps_str = measured_fps and string.format(" \27[90m(%.1f fps)\27[0m", measured_fps) or ""
+        local pbar = render_video_progress_bar(
+            cur_time, v_info.duration, pbar_w
+        )
+        local time_str = string.format(
+            "%s / %s",
+            format_video_time(cur_time),
+            format_video_time(v_info.duration)
+        )
+        local fps_str = measured_fps
+            and string.format(" \27[90m(%.1f fps)\27[0m", measured_fps)
+            or ""
         local eng_name = use_ffi and "LuaJIT FFI (libavcodec)" or "FFmpeg CLI"
-        local eng_str = string.format(" \27[90m| [%d/%d] %s (%s)\27[0m", cur_e or 1, total_e or 1, protocol, eng_name)
+        local eng_str = string.format(
+            " \27[90m| [%d/%d] %s (%s)\27[0m",
+            cur_e or 1, total_e or 1, protocol, eng_name
+        )
 
-        io.write(string.format("\27[3;1H  %s \27[1;37m%s\27[0m \27[90m[\27[1;36m%s\27[90m]\27[0m%s%s\27[K",
+        io.write(
+            string.format(
+                "\27[3;1H  %s \27[1;37m%s\27[0m \27[90m[\27[1;36m%s\27[90m]\27[0m%s%s\27[K",
             status_tag, time_str, pbar, fps_str, eng_str))
         io.flush()
     end
@@ -5015,7 +5910,8 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
                 close_stream()
                 return "quit", protocol
             elseif k == "q" or k == "ESC" or k == "b" then
-                -- q backs out to the file list (like b/Esc); Q / Ctrl+C quit pix
+                -- q backs out to the file list (like b/Esc); Q / Ctrl+C quit
+                -- pix
                 close_stream()
                 return "back", protocol
             elseif k == ">" or k == "ENTER" or k == "PAGE_DOWN" or k == "n" then
@@ -5043,12 +5939,16 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
                 update_dynamic_header(current_fps)
             elseif k and #k == 1 and k >= "0" and k <= "9" then
                 local pct = tonumber(k) * 0.10
-                cur_time = (v_info.duration > 0) and (v_info.duration * pct) or 0
+                cur_time = (v_info.duration > 0) and (v_info.duration * pct)
+                    or 0
                 open_stream(cur_time)
                 is_eof = false
                 update_dynamic_header(current_fps)
             elseif k == "RIGHT" then
-                cur_time = math.min(v_info.duration > 0 and v_info.duration or (cur_time + 5), cur_time + 5)
+                cur_time = math.min(
+                    v_info.duration > 0 and v_info.duration or (cur_time + 5),
+                    cur_time + 5
+                )
                 open_stream(cur_time)
                 is_eof = false
                 update_dynamic_header(current_fps)
@@ -5058,7 +5958,10 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
                 is_eof = false
                 update_dynamic_header(current_fps)
             elseif k == "UP" or k == "k" then
-                cur_time = math.min(v_info.duration > 0 and v_info.duration or (cur_time + 60), cur_time + 60)
+                cur_time = math.min(
+                    v_info.duration > 0 and v_info.duration or (cur_time + 60),
+                    cur_time + 60
+                )
                 open_stream(cur_time)
                 is_eof = false
                 update_dynamic_header(current_fps)
@@ -5068,7 +5971,10 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
                 is_eof = false
                 update_dynamic_header(current_fps)
             elseif k == "SHIFT_RIGHT" then
-                cur_time = math.min(v_info.duration > 0 and v_info.duration or (cur_time + 1), cur_time + 1)
+                cur_time = math.min(
+                    v_info.duration > 0 and v_info.duration or (cur_time + 1),
+                    cur_time + 1
+                )
                 open_stream(cur_time)
                 is_eof = false
                 update_dynamic_header(current_fps)
@@ -5078,7 +5984,10 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
                 is_eof = false
                 update_dynamic_header(current_fps)
             elseif k == "CTRL_RIGHT" then
-                cur_time = math.min(v_info.duration > 0 and v_info.duration or (cur_time + 10), cur_time + 10)
+                cur_time = math.min(
+                    v_info.duration > 0 and v_info.duration or (cur_time + 10),
+                    cur_time + 10
+                )
                 open_stream(cur_time)
                 is_eof = false
                 update_dynamic_header(current_fps)
@@ -5088,28 +5997,36 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
                 is_eof = false
                 update_dynamic_header(current_fps)
             elseif k == "[" then
-                playback_speed = math.max(0.1, math.floor((playback_speed - 0.1) * 10 + 0.5) / 10)
+                playback_speed = math.max(
+                    0.1, math.floor((playback_speed - 0.1) * 10 + 0.5) / 10
+                )
                 if not is_paused and not is_eof and audio_enabled then
                     stop_audio()
                     start_audio(cur_time)
                 end
                 update_dynamic_header(current_fps)
             elseif k == "]" then
-                playback_speed = math.min(4.0, math.floor((playback_speed + 0.1) * 10 + 0.5) / 10)
+                playback_speed = math.min(
+                    4.0, math.floor((playback_speed + 0.1) * 10 + 0.5) / 10
+                )
                 if not is_paused and not is_eof and audio_enabled then
                     stop_audio()
                     start_audio(cur_time)
                 end
                 update_dynamic_header(current_fps)
             elseif k == "{" then
-                playback_speed = math.max(0.1, math.floor((playback_speed * 0.5) * 10 + 0.5) / 10)
+                playback_speed = math.max(
+                    0.1, math.floor((playback_speed * 0.5) * 10 + 0.5) / 10
+                )
                 if not is_paused and not is_eof and audio_enabled then
                     stop_audio()
                     start_audio(cur_time)
                 end
                 update_dynamic_header(current_fps)
             elseif k == "}" then
-                playback_speed = math.min(4.0, math.floor((playback_speed * 2.0) * 10 + 0.5) / 10)
+                playback_speed = math.min(
+                    4.0, math.floor((playback_speed * 2.0) * 10 + 0.5) / 10
+                )
                 if not is_paused and not is_eof and audio_enabled then
                     stop_audio()
                     start_audio(cur_time)
@@ -5129,7 +6046,9 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
                 end
                 local raw_frame = read_next_frame()
                 if raw_frame and #raw_frame >= frame_bytes then
-                    render_video_frame_halfblock(raw_frame, frame_w, frame_h, pad, 6)
+                    render_video_frame_halfblock(
+                        raw_frame, frame_w, frame_h, pad, 6
+                    )
                     update_dynamic_header(current_fps)
                 else
                     stop_audio()
@@ -5145,7 +6064,9 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
                 open_stream(cur_time)
                 local raw_frame = read_next_frame()
                 if raw_frame and #raw_frame >= frame_bytes then
-                    render_video_frame_halfblock(raw_frame, frame_w, frame_h, pad, 6)
+                    render_video_frame_halfblock(
+                        raw_frame, frame_w, frame_h, pad, 6
+                    )
                 end
                 update_dynamic_header(current_fps)
             elseif k == "a" or k == "A" then
@@ -5211,13 +6132,15 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
                 local next_engine = cycle_play_engine(video_play_engine)
                 if next_engine ~= video_play_engine then
                     if next_engine == "mpv" then
-                        -- Hand-off engine: mpv drives the terminal, then we resume in the ring.
+                        -- Hand-off engine: mpv drives the terminal, then we
+                        -- resume in the ring.
                         close_stream()
                         video_play_engine = "mpv"
                         draw_static_header()
                         launch_mpv(img_entry.filepath, cur_time, use_mpv_window)
                         local resume_engine = cycle_play_engine("mpv")
-                        video_play_engine = (resume_engine == "mpv") and "mpv" or resume_engine
+                        video_play_engine = (resume_engine == "mpv") and "mpv"
+                            or resume_engine
                     else
                         close_stream()
                         video_play_engine = next_engine
@@ -5232,8 +6155,15 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
                 local was_paused = is_paused
                 is_paused = true
                 local tw, _ = get_terminal_size()
-                local nm = utf8_truncate(to_display_text(img_entry.filename), math.max(12, tw - 58))
-                io.write(string.format("\27[4;1H\27[2K  \27[1;41;97m DELETE \27[0m \27[1;91mRemove '%s' permanently?  \27[1;92m[y]\27[1;91m Yes   \27[1;93m[n/Esc]\27[0m\27[1;91m Cancel\27[0m", nm))
+                local nm = utf8_truncate(
+                    to_display_text(img_entry.filename), math.max(12, tw - 58)
+                )
+                io.write(
+                    string.format(
+                        "\27[4;1H\27[2K  \27[1;41;97m DELETE \27[0m \27[1;91mRemove '%s' permanently?  \27[1;92m[y]\27[1;91m Yes   \27[1;93m[n/Esc]\27[0m\27[1;91m Cancel\27[0m",
+                        nm
+                    )
+                )
                 io.flush()
                 local ck = read_key()
                 if ck == "y" or ck == "Y" then
@@ -5280,7 +6210,9 @@ local function play_video_screen(img_entry, current_idx, total_count, protocol)
                     update_dynamic_header(current_fps)
                 end
             else
-                render_video_frame_halfblock(raw_frame, frame_w, frame_h, pad, 6)
+                render_video_frame_halfblock(
+                    raw_frame, frame_w, frame_h, pad, 6
+                )
                 frames_rendered = frames_rendered + 1
 
                 local now = get_now_sec()
@@ -5334,7 +6266,9 @@ local function play_music_screen(audio_entry, current_idx, total_count)
     end
 
     local function format_position()
-        return string.format("%s / %s", format_video_time(cur_time), format_video_time(duration))
+        return string.format(
+            "%s / %s", format_video_time(cur_time), format_video_time(duration)
+        )
     end
 
     local function draw_screen()
@@ -5343,17 +6277,40 @@ local function play_music_screen(audio_entry, current_idx, total_count)
         local progress = duration > 0 and math.min(1, cur_time / duration) or 0
         local progress_w = math.max(10, math.min(48, bar_len - 8))
         local filled = math.floor(progress_w * progress)
-        local bar = string.rep("█", filled) .. string.rep("░", progress_w - filled)
-        local status = is_eof and "ENDED" or (is_paused and "PAUSED" or "PLAYING")
-        local speed = playback_speed ~= 1.0 and string.format("  %.1fx", playback_speed) or ""
+        local bar = string.rep("█", filled)
+            .. string.rep("░", progress_w - filled)
+        local status = is_eof and "ENDED"
+            or (is_paused and "PAUSED" or "PLAYING")
+        local speed = playback_speed ~= 1.0
+            and string.format("  %.1fx", playback_speed)
+            or ""
 
         local out = { "\27[H" }
         table.insert(out, "\27[1;34m" .. string.rep("═", bar_len) .. "\27[0m\n")
-        table.insert(out, string.format("  \27[1;37mMUSIC PLAYER\27[0m \27[1;36m[%d/%d]\27[0m: \27[1;93m%s\27[0m  \27[1;92m[%s]\27[0m%s\n",
-            current_idx, total_count, to_display_text(audio_entry.filename), status, speed))
-        table.insert(out, string.format("  \27[90mFormat: %s  Size: %s\27[0m\n\n", audio_entry.extension, audio_entry.size_str))
-        table.insert(out, string.format("  \27[1;37m%s\27[0m  \27[1;36m%s\27[0m\n", format_position(), bar))
-        table.insert(out, "\n  \27[93m[Space/p]\27[0m Pause  \27[93m[←/→]\27[0m ±5s  \27[93m[↑/↓]\27[0m ±60s  \27[93m[[/]]\27[0m Speed  \27[91m[d]\27[0m Del  \27[91m[q]\27[0m Back\n")
+        table.insert(
+            out,
+            string.format(
+                "  \27[1;37mMUSIC PLAYER\27[0m \27[1;36m[%d/%d]\27[0m: \27[1;93m%s\27[0m  \27[1;92m[%s]\27[0m%s\n",
+            current_idx, total_count, to_display_text(audio_entry.filename),
+            status, speed))
+        table.insert(
+            out,
+            string.format(
+                "  \27[90mFormat: %s  Size: %s\27[0m\n\n",
+                audio_entry.extension, audio_entry.size_str
+            )
+        )
+        table.insert(
+            out,
+            string.format(
+                "  \27[1;37m%s\27[0m  \27[1;36m%s\27[0m\n",
+                format_position(), bar
+            )
+        )
+        table.insert(
+            out,
+            "\n  \27[93m[Space/p]\27[0m Pause  \27[93m[←/→]\27[0m ±5s  \27[93m[↑/↓]\27[0m ±60s  \27[93m[[/]]\27[0m Speed  \27[91m[d]\27[0m Del  \27[91m[q]\27[0m Back\n"
+        )
         table.insert(out, "\27[90m" .. string.rep("─", bar_len) .. "\27[0m\n")
         local frame = table.concat(out):gsub("\n", "\27[K\n") .. "\27[J"
         io.write("\27[?2026h" .. frame .. "\27[?2026l")
@@ -5372,7 +6329,9 @@ local function play_music_screen(audio_entry, current_idx, total_count)
     while true do
         local k = read_key(100)
         if not is_paused and not is_eof then
-            cur_time = math.max(0, cur_time + (get_now_sec() - started_at) * playback_speed)
+            cur_time = math.max(
+                0, cur_time + (get_now_sec() - started_at) * playback_speed
+            )
             started_at = get_now_sec()
             if duration > 0 and cur_time >= duration then
                 cur_time = duration
@@ -5408,10 +6367,14 @@ local function play_music_screen(audio_entry, current_idx, total_count)
             elseif k == "DOWN" or k == "j" then
                 seek_to(cur_time - 60)
             elseif k == "[" then
-                playback_speed = math.max(0.5, math.floor((playback_speed - 0.1) * 10 + 0.5) / 10)
+                playback_speed = math.max(
+                    0.5, math.floor((playback_speed - 0.1) * 10 + 0.5) / 10
+                )
                 if not is_paused and not is_eof then start_audio(cur_time) end
             elseif k == "]" then
-                playback_speed = math.min(2.0, math.floor((playback_speed + 0.1) * 10 + 0.5) / 10)
+                playback_speed = math.min(
+                    2.0, math.floor((playback_speed + 0.1) * 10 + 0.5) / 10
+                )
                 if not is_paused and not is_eof then start_audio(cur_time) end
             elseif k == "n" or k == "PAGE_DOWN" then
                 stop_audio()
@@ -5424,8 +6387,15 @@ local function play_music_screen(audio_entry, current_idx, total_count)
                 local was_paused = is_paused
                 is_paused = true
                 local tw, _ = get_terminal_size()
-                local nm = utf8_truncate(to_display_text(audio_entry.filename), math.max(12, tw - 58))
-                io.write(string.format("\27[4;1H\27[2K  \27[1;41;97m DELETE \27[0m \27[1;91mRemove '%s' permanently?  \27[1;92m[y]\27[1;91m Yes   \27[1;93m[n/Esc]\27[0m\27[1;91m Cancel\27[0m", nm))
+                local nm = utf8_truncate(
+                    to_display_text(audio_entry.filename), math.max(12, tw - 58)
+                )
+                io.write(
+                    string.format(
+                        "\27[4;1H\27[2K  \27[1;41;97m DELETE \27[0m \27[1;91mRemove '%s' permanently?  \27[1;92m[y]\27[1;91m Yes   \27[1;93m[n/Esc]\27[0m\27[1;91m Cancel\27[0m",
+                        nm
+                    )
+                )
                 io.flush()
                 local ck = read_key()
                 if ck == "y" or ck == "Y" then
@@ -5474,13 +6444,24 @@ local function render_help_modal(term_w, term_h, active_protocol)
     local e8 = get_mark(RENDER_ENGINES[8]) .. RENDER_ENGINES[8].short_name
     local e9 = get_mark(RENDER_ENGINES[9]) .. RENDER_ENGINES[9].short_name
 
-    local eng_header = string.format("│  %-59s│", string.format("Detected Engines: [*] Active  [+] Ready  [-] N/A (%d Avail)", #avail))
-    local e10 = RENDER_ENGINES[10] and (get_mark(RENDER_ENGINES[10]) .. RENDER_ENGINES[10].short_name) or ""
+    local eng_header = string.format(
+        "│  %-59s│",
+        string.format(
+            "Detected Engines: [*] Active  [+] Ready  [-] N/A (%d Avail)",
+            #avail
+        )
+    )
+    local e10 = RENDER_ENGINES[10]
+        and (get_mark(RENDER_ENGINES[10]) .. RENDER_ENGINES[10].short_name)
+        or ""
     local eng_row1   = string.format("│    %-18s%-19s%-20s│", e1, e2, e3)
     local eng_row2   = string.format("│    %-18s%-19s%-20s│", e4, e5, e6)
     local eng_row3   = string.format("│    %-18s%-19s%-20s│", e7, e8, e9)
     local eng_row4   = string.format("│    %-18s%-39s│", e10, "")
-    local cycle_line = string.format("│    t                   Cycle render engine (%d available)     │", #avail)
+    local cycle_line = string.format(
+        "│    t                   Cycle render engine (%d available)     │",
+        #avail
+    )
 
     local lines = {
         "┌─────────────────────────────────────────────────────────────┐",
@@ -5592,7 +6573,8 @@ local function center_preview_text(raw_text, target_w, fg_color)
     end
     local pad_l = math.max(0, math.floor((target_w - disp_w) / 2))
     local pad_r = math.max(0, target_w - disp_w - pad_l)
-    return string.rep(" ", pad_l) .. fg_color .. raw_text .. "\27[0m" .. string.rep(" ", pad_r)
+    return string.rep(" ", pad_l) .. fg_color .. raw_text .. "\27[0m"
+        .. string.rep(" ", pad_r)
 end
 
 format_item_line = function(images, i, is_sel, col2_w, icon_mode)
@@ -5600,13 +6582,14 @@ format_item_line = function(images, i, is_sel, col2_w, icon_mode)
     if not img then return "" end
     local icon = get_file_icon(img.extension, icon_mode)
     local icon_prefix = (icon ~= "") and (icon .. " ") or ""
-    -- Measure the icon as well: emoji, nerd-font glyphs and the unicode set (where some
-    -- entries carry their own trailing space) are not all the same width, so a fixed
-    -- allowance left every PNG/DIR/GIF row one column out.
+    -- Measure the icon as well: emoji, nerd-font glyphs and the unicode set
+    -- (where some entries carry their own trailing space) are not all the same
+    -- width, so a fixed allowance left every PNG/DIR/GIF row one column out.
     local icon_cols = display_width(icon_prefix)
     local max_fn_w = col2_w - icon_cols
-    -- Names arrive from the OS in its own encoding (ANSI on Windows) and may be wide (CJK),
-    -- so transcode for the UTF-8 console and measure/cut by display columns, not bytes.
+    -- Names arrive from the OS in its own encoding (ANSI on Windows) and may be
+    -- wide (CJK), so transcode for the UTF-8 console and measure/cut by display
+    -- columns, not bytes.
     local fn = utf8_truncate(to_display_text(img.filename), max_fn_w)
 
     local display_fn = icon_prefix .. fn
@@ -5614,7 +6597,8 @@ format_item_line = function(images, i, is_sel, col2_w, icon_mode)
     local padded_col2 = display_fn .. string.rep(" ", pad_len)
 
     local date_disp, date_src = get_image_timestamp(img)
-    local list_date = (date_disp and date_disp ~= "-") and date_disp:sub(1, 10) or (img.date_str or "-")
+    local list_date = (date_disp and date_disp ~= "-") and date_disp:sub(1, 10)
+        or (img.date_str or "-")
     if (date_src == "EXIF" or date_src == "tIME") and list_date ~= "-" then
         list_date = list_date .. "*"
     end
@@ -5645,7 +6629,9 @@ format_split_item_line = function(images, i, is_sel, left_w, icon_mode)
     local col1_w = 5
     local col3_w = 6
     local col4_w = (inner_w >= 44) and 8 or 0
-    local col2_w = math.max(8, inner_w - col1_w - col3_w - (col4_w > 0 and (col4_w + 3) or 2))
+    local col2_w = math.max(
+        8, inner_w - col1_w - col3_w - (col4_w > 0 and (col4_w + 3) or 2)
+    )
     local max_fn_w = math.max(4, col2_w - icon_cols)
     local fn = utf8_truncate(to_display_text(img.filename), max_fn_w)
     local fn_display_w = display_width(fn) + icon_cols
@@ -5688,7 +6674,8 @@ render_preview_pane_lines = function(item, pane_w, pane_h)
         return empty
     end
 
-    local cache_key = tostring(item.filepath or item.filename) .. ":" .. pane_w .. ":" .. pane_h .. ":" .. tostring(item.size or 0)
+    local cache_key = tostring(item.filepath or item.filename) .. ":" .. pane_w
+        .. ":" .. pane_h .. ":" .. tostring(item.size or 0)
     if preview_pane_cache[cache_key] then
         return preview_pane_cache[cache_key]
     end
@@ -5698,13 +6685,31 @@ render_preview_pane_lines = function(item, pane_w, pane_h)
         local mid = math.max(2, math.floor(pane_h / 2))
         for r = 1, pane_h do
             if r == mid - 2 then
-                table.insert(lines, center_preview_text("📁 [Directory]", pane_w, "\27[1;36m"))
+                table.insert(
+                    lines,
+                    center_preview_text("📁 [Directory]", pane_w, "\27[1;36m")
+                )
             elseif r == mid - 1 then
-                table.insert(lines, center_preview_text(to_display_text(item.filename), pane_w, "\27[1;37m"))
+                table.insert(
+                    lines,
+                    center_preview_text(
+                        to_display_text(item.filename), pane_w, "\27[1;37m"
+                    )
+                )
             elseif r == mid + 1 then
-                table.insert(lines, center_preview_text("[Enter] Open Folder", pane_w, "\27[90m"))
+                table.insert(
+                    lines,
+                    center_preview_text(
+                        "[Enter] Open Folder", pane_w, "\27[90m"
+                    )
+                )
             elseif r == mid + 2 then
-                table.insert(lines, center_preview_text("[Backspace / h] Up Level", pane_w, "\27[90m"))
+                table.insert(
+                    lines,
+                    center_preview_text(
+                        "[Backspace / h] Up Level", pane_w, "\27[90m"
+                    )
+                )
             else
                 table.insert(lines, string.rep(" ", pane_w))
             end
@@ -5713,13 +6718,36 @@ render_preview_pane_lines = function(item, pane_w, pane_h)
         local mid = math.max(2, math.floor(pane_h / 2))
         for r = 1, pane_h do
             if r == mid - 2 then
-                table.insert(lines, center_preview_text("🎵 [Audio Track]", pane_w, "\27[1;35m"))
+                table.insert(
+                    lines,
+                    center_preview_text("🎵 [Audio Track]", pane_w, "\27[1;35m")
+                )
             elseif r == mid - 1 then
-                table.insert(lines, center_preview_text(to_display_text(item.filename), pane_w, "\27[1;37m"))
+                table.insert(
+                    lines,
+                    center_preview_text(
+                        to_display_text(item.filename), pane_w, "\27[1;37m"
+                    )
+                )
             elseif r == mid then
-                table.insert(lines, center_preview_text(string.format("Format: %s  •  Size: %s", (item.extension or ""):upper(), item.size_str or "-"), pane_w, "\27[90m"))
+                table.insert(
+                    lines,
+                    center_preview_text(
+                        string.format(
+                            "Format: %s  •  Size: %s",
+                            (item.extension or ""):upper(),
+                            item.size_str or "-"
+                        ),
+                        pane_w, "\27[90m"
+                    )
+                )
             elseif r == mid + 2 then
-                table.insert(lines, center_preview_text("[Enter] Play Audio in pix", pane_w, "\27[92m"))
+                table.insert(
+                    lines,
+                    center_preview_text(
+                        "[Enter] Play Audio in pix", pane_w, "\27[92m"
+                    )
+                )
             else
                 table.insert(lines, string.rep(" ", pane_w))
             end
@@ -5727,7 +6755,12 @@ render_preview_pane_lines = function(item, pane_w, pane_h)
     else
         local is_vid = is_video_file(item.filepath or item.extension)
         local img, err = load_image(item.filepath)
-        if img and img.width and img.height and img.pixels and img.width > 0 and img.height > 0 then
+        if img
+            and img.width
+            and img.height
+            and img.pixels
+            and img.width > 0
+            and img.height > 0 then
             local meta_rows = 2
             local avail_h = math.max(2, pane_h - meta_rows)
             local avail_w = math.max(4, pane_w)
@@ -5735,19 +6768,24 @@ render_preview_pane_lines = function(item, pane_w, pane_h)
             local target_h = avail_h * 2
             local target_w = avail_w
             local out_h, out_w
-            if img.height > target_h or math.floor((img.height / 2) * optical_aspect) > target_w then
+            if img.height > target_h
+                or math.floor((img.height / 2) * optical_aspect) > target_w then
                 out_h = target_h
                 out_w = math.max(2, math.floor((out_h / 2) * optical_aspect))
                 if out_w > target_w then
                     out_w = target_w
-                    out_h = math.max(2, math.floor((out_w / optical_aspect) * 2))
+                    out_h = math.max(
+                        2, math.floor((out_w / optical_aspect) * 2)
+                    )
                 end
             else
                 out_h = img.height
                 out_w = math.max(2, math.floor((out_h / 2) * optical_aspect))
                 if out_w > target_w then
                     out_w = target_w
-                    out_h = math.max(2, math.floor((out_w / optical_aspect) * 2))
+                    out_h = math.max(
+                        2, math.floor((out_w / optical_aspect) * 2)
+                    )
                 end
             end
             if out_h > target_h then out_h = target_h end
@@ -5772,21 +6810,35 @@ render_preview_pane_lines = function(item, pane_w, pane_h)
                 local last_top_r, last_top_g, last_top_b = -1, -1, -1
                 local last_bot_r, last_bot_g, last_bot_b = -1, -1, -1
                 for x = 0, out_w - 1 do
-                    local src_x = math.min(iw - 1, math.max(0, math.floor(x * (iw / out_w))))
-                    local src_y_top = math.min(ih - 1, math.max(0, math.floor(y * (ih / out_h))))
-                    local src_y_bot = math.min(ih - 1, math.max(0, math.floor((y + 1) * (ih / out_h))))
+                    local src_x = math.min(
+                        iw - 1, math.max(0, math.floor(x * (iw / out_w)))
+                    )
+                    local src_y_top = math.min(
+                        ih - 1, math.max(0, math.floor(y * (ih / out_h)))
+                    )
+                    local src_y_bot = math.min(
+                        ih - 1, math.max(0, math.floor((y + 1) * (ih / out_h)))
+                    )
 
                     local top = px[src_y_top * iw + src_x]
                     local bot = px[src_y_bot * iw + src_x]
                     local tr, tg, tb = top.r, top.g, top.b
                     local br, bg, bb = bot.r, bot.g, bot.b
 
-                    if tr ~= last_top_r or tg ~= last_top_g or tb ~= last_top_b then
-                        table.insert(seg, string.format("\27[48;2;%d;%d;%dm", tr, tg, tb))
+                    if tr ~= last_top_r
+                        or tg ~= last_top_g
+                        or tb ~= last_top_b then
+                        table.insert(
+                            seg, string.format("\27[48;2;%d;%d;%dm", tr, tg, tb)
+                        )
                         last_top_r, last_top_g, last_top_b = tr, tg, tb
                     end
-                    if br ~= last_bot_r or bg ~= last_bot_g or bb ~= last_bot_b then
-                        table.insert(seg, string.format("\27[38;2;%d;%d;%dm", br, bg, bb))
+                    if br ~= last_bot_r
+                        or bg ~= last_bot_g
+                        or bb ~= last_bot_b then
+                        table.insert(
+                            seg, string.format("\27[38;2;%d;%d;%dm", br, bg, bb)
+                        )
                         last_bot_r, last_bot_g, last_bot_b = br, bg, bb
                     end
                     table.insert(seg, "▄")
@@ -5801,15 +6853,45 @@ render_preview_pane_lines = function(item, pane_w, pane_h)
 
             if is_vid then
                 local v_info = get_video_info(item.filepath)
-                local dur = (v_info and v_info.duration_str and v_info.duration_str ~= "00:00") and (v_info.duration_str .. " • ") or ""
-                local fps_str = (v_info and v_info.fps and v_info.fps > 0) and string.format(" • %dfps", math.floor(v_info.fps + 0.5)) or ""
-                local meta1 = string.format("🎬 %s%dx%d%s • %s", dur, img.width, img.height, fps_str, item.size_str or "-")
-                table.insert(lines, center_preview_text(meta1, pane_w, "\27[1;37m"))
-                table.insert(lines, center_preview_text("[Enter / Space] Play Video  [w] Window", pane_w, "\27[1;92m"))
+                local dur = (
+                    v_info
+                        and v_info.duration_str
+                        and v_info.duration_str ~= "00:00"
+                )
+                    and (v_info.duration_str .. " • ")
+                    or ""
+                local fps_str = (v_info and v_info.fps and v_info.fps > 0)
+                    and string.format(" • %dfps", math.floor(v_info.fps + 0.5))
+                    or ""
+                local meta1 = string.format(
+                    "🎬 %s%dx%d%s • %s", dur, img.width, img.height, fps_str,
+                    item.size_str or "-"
+                )
+                table.insert(
+                    lines, center_preview_text(meta1, pane_w, "\27[1;37m")
+                )
+                table.insert(
+                    lines,
+                    center_preview_text(
+                        "[Enter / Space] Play Video  [w] Window",
+                        pane_w, "\27[1;92m"
+                    )
+                )
             else
-                local meta1 = string.format("%dx%d • %s • %s", img.width, img.height, (item.extension or ""):upper(), item.size_str or "-")
-                table.insert(lines, center_preview_text(meta1, pane_w, "\27[1;37m"))
-                table.insert(lines, center_preview_text("[Enter] Fullscreen View", pane_w, "\27[90m"))
+                local meta1 = string.format(
+                    "%dx%d • %s • %s", img.width, img.height,
+                    (item.extension or ""):upper(),
+                    item.size_str or "-"
+                )
+                table.insert(
+                    lines, center_preview_text(meta1, pane_w, "\27[1;37m")
+                )
+                table.insert(
+                    lines,
+                    center_preview_text(
+                        "[Enter] Fullscreen View", pane_w, "\27[90m"
+                    )
+                )
             end
         else
             if is_vid then
@@ -5817,14 +6899,45 @@ render_preview_pane_lines = function(item, pane_w, pane_h)
                 local mid = math.max(2, math.floor(pane_h / 2))
                 for r = 1, pane_h do
                     if r == mid - 2 then
-                        table.insert(lines, center_preview_text("🎬 [Video File]", pane_w, "\27[1;36m"))
+                        table.insert(
+                            lines,
+                            center_preview_text(
+                                "🎬 [Video File]", pane_w, "\27[1;36m"
+                            )
+                        )
                     elseif r == mid - 1 then
-                        table.insert(lines, center_preview_text(to_display_text(item.filename), pane_w, "\27[1;37m"))
+                        table.insert(
+                            lines,
+                            center_preview_text(
+                                to_display_text(item.filename),
+                                pane_w, "\27[1;37m"
+                            )
+                        )
                     elseif r == mid then
-                        local dur = (v_info and v_info.duration_str and v_info.duration_str ~= "00:00") and ("Duration: " .. v_info.duration_str .. "  •  ") or ""
-                        table.insert(lines, center_preview_text(string.format("%sSize: %s", dur, item.size_str or "-"), pane_w, "\27[90m"))
+                        local dur = (
+                            v_info
+                                and v_info.duration_str
+                                and v_info.duration_str ~= "00:00"
+                        )
+                            and ("Duration: " .. v_info.duration_str .. "  •  ")
+                            or ""
+                        table.insert(
+                            lines,
+                            center_preview_text(
+                                string.format(
+                                    "%sSize: %s", dur, item.size_str or "-"
+                                ),
+                                pane_w, "\27[90m"
+                            )
+                        )
                     elseif r == mid + 2 then
-                        table.insert(lines, center_preview_text("[Enter / Space] Play Video in pix", pane_w, "\27[1;92m"))
+                        table.insert(
+                            lines,
+                            center_preview_text(
+                                "[Enter / Space] Play Video in pix",
+                                pane_w, "\27[1;92m"
+                            )
+                        )
                     else
                         table.insert(lines, string.rep(" ", pane_w))
                     end
@@ -5833,9 +6946,21 @@ render_preview_pane_lines = function(item, pane_w, pane_h)
                 local mid = math.max(2, math.floor(pane_h / 2))
                 for r = 1, pane_h do
                     if r == mid - 1 then
-                        table.insert(lines, center_preview_text("⚠️ Preview Unavailable", pane_w, "\27[1;33m"))
+                        table.insert(
+                            lines,
+                            center_preview_text(
+                                "⚠️ Preview Unavailable", pane_w, "\27[1;33m"
+                            )
+                        )
                     elseif r == mid then
-                        table.insert(lines, center_preview_text(err and tostring(err):sub(1, pane_w - 4) or "Unsupported format", pane_w, "\27[90m"))
+                        table.insert(
+                            lines,
+                            center_preview_text(
+                                err and tostring(err):sub(1, pane_w - 4)
+                                    or "Unsupported format",
+                                pane_w, "\27[90m"
+                            )
+                        )
                     else
                         table.insert(lines, string.rep(" ", pane_w))
                     end
@@ -5847,7 +6972,9 @@ render_preview_pane_lines = function(item, pane_w, pane_h)
     if #lines > pane_h then
         while #lines > pane_h do table.remove(lines) end
     elseif #lines < pane_h then
-        while #lines < pane_h do table.insert(lines, string.rep(" ", pane_w)) end
+        while #lines < pane_h do
+            table.insert(lines, string.rep(" ", pane_w))
+        end
     end
 
     if #preview_pane_cache_order >= MAX_PREVIEW_PANE_CACHE then
@@ -5859,7 +6986,9 @@ render_preview_pane_lines = function(item, pane_w, pane_h)
     return lines
 end
 
-render_selection_differential = function(images, old_sel, new_sel, page_offset, icon_mode)
+render_selection_differential = function(
+    images, old_sel, new_sel, page_offset, icon_mode
+)
     if not images or #images == 0 then return end
     local term_w, term_h = get_terminal_size()
     local header_rows = 9
@@ -5871,7 +7000,9 @@ render_selection_differential = function(images, old_sel, new_sel, page_offset, 
     local col3_w = 8   -- Format
     local col4_w = 12  -- Size
     local col5_w = 12  -- Date
-    local col2_w = math.max(20, term_w - (col1_w + col3_w + col4_w + col5_w + 10))
+    local col2_w = math.max(
+        20, term_w - (col1_w + col3_w + col4_w + col5_w + 10)
+    )
 
     local out = { "\27[?2026h" }
 
@@ -5892,63 +7023,114 @@ render_selection_differential = function(images, old_sel, new_sel, page_offset, 
     io.flush()
 end
 
-render_file_list = function(dir_path, images, total_unfiltered, selected_idx, page_offset, msg, search_mode, search_query, sort_mode, sort_desc, recursive, icon_mode, show_hidden, confirm_item, preview_pane)
+render_file_list = function(
+    dir_path, images, total_unfiltered, selected_idx, page_offset, msg,
+    search_mode, search_query, sort_mode, sort_desc, recursive, icon_mode,
+    show_hidden, confirm_item, preview_pane
+)
     local term_w, term_h = get_terminal_size()
     local out = {}
     table.insert(out, "\27[H") -- Home cursor without blanking the frame
 
     local function write_frame()
-        -- Clear each line after repainting it, then remove stale rows below the frame.
+        -- Clear each line after repainting it, then remove stale rows below the
+        -- frame.
         local frame = table.concat(out):gsub("\n", "\27[K\n") .. "\27[J"
         io.write("\27[?2026h" .. frame .. "\27[?2026l")
         io.flush()
     end
 
-    local bar_len = (preview_pane and term_w >= 60) and math.max(20, term_w - 2) or math.min(term_w - 2, 90)
+    local bar_len = (preview_pane and term_w >= 60) and math.max(20, term_w - 2)
+        or math.min(term_w - 2, 90)
     table.insert(out, "\27[1;34m" .. string.rep("═", bar_len) .. "\27[0m\n")
     
-    local sort_label = sort_mode:upper() .. (sort_desc and " (Desc)" or " (Asc)")
+    local sort_label = sort_mode:upper()
+        .. (sort_desc and " (Desc)" or " (Asc)")
     local title_icon = ""
     if icon_mode == "unicode" then
         title_icon = "🖼 🎬 "
     elseif icon_mode == "nerd" then
         title_icon = "\238\176\169 \238\180\157 " -- 󰋩 󰕼
     end
-    local title_left = string.format("  %s\27[1;36mPIX\27[0m \27[1;37m— Terminal Media Viewer\27[0m \27[90m(LuaJIT FFI)\27[0m", title_icon)
-    local pane_tag = string.format("   \27[1;96m[p]\27[0m \27[90mPane: %s\27[0m", preview_pane and "\27[1;92mON\27[0m" or "\27[90mOFF\27[0m")
-    local title_right = string.format("\27[90mSort: \27[1;93m⇅ %s\27[90m [s/r]\27[0m%s", sort_label, pane_tag)
+    local title_left = string.format(
+        "  %s\27[1;36mPIX\27[0m \27[1;37m— Terminal Media Viewer\27[0m \27[90m(LuaJIT FFI)\27[0m",
+        title_icon
+    )
+    local pane_tag = string.format(
+        "   \27[1;96m[p]\27[0m \27[90mPane: %s\27[0m",
+        preview_pane and "\27[1;92mON\27[0m" or "\27[90mOFF\27[0m"
+    )
+    local title_right = string.format(
+        "\27[90mSort: \27[1;93m⇅ %s\27[90m [s/r]\27[0m%s", sort_label, pane_tag
+    )
     table.insert(out, string.format("%s   %s\n", title_left, title_right))
 
     local scan_type = recursive and "Recursive" or "Level 1"
     local hidden_tag = show_hidden
         and "   \27[1;96m[.]\27[0m \27[90mHidden: \27[1;92mON\27[0m"
         or "   \27[1;96m[.]\27[0m \27[90mHidden: \27[90mOFF\27[0m"
-    local max_dir_w = math.max(10, term_w - (35 + #tostring(total_unfiltered) + #scan_type))
+    local max_dir_w = math.max(
+        10, term_w - (35 + #tostring(total_unfiltered) + #scan_type)
+    )
     local dir_disp = utf8_truncate(to_display_text(dir_path), max_dir_w)
-    table.insert(out, string.format("  \27[90mDir:\27[0m \27[1;33m%s\27[0m \27[90m(%d total, %s)\27[0m%s\n", dir_disp, total_unfiltered, scan_type, hidden_tag))
+    table.insert(
+        out,
+        string.format(
+            "  \27[90mDir:\27[0m \27[1;33m%s\27[0m \27[90m(%d total, %s)\27[0m%s\n",
+            dir_disp, total_unfiltered, scan_type, hidden_tag
+        )
+    )
 
     if search_mode then
-        table.insert(out, string.format("  \27[1;97;44m SEARCH: \27[0m \27[1;93m%s_\27[0m \27[90m(Type to filter, Enter to select, Esc to cancel)\27[0m\n", to_display_text(search_query)))
+        table.insert(
+            out,
+            string.format(
+                "  \27[1;97;44m SEARCH: \27[0m \27[1;93m%s_\27[0m \27[90m(Type to filter, Enter to select, Esc to cancel)\27[0m\n",
+                to_display_text(search_query)
+            )
+        )
     elseif #search_query > 0 then
         local max_sq_w = math.max(6, term_w - 55)
         local sq_disp = utf8_truncate(to_display_text(search_query), max_sq_w)
-        table.insert(out, string.format("  \27[90mFilter: \27[1;93m'%s'\27[0m \27[90m(%d matches) [Esc/ / to clear]\27[0m   \27[93m[?]\27[0m Help   \27[91m[Q]\27[0m Quit\n", sq_disp, #images))
+        table.insert(
+            out,
+            string.format(
+                "  \27[90mFilter: \27[1;93m'%s'\27[0m \27[90m(%d matches) [Esc/ / to clear]\27[0m   \27[93m[?]\27[0m Help   \27[91m[Q]\27[0m Quit\n",
+                sq_disp, #images
+            )
+        )
     elseif term_w >= 115 then
-        table.insert(out, string.format("  \27[93m[↑/↓/k/j]\27[0m Move   \27[1;92m[Enter/l]\27[0m Open/View   \27[1;96m[p]\27[0m Preview   \27[93m[h/Backsp]\27[0m Up   \27[91m[d]\27[0m Delete   \27[93m[/]\27[0m Filter   \27[93m[i]\27[0m Icon   \27[93m[?]\27[0m Help   \27[91m[Q]\27[0m Quit\n"))
+        table.insert(
+            out,
+            string.format("  \27[93m[↑/↓/k/j]\27[0m Move   \27[1;92m[Enter/l]\27[0m Open/View   \27[1;96m[p]\27[0m Preview   \27[93m[h/Backsp]\27[0m Up   \27[91m[d]\27[0m Delete   \27[93m[/]\27[0m Filter   \27[93m[i]\27[0m Icon   \27[93m[?]\27[0m Help   \27[91m[Q]\27[0m Quit\n")
+        )
     elseif term_w >= 95 then
-        table.insert(out, string.format("  \27[93m[↑/↓/k/j]\27[0m Move  \27[1;92m[Enter/l]\27[0m View  \27[1;96m[p]\27[0m Prev  \27[93m[h]\27[0m Up  \27[91m[d]\27[0m Del  \27[93m[/]\27[0m Filter  \27[93m[i]\27[0m Icon  \27[93m[?]\27[0m Help  \27[91m[Q]\27[0m Quit\n"))
+        table.insert(
+            out,
+            string.format("  \27[93m[↑/↓/k/j]\27[0m Move  \27[1;92m[Enter/l]\27[0m View  \27[1;96m[p]\27[0m Prev  \27[93m[h]\27[0m Up  \27[91m[d]\27[0m Del  \27[93m[/]\27[0m Filter  \27[93m[i]\27[0m Icon  \27[93m[?]\27[0m Help  \27[91m[Q]\27[0m Quit\n")
+        )
     elseif term_w >= 80 then
-        table.insert(out, string.format("  \27[93m[↑/↓/k/j]\27[0m Move  \27[1;92m[Enter]\27[0m View  \27[1;96m[p]\27[0m Prev  \27[93m[h]\27[0m Up  \27[91m[d]\27[0m Del  \27[93m[/]\27[0m Find  \27[93m[?]\27[0m Help  \27[91m[Q]\27[0m Quit\n"))
+        table.insert(
+            out,
+            string.format("  \27[93m[↑/↓/k/j]\27[0m Move  \27[1;92m[Enter]\27[0m View  \27[1;96m[p]\27[0m Prev  \27[93m[h]\27[0m Up  \27[91m[d]\27[0m Del  \27[93m[/]\27[0m Find  \27[93m[?]\27[0m Help  \27[91m[Q]\27[0m Quit\n")
+        )
     else
-        table.insert(out, string.format("  \27[93m[↑/↓]\27[0m Move  \27[1;92m[Enter]\27[0m View  \27[1;96m[p]\27[0m Prev  \27[93m[h]\27[0m Up  \27[91m[d]\27[0m Del  \27[93m[?]\27[0m Help  \27[91m[Q]\27[0m Quit\n"))
+        table.insert(
+            out,
+            string.format("  \27[93m[↑/↓]\27[0m Move  \27[1;92m[Enter]\27[0m View  \27[1;96m[p]\27[0m Prev  \27[93m[h]\27[0m Up  \27[91m[d]\27[0m Del  \27[93m[?]\27[0m Help  \27[91m[Q]\27[0m Quit\n")
+        )
     end
     table.insert(out, "\27[90m" .. string.rep("─", bar_len) .. "\27[0m\n")
 
     if confirm_item then
-        -- Same two-row slot as the status message, so the layout stays put while confirming.
-        local nm = utf8_truncate(to_display_text(confirm_item.filename), math.max(12, term_w - 58))
+        -- Same two-row slot as the status message, so the layout stays put
+        -- while confirming.
+        local nm = utf8_truncate(
+            to_display_text(confirm_item.filename), math.max(12, term_w - 58)
+        )
         table.insert(out, string.format(
-            "  \27[1;41;97m DELETE \27[0m \27[1;91mRemove '%s' permanently?  \27[1;92m[y]\27[1;91m Yes   \27[1;93m[n/Esc]\27[0m\27[1;91m Cancel\27[0m\n\n", nm))
+            "  \27[1;41;97m DELETE \27[0m \27[1;91mRemove '%s' permanently?  \27[1;92m[y]\27[1;91m Yes   \27[1;93m[n/Esc]\27[0m\27[1;91m Cancel\27[0m\n\n",
+            nm))
     elseif msg and #msg > 0 then
         local msg_disp = utf8_truncate(msg, math.max(10, term_w - 6))
         table.insert(out, string.format("  \27[1;93mℹ %s\27[0m\n\n", msg_disp))
@@ -5958,11 +7140,26 @@ render_file_list = function(dir_path, images, total_unfiltered, selected_idx, pa
 
     if #images == 0 then
         if #search_query > 0 then
-            table.insert(out, string.format("  \27[1;33mNo media files match query '%s'\27[0m\n", to_display_text(search_query)))
+            table.insert(
+                out,
+                string.format(
+                    "  \27[1;33mNo media files match query '%s'\27[0m\n",
+                    to_display_text(search_query)
+                )
+            )
             table.insert(out, "  Press [Esc] to clear search filter.\n\n")
         else
-            table.insert(out, string.format("  \27[1;31mNo supported media found in %s\27[0m\n", to_display_text(dir_path)))
-            table.insert(out, "  Supported formats: images, videos, MP3, FLAC, WAV, OGG, M4A, AAC, OPUS, WMA\n\n")
+            table.insert(
+                out,
+                string.format(
+                    "  \27[1;31mNo supported media found in %s\27[0m\n",
+                    to_display_text(dir_path)
+                )
+            )
+            table.insert(
+                out,
+                "  Supported formats: images, videos, MP3, FLAC, WAV, OGG, M4A, AAC, OPUS, WMA\n\n"
+            )
         end
         write_frame()
         return
@@ -5981,11 +7178,14 @@ render_file_list = function(dir_path, images, total_unfiltered, selected_idx, pa
         local right_w = math.max(20, term_w - left_w - 3)
 
         local sel_item = images[selected_idx]
-        local is_vid = sel_item and is_video_file(sel_item.filepath or sel_item.extension)
+        local is_vid = sel_item
+            and is_video_file(sel_item.filepath or sel_item.extension)
         local prev_title = is_vid and "VIDEO" or "PREVIEW"
         if sel_item then
             local max_fn = is_vid and (right_w - 18) or (right_w - 14)
-            local fn = utf8_truncate(to_display_text(sel_item.filename), math.max(10, max_fn))
+            local fn = utf8_truncate(
+                to_display_text(sel_item.filename), math.max(10, max_fn)
+            )
             prev_title = (is_vid and "🎬 VIDEO: " or "PREVIEW: ") .. fn
         end
 
@@ -5993,14 +7193,21 @@ render_file_list = function(dir_path, images, total_unfiltered, selected_idx, pa
         local col1_w = 5
         local col3_w = 6
         local col4_w = (left_inner >= 44) and 8 or 0
-        local col2_w = math.max(8, left_inner - col1_w - col3_w - (col4_w > 0 and (col4_w + 3) or 2))
+        local col2_w = math.max(
+            8, left_inner - col1_w - col3_w - (col4_w > 0 and (col4_w + 3) or 2)
+        )
         local fn_hdr = "FILENAME" .. string.rep(" ", math.max(0, col2_w - 8))
 
         local left_hdr_str
         if col4_w > 0 then
-            left_hdr_str = string.format("  %-5s %s %-6s %-" .. col4_w .. "s", "INDEX", fn_hdr, "FORMAT", "SIZE")
+            left_hdr_str = string.format(
+                "  %-5s %s %-6s %-" .. col4_w .. "s",
+                "INDEX", fn_hdr, "FORMAT", "SIZE"
+            )
         else
-            left_hdr_str = string.format("  %-5s %s %-6s", "INDEX", fn_hdr, "FORMAT")
+            left_hdr_str = string.format(
+                "  %-5s %s %-6s", "INDEX", fn_hdr, "FORMAT"
+            )
         end
         local pad_l_hdr = math.max(0, left_w - display_width(left_hdr_str))
         left_hdr_str = left_hdr_str .. string.rep(" ", pad_l_hdr)
@@ -6009,29 +7216,54 @@ render_file_list = function(dir_path, images, total_unfiltered, selected_idx, pa
         local pad_r_hdr = math.max(0, right_w - display_width(right_hdr_str))
         right_hdr_str = right_hdr_str .. string.rep(" ", pad_r_hdr)
 
-        table.insert(out, string.format("\27[1;37m%s\27[90m│\27[1;36m%s\27[0m\n", left_hdr_str, right_hdr_str))
-        table.insert(out, string.format("  \27[90m%s┼%s\27[0m\n", string.rep("─", left_w - 2), string.rep("─", right_w)))
+        table.insert(
+            out,
+            string.format(
+                "\27[1;37m%s\27[90m│\27[1;36m%s\27[0m\n",
+                left_hdr_str, right_hdr_str
+            )
+        )
+        table.insert(
+            out,
+            string.format(
+                "  \27[90m%s┼%s\27[0m\n",
+                string.rep("─", left_w - 2),
+                string.rep("─", right_w)
+            )
+        )
 
-        local preview_lines = render_preview_pane_lines(sel_item, right_w, max_items_per_page)
+        local preview_lines = render_preview_pane_lines(
+            sel_item, right_w, max_items_per_page
+        )
 
         for row_idx = 1, max_items_per_page do
             local i = page_start + row_idx - 1
             local left_line
             if i <= page_end then
-                left_line = format_split_item_line(images, i, i == selected_idx, left_w, icon_mode)
+                left_line = format_split_item_line(
+                    images, i, i == selected_idx, left_w, icon_mode
+                )
             else
                 left_line = string.rep(" ", left_w)
             end
-            local right_line = preview_lines[row_idx] or string.rep(" ", right_w)
-            table.insert(out, left_line .. "\27[90m│\27[0m" .. right_line .. "\n")
+            local right_line = preview_lines[row_idx]
+                or string.rep(" ", right_w)
+            table.insert(
+                out, left_line .. "\27[90m│\27[0m" .. right_line .. "\n"
+            )
         end
 
         table.insert(out, "\n")
         local left_foot
         if #images > max_items_per_page then
-            left_foot = string.format("  \27[90mShowing %d-%d of %d matches.\27[0m", page_start, page_end, #images)
+            left_foot = string.format(
+                "  \27[90mShowing %d-%d of %d matches.\27[0m",
+                page_start, page_end, #images
+            )
         else
-            left_foot = string.format("  \27[90m%d item%s\27[0m", #images, #images == 1 and "" or "s")
+            left_foot = string.format(
+                "  \27[90m%d item%s\27[0m", #images, #images == 1 and "" or "s"
+            )
         end
         local pad_foot_l = math.max(0, left_w - display_width(left_foot))
         left_foot = left_foot .. string.rep(" ", pad_foot_l)
@@ -6045,21 +7277,41 @@ render_file_list = function(dir_path, images, total_unfiltered, selected_idx, pa
         local col3_w = 8   -- Format
         local col4_w = 12  -- Size
         local col5_w = 12  -- Date
-        local col2_w = math.max(20, term_w - (col1_w + col3_w + col4_w + col5_w + 10))
+        local col2_w = math.max(
+            20, term_w - (col1_w + col3_w + col4_w + col5_w + 10)
+        )
 
-        local filename_hdr = "FILENAME" .. string.rep(" ", math.max(0, col2_w - 8))
-        table.insert(out, string.format("  \27[1;37m%-6s %s %-8s %-12s %-12s\27[0m\n",
+        local filename_hdr = "FILENAME"
+            .. string.rep(" ", math.max(0, col2_w - 8))
+        table.insert(
+            out, string.format("  \27[1;37m%-6s %s %-8s %-12s %-12s\27[0m\n",
             "INDEX", filename_hdr, "FORMAT", "SIZE", "DATE"))
-        table.insert(out, "  \27[90m" .. string.rep("─", math.min(bar_len - 2, col1_w + col2_w + col3_w + col4_w + col5_w + 4)) .. "\27[0m\n")
+        table.insert(
+            out,
+            "  \27[90m"
+                .. string.rep(
+                    "─",
+                    math.min(
+                        bar_len - 2,
+                        col1_w + col2_w + col3_w + col4_w + col5_w + 4
+                    )
+                )
+                .. "\27[0m\n"
+        )
 
         for i = page_start, page_end do
-            local line = format_item_line(images, i, i == selected_idx, col2_w, icon_mode)
+            local line = format_item_line(
+                images, i, i == selected_idx, col2_w, icon_mode
+            )
             table.insert(out, line .. "\n")
         end
 
         table.insert(out, "\n")
         if #images > max_items_per_page then
-            table.insert(out, string.format("  \27[90mShowing %d-%d of %d matches. Use ↑ / ↓ or PgUp / PgDn to scroll.\27[0m\n",
+            table.insert(
+                out,
+                string.format(
+                    "  \27[90mShowing %d-%d of %d matches. Use ↑ / ↓ or PgUp / PgDn to scroll.\27[0m\n",
                 page_start, page_end, #images))
         end
     end
@@ -6085,7 +7337,11 @@ local function sort_images(images, mode, desc)
         if mode == "date" then
             if not a.timestamp_sec then get_image_timestamp(a) end
             if not b.timestamp_sec then get_image_timestamp(b) end
-            val_a, val_b = a.timestamp_sec or a.mtime or 0, b.timestamp_sec or b.mtime or 0
+            val_a, val_b = a.timestamp_sec
+                or a.mtime
+                or 0, b.timestamp_sec
+                or b.mtime
+                or 0
         elseif mode == "size" then
             val_a, val_b = a.size or 0, b.size or 0
         else -- name
@@ -6111,7 +7367,9 @@ local function filter_images(all_images, query)
     for _, img in ipairs(all_images) do
         local fn = to_display_text(img.filename):lower()
         local fp = to_display_text(img.filepath):lower()
-        if fn:find(q, 1, true) or fp:find(q, 1, true) or img.filename:lower():find(q, 1, true) then
+        if fn:find(q, 1, true)
+            or fp:find(q, 1, true)
+            or img.filename:lower():find(q, 1, true) then
             table.insert(res, img)
         end
     end
@@ -6152,7 +7410,9 @@ local function main()
         print("  ./LuaJIT/src/luajit pix.lua [directory] [options]")
         print("\nOptions:")
         print("  [directory]           Directory to scan (default: current directory '.')")
-        print("  -r, --recursive       Recursively scan subdirectories for media")
+        print(
+            "  -r, --recursive       Recursively scan subdirectories for media"
+        )
         print("  --select, -s <id>     Directly select and display media #id")
         print("  --sort <name|date|size> Initial sort order (default: name)")
         print("  --hidden, -a          Include hidden (dot) files and folders (toggle with [.])")
@@ -6165,24 +7425,50 @@ local function main()
         print("  -h, --help            Show this help information")
         print("\nRender Engines (Detected on this system):")
         local avail = get_available_engines()
-        print(string.format("  System Status: %d available engine%s", #avail, #avail == 1 and "" or "s"))
+        print(
+            string.format(
+                "  System Status: %d available engine%s",
+                #avail, #avail == 1 and "" or "s"
+            )
+        )
         for _, eng in ipairs(RENDER_ENGINES) do
-            local status = eng.is_available() and "\27[32m[Available]\27[0m" or "\27[90m[Not Detected]\27[0m"
-            print(string.format("  %-17s %s %s", "--" .. eng.id, status, eng.name))
+            local status = eng.is_available() and "\27[32m[Available]\27[0m"
+                or "\27[90m[Not Detected]\27[0m"
+            print(
+                string.format("  %-17s %s %s", "--" .. eng.id, status, eng.name)
+            )
         end
         print("  --half-block          Alias for --truecolor")
         print("  --quarter-block       Alias for --timg-quarter")
         print("\nVideo Engine:")
         print("  Play engines (cycle in the player with [m]):")
         for _, eng in ipairs(VIDEO_PLAY_ENGINES) do
-            local status = eng.is_available() and "\27[32m[Available]\27[0m" or "\27[90m[Not Detected]\27[0m"
-            print(string.format("  --play-engine %-7s %s %s", eng.id, status, eng.name))
+            local status = eng.is_available() and "\27[32m[Available]\27[0m"
+                or "\27[90m[Not Detected]\27[0m"
+            print(
+                string.format(
+                    "  --play-engine %-7s %s %s", eng.id, status, eng.name
+                )
+            )
         end
-        print(string.format("  Default (auto):       %s", get_play_engine_name(video_play_engine)))
-        local mpv_status = get_has_mpv() and "\27[32m[Available]\27[0m" or "\27[90m[Not Detected]\27[0m"
-        print("  mpv --vo=tct:         " .. mpv_status .. " mpv terminal player (hand-off, with audio; GUI with --window)")
-        local ffplay_status = get_has_ffplay() and "\27[32m[Available]\27[0m" or "\27[90m[Not Detected]\27[0m"
-        print("  ffplay audio:         " .. ffplay_status .. " synchronized companion audio for in-TUI player")
+        print(
+            string.format(
+                "  Default (auto):       %s",
+                get_play_engine_name(video_play_engine)
+            )
+        )
+        local mpv_status = get_has_mpv() and "\27[32m[Available]\27[0m"
+            or "\27[90m[Not Detected]\27[0m"
+        print(
+            "  mpv --vo=tct:         " .. mpv_status
+                .. " mpv terminal player (hand-off, with audio; GUI with --window)"
+        )
+        local ffplay_status = get_has_ffplay() and "\27[32m[Available]\27[0m"
+            or "\27[90m[Not Detected]\27[0m"
+        print(
+            "  ffplay audio:         " .. ffplay_status
+                .. " synchronized companion audio for in-TUI player"
+        )
         print("\nSupported formats:")
         print("  - Images: PNG, JPG/JPEG, PPM, WEBP, GIF, BMP")
         print("  - Videos: MP4, MKV, WEBM, AVI, MOV, M4V, FLV, RMVB, RM (via mpv, libavcodec FFI, or ffmpeg)")
@@ -6206,11 +7492,15 @@ local function main()
         active_protocol = "chafa-braille"
     elseif args["--chafa"] or args["--chafa-symbols"] then
         active_protocol = "chafa"
-    elseif args["--timg-quarter"] or args["--quarter-block"] or args["--quarter"] then
+    elseif args["--timg-quarter"]
+        or args["--quarter-block"]
+        or args["--quarter"] then
         active_protocol = "timg-quarter"
     elseif args["--timg-half"] or args["--timg"] then
         active_protocol = "timg-half"
-    elseif args["--truecolor"] or args["--half-block"] or args["--halfblock"] then
+    elseif args["--truecolor"]
+        or args["--half-block"]
+        or args["--halfblock"] then
         active_protocol = "truecolor"
     end
 
@@ -6239,7 +7529,9 @@ local function main()
             if detected then
                 video_play_engine = requested
             else
-                io.stderr:write(string.format("\27[1;33m[!] Video play engine '%s' not detected; using %s\27[0m\n",
+                io.stderr:write(
+                    string.format(
+                        "\27[1;33m[!] Video play engine '%s' not detected; using %s\27[0m\n",
                     requested, get_play_engine_name(video_play_engine)))
             end
         end
@@ -6256,12 +7548,18 @@ local function main()
 
     -- Initial sort mode
     local sort_mode = "name"
-    if args["--sort"] and (args["--sort"] == "date" or args["--sort"] == "size" or args["--sort"] == "name") then
+    if args["--sort"]
+        and (
+            args["--sort"] == "date"
+                or args["--sort"] == "size"
+                or args["--sort"] == "name"
+        ) then
         sort_mode = args["--sort"]
     end
     local sort_desc = (sort_mode == "date" or sort_mode == "size")
 
-    -- 2. Scan Directory for Media & Folders (or support direct single media file)
+    -- 2. Scan Directory for Media & Folders (or support direct single media
+    -- file)
     local raw_images = nil
     local direct_file = io.open(target_dir, "rb")
     if direct_file then
@@ -6275,7 +7573,9 @@ local function main()
             if not is_windows and posix_stat then
                 local st = ffi.new("struct stat")
                 if posix_stat(target_dir, st) == 0 then
-                    is_a_dir = (bit.band(tonumber(st.st_mode), 0xF000) == 0x4000)
+                    is_a_dir = (
+                        bit.band(tonumber(st.st_mode), 0xF000) == 0x4000
+                    )
                     mtime_val = tonumber(st.st_mtime)
                 end
             elseif is_windows and get_file_mtime then
@@ -6301,21 +7601,33 @@ local function main()
 
     if not raw_images then
         local err
-        raw_images, err = scan_directory_images(target_dir, recursive, show_hidden)
+        raw_images, err = scan_directory_images(
+            target_dir, recursive, show_hidden
+        )
         if not raw_images then
-            io.stderr:write(string.format("\27[1;31mError: %s\27[0m\n", to_display_text(tostring(err))))
+            io.stderr:write(
+                string.format(
+                    "\27[1;31mError: %s\27[0m\n", to_display_text(tostring(err))
+                )
+            )
             os.exit(1)
         end
     end
 
     if #raw_images == 0 and non_interactive then
-        print(string.format("\27[1;33m[!] No files or directories found in '%s'.\27[0m", to_display_text(target_dir)))
+        print(
+            string.format(
+                "\27[1;33m[!] No files or directories found in '%s'.\27[0m",
+                to_display_text(target_dir)
+            )
+        )
         os.exit(0)
     end
 
     sort_images(raw_images, sort_mode, sort_desc)
 
-    -- Extract media list excluding directories for direct selection and validation
+    -- Extract media list excluding directories for direct selection and
+    -- validation
     local only_images = {}
     for _, item in ipairs(raw_images) do
         if not item.is_dir then
@@ -6327,28 +7639,39 @@ local function main()
     if cli_select then
         local target_item = nil
         local total_c = #only_images > 0 and #only_images or #raw_images
-        if #only_images > 0 and cli_select >= 1 and cli_select <= #only_images then
+        if #only_images > 0
+            and cli_select >= 1
+            and cli_select <= #only_images then
             target_item = only_images[cli_select]
         elseif cli_select >= 1 and cli_select <= #raw_images then
             target_item = raw_images[cli_select]
         end
 
         if target_item then
-            -- If user ran 'pix.lua my_video.mp4' directly in terminal without --select or --no-interactive
-            if is_video_file(target_item.filepath or target_item.extension) and not non_interactive and not args["--select"] then
+            -- If user ran 'pix.lua my_video.mp4' directly in terminal without
+            -- --select or --no-interactive
+            if is_video_file(target_item.filepath or target_item.extension)
+                and not non_interactive
+                and not args["--select"] then
                 enable_raw_mode()
-                play_video_screen(target_item, cli_select, total_c, active_protocol)
+                play_video_screen(
+                    target_item, cli_select, total_c, active_protocol
+                )
                 kitty_clear_screen()
                 disable_raw_mode()
                 return
-            elseif is_audio_file(target_item.filepath or target_item.extension) and not non_interactive and not args["--select"] then
+            elseif is_audio_file(target_item.filepath or target_item.extension)
+                and not non_interactive
+                and not args["--select"] then
                 enable_raw_mode()
                 play_music_screen(target_item, cli_select, total_c)
                 kitty_clear_screen()
                 disable_raw_mode()
                 return
             end
-            render_image_screen(target_item, cli_select, total_c, active_protocol)
+            render_image_screen(
+                target_item, cli_select, total_c, active_protocol
+            )
             return
         end
     end
@@ -6358,8 +7681,17 @@ local function main()
     -- 4. Non-interactive fallback (e.g., pipes or redirect)
     if non_interactive then
         while true do
-            render_file_list(target_dir, raw_images, #raw_images, 1, 1, nil, false, "", sort_mode, sort_desc, recursive, icon_mode, show_hidden, nil, preview_pane)
-            io.write(string.format("\n\27[1;32mEnter item number [1-%d] to open/view, or 'q' to quit: \27[0m", #raw_images))
+            render_file_list(
+                target_dir, raw_images, #raw_images, 1, 1, nil, false, "",
+                sort_mode, sort_desc, recursive, icon_mode, show_hidden, nil,
+                preview_pane
+            )
+            io.write(
+                string.format(
+                    "\n\27[1;32mEnter item number [1-%d] to open/view, or 'q' to quit: \27[0m",
+                    #raw_images
+                )
+            )
             io.flush()
             local line = io.read("*l")
             if not line or line == "q" or line == "Q" then
@@ -6370,15 +7702,22 @@ local function main()
                 local item = raw_images[sel]
                 if item.is_dir then
                     target_dir = item.filepath
-                    raw_images = scan_directory_images(target_dir, recursive, show_hidden) or {}
+                    raw_images = scan_directory_images(
+                        target_dir, recursive, show_hidden
+                    )
+                        or {}
                     sort_images(raw_images, sort_mode, sort_desc)
                 else
                     if is_video_file(item.filepath or item.extension) then
-                        play_video_screen(item, sel, #raw_images, active_protocol)
+                        play_video_screen(
+                            item, sel, #raw_images, active_protocol
+                        )
                     elseif is_audio_file(item.filepath or item.extension) then
                         play_music_screen(item, sel, #raw_images)
                     else
-                        render_image_screen(item, sel, #raw_images, active_protocol)
+                        render_image_screen(
+                            item, sel, #raw_images, active_protocol
+                        )
                     end
                     break
                 end
@@ -6419,9 +7758,12 @@ local function main()
         target_dir = target_dir:gsub("/%./", "/"):gsub("/+$", "")
         if target_dir == "" then target_dir = "/" end
 
-        local new_items, scan_err = scan_directory_images(target_dir, recursive, show_hidden)
+        local new_items, scan_err = scan_directory_images(
+            target_dir, recursive, show_hidden
+        )
         if not new_items then
-            current_msg = "Cannot open directory: " .. to_display_text(tostring(scan_err))
+            current_msg = "Cannot open directory: "
+                .. to_display_text(tostring(scan_err))
             needs_full_redraw = true
             return false
         end
@@ -6465,7 +7807,8 @@ local function main()
         end
     end
 
-    -- Drop a successfully removed file from both lists and keep the selection in range.
+    -- Drop a successfully removed file from both lists and keep the selection
+    -- in range.
     drop_deleted_item = function(item)
         for i, it in ipairs(raw_images) do
             if it == item then
@@ -6495,7 +7838,8 @@ local function main()
         needs_full_redraw = true
     end
 
-    -- Build a list of indices that correspond to actual media files (excluding directories)
+    -- Build a list of indices that correspond to actual media files (excluding
+    -- directories)
     get_image_indices = function()
         local indices = {}
         for idx, item in ipairs(filtered_images) do
@@ -6532,7 +7876,9 @@ local function main()
                     end
 
                     if is_video_file(cur_img.filepath or cur_img.extension) then
-                        local action, new_protocol = play_video_screen(cur_img, img_pos, #img_indices, active_protocol)
+                        local action, new_protocol = play_video_screen(
+                            cur_img, img_pos, #img_indices, active_protocol
+                        )
                         if new_protocol then active_protocol = new_protocol end
                         if action == "quit" then
                             break
@@ -6550,27 +7896,37 @@ local function main()
                         elseif action == "prev" then
                             kitty_clear_screen()
                             if #img_indices > 1 then
-                                img_pos = (img_pos - 2 + #img_indices) % #img_indices + 1
+                                img_pos = (
+                                    img_pos - 2 + #img_indices
+                                ) % #img_indices + 1
                                 selected_idx = img_indices[img_pos]
                                 update_page_window()
                             end
                         elseif action == "delete" then
                             kitty_clear_screen()
-                            local ok, err = delete_file_from_disk(cur_img.filepath)
+                            local ok, err = delete_file_from_disk(
+                                cur_img.filepath
+                            )
                             if ok then
                                 drop_deleted_item(cur_img)
                                 local remaining = get_image_indices()
                                 if #remaining == 0 then
                                     in_viewer = false
                                 end
-                                current_msg = "Deleted: " .. to_display_text(cur_img.filename)
+                                current_msg = "Deleted: "
+                                    .. to_display_text(cur_img.filename)
                             else
-                                current_msg = "Delete failed: " .. to_display_text(tostring(err))
+                                current_msg = "Delete failed: "
+                                    .. to_display_text(tostring(err))
                             end
                             needs_full_redraw = true
                         end
-                    elseif is_audio_file(cur_img.filepath or cur_img.extension) then
-                        local action = play_music_screen(cur_img, img_pos, #img_indices)
+                    elseif is_audio_file(
+                        cur_img.filepath or cur_img.extension
+                    ) then
+                        local action = play_music_screen(
+                            cur_img, img_pos, #img_indices
+                        )
                         if action == "quit" then
                             break
                         elseif action == "back" then
@@ -6587,40 +7943,57 @@ local function main()
                         elseif action == "prev" then
                             kitty_clear_screen()
                             if #img_indices > 1 then
-                                img_pos = (img_pos - 2 + #img_indices) % #img_indices + 1
+                                img_pos = (
+                                    img_pos - 2 + #img_indices
+                                ) % #img_indices + 1
                                 selected_idx = img_indices[img_pos]
                                 update_page_window()
                             end
                         elseif action == "delete" then
                             kitty_clear_screen()
-                            local ok, err = delete_file_from_disk(cur_img.filepath)
+                            local ok, err = delete_file_from_disk(
+                                cur_img.filepath
+                            )
                             if ok then
                                 drop_deleted_item(cur_img)
                                 local remaining = get_image_indices()
                                 if #remaining == 0 then
                                     in_viewer = false
                                 end
-                                current_msg = "Deleted: " .. to_display_text(cur_img.filename)
+                                current_msg = "Deleted: "
+                                    .. to_display_text(cur_img.filename)
                             else
-                                current_msg = "Delete failed: " .. to_display_text(tostring(err))
+                                current_msg = "Delete failed: "
+                                    .. to_display_text(tostring(err))
                             end
                             needs_full_redraw = true
                         end
                     else
-                        local ok, view_err = render_image_screen(cur_img, img_pos, #img_indices, active_protocol, viewer_zoom, viewer_pan_x, viewer_pan_y)
+                        local ok, view_err = render_image_screen(
+                            cur_img, img_pos, #img_indices, active_protocol,
+                            viewer_zoom, viewer_pan_x, viewer_pan_y
+                        )
                     if not ok then
                         in_viewer = false
-                        current_msg = "Failed to load image: " .. to_display_text(tostring(view_err))
+                        current_msg = "Failed to load image: "
+                            .. to_display_text(tostring(view_err))
                         needs_full_redraw = true
                     else
                         local k = read_key()
                         if k == "Q" or k == "CTRL_C" then
                             break
-                        elseif k == "q" or k == "ESC" or k == "ENTER" or k == "b" or k == "BACKSPACE" then
-                            -- q / Esc return to the file list (Q / Ctrl+C still quit pix)
+                        elseif k == "q"
+                            or k == "ESC"
+                            or k == "ENTER"
+                            or k == "b"
+                            or k == "BACKSPACE" then
+                            -- q / Esc return to the file list (Q / Ctrl+C still
+                            -- quit pix)
                             kitty_clear_screen()
                             in_viewer = false
-                            viewer_zoom = 1.0; viewer_pan_x = 0; viewer_pan_y = 0
+                            viewer_zoom = 1.0
+                            viewer_pan_x = 0
+                            viewer_pan_y = 0
                             needs_full_redraw = true
                         elseif k == "+" or k == "=" or k == "z" then
                             viewer_zoom = math.min(16.0, viewer_zoom * 1.4)
@@ -6635,37 +8008,62 @@ local function main()
                             viewer_zoom = 1.0
                             viewer_pan_x = 0
                             viewer_pan_y = 0
-                        elseif viewer_zoom > 1.0 and (k == "w" or k == "UP") then
-                            local step_y = (cur_img.height or 800) * (0.1 / viewer_zoom)
+                        elseif viewer_zoom > 1.0
+                            and (k == "w" or k == "UP") then
+                            local step_y = (
+                                cur_img.height or 800
+                            ) * (0.1 / viewer_zoom)
                             viewer_pan_y = viewer_pan_y - step_y
-                        elseif viewer_zoom > 1.0 and (k == "s" or k == "DOWN") then
-                            local step_y = (cur_img.height or 800) * (0.1 / viewer_zoom)
+                        elseif viewer_zoom > 1.0
+                            and (k == "s" or k == "DOWN") then
+                            local step_y = (
+                                cur_img.height or 800
+                            ) * (0.1 / viewer_zoom)
                             viewer_pan_y = viewer_pan_y + step_y
-                        elseif viewer_zoom > 1.0 and (k == "a" or k == "LEFT") then
-                            local step_x = (cur_img.width or 800) * (0.1 / viewer_zoom)
+                        elseif viewer_zoom > 1.0
+                            and (k == "a" or k == "LEFT") then
+                            local step_x = (
+                                cur_img.width or 800
+                            ) * (0.1 / viewer_zoom)
                             viewer_pan_x = viewer_pan_x - step_x
                         elseif viewer_zoom > 1.0 and k == "RIGHT" then
-                            local step_x = (cur_img.width or 800) * (0.1 / viewer_zoom)
+                            local step_x = (
+                                cur_img.width or 800
+                            ) * (0.1 / viewer_zoom)
                             viewer_pan_x = viewer_pan_x + step_x
                         elseif k == "d" or k == "D" then
                             local term_w, _ = get_terminal_size()
-                            local nm = utf8_truncate(to_display_text(cur_img.filename), math.max(12, term_w - 58))
-                            io.write(string.format("\27[?2026h\27[4;1H\27[2K  \27[1;41;97m DELETE \27[0m \27[1;91mRemove '%s' permanently?  \27[1;92m[y]\27[1;91m Yes   \27[1;93m[n/Esc]\27[0m\27[1;91m Cancel\27[0m\27[?2026l", nm))
+                            local nm = utf8_truncate(
+                                to_display_text(cur_img.filename),
+                                math.max(12, term_w - 58)
+                            )
+                            io.write(
+                                string.format(
+                                    "\27[?2026h\27[4;1H\27[2K  \27[1;41;97m DELETE \27[0m \27[1;91mRemove '%s' permanently?  \27[1;92m[y]\27[1;91m Yes   \27[1;93m[n/Esc]\27[0m\27[1;91m Cancel\27[0m\27[?2026l",
+                                    nm
+                                )
+                            )
                             io.flush()
                             local ck = read_key()
                             if ck == "y" or ck == "Y" then
                                 kitty_clear_screen()
-                                local ok, err = delete_file_from_disk(cur_img.filepath)
+                                local ok, err = delete_file_from_disk(
+                                    cur_img.filepath
+                                )
                                 if ok then
                                     drop_deleted_item(cur_img)
-                                    viewer_zoom = 1.0; viewer_pan_x = 0; viewer_pan_y = 0
+                                    viewer_zoom = 1.0
+                                    viewer_pan_x = 0
+                                    viewer_pan_y = 0
                                     local remaining = get_image_indices()
                                     if #remaining == 0 then
                                         in_viewer = false
                                     end
-                                    current_msg = "Deleted: " .. to_display_text(cur_img.filename)
+                                    current_msg = "Deleted: "
+                                        .. to_display_text(cur_img.filename)
                                 else
-                                    current_msg = "Delete failed: " .. to_display_text(tostring(err))
+                                    current_msg = "Delete failed: "
+                                        .. to_display_text(tostring(err))
                                 end
                                 needs_full_redraw = true
                             elseif ck == "Q" or ck == "CTRL_C" then
@@ -6673,25 +8071,46 @@ local function main()
                             else
                                 needs_full_redraw = true
                             end
-                        elseif k == "RIGHT" or k == "n" or k == "SPACE" or k == "PAGE_DOWN" or k == "l" or k == "j" or k == "CTRL_D" or k == "CTRL_F" then
+                        elseif k == "RIGHT"
+                            or k == "n"
+                            or k == "SPACE"
+                            or k == "PAGE_DOWN"
+                            or k == "l"
+                            or k == "j"
+                            or k == "CTRL_D"
+                            or k == "CTRL_F" then
                             kitty_clear_screen()
-                            viewer_zoom = 1.0; viewer_pan_x = 0; viewer_pan_y = 0
+                            viewer_zoom = 1.0
+                            viewer_pan_x = 0
+                            viewer_pan_y = 0
                             if #img_indices > 1 then
                                 img_pos = (img_pos % #img_indices) + 1
                                 selected_idx = img_indices[img_pos]
                                 update_page_window()
                             end
-                        elseif k == "LEFT" or k == "p" or k == "PAGE_UP" or k == "k" or k == "h" or k == "CTRL_U" or k == "CTRL_B" then
+                        elseif k == "LEFT"
+                            or k == "p"
+                            or k == "PAGE_UP"
+                            or k == "k"
+                            or k == "h"
+                            or k == "CTRL_U"
+                            or k == "CTRL_B" then
                             kitty_clear_screen()
-                            viewer_zoom = 1.0; viewer_pan_x = 0; viewer_pan_y = 0
+                            viewer_zoom = 1.0
+                            viewer_pan_x = 0
+                            viewer_pan_y = 0
                             if #img_indices > 1 then
-                                img_pos = (img_pos - 2 + #img_indices) % #img_indices + 1
+                                img_pos = (
+                                    img_pos - 2 + #img_indices
+                                ) % #img_indices + 1
                                 selected_idx = img_indices[img_pos]
                                 update_page_window()
                             end
                         elseif k == "g" or k == "HOME" then
                             kitty_clear_screen()
-                            viewer_zoom = 1.0; viewer_pan_x = 0; viewer_pan_y = 0
+                            viewer_zoom = 1.0
+                            viewer_pan_x = 0
+                            viewer_pan_y = 0
                             if #img_indices > 0 then
                                 img_pos = 1
                                 selected_idx = img_indices[img_pos]
@@ -6699,7 +8118,9 @@ local function main()
                             end
                         elseif k == "G" or k == "END" then
                             kitty_clear_screen()
-                            viewer_zoom = 1.0; viewer_pan_x = 0; viewer_pan_y = 0
+                            viewer_zoom = 1.0
+                            viewer_pan_x = 0
+                            viewer_pan_y = 0
                             if #img_indices > 0 then
                                 img_pos = #img_indices
                                 selected_idx = img_indices[img_pos]
@@ -6724,7 +8145,12 @@ local function main()
                 update_page_window()
 
                 if needs_full_redraw then
-                    render_file_list(target_dir, filtered_images, #raw_images, selected_idx, page_offset, current_msg, search_mode, search_query, sort_mode, sort_desc, recursive, icon_mode, show_hidden, pending_delete, preview_pane)
+                    render_file_list(
+                        target_dir, filtered_images, #raw_images, selected_idx,
+                        page_offset, current_msg, search_mode, search_query,
+                        sort_mode, sort_desc, recursive, icon_mode, show_hidden,
+                        pending_delete, preview_pane
+                    )
                     current_msg = nil
                     needs_full_redraw = false
                 end
@@ -6753,40 +8179,56 @@ local function main()
                     elseif k == "BACKSPACE" then
                         if #search_query > 0 then
                             local cut = #search_query
-                            while cut > 0 and search_query:byte(cut) >= 0x80 and search_query:byte(cut) < 0xC0 do
+                            while cut > 0
+                                and search_query:byte(cut) >= 0x80
+                                and search_query:byte(cut) < 0xC0 do
                                 cut = cut - 1
                             end
                             if cut > 0 then cut = cut - 1 end
                             search_query = search_query:sub(1, cut)
-                            filtered_images = filter_images(raw_images, search_query)
+                            filtered_images = filter_images(
+                                raw_images, search_query
+                            )
                             selected_idx = 1
                             page_offset = 1
                         else
                             search_mode = false
                         end
                     elseif k == "UP" then
-                        if selected_idx > 1 then selected_idx = selected_idx - 1 end
+                        if selected_idx > 1 then
+                            selected_idx = selected_idx - 1
+                        end
                     elseif k == "DOWN" then
-                        if selected_idx < #filtered_images then selected_idx = selected_idx + 1 end
-                    elseif k and (#k > 1 or (k:byte() >= 32 and k:byte() ~= 127)) then
+                        if selected_idx < #filtered_images then
+                            selected_idx = selected_idx + 1
+                        end
+                    elseif k
+                        and (
+                            #k > 1 or (k:byte() >= 32 and k:byte() ~= 127)
+                        ) then
                         search_query = search_query .. k
-                        filtered_images = filter_images(raw_images, search_query)
+                        filtered_images = filter_images(
+                            raw_images, search_query
+                        )
                         selected_idx = 1
                         page_offset = 1
                     end
                 else
                     if pending_delete then
-                        -- [y] confirms the deletion; Ctrl+C / Q keep their global quit meaning,
-                        -- any other key (n, Esc, q, ...) backs out without touching the file.
+                        -- [y] confirms the deletion; Ctrl+C / Q keep their
+                        -- global quit meaning, any other key (n, Esc, q, ...)
+                        -- backs out without touching the file.
                         if k == "y" or k == "Y" then
                             local item = pending_delete
                             pending_delete = nil
                             local ok, err = delete_file_from_disk(item.filepath)
                             if ok then
                                 drop_deleted_item(item)
-                                current_msg = "Deleted: " .. to_display_text(item.filename)
+                                current_msg = "Deleted: "
+                                    .. to_display_text(item.filename)
                             else
-                                current_msg = "Delete failed: " .. to_display_text(tostring(err))
+                                current_msg = "Delete failed: "
+                                    .. to_display_text(tostring(err))
                             end
                         elseif k == "CTRL_C" or k == "Q" then
                             break
@@ -6799,7 +8241,9 @@ local function main()
                     elseif k == "ESC" then
                         if #search_query > 0 then
                             search_query = ""
-                            filtered_images = filter_images(raw_images, search_query)
+                            filtered_images = filter_images(
+                                raw_images, search_query
+                            )
                             selected_idx = 1
                             page_offset = 1
                             needs_full_redraw = true
@@ -6816,7 +8260,8 @@ local function main()
                     elseif k == "d" then
                         local item = filtered_images[selected_idx]
                         if item and item.is_dir then
-                            current_msg = "Folders cannot be deleted here (files only)"
+                            current_msg =
+                                "Folders cannot be deleted here (files only)"
                         elseif item then
                             pending_delete = item
                         end
@@ -6845,19 +8290,24 @@ local function main()
                             sort_desc = false
                         end
                         sort_images(raw_images, sort_mode, sort_desc)
-                        filtered_images = filter_images(raw_images, search_query)
+                        filtered_images = filter_images(
+                            raw_images, search_query
+                        )
                         selected_idx = 1
                         page_offset = 1
                         needs_full_redraw = true
                     elseif k == "p" or k == "P" then
                         preview_pane = not preview_pane
-                        current_msg = preview_pane and "Preview Pane: ON (Split View)" or "Preview Pane: OFF (Full List)"
+                        current_msg = preview_pane
+                            and "Preview Pane: ON (Split View)"
+                            or "Preview Pane: OFF (Full List)"
                         needs_full_redraw = true
                     elseif k == "." then
                         -- Toggle hidden (dot) files and folders
                         show_hidden = not show_hidden
                         if reload_directory(target_dir) then
-                            current_msg = show_hidden and "Hidden: ON" or "Hidden: OFF"
+                            current_msg = show_hidden and "Hidden: ON"
+                                or "Hidden: OFF"
                         end
                         needs_full_redraw = true
                     elseif k == "w" or k == "W" then
@@ -6865,26 +8315,39 @@ local function main()
                         if use_mpv_window and get_has_mpv() then
                             video_play_engine = "mpv"
                         else
-                            video_play_engine = resolve_inline_play_engine() or "mpv"
+                            video_play_engine = resolve_inline_play_engine()
+                                or "mpv"
                         end
-                        current_msg = use_mpv_window and "MPV Window Mode: ON (GUI Window)" or "MPV Window Mode: OFF (Terminal TCT)"
+                        current_msg = use_mpv_window
+                            and "MPV Window Mode: ON (GUI Window)"
+                            or "MPV Window Mode: OFF (Terminal TCT)"
                         needs_full_redraw = true
                     elseif k == "r" then
                         sort_desc = not sort_desc
                         sort_images(raw_images, sort_mode, sort_desc)
-                        filtered_images = filter_images(raw_images, search_query)
+                        filtered_images = filter_images(
+                            raw_images, search_query
+                        )
                         needs_full_redraw = true
                     elseif k == "UP" or k == "k" or k == "CTRL_Y" then
-                        if selected_idx > 1 then selected_idx = selected_idx - 1 end
+                        if selected_idx > 1 then
+                            selected_idx = selected_idx - 1
+                        end
                     elseif k == "DOWN" or k == "j" or k == "CTRL_E" then
-                        if selected_idx < #filtered_images then selected_idx = selected_idx + 1 end
+                        if selected_idx < #filtered_images then
+                            selected_idx = selected_idx + 1
+                        end
                     elseif k == "PAGE_DOWN" or k == "CTRL_F" then
-                        selected_idx = math.min(#filtered_images, selected_idx + page_step)
+                        selected_idx = math.min(
+                            #filtered_images, selected_idx + page_step
+                        )
                     elseif k == "PAGE_UP" or k == "CTRL_B" then
                         selected_idx = math.max(1, selected_idx - page_step)
                     elseif k == "CTRL_D" then
                         local half_step = math.max(1, math.floor(page_step / 2))
-                        selected_idx = math.min(#filtered_images, selected_idx + half_step)
+                        selected_idx = math.min(
+                            #filtered_images, selected_idx + half_step
+                        )
                     elseif k == "CTRL_U" then
                         local half_step = math.max(1, math.floor(page_step / 2))
                         selected_idx = math.max(1, selected_idx - half_step)
@@ -6896,13 +8359,22 @@ local function main()
                         selected_idx = page_offset
                     elseif k == "M" then
                         local visible_count = math.max(4, term_h - 12)
-                        selected_idx = math.min(#filtered_images, page_offset + math.floor(visible_count / 2))
+                        selected_idx = math.min(
+                            #filtered_images,
+                            page_offset + math.floor(visible_count / 2)
+                        )
                     elseif k == "L" then
                         local visible_count = math.max(4, term_h - 12)
-                        selected_idx = math.min(#filtered_images, page_offset + visible_count - 1)
+                        selected_idx = math.min(
+                            #filtered_images, page_offset + visible_count - 1
+                        )
                     elseif k == "BACKSPACE" or k == "h" or k == "LEFT" then
                         navigate_to_parent()
-                    elseif k == "ENTER" or k == "SPACE" or k == "l" or k == "RIGHT" or k == "o" then
+                    elseif k == "ENTER"
+                        or k == "SPACE"
+                        or k == "l"
+                        or k == "RIGHT"
+                        or k == "o" then
                         local item = filtered_images[selected_idx]
                         if item then
                             if item.is_dir then
@@ -6911,7 +8383,9 @@ local function main()
                                 in_viewer = true
                             end
                         end
-                    elseif tonumber(k) and tonumber(k) >= 1 and tonumber(k) <= math.min(9, #filtered_images) then
+                    elseif tonumber(k)
+                        and tonumber(k) >= 1
+                        and tonumber(k) <= math.min(9, #filtered_images) then
                         local item = filtered_images[tonumber(k)]
                         if item then
                             selected_idx = tonumber(k)
@@ -6930,14 +8404,23 @@ local function main()
                     last_term_w, last_term_h = post_w, post_h
                 end
 
-                if in_viewer or in_help or search_mode or pending_delete or current_msg or needs_full_redraw then
+                if in_viewer
+                    or in_help
+                    or search_mode
+                    or pending_delete
+                    or current_msg
+                    or needs_full_redraw then
                     needs_full_redraw = true
                 else
                     update_page_window()
                     if preview_pane then
                         needs_full_redraw = true
-                    elseif selected_idx ~= old_sel and page_offset == old_page then
-                        render_selection_differential(filtered_images, old_sel, selected_idx, page_offset, icon_mode)
+                    elseif selected_idx ~= old_sel
+                        and page_offset == old_page then
+                        render_selection_differential(
+                            filtered_images, old_sel, selected_idx, page_offset,
+                            icon_mode
+                        )
                         needs_full_redraw = false
                     elseif page_offset ~= old_page then
                         needs_full_redraw = true
@@ -6951,7 +8434,12 @@ local function main()
     disable_raw_mode()
 
     if not loop_status and loop_err then
-        io.stderr:write(string.format("\n\27[1;31mViewer interrupted with error: %s\27[0m\n", tostring(loop_err)))
+        io.stderr:write(
+            string.format(
+                "\n\27[1;31mViewer interrupted with error: %s\27[0m\n",
+                tostring(loop_err)
+            )
+        )
     end
 end
 
