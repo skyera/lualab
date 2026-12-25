@@ -16,6 +16,18 @@ export function createLink(className, text, href) {
   return link;
 }
 
+/** Fetch JSON; an expired login opens the login page instead. */
+export async function fetchJson(url, signal) {
+  const response = await fetch(url, { signal });
+  if (response.status === 401) {
+    location.assign("/login");
+  }
+  if (!response.ok) {
+    throw new Error((await response.text()).trim());
+  }
+  return response.json();
+}
+
 /** Build a /browse URL. `kind` is "folder" or "file". */
 export function buildBrowseUrl(repo, kind, path) {
   const query = new URLSearchParams({ repo });

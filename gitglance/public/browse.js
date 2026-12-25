@@ -2,7 +2,7 @@
 // All names and file contents are untrusted; dom.js only sets text.
 
 import {
-  buildBrowseUrl, byId, createElement, createLink,
+  buildBrowseUrl, byId, createElement, createLink, fetchJson,
 } from "/dom.js";
 
 const SHORT_COMMIT_LENGTH = 8;
@@ -93,13 +93,9 @@ function showTargetLine() {
   }
 }
 
-async function fetchView() {
+function fetchView() {
   const query = new URLSearchParams({ repo, path });
-  const response = await fetch(`/api/${isFile ? "file" : "tree"}?${query}`);
-  if (!response.ok) {
-    throw new Error((await response.text()).trim());
-  }
-  return response.json();
+  return fetchJson(`/api/${isFile ? "file" : "tree"}?${query}`);
 }
 
 async function loadPage() {

@@ -35,7 +35,8 @@ def make_environment(home):
     """Isolate git from the user's configuration and exported GIT_*."""
     env = {
         name: value for name, value in os.environ.items()
-        if name != "PORT" and not name.startswith("GIT_")
+        if name not in ("PORT", "GITGLANCE_PASSWORD")
+        and not name.startswith("GIT_")
     }
     env.update({
         "HOME": str(home),
@@ -169,15 +170,26 @@ class RunningServer:
         self.process.terminate()
         self.process.communicate(timeout=STARTUP_TIMEOUT_SECONDS)
 
-    def request(self, path, method="GET", headers=None):
+    def send(self, path, method="GET", headers=None, body=None):
+        """Return status, headers and body without following redirects."""
         connection = http.client.HTTPConnection(
             "127.0.0.1", self.port, timeout=15)
         try:
-            connection.request(method, path, headers=headers or {})
+            connection.request(method, path, body, headers or {})
             response = connection.getresponse()
-            return response.status, response.read().decode()
+            return response.status, response.headers, response.read().decode()
         finally:
             connection.close()
+
+    def log_in(self, password):
+        """Return the status and headers of a login attempt."""
+        status, headers, _ = self.send(
+            "/login", "POST", body=urlencode({"password": password}))
+        return status, headers
+
+    def request(self, path, method="GET", headers=None):
+        status, _, body = self.send(path, method, headers)
+        return status, body
 
     def browse(self, kind, repo, path=""):
         """Return the status and body of /api/tree or /api/file."""
@@ -381,15 +393,104 @@ def test_browse_repo_without_commits(env, scratch):
     check(status == 404 and "no commits" in body, "browse without commits")
 
 
-def test_browse_is_opt_in_on_the_network(env, repo):
-    with RunningServer(env, "--public", repo) as server:
+def test_browse_without_login_is_opt_in(env, repo):
+    with RunningServer(env, "--public", "--no-login", repo) as server:
         status, body = server.browse("file", repo, "first.txt")
         check(status == 403 and "--browse" in body,
-              "--public turns browsing off")
+              "--no-login turns browsing off")
         check(not server.scan()["can_browse"], "page is told browsing is off")
-    with RunningServer(env, "--public", "--browse", repo) as server:
+        check(not server.scan()["can_log_out"], "no log out without login")
+        check(server.log_in("x")[0] == 405, "no login route without login")
+    with RunningServer(
+            env, "--public", "--no-login", "--browse", repo) as server:
         check(server.browse("file", repo, "first.txt")[0] == 200,
-              "--public --browse turns it on")
+              "--no-login --browse turns it on")
+
+
+def test_login_protects_everything(env, repo):
+    with RunningServer(env, "--public", repo) as server:
+        for path in ("/", "/browse", "/app.js", "/dom.js", "/nope"):
+            status, headers, _ = server.send(path)
+            check(status == 303 and headers["Location"] == "/login",
+                  f"{path} redirects to the login page")
+        for path in ("/api/repos", "/api/tree", "/api/file"):
+            status, body = server.request(path)
+            check(status == 401 and "repo" not in body, f"{path} is 401")
+        forged = {"Cookie": "gitglance_session=" + "0" * 64}
+        check(server.request("/api/repos", headers=forged)[0] == 401,
+              "forged cookie is refused")
+        check(server.request("/style.css")[0] == 200, "stylesheet is open")
+        check('type="password"' in server.request("/login")[1],
+              "login page has a password field")
+
+
+def test_log_in_browse_and_log_out(env, repo):
+    with RunningServer(env, "--public", repo) as server:
+        line = next(x for x in server.startup if "login password: " in x)
+        password = line.split("login password: ")[1].split()[0]
+        status, headers = server.log_in(password)
+        cookie = headers["Set-Cookie"]
+        check(status == 303 and headers["Location"] == "/", "login succeeds")
+        check("HttpOnly" in cookie and "SameSite=Lax" in cookie,
+              "session cookie is protected")
+        session = {"Cookie": cookie.split(";")[0]}
+        body = json.loads(server.request("/api/repos", headers=session)[1])
+        check(body["can_browse"] and body["can_log_out"],
+              "browsing is on after login")
+        query = urlencode({"repo": repo, "path": "first.txt"})
+        check(server.request(f"/api/file?{query}", headers=session)[0] == 200,
+              "source opens after login")
+        server.request("/logout", headers=session)
+        check(server.request("/api/repos", headers=session)[0] == 200,
+              "a plain link cannot log out")
+        status, headers, _ = server.send("/logout", "POST", session)
+        check(status == 303 and "Max-Age=0" in headers["Set-Cookie"],
+              "log out clears the cookie")
+        check(server.request("/api/repos", headers=session)[0] == 401,
+              "old cookie stops working")
+
+
+def test_chosen_password(env, repo):
+    password = "p&ss wörd+%41=1"
+    chosen_env = dict(env, GITGLANCE_PASSWORD=password)
+    with RunningServer(chosen_env, "--public", "-v", repo) as server:
+        check(server.log_in(password + "x")[0] == 401, "wrong password")
+        check(server.log_in(password)[0] == 303, "own password works")
+        server.process.terminate()
+        output = "".join(server.startup) + "".join(
+            server.process.communicate(timeout=STARTUP_TIMEOUT_SECONDS))
+    check(password not in output and "p%26ss" not in output,
+          "own password is never printed")
+
+    for short in ("", "1234567"):
+        code, _, stderr = run_to_exit(
+            dict(env, GITGLANCE_PASSWORD=short), "--public", repo)
+        check(code == EXIT_USAGE and "GITGLANCE_PASSWORD" in stderr,
+              f"password of {len(short)} characters is refused")
+
+
+def test_login_abuse(env, repo):
+    with RunningServer(env, "--public", repo) as server:
+        big = "password=" + "x" * 10000
+        check(server.send("/login", "POST", body=big)[0] == 413,
+              "oversized login request")
+        check(server.send("/login", "POST", body="password=a&password=b")[0]
+              == 401, "repeated password field")
+        check(server.send("/login", "POST")[0] == 401, "empty login request")
+        for _ in range(3):
+            status, _ = server.log_in("wrong")
+        check(status == 401, "fifth wrong try is still answered")
+        status, headers = server.log_in("wrong")
+        check(status == 429 and 0 < int(headers["Retry-After"]) <= 30,
+              "sixth try is blocked")
+
+
+def test_local_server_has_no_login(env, repo):
+    local_env = dict(env, GITGLANCE_PASSWORD="long enough")
+    with RunningServer(local_env, repo) as server:
+        check(server.request("/api/repos")[0] == 200, "no login locally")
+        check("GITGLANCE_PASSWORD is not used" in "".join(server.startup),
+              "unused password is mentioned")
 
 
 def test_startup_messages(env, scratch):
@@ -450,7 +551,12 @@ def main():
         test_browse_files(env, repo)
         test_browse_rejections(env, repo, scratch)
         test_browse_repo_without_commits(env, scratch)
-        test_browse_is_opt_in_on_the_network(env, repo)
+        test_browse_without_login_is_opt_in(env, repo)
+        test_login_protects_everything(env, repo)
+        test_log_in_browse_and_log_out(env, repo)
+        test_chosen_password(env, repo)
+        test_login_abuse(env, repo)
+        test_local_server_has_no_login(env, repo)
         test_startup_messages(env, scratch)
         test_startup_failures(env, scratch)
     if failures:

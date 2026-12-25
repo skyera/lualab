@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in - gitglance</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <form class="login" method="post" action="/login">
+    <h1>gitglance</h1>
+    <p class="bad" role="alert">{{message}}</p>
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password"
+      autocomplete="current-password" required autofocus>
+    <button type="submit">Log in</button>
+  </form>
+</body>
+</html>

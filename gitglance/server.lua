@@ -9,12 +9,14 @@
 local fs = require("fs")
 local http = require("http")
 local json = require("json")
+local openssl = require("openssl")
 local path = require("path")
 local querystring = require("querystring")
 local url = require("url")
 local uv = require("uv")
 
 local logger_mod = require("../pixel_live/logger")
+local auth_mod = require("./auth")
 local browser_mod = require("./browser")
 local scanner = require("./scanner")
 local status_mod = require("./status")
@@ -27,6 +29,10 @@ local DEFAULT_DEPTH = 4
 local MAX_DEPTH = 20
 local DEFAULT_TIMEOUT_SECONDS = 10
 local MAX_TIMEOUT_SECONDS = 600
+local PASSWORD_VARIABLE = "GITGLANCE_PASSWORD"
+local MIN_PASSWORD_LENGTH = 8
+local MAX_LOGIN_BYTES = 4096
+local LOGIN_PAGE = "login.html"
 local EXIT_FAILED = 1
 local EXIT_USAGE = 2
 
@@ -39,12 +45,16 @@ Shows the state of every git repository below the given folders
   --port N       TCP port (default 8117)
   --host ADDR    address to listen on (default 127.0.0.1)
   --public       same as --host 0.0.0.0
-  --browse       allow reading committed source files; always on when only
-                 this computer can connect
+  --no-login     let other devices in without a password; this also turns
+                 off reading source files
+  --browse       allow reading source files even with --no-login
   --depth N      folder levels to search (default 4)
   --timeout N    seconds allowed per git command (default 10)
   -v, --verbose  log requests and scans to stderr
-  -h, --help     show this help]]
+  -h, --help     show this help
+
+Other devices need a password. A new one is printed at each start; set
+GITGLANCE_PASSWORD to choose your own (at least 8 characters).]]
 
 -- luacheck: push ignore 113 143 (luvit globals)
 local BASE_DIR = (module and module.dir) or process.cwd()
@@ -76,6 +86,7 @@ local NUMBER_FLAGS = {
 local SWITCHES = {
     ["--public"] = { key = "host", value = PUBLIC_HOST },
     ["--browse"] = { key = "browse", value = true },
+    ["--no-login"] = { key = "login", value = false },
     ["-v"] = { key = "verbose", value = true },
     ["--verbose"] = { key = "verbose", value = true },
     ["-h"] = { key = "show_help", value = true },
@@ -105,6 +116,7 @@ local function parse_options(argv)
         depth = DEFAULT_DEPTH,
         timeout = DEFAULT_TIMEOUT_SECONDS,
         browse = false,
+        login = true,
         verbose = false,
         show_help = false,
         roots = {},
@@ -194,6 +206,7 @@ local function serve_repos(res, context)
     context.scan(function(result)
         context.remember_repos(result.repos)
         result.can_browse = context.options.browse
+        result.can_log_out = context.auth ~= nil
         for _, warning in ipairs(result.warnings) do
             log:debug("event=scan_warning " .. warning)
         end
@@ -280,6 +293,120 @@ local function has_loopback_host_header(req)
     return is_loopback_host(host:lower())
 end
 
+-- =============================================================================
+-- Login
+-- =============================================================================
+
+local function redirect(res, location, cookie)
+    if cookie then
+        res:setHeader("Set-Cookie", cookie)
+    end
+    res:setHeader("Location", location)
+    send_text(res, 303, "See " .. location)
+end
+
+--- Send the login page with a fixed, trusted `message` in it.
+local function serve_login_page(res, status, message, log)
+    local file_path = path.join(PUBLIC_DIR, LOGIN_PAGE)
+    fs.readFile(file_path, function(err, page)
+        if err then
+            log:error("read " .. file_path .. ": " .. tostring(err))
+            send_text(res, 500, "Cannot read " .. LOGIN_PAGE)
+            return
+        end
+        local body = page:gsub("{{message}}", message)
+        send_response(res, status, "text/html; charset=utf-8", body)
+    end)
+end
+
+--- Collect a small request body and call `callback(body)`, or answer 413.
+local function read_login_body(req, res, callback)
+    local chunks, size = {}, 0
+    req:on("data", function(chunk)
+        local was_too_large = size > MAX_LOGIN_BYTES
+        size = size + #chunk
+        if size <= MAX_LOGIN_BYTES then
+            chunks[#chunks + 1] = chunk
+        elseif not was_too_large then
+            send_text(res, 413, "Login request is too large")
+        end
+    end)
+    req:on("end", function()
+        if size <= MAX_LOGIN_BYTES then
+            callback(table.concat(chunks))
+        end
+    end)
+end
+
+local function get_client_address(req)
+    local address = req.socket:address()
+    return address and address.ip or "unknown"
+end
+
+local function log_in(req, res, context)
+    read_login_body(req, res, function(body)
+        local address = get_client_address(req)
+        local password = querystring.parse(body).password
+        local token, wait_seconds = context.auth:log_in(address, password)
+        if token then
+            context.log:info("event=login address=" .. address)
+            redirect(res, "/", auth_mod.build_cookie(token))
+            return
+        end
+        context.log:warn("event=login_refused address=" .. address)
+        if wait_seconds == 0 then
+            serve_login_page(res, 401, "Wrong password. Try again.",
+                context.log)
+            return
+        end
+        res:setHeader("Retry-After", wait_seconds)
+        serve_login_page(res, 429, string.format(
+            "Too many wrong tries. Wait %d seconds.", wait_seconds
+        ), context.log)
+    end)
+end
+
+local LOGIN_ROUTES = {
+    ["GET /login"] = function(_, res, context)
+        serve_login_page(res, 200, "", context.log)
+    end,
+    ["POST /login"] = log_in,
+    ["POST /logout"] = function(req, res, context)
+        context.auth:log_out(req.headers["cookie"])
+        redirect(res, "/login", auth_mod.build_cookie(nil))
+    end,
+    -- The login page needs its stylesheet.
+    ["GET /style.css"] = function(_, res, context)
+        serve_static(res, STATIC_ROUTES["/style.css"], context.log)
+    end,
+}
+
+--- Answer login requests and refuse visitors who are not logged in.
+--- Returns true when the request has been answered.
+local function guard_with_login(req, res, context, pathname)
+    if not context.auth then
+        return false
+    end
+    local serve_login_route = LOGIN_ROUTES[req.method .. " " .. pathname]
+    if serve_login_route then
+        serve_login_route(req, res, context)
+        return true
+    end
+    if context.auth:is_logged_in(req.headers["cookie"]) then
+        return false
+    end
+    if pathname:match("^/api/") then
+        send_text(res, 401, "Log in first")
+    else
+        redirect(res, "/login")
+    end
+    return true
+end
+
+-- =============================================================================
+-- Request Handling
+-- =============================================================================
+
 local function find_rejection(req, options)
     if req.method ~= "GET" then
         return 405, "Method not allowed"
@@ -287,6 +414,17 @@ local function find_rejection(req, options)
     if is_loopback_host(options.host) and not has_loopback_host_header(req) then
         return 403, "Open this server as localhost or 127.0.0.1"
     end
+end
+
+local function create_auth(password)
+    return auth_mod.new({
+        password = password,
+        now = os.time,
+        random = openssl.random,
+        hmac = function(key, message)
+            return openssl.hmac.digest("sha256", message, key, true)
+        end,
+    })
 end
 
 --- Create the state shared by requests. Only repos in `known_repos` (found
@@ -298,6 +436,7 @@ local function create_context(options, paths, log)
         scan = scanner.new(options),
         browser = browser_mod.new(scanner.run_git, options.timeout),
         known_repos = {},
+        auth = options.login and create_auth(options.password) or nil,
     }
     for _, repo_path in ipairs(paths) do
         context.known_repos[repo_path] = true
@@ -317,6 +456,9 @@ local function create_server(context)
         local parsed = url.parse(req.url)
         local pathname = parsed.pathname or "/"
         log:debug("event=http method=" .. req.method .. " path=" .. pathname)
+        if guard_with_login(req, res, context, pathname) then
+            return
+        end
         local status, reason = find_rejection(req, context.options)
         if status then
             send_text(res, status, reason)
@@ -358,9 +500,25 @@ local function warn_about_exposure(options, log)
     if is_loopback_host(options.host) then
         return
     end
-    log:warn("other devices may see repo paths and commit subjects")
+    if options.login then
+        log:warn("plain HTTP: use only on networks you trust")
+        return
+    end
+    log:warn("no login: other devices may see repo paths and commit subjects")
     if options.browse then
         log:warn("--browse lets them read all committed source code too")
+    end
+end
+
+local function announce_password(options)
+    if not options.login then
+        return
+    end
+    if options.password_is_generated then
+        announce("login password: " .. options.password
+            .. "  (new each start)")
+    else
+        announce("login password is the one in " .. PASSWORD_VARIABLE)
     end
 end
 
@@ -379,6 +537,7 @@ local function start_listening(options, paths, log)
             ), EXIT_FAILED)
         end
         warn_about_exposure(options, log)
+        announce_password(options)
         announce(string.format(
             "listening on http://%s:%d",
             options.host,
@@ -397,22 +556,60 @@ local function report_found_repos(paths, warnings, log)
     end
 end
 
-local function main()
+--- Decide who may connect and what they may read. Only other devices need
+--- a login. Returns true, or nil, err for an unusable password.
+local function apply_access_rules(options)
+    local is_local = is_loopback_host(options.host)
+    options.login = options.login and not is_local
+    options.browse = options.browse or is_local or options.login
+
+    local chosen = os.getenv(PASSWORD_VARIABLE)
+    if not options.login then
+        if chosen then
+            announce(PASSWORD_VARIABLE .. " is not used without a login")
+        end
+        return true
+    end
+    if chosen and #chosen < MIN_PASSWORD_LENGTH then
+        return nil, string.format(
+            "%s needs at least %d characters",
+            PASSWORD_VARIABLE,
+            MIN_PASSWORD_LENGTH
+        )
+    end
+    -- Git and the programs it starts must not inherit the password.
+    uv.os_unsetenv(PASSWORD_VARIABLE)
+    options.password = chosen
+        or auth_mod.generate_password(openssl.random)
+    options.password_is_generated = chosen == nil
+    return true
+end
+
+--- Read the command line, or exit with a message.
+local function load_options()
     local options, err = parse_options({ unpack(RAW_ARGS, 2) })
     if not options then
         fail(err .. "\n" .. USAGE, EXIT_USAGE)
     end
     if options.show_help then
         io.stdout:write(USAGE .. "\n")
-        return
+        os.exit(0)
     end
     options.roots, err = resolve_roots(options.roots)
     if not options.roots then
         fail(err, EXIT_FAILED)
     end
 
-    options.browse = options.browse or is_loopback_host(options.host)
+    local is_valid
+    is_valid, err = apply_access_rules(options)
+    if not is_valid then
+        fail(err, EXIT_USAGE)
+    end
+    return options
+end
 
+local function main()
+    local options = load_options()
     local log = logger_mod.new({ verbose = options.verbose })
     local version_args = { "--version" }
     scanner.run_git(options.roots[1], version_args, options.timeout,

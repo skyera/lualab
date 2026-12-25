@@ -86,3 +86,11 @@ a { color: inherit; text-decoration-color: var(--muted); }
 .code-builtin { color: light-dark(#0b62a8, #7cbcf5); }
 .code-string { color: light-dark(#1b7340, #8fd19e); }
 .code-comment { color: var(--muted); font-style: italic; }
+.login {
+  display: grid;
+  gap: 0.6rem;
+  max-width: 18rem;
+  margin: 15vh auto 0;
+}
+.login p { margin: 0; }
+.login p:empty { display: none; }

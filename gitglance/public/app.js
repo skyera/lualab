@@ -2,7 +2,7 @@
 // Repo names, branches and subjects are untrusted; only textContent is used.
 
 import {
-  buildBrowseUrl, byId, createElement, createLink,
+  buildBrowseUrl, byId, createElement, createLink, fetchJson,
 } from "/dom.js";
 
 const REFRESH_MS = 10000;
@@ -143,19 +143,12 @@ function render() {
   byId("summary").textContent =
     `${repos.length} repos · ${attention} need attention · ${time}`;
   byId("repos").replaceChildren(...visible.map(createRow));
+  byId("log-out").hidden = !state.result.can_log_out;
   showNotice("warnings", warnings.join("\n"));
   byId("empty").hidden = visible.length > 0;
   byId("empty").textContent = repos.length > 0
     ? "No repos match this filter."
     : `No git repositories found in ${roots.join(", ")}.`;
-}
-
-async function fetchRepos(signal) {
-  const response = await fetch("/api/repos", { signal });
-  if (!response.ok) {
-    throw new Error(`server answered ${response.status}`);
-  }
-  return response.json();
 }
 
 async function refresh() {
@@ -164,7 +157,7 @@ async function refresh() {
   const request = new AbortController();
   activeRequest = request;
   try {
-    state.result = await fetchRepos(request.signal);
+    state.result = await fetchJson("/api/repos", request.signal);
     showNotice("error", "");
     render();
   } catch (error) {
