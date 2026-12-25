@@ -26,24 +26,26 @@ assert(
     'On Windows run node --test wiki_web/tests/test_http.js'
 )
 
+-- Backups are restored beside the notebook, so give each run its own folder;
+-- fixed restore names would otherwise collide with an earlier run.
+local own_directory
+if not managed then
+    own_directory = os.tmpname()
+    os.remove(own_directory)
+    assert(os.execute("mkdir -m 700 -- '" .. own_directory .. "'") == 0)
+    managed = own_directory
+end
+
 local serial = 0
 local count = 0
 
 local function fixture(run)
     serial = serial + 1
-    local directory = managed and managed .. '/notebook-' .. serial
-        or os.tmpname()
-    local cache = managed and managed .. '/cache-' .. serial or os.tmpname()
-    if not managed then
-        os.remove(directory)
-        os.remove(cache)
-    end
+    local directory = managed .. '/notebook-' .. serial
+    local cache = managed .. '/cache-' .. serial
     local notebook = Notebook.open(directory, cache)
     local ok, err = pcall(run, notebook, directory, cache)
     notebook:close()
-    if not managed then
-        os.execute("rm -rf -- '" .. directory .. "' '" .. cache .. "'")
-    end
     assert(ok, err)
 end
 
@@ -832,7 +834,7 @@ test(
     'path normalization is absolute and does not create missing folders',
     function()
     local fs = require('fs')
-    local base = fs.resolve(managed or '/tmp')
+    local base = fs.resolve(managed)
     local path = base .. '/unused-parent/../normalization-only/file.db'
     assert(fs.resolve(path) == base .. '/normalization-only/file.db')
     assert(io.open(base .. '/normalization-only/file.db', 'rb') == nil)
@@ -1143,3 +1145,6 @@ test(
     end)
 end)
 print('Passed ' .. count .. ' notebook tests.')
+if own_directory then
+    os.execute("rm -rf -- '" .. own_directory .. "'")
+end
