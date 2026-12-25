@@ -69,7 +69,7 @@ and choose the method that fits what changed:
     Not verified: Windows console path (no Windows host available)
     ```
 
-*   **Full Regression Run (only when the user asks)**: `make check` runs every Lua suite (`run_all_tests.lua`) and the self-contained Python PTY/deploy/server suites, continues after failures, and exits non-zero if any failed (about 2 minutes). **Never run `make check`, `make test`, or `run_all_tests.lua` unless the user explicitly instructs it.** Approval to implement or ship ("do it", "lgtm", "ship") is not such an instruction.
+*   **Full Regression Run (only when the user asks)**: `make check` runs the Lua suites (`run_all_tests.lua`) and the Python, shell, Luvit and Node.js suites listed in the `Makefile` (needs `luvit` and `node`), continues after failures, and exits non-zero if any failed (about 3 minutes). Register new suites in `run_all_tests.lua` or the `Makefile`. **Never run `make check`, `make test`, or `run_all_tests.lua` unless the user explicitly instructs it.** Approval to implement or ship ("do it", "lgtm", "ship") is not such an instruction.
     *   **Default**: run only the suites of the app or module that changed, plus a live run.
     *   **Shared code** (`termkit.lua`, `deploy.lua`, `json.lua`, `pixel_live/logger.lua`, ...): also run the suites of the apps that depend on it (`grep -rn 'require.*<module>'`).
     *   **Test infrastructure** (`Makefile`, `run_all_tests.lua`, `lint_changed.sh`): check the changed part directly, e.g. `make -n check` and the newly registered suite on its own.

@@ -39,27 +39,55 @@ test: $(LUAJIT_LIB)
 	luajit test_lan_dashboard.lua
 	-$(LUAJIT_DIR)/src/luajit test_ffi_suite.lua
 
-# Self-contained Python suites (terminal/PTY, deploy, local servers). The
-# browser/Node UI tests (*.js, test_mdview_browser.py) need extra tooling and
-# are not included.
+# Self-contained Python suites (terminal/PTY, deploy, local servers).
+# test_battery_pty.py is not listed: test_battery_cli.sh runs it.
 LUAJIT ?= luajit
 PY_SUITES = test_hwinfo_tui_pty.py test_termkit_pty.py test_luatop_pty.py \
-    test_deploy_dependencies.py test_deploy_mdview.py test_battery_pty.py \
+    test_deploy_dependencies.py test_deploy_mdview.py \
     test_ffi_duplicates_tui_pty.py test_mdview_pty.py test_lazygit_lite.py \
     test_lan_dashboard_scan.py test_landrop_web_http.py \
     test_luadbg_tui_pty.py test_cutline_server.py test_wrap_lua.py \
-    gitglance/test_server.py
+    gitglance/test_server.py test_mdview_browser.py \
+    wiki_web/tests/test_linux_http.py
 
-# Run every Lua suite (run_all_tests.lua) and every Python suite; keep
-# going after a failure and exit non-zero if anything failed. Uses `luajit` from
-# PATH (LUAJIT=... to override).
+SHELL_SUITES = test_battery_cli.sh
+
+# Suites that need the Luvit runtime.
+LUVIT_SUITES = notes_app/test_net_util.lua notes_app/test_notes_store.lua \
+    pixel_live/test_pixel_live.lua ssh_term/test_ssh_term.lua \
+    sysmon_live/test_server.lua
+
+# Suites that need Node.js.
+NODE_SUITES = dictionary_web/tests/test_curl_windows.js \
+    dictionary_web/tests/test_http.js dictionary_web/tests/test_theme.js \
+    dictionary_web/tests/test_ui.js notes_app/test_notes_util.mjs \
+    sysmon_live/test_format.mjs sysmon_live/test_summary.mjs \
+    sysmon_live/test_theme.mjs test_lan_dashboard_ui.js \
+    test_landrop_web_ui.js wiki_web/tests/test_http.js \
+    wiki_web/tests/test_theme.js wiki_web/tests/test_ui.js
+
+# Run each file of $(2) with command $(1), adding failures to $$failed.
+define run_suites
+	for suite in $(2); do \
+		echo "=== $$suite"; \
+		$(1) $$suite || failed="$$failed $$suite"; \
+	done;
+endef
+
+# Not run by `make check`: Windows-only suites; test_yt.lua and test_yt_web.lua
+# (internet); test_codefind_web.lua (needs a search index); test_browser.js
+# (needs Playwright). test_linux_http.py runs wiki_web's test_dictionary.lua.
+
+# Run the Lua suites (run_all_tests.lua) and the suites above; keep going after
+# a failure and exit non-zero if anything failed. A missing luvit or node counts
+# as a failure. Uses `luajit` from PATH (LUAJIT=... to override).
 check:
 	@failed=""; \
 	$(LUAJIT) run_all_tests.lua || failed="$$failed run_all_tests.lua"; \
-	for suite in $(PY_SUITES); do \
-		echo "=== $$suite"; \
-		python3 $$suite || failed="$$failed $$suite"; \
-	done; \
+	$(call run_suites,python3,$(PY_SUITES)) \
+	$(call run_suites,bash,$(SHELL_SUITES)) \
+	$(call run_suites,luvit,$(LUVIT_SUITES)) \
+	$(call run_suites,node,$(NODE_SUITES)) \
 	echo; \
 	if [ -n "$$failed" ]; then echo "FAILED:$$failed"; exit 1; fi; \
 	echo "ALL SUITES PASSED"

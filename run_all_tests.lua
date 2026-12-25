@@ -231,6 +231,70 @@ local test_suites = {
         file = "gitglance/test_highlight.lua",
         description = "gitglance syntax highlighter",
     },
+    {
+        file = "dictionary_web/tests/test_app.lua",
+        description = "Dictionary web app"
+    },
+    {
+        file = "dictionary_web/tests/test_insights.lua",
+        description = "Dictionary meanings and statistics"
+    },
+    {
+        file = "dictionary_web/tests/test_learning.lua",
+        description = "Dictionary learning and backup"
+    },
+    {
+        file = "dictionary_web/tests/test_shared.lua",
+        description = "Dictionary data shared with the TUI"
+    },
+    {
+        file = "dictionary_web/tests/test_workers.lua",
+        description = "Dictionary background workers"
+    },
+    {
+        file = "dropnote/test_dropnote.lua",
+        description = "dropnote note storage"
+    },
+    {
+        file = "hookbin/test_hookbin.lua",
+        description = "hookbin request buffer"
+    },
+    {
+        file = "test_download_dict.lua",
+        description = "Dictionary download and import"
+    },
+    {
+        file = "test_ffi_duplicates_windows.lua",
+        description = "Duplicate finder Windows backend (API double)"
+    },
+    {
+        file = "test_ffi_imagej.lua",
+        description = "FFI ImageJ-style image analysis"
+    },
+    {
+        file = "test_landrop_web.lua",
+        description = "LAN Drop web server"
+    },
+    {
+        file = "test_oop_account.lua",
+        description = "OOP account example"
+    },
+    {
+        file = "test_pix_web.lua",
+        description = "pix web gallery"
+    },
+    {
+        file = "test_progressbar.lua",
+        description = "Progress bar"
+    },
+    {
+        file = "wiki_web/tests/test_notebook.lua",
+        description = "Leaf Wiki notebook storage and backup"
+    },
+    {
+        file = "wiki_web/tests/test_zim.lua",
+        description = "Leaf Wiki Zim importer"
+    }
 }
 
 local luajit_bin = "luajit"
