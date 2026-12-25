@@ -16,11 +16,13 @@ local http = require('http')
 ffi.cdef[[
 int __stdcall AllocConsole(void);
 int __stdcall FreeConsole(void);
-void * __stdcall CreateFileW(const uint16_t *, unsigned long, unsigned long, void *,
+void * __stdcall CreateFileW(
+    const uint16_t *, unsigned long, unsigned long, void *,
     unsigned long, unsigned long, void *);
 int __stdcall SetStdHandle(unsigned long, void *);
 int __stdcall CloseHandle(void *);
-int __stdcall WriteConsoleInputW(void *, const struct leaf_key_event *, unsigned long, unsigned long *);
+int __stdcall WriteConsoleInputW(
+    void *, const struct leaf_key_event *, unsigned long, unsigned long *);
 ]]
 
 local C = ffi.load('kernel32')

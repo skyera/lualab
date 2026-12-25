@@ -33,22 +33,28 @@ local function windows_backend(native, shell)
             uint32_t size_high, size_low, reserved0, reserved1;
             uint16_t name[260], alternate[14];
         } DupFindData;
-        void *__stdcall CreateFileW(const uint16_t *, uint32_t, uint32_t, void *, uint32_t,
+        void *__stdcall CreateFileW(
+            const uint16_t *, uint32_t, uint32_t, void *, uint32_t,
                                     uint32_t, void *);
         int __stdcall GetFileInformationByHandle(void *, DupFileInfo *);
-        int __stdcall GetFileInformationByHandleEx(void *, int, void *, uint32_t);
+        int __stdcall GetFileInformationByHandleEx(
+            void *, int, void *, uint32_t);
         uint32_t __stdcall GetFileType(void *);
         int __stdcall ReadFile(void *, void *, uint32_t, uint32_t *, void *);
-        int __stdcall WriteFile(void *, const void *, uint32_t, uint32_t *, void *);
+        int __stdcall WriteFile(
+            void *, const void *, uint32_t, uint32_t *, void *);
         int __stdcall CloseHandle(void *);
         void *__stdcall FindFirstFileW(const uint16_t *, DupFindData *);
         int __stdcall FindNextFileW(void *, DupFindData *);
         int __stdcall FindClose(void *);
         uint32_t __stdcall GetLastError(void);
-        uint32_t __stdcall GetFullPathNameW(const uint16_t *, uint32_t, uint16_t *, uint16_t **);
-        int __stdcall MultiByteToWideChar(unsigned int, uint32_t, const char *, int, uint16_t *,
+        uint32_t __stdcall GetFullPathNameW(
+            const uint16_t *, uint32_t, uint16_t *, uint16_t **);
+        int __stdcall MultiByteToWideChar(
+            unsigned int, uint32_t, const char *, int, uint16_t *,
                                           int);
-        int __stdcall WideCharToMultiByte(unsigned int, uint32_t, const uint16_t *, int, char *,
+        int __stdcall WideCharToMultiByte(
+            unsigned int, uint32_t, const uint16_t *, int, char *,
                                           int, const char *, int *);
         const uint16_t *__stdcall GetCommandLineW(void);
         uint16_t **__stdcall CommandLineToArgvW(const uint16_t *, int *);
@@ -384,7 +390,9 @@ local function linux_backend()
         void *opendir(const char *name);
         dup_dirent *readdir(void *dir);
         int closedir(void *dir);
-        int statx(int fd, const char *path, int flags, unsigned int mask, dup_stat *out);
+        int statx(
+            int fd, const char *path, int flags, unsigned int mask,
+            dup_stat *out);
         int open(const char *path, int flags, ...);
         long read(int fd, void *buf, unsigned long count);
         long write(int fd, const void *buf, unsigned long count);
@@ -1580,7 +1588,8 @@ function TUI.terminal(platform, native)
             int __stdcall SetConsoleMode(void *, uint32_t);
             int __stdcall GetConsoleScreenBufferInfo(void *, DupConsoleInfo *);
             int __stdcall GetNumberOfConsoleInputEvents(void *, uint32_t *);
-            int __stdcall ReadConsoleInputW(void *, DupInputRecord *, uint32_t, uint32_t *);
+            int __stdcall ReadConsoleInputW(
+                void *, DupInputRecord *, uint32_t, uint32_t *);
             uint32_t __stdcall WaitForSingleObject(void *, uint32_t);
             uint64_t __stdcall GetTickCount64(void);
         ]])

@@ -2,8 +2,9 @@
 --[[
     ffi_metatype_vector.lua
     Demonstrates ffi.metatype in LuaJIT:
-    Binding metatables, custom methods, and operator overloading (+, -, *, ==, tostring)
-    directly to C struct types with zero Lua table allocation overhead.
+    Binding metatables, custom methods, and operator overloading (+, -, *, ==,
+    tostring) directly to C struct types with zero Lua table allocation
+    overhead.
 ]]
 
 local ffi = require("ffi")

@@ -5,12 +5,17 @@
 
     Features:
     - Automatically varies table style and color theme randomly on every run.
-    - 9 Unicode & ASCII box-drawing border styles (Rounded, Sharp, Double, Heavy, Hybrid, etc.).
-    - 12 Handcrafted Truecolor (24-bit RGB) palettes with custom badges and row shading.
+    - 9 Unicode & ASCII box-drawing border styles (Rounded, Sharp, Double,
+      Heavy, Hybrid, etc.).
+    - 12 Handcrafted Truecolor (24-bit RGB) palettes with custom badges and row
+      shading.
     - POSIX ioctl(TIOCGWINSZ) via LuaJIT FFI for auto terminal width detection.
-    - True visual display width computation (handles multibyte UTF-8 and ANSI stripping).
-    - Status pill badges with theme-coordinated foreground and background colors.
-    - CLI options to view styles (--list), inspect all styles (--showcase), or lock specific styles (--box, --theme).
+    - True visual display width computation (handles multibyte UTF-8 and ANSI
+      stripping).
+    - Status pill badges with theme-coordinated foreground and background
+      colors.
+    - CLI options to view styles (--list), inspect all styles (--showcase), or
+      lock specific styles (--box, --theme).
 ]]
 
 local ffi = require("ffi")

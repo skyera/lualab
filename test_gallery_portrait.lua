@@ -1,6 +1,7 @@
 --[[
     test_gallery_portrait.lua
-    Unit tests for gallery_portrait.lua procedural generation, memory buffers, and rendering.
+    Unit tests for gallery_portrait.lua procedural generation, memory buffers,
+    and rendering.
 ]]
 
 local ffi = require("ffi")

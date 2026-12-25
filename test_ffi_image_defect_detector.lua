@@ -1,7 +1,8 @@
 #!/usr/bin/env luajit
 --[[
     test_ffi_image_defect_detector.lua
-    Unit, regression, and integration test suite for ffi_image_defect_detector.lua.
+    Unit, regression, and integration test suite for
+    ffi_image_defect_detector.lua.
 ]]
 
 local ffi = require("ffi")

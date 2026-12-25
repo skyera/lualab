@@ -8,10 +8,12 @@
       - 64x32 monochrome display rendered with Unicode half-blocks (▀/▄/█) or ASCII.
       - Standard COSMAC VIP font set and 16-key hexadecimal keypad mapping.
       - 60 Hz hardware delay and sound timers.
-      - 7 Built-in classic ROMs (IBM Logo, Corax+ Diagnostic, Pong, Brix, UFO, Tetris, Maze).
+      - 7 Built-in classic ROMs (IBM Logo, Corax+ Diagnostic, Pong, Brix, UFO,
+        Tetris, Maze).
       - External .ch8 ROM file loading support.
       - Built-in CPU disassembler, register inspector, and color theme switcher.
-      - Zero external C library dependencies: pure LuaJIT FFI with POSIX / Win32 console I/O.
+      - Zero external C library dependencies: pure LuaJIT FFI with POSIX / Win32
+        console I/O.
       - Pixel-perfect 80x25 terminal layout.
 --]]
 
@@ -72,8 +74,11 @@ if is_windows then
         HANDLE GetStdHandle(DWORD nStdHandle);
         BOOL GetConsoleMode(HANDLE hConsoleHandle, DWORD *lpMode);
         BOOL SetConsoleMode(HANDLE hConsoleHandle, DWORD dwMode);
-        BOOL GetNumberOfConsoleInputEvents(HANDLE hConsoleInput, DWORD *lpcNumberOfEvents);
-        BOOL ReadConsoleInputA(HANDLE hConsoleInput, INPUT_RECORD *lpBuffer, DWORD nLength, DWORD *lpNumberOfEventsRead);
+        BOOL GetNumberOfConsoleInputEvents(
+            HANDLE hConsoleInput, DWORD *lpcNumberOfEvents);
+        BOOL ReadConsoleInputA(
+            HANDLE hConsoleInput, INPUT_RECORD *lpBuffer, DWORD nLength,
+            DWORD *lpNumberOfEventsRead);
         void Sleep(DWORD dwMilliseconds);
         BOOL Beep(DWORD dwFreq, DWORD dwDuration);
     ]]

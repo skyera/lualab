@@ -10,19 +10,30 @@ local ffi = require('ffi')
 --------------------------------------------------------------------------------
 
 ffi.cdef[[
-typedef struct { int auto_detect; uint16_t *auto_url, *proxy, *bypass; } dict_ie_proxy;
-typedef struct { unsigned long access; uint16_t *proxy, *bypass; } dict_proxy_info;
+typedef struct {
+    int auto_detect;
+    uint16_t *auto_url, *proxy, *bypass;
+} dict_ie_proxy;
+typedef struct {
+    unsigned long access;
+    uint16_t *proxy, *bypass;
+} dict_proxy_info;
 typedef struct {
     unsigned long flags, detect_flags; const uint16_t *auto_url; void *reserved;
     unsigned long reserved_flags; int auto_logon;
 } dict_auto_proxy;
 int __stdcall WinHttpGetIEProxyConfigForCurrentUser(dict_ie_proxy *);
-void * __stdcall WinHttpOpen(const uint16_t *, unsigned long, const uint16_t *, const uint16_t *, unsigned long);
+void * __stdcall WinHttpOpen(
+    const uint16_t *, unsigned long, const uint16_t *, const uint16_t *,
+    unsigned long);
 int __stdcall WinHttpSetTimeouts(void *, int, int, int, int);
-int __stdcall WinHttpGetProxyForUrl(void *, const uint16_t *, dict_auto_proxy *, dict_proxy_info *);
+int __stdcall WinHttpGetProxyForUrl(
+    void *, const uint16_t *, dict_auto_proxy *, dict_proxy_info *);
 int __stdcall WinHttpCloseHandle(void *);
-int __stdcall MultiByteToWideChar(unsigned int, unsigned long, const char *, int, uint16_t *, int);
-int __stdcall WideCharToMultiByte(unsigned int, unsigned long, const uint16_t *, int,
+int __stdcall MultiByteToWideChar(
+    unsigned int, unsigned long, const char *, int, uint16_t *, int);
+int __stdcall WideCharToMultiByte(
+    unsigned int, unsigned long, const uint16_t *, int,
     char *, int, const char *, int *);
 void * __stdcall GlobalFree(void *);
 unsigned long __stdcall GetLastError(void);

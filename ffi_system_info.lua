@@ -4,13 +4,20 @@
     High-Performance System Information & Diagnostics Engine using LuaJIT FFI.
 
     Demonstrates:
-    1. Zero-overhead C system calls via direct libc FFI (uname, sysinfo, statvfs, getrusage, getpwuid).
-    2. Real-time CPU, RAM, Swap, and Filesystem utilization with truecolor terminal progress bars.
-    3. Process execution context (PID, PPID, PGID, limits, page faults, CPU user/sys time).
-    4. Network interface enumeration (IPv4, IPv6, MAC, UP/DOWN flags) via getifaddrs FFI.
-    5. POSIX file metadata inspection (stat, permissions, timestamps, inodes) and backward-compatible libc fopen/fseek.
-    6. High-throughput memory benchmarks (GB/s bandwidth comparison between C memset and Lua).
-    7. Dual-mode design: Executable CLI tool with rich ANSI dashboard (--compact, --json, --bench, --test)
+    1. Zero-overhead C system calls via direct libc FFI (uname, sysinfo,
+       statvfs, getrusage, getpwuid).
+    2. Real-time CPU, RAM, Swap, and Filesystem utilization with truecolor
+       terminal progress bars.
+    3. Process execution context (PID, PPID, PGID, limits, page faults, CPU
+       user/sys time).
+    4. Network interface enumeration (IPv4, IPv6, MAC, UP/DOWN flags) via
+       getifaddrs FFI.
+    5. POSIX file metadata inspection (stat, permissions, timestamps, inodes)
+       and backward-compatible libc fopen/fseek.
+    6. High-throughput memory benchmarks (GB/s bandwidth comparison between C
+       memset and Lua).
+    7. Dual-mode design: Executable CLI tool with rich ANSI dashboard
+       (--compact, --json, --bench, --test)
        AND fully modular reusable Lua library (require("ffi_system_info")).
 ]]
 
@@ -112,8 +119,13 @@ if is_windows then
         } MEMORYSTATUSEX;
         int GlobalMemoryStatusEx(MEMORYSTATUSEX *lpBuffer);
 
-        int GetDiskFreeSpaceExA(const char *lpDirectoryName, uint64_t *lpFreeBytesAvailableToCaller, uint64_t *lpTotalNumberOfBytes, uint64_t *lpTotalNumberOfFreeBytes);
-        int GetDiskFreeSpaceA(const char *lpRootPathName, uint32_t *lpSectorsPerCluster, uint32_t *lpBytesPerSector, uint32_t *lpNumberOfFreeClusters, uint32_t *lpTotalNumberOfClusters);
+        int GetDiskFreeSpaceExA(
+            const char *lpDirectoryName, uint64_t *lpFreeBytesAvailableToCaller,
+            uint64_t *lpTotalNumberOfBytes, uint64_t *lpTotalNumberOfFreeBytes);
+        int GetDiskFreeSpaceA(
+            const char *lpRootPathName, uint32_t *lpSectorsPerCluster,
+            uint32_t *lpBytesPerSector, uint32_t *lpNumberOfFreeClusters,
+            uint32_t *lpTotalNumberOfClusters);
 
         typedef struct tagPROCESSENTRY32 {
             uint32_t dwSize;
@@ -127,7 +139,8 @@ if is_windows then
             uint32_t dwFlags;
             char szExeFile[260];
         } PROCESSENTRY32;
-        HANDLE CreateToolhelp32Snapshot(uint32_t dwFlags, uint32_t th32ProcessID);
+        HANDLE CreateToolhelp32Snapshot(
+            uint32_t dwFlags, uint32_t th32ProcessID);
         int Process32First(HANDLE hSnapshot, PROCESSENTRY32 *lppe);
         int Process32Next(HANDLE hSnapshot, PROCESSENTRY32 *lppe);
         int CloseHandle(HANDLE hObject);
@@ -148,8 +161,12 @@ if is_windows then
             size_t PagefileUsage;
             size_t PeakPagefileUsage;
         } PROCESS_MEMORY_COUNTERS;
-        int GetProcessTimes(HANDLE hProcess, FILETIME *lpCreationTime, FILETIME *lpExitTime, FILETIME *lpKernelTime, FILETIME *lpUserTime);
-        int K32GetProcessMemoryInfo(HANDLE Process, PROCESS_MEMORY_COUNTERS *ppsmemCounters, uint32_t cb);
+        int GetProcessTimes(
+            HANDLE hProcess, FILETIME *lpCreationTime, FILETIME *lpExitTime,
+            FILETIME *lpKernelTime, FILETIME *lpUserTime);
+        int K32GetProcessMemoryInfo(
+            HANDLE Process, PROCESS_MEMORY_COUNTERS *ppsmemCounters,
+            uint32_t cb);
         HANDLE GetCurrentProcess(void);
 
         typedef struct _OSVERSIONINFOW {
@@ -162,17 +179,35 @@ if is_windows then
         } OSVERSIONINFOW;
         int RtlGetVersion(OSVERSIONINFOW *lpVersionInformation);
 
-        int RegOpenKeyExA(HKEY hKey, const char *lpSubKey, DWORD ulOptions, DWORD samDesired, HKEY *phkResult);
-        int RegQueryValueExA(HKEY hKey, const char *lpValueName, DWORD *lpReserved, DWORD *lpType, BYTE *lpData, DWORD *lpcbData);
+        int RegOpenKeyExA(
+            HKEY hKey, const char *lpSubKey, DWORD ulOptions, DWORD samDesired,
+            HKEY *phkResult);
+        int RegQueryValueExA(
+            HKEY hKey, const char *lpValueName, DWORD *lpReserved,
+            DWORD *lpType, BYTE *lpData, DWORD *lpcbData);
         int RegCloseKey(HKEY hKey);
 
-        int WideCharToMultiByte(unsigned int cp, unsigned long flags, const wchar_t *wstr, int cchWideChar, char *str, int cbMultiByte, const char *defChar, int *usedDefChar);
+        int WideCharToMultiByte(
+            unsigned int cp, unsigned long flags, const wchar_t *wstr,
+            int cchWideChar, char *str, int cbMultiByte, const char *defChar,
+            int *usedDefChar);
 
         struct in_addr { uint32_t s_addr; };
         struct in6_addr { uint8_t s6_addr[16]; };
         struct sockaddr { unsigned short sa_family; char sa_data[14]; };
-        struct sockaddr_in { unsigned short sin_family; uint16_t sin_port; struct in_addr sin_addr; char sin_zero[8]; };
-        struct sockaddr_in6 { unsigned short sin6_family; uint16_t sin6_port; uint32_t sin6_flowinfo; struct in6_addr sin6_addr; uint32_t sin6_scope_id; };
+        struct sockaddr_in {
+            unsigned short sin_family;
+            uint16_t sin_port;
+            struct in_addr sin_addr;
+            char sin_zero[8];
+        };
+        struct sockaddr_in6 {
+            unsigned short sin6_family;
+            uint16_t sin6_port;
+            uint32_t sin6_flowinfo;
+            struct in6_addr sin6_addr;
+            uint32_t sin6_scope_id;
+        };
         typedef struct _SOCKET_ADDRESS {
             struct sockaddr *lpSockaddr;
             int iSockaddrLength;
@@ -219,8 +254,11 @@ if is_windows then
             ULONG IfType;
             int OperStatus;
         } IP_ADAPTER_ADDRESSES;
-        ULONG GetAdaptersAddresses(ULONG Family, ULONG Flags, void *Reserved, IP_ADAPTER_ADDRESSES *AdapterAddresses, ULONG *SizePointer);
-        const char *inet_ntop(int af, const void *src, char *dst, unsigned int size);
+        ULONG GetAdaptersAddresses(
+            ULONG Family, ULONG Flags, void *Reserved,
+            IP_ADAPTER_ADDRESSES *AdapterAddresses, ULONG *SizePointer);
+        const char *inet_ntop(
+            int af, const void *src, char *dst, unsigned int size);
     ]]
 else
     ffi.cdef[[
@@ -408,8 +446,19 @@ else
         struct in_addr { uint32_t s_addr; };
         struct in6_addr { uint8_t s6_addr[16]; };
         struct sockaddr { unsigned short sa_family; char sa_data[14]; };
-        struct sockaddr_in { unsigned short sin_family; uint16_t sin_port; struct in_addr sin_addr; char sin_zero[8]; };
-        struct sockaddr_in6 { unsigned short sin6_family; uint16_t sin6_port; uint32_t sin6_flowinfo; struct in6_addr sin6_addr; uint32_t sin6_scope_id; };
+        struct sockaddr_in {
+            unsigned short sin_family;
+            uint16_t sin_port;
+            struct in_addr sin_addr;
+            char sin_zero[8];
+        };
+        struct sockaddr_in6 {
+            unsigned short sin6_family;
+            uint16_t sin6_port;
+            uint32_t sin6_flowinfo;
+            struct in6_addr sin6_addr;
+            uint32_t sin6_scope_id;
+        };
         struct sockaddr_ll {
             unsigned short sll_family;
             unsigned short sll_protocol;
@@ -430,7 +479,8 @@ else
         };
         int getifaddrs(struct ifaddrs **ifap);
         void freeifaddrs(struct ifaddrs *ifa);
-        const char *inet_ntop(int af, const void *src, char *dst, unsigned int size);
+        const char *inet_ntop(
+            int af, const void *src, char *dst, unsigned int size);
     ]]
 end
 

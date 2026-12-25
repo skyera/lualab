@@ -794,7 +794,9 @@ else
     end)
 
     test("window runs, paints, scrolls and closes", function()
-        ffi.cdef[[ int __stdcall PostMessageW(void *, uint32_t, uintptr_t, intptr_t); ]]
+        ffi.cdef[[
+            int __stdcall PostMessageW(void *, uint32_t, uintptr_t, intptr_t);
+        ]]
         local user32 = ffi.load("user32")
         local state = assert(mdview.gui_create_state({
             file = long_path, images = false, numbers = true,

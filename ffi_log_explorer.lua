@@ -7,22 +7,40 @@ local native
 if windows then
  ffi.cdef[[
  typedef struct {uint32_t low,high;} LogFileTime;
- typedef struct {uint32_t attributes; LogFileTime creation,access,write; uint32_t volume,size_high,size_low,links,index_high,index_low;} LogFileInfo;
+ typedef struct {
+     uint32_t attributes;
+     LogFileTime creation,access,write;
+     uint32_t volume,size_high,size_low,links,index_high,index_low;
+ } LogFileInfo;
  typedef struct {uint32_t attributes; LogFileTime creation,access,write;
-  uint32_t size_high,size_low,reserved0,reserved1; uint16_t name[260],alternate[14];} LogFindData;
+  uint32_t size_high,size_low,reserved0,reserved1;
+  uint16_t name[260],alternate[14];
+  } LogFindData;
  void* __stdcall FindFirstFileW(const uint16_t *pattern,LogFindData *data);
  int __stdcall FindNextFileW(void *h,LogFindData *data);
  int __stdcall FindClose(void *h);
  uint32_t __stdcall GetFileAttributesW(const uint16_t *path);
- uint32_t __stdcall GetFullPathNameW(const uint16_t *path,uint32_t size,uint16_t *out,uint16_t **part);
+ uint32_t __stdcall GetFullPathNameW(
+     const uint16_t *path, uint32_t size, uint16_t *out, uint16_t **part);
  typedef struct {short x,y;} LogCoord;
  typedef struct {short left,top,right,bottom;} LogRect;
- typedef struct {LogCoord size,cursor; uint16_t attributes; LogRect window; LogCoord maximum;} LogConsoleInfo;
- int __stdcall MultiByteToWideChar(unsigned int cp,uint32_t flags,const char *s,int n,uint16_t *out,int cap);
- void* __stdcall CreateFileW(const uint16_t *name,uint32_t access,uint32_t share,void *security,uint32_t creation,uint32_t flags,void *template_file);
+ typedef struct {
+     LogCoord size,cursor;
+     uint16_t attributes;
+     LogRect window;
+     LogCoord maximum;
+ } LogConsoleInfo;
+ int __stdcall MultiByteToWideChar(
+     unsigned int cp, uint32_t flags, const char *s, int n, uint16_t *out,
+     int cap);
+ void* __stdcall CreateFileW(
+     const uint16_t *name, uint32_t access, uint32_t share, void *security,
+     uint32_t creation, uint32_t flags, void *template_file);
  int __stdcall GetFileInformationByHandle(void *h,LogFileInfo *info);
- int __stdcall SetFilePointerEx(void *h,int64_t offset,int64_t *result,uint32_t method);
- int __stdcall ReadFile(void *h,void *buf,uint32_t size,uint32_t *count,void *overlapped);
+ int __stdcall SetFilePointerEx(
+     void *h, int64_t offset, int64_t *result, uint32_t method);
+ int __stdcall ReadFile(
+     void *h, void *buf, uint32_t size, uint32_t *count, void *overlapped);
  int __stdcall CloseHandle(void *h);
  uint32_t __stdcall GetLastError(void);
  void* __stdcall GetStdHandle(uint32_t n);
@@ -34,12 +52,20 @@ if windows then
  void __stdcall Sleep(uint32_t ms);
  const uint16_t* __stdcall GetCommandLineW(void);
  uint16_t** __stdcall CommandLineToArgvW(const uint16_t *command,int *count);
- int __stdcall WideCharToMultiByte(unsigned int cp,uint32_t flags,const uint16_t *s,int n,char *out,int cap,const char *fallback,int *used);
+ int __stdcall WideCharToMultiByte(
+     unsigned int cp, uint32_t flags, const uint16_t *s, int n, char *out,
+     int cap, const char *fallback, int *used);
  void* __stdcall LocalFree(void *memory);
- typedef struct {int down; uint16_t repeats,virtual_key,scan_code,unicode; uint32_t control;} LogKeyEvent;
- typedef struct {uint16_t type,padding; union {LogKeyEvent key; uint8_t other[16];} event;} LogInputRecord;
+ typedef struct {
+     int down;
+     uint16_t repeats,virtual_key,scan_code,unicode;
+     uint32_t control;
+ } LogKeyEvent;
+ typedef struct {uint16_t type,
+ padding; union {LogKeyEvent key; uint8_t other[16];} event;} LogInputRecord;
  int __stdcall GetNumberOfConsoleInputEvents(void *h,uint32_t *count);
- int __stdcall ReadConsoleInputW(void *h,LogInputRecord *records,uint32_t count,uint32_t *read_count);
+ int __stdcall ReadConsoleInputW(
+     void *h, LogInputRecord *records, uint32_t count, uint32_t *read_count);
  typedef int (__stdcall *log_ctrl_handler)(uint32_t);
  int __stdcall SetConsoleCtrlHandler(log_ctrl_handler handler,int add);
  ]]
@@ -63,10 +89,22 @@ else
  )
  ffi.cdef[[
  typedef struct LogDir LogDir;
- struct LogDirent {unsigned long ino; long offset; unsigned short reclen; unsigned char type; char name[256];};
- LogDir *opendir(const char *path); struct LogDirent *readdir(LogDir *dir); int closedir(LogDir *dir);
+ struct LogDirent {
+     unsigned long ino;
+     long offset;
+     unsigned short reclen;
+     unsigned char type;
+     char name[256];
+ };
+ LogDir *opendir(const char *path);
+ struct LogDirent *readdir(LogDir *dir);
+ int closedir(LogDir *dir);
  char *realpath(const char *path,char *resolved); void free(void *memory);
- struct LogTermios {unsigned int iflag,oflag,cflag,lflag; unsigned char line,cc[32]; unsigned int ispeed,ospeed;};
+ struct LogTermios {
+     unsigned int iflag,oflag,cflag,lflag;
+     unsigned char line,cc[32];
+     unsigned int ispeed,ospeed;
+ };
  struct LogPoll {int fd; short events,revents;};
  struct LogSize {unsigned short rows,cols,xpixel,ypixel;};
  int isatty(int fd); int tcgetattr(int fd,struct LogTermios *t);

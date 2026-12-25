@@ -3,7 +3,10 @@ local json = require("json")
 local ffi = require("ffi")
 local replace = os.rename
 if ffi.os == "Windows" then
-    ffi.cdef[[int MoveFileExA(const char *existing, const char *replacement, unsigned long flags);]]
+    ffi.cdef[[
+        int MoveFileExA(
+            const char *existing, const char *replacement, unsigned long flags);
+    ]]
     local kernel = ffi.load("kernel32")
     replace = function(source, destination)
         if kernel.MoveFileExA(source, destination, 9) ~= 0 then return true end

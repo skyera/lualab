@@ -3,7 +3,8 @@
 ================================================================================
 test_ffi_imagej.lua
 Automated Verification & Test Suite for ffi_imagej.lua
-Validates mathematical correctness, ImageJ algorithms, and headless TUI rendering.
+Validates mathematical correctness, ImageJ algorithms, and headless TUI
+rendering.
 ================================================================================
 ]]
 

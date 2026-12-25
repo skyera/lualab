@@ -90,12 +90,14 @@ ffi.cdef[[
     };
 
     int tcgetattr(int fd, struct termios *termios_p);
-    int tcsetattr(int fd, int optional_actions, const struct termios *termios_p);
+    int tcsetattr(
+        int fd, int optional_actions, const struct termios *termios_p);
     int ioctl(int fd, unsigned long request, ...);
     int poll(struct pollfd *fds, unsigned long nfds, int timeout);
     long read(int fd, void *buf, unsigned long count);
 
-    // POSIX signal masks (used to defer SIGINT/SIGTERM/SIGHUP until the terminal is restored)
+    // POSIX signal masks (used to defer SIGINT/SIGTERM/SIGHUP until the
+    // terminal is restored)
     typedef struct { unsigned long __val[16]; } sigset_t;
     int sigemptyset(sigset_t *set);
     int sigaddset(sigset_t *set, int signum);
@@ -2079,7 +2081,8 @@ local function run_self_tests(db)
     end
 
     -- Split a frame into { [row] = content } and assert the TUI invariants:
-    --   every row is cursor-addressed, ends with \27[K, and fits the terminal width.
+    --   every row is cursor-addressed, ends with \27[K, and fits the terminal
+    --   width.
     local function assert_frame_invariants(frame, cols, rows, label)
         local starts = {}
         for pos, row in frame:gmatch("()\27%[(%d+);1H") do

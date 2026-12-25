@@ -1,16 +1,20 @@
 #!/usr/bin/env luajit
 --[[
     todo_tui.lua (todo_lite.lua)
-    A fast, beautiful, and keyboard-driven Todo TUI written in pure LuaJIT with FFI.
+    A fast, beautiful, and keyboard-driven Todo TUI written in pure LuaJIT with
+    FFI.
 
     Features:
     - POSIX ioctl(TIOCGWINSZ) via FFI for dynamic terminal window resizing.
-    - POSIX termios raw mode + poll() for instant single-keypress non-blocking responsiveness.
-    - Alternate screen buffer (\27[?1049h) & cursor management with safe recovery.
+    - POSIX termios raw mode + poll() for instant single-keypress non-blocking
+      responsiveness.
+    - Alternate screen buffer (\27[?1049h) & cursor management with safe
+      recovery.
     - 24-bit Truecolor modern theme (Nord / Catppuccin inspired).
     - Multi-pane layout:
       [Sidebar] Views & Filter Categories with live task counts.
-      [List] Task table with checkboxes, priority badges, tags, titles, due dates.
+      [List] Task table with checkboxes, priority badges, tags, titles, due
+      dates.
       [Inspector] Task details card showing full notes, timestamps, and status.
     - Interactive in-TUI modal dialogs (Add, Edit, Delete Confirm, Search, Help)
       operating completely within raw mode with zero screen flicker.
@@ -28,7 +32,8 @@
     - p                : Quick cycle priority (High -> Med -> Low)
     - t                : Quick cycle category / tag
     - J / K            : Move task down / up (reorder)
-    - Tab / 1..8       : Switch sidebar views (All, Active, Done, High Prio, Tags)
+    - Tab / 1..8       : Switch sidebar views (All, Active, Done, High Prio,
+                         Tags)
     - /                : Search & filter tasks
     - c                : Clean / archive completed tasks
     - ? or h           : Toggle help cheat sheet
@@ -91,7 +96,12 @@ local is_stdin_tty
 if is_windows then
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -101,9 +111,13 @@ if is_windows then
         } CONSOLE_SCREEN_BUFFER_INFO;
 
         void*    __stdcall GetStdHandle(uint32_t nStdHandle);
-        int      __stdcall GetConsoleScreenBufferInfo(void* hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
-        int      __stdcall GetConsoleMode(void* hConsoleHandle, uint32_t* lpMode);
-        int      __stdcall SetConsoleMode(void* hConsoleHandle, uint32_t dwMode);
+        int      __stdcall GetConsoleScreenBufferInfo(
+            void* hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
+        int      __stdcall GetConsoleMode(
+            void* hConsoleHandle, uint32_t* lpMode);
+        int      __stdcall SetConsoleMode(
+            void* hConsoleHandle, uint32_t dwMode);
         int      __stdcall SetConsoleOutputCP(uint32_t wCodePageID);
         void     __stdcall Sleep(uint32_t dwMilliseconds);
 

@@ -11,9 +11,14 @@ if windows then
             uint16_t show, reserved_size; uint8_t *reserved_data;
             void *stdin_handle; void *stdout_handle; void *stderr_handle;
         } LAN_STARTUPINFOA;
-        typedef struct { void *process; void *thread; uint32_t pid, tid; } LAN_PROCESS_INFORMATION;
+        typedef struct {
+            void *process;
+            void *thread;
+            uint32_t pid, tid;
+        } LAN_PROCESS_INFORMATION;
         int CreateProcessA(const char *, char *, void *, void *, int, uint32_t,
-            void *, const char *, LAN_STARTUPINFOA *, LAN_PROCESS_INFORMATION *);
+            void *, const char *, LAN_STARTUPINFOA *,
+            LAN_PROCESS_INFORMATION *);
         uint32_t WaitForSingleObject(void *, uint32_t);
         int GetExitCodeProcess(void *, uint32_t *);
         int TerminateProcess(void *, unsigned int);
@@ -32,7 +37,11 @@ else
         int getppid(void);
     ]]
     if ffi.os == "Linux" then
-        ffi.cdef[[int prctl(int, unsigned long, unsigned long, unsigned long, unsigned long);]]
+        ffi.cdef[[
+            int prctl(
+                int, unsigned long, unsigned long, unsigned long,
+                unsigned long);
+        ]]
     end
 end
 

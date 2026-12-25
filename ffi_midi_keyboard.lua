@@ -1,5 +1,6 @@
 --[[
-    ffi_midi_keyboard.lua — Interactive Real-time Synthesizer, Piano Keyboard & Oscilloscope
+    ffi_midi_keyboard.lua — Interactive Real-time Synthesizer, Piano Keyboard &
+    Oscilloscope
     Pure LuaJIT FFI audio synthesis engine & TUI virtual piano.
 
     Usage:
@@ -10,8 +11,10 @@
 
     Keys:
       Keyboard Piano:
-        Lower octave:  Z(C) S(C#) X(D) D(D#) C(E) V(F) G(F#) B(G) H(G#) N(A) J(A#) M(B) ,(C)
-        Upper octave:  Q(C) 2(C#) W(D) 3(D#) E(E) R(F) 5(F#) T(G) 6(G#) Y(A) 7(A#) U(B) I(C)
+        Lower octave:  Z(C) S(C#) X(D) D(D#) C(E) V(F) G(F#) B(G) H(G#) N(A)
+                       J(A#) M(B) ,(C)
+        Upper octave:  Q(C) 2(C#) W(D) 3(D#) E(E) R(F) 5(F#) T(G) 6(G#) Y(A)
+                       7(A#) U(B) I(C)
       Controls:
         1 - 5          Waveform: 1:Sine 2:Saw 3:Square 4:Triangle 5:Noise
         [ / ]          Shift octave down / up (1 - 7)
@@ -91,18 +94,28 @@ local function init_audio()
         local ok_cdef = pcall(ffi.cdef, [[
             typedef struct _snd_pcm snd_pcm_t;
             typedef struct _snd_pcm_hw_params snd_pcm_hw_params_t;
-            int snd_pcm_open(snd_pcm_t **pcm, const char *name, int stream, int mode);
+            int snd_pcm_open(
+                snd_pcm_t **pcm, const char *name, int stream, int mode);
             int snd_pcm_hw_params_malloc(snd_pcm_hw_params_t **ptr);
             void snd_pcm_hw_params_free(snd_pcm_hw_params_t *obj);
-            int snd_pcm_hw_params_any(snd_pcm_t *pcm, snd_pcm_hw_params_t *params);
-            int snd_pcm_hw_params_set_access(snd_pcm_t *pcm, snd_pcm_hw_params_t *params, int _access);
-            int snd_pcm_hw_params_set_format(snd_pcm_t *pcm, snd_pcm_hw_params_t *params, int val);
-            int snd_pcm_hw_params_set_channels(snd_pcm_t *pcm, snd_pcm_hw_params_t *params, unsigned int val);
-            int snd_pcm_hw_params_set_rate_near(snd_pcm_t *pcm, snd_pcm_hw_params_t *params, unsigned int *val, int *dir);
-            int snd_pcm_hw_params_set_period_size_near(snd_pcm_t *pcm, snd_pcm_hw_params_t *params, unsigned long *val, int *dir);
+            int snd_pcm_hw_params_any(
+                snd_pcm_t *pcm, snd_pcm_hw_params_t *params);
+            int snd_pcm_hw_params_set_access(
+                snd_pcm_t *pcm, snd_pcm_hw_params_t *params, int _access);
+            int snd_pcm_hw_params_set_format(
+                snd_pcm_t *pcm, snd_pcm_hw_params_t *params, int val);
+            int snd_pcm_hw_params_set_channels(
+                snd_pcm_t *pcm, snd_pcm_hw_params_t *params, unsigned int val);
+            int snd_pcm_hw_params_set_rate_near(
+                snd_pcm_t *pcm, snd_pcm_hw_params_t *params, unsigned int *val,
+                int *dir);
+            int snd_pcm_hw_params_set_period_size_near(
+                snd_pcm_t *pcm, snd_pcm_hw_params_t *params, unsigned long *val,
+                int *dir);
             int snd_pcm_hw_params(snd_pcm_t *pcm, snd_pcm_hw_params_t *params);
             int snd_pcm_prepare(snd_pcm_t *pcm);
-            long snd_pcm_writei(snd_pcm_t *pcm, const void *buffer, unsigned long size);
+            long snd_pcm_writei(
+                snd_pcm_t *pcm, const void *buffer, unsigned long size);
             int snd_pcm_close(snd_pcm_t *pcm);
             int snd_pcm_recover(snd_pcm_t *pcm, int err, int silent);
         ]])

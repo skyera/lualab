@@ -6,9 +6,9 @@
 -- Helps work out the layout of a file whose format is not known:
 --   - Map    : (default) the file's layout, with the header decoded and every
 --              table of fixed-size records located and its fields guessed
---   - Full   : known signatures (also embedded ones), an entropy map merged into
---              regions (zeros / fill / text / structured / dense / packed),
---              ascending u32 tables (likely offset tables) and strings
+--   - Full   : known signatures (also embedded ones), an entropy map merged
+--              into regions (zeros / fill / text / structured / dense /
+--              packed), ascending u32 tables (likely offset tables) and strings
 --   - Probe  : finds a repeating record size and guesses each field's type
 --   - Struct : overlays a C struct declaration (ffi.cdef) on the file
 --   - Hexdump: classic offset / hex / ASCII view of any window

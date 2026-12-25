@@ -207,7 +207,9 @@ if win then
  ffi.cdef[[int __stdcall CreateDirectoryW(const uint16_t *path,void *security);
  int __stdcall RemoveDirectoryW(const uint16_t *path);
  int __stdcall DeleteFileW(const uint16_t *path);
- int __stdcall WriteFile(void *h,const void *bytes,uint32_t length,uint32_t *count,void *overlapped);]]
+ int __stdcall WriteFile(
+     void *h, const void *bytes, uint32_t length, uint32_t *count,
+     void *overlapped);]]
 else ffi.cdef('int mkdir(const char *path,unsigned int mode);') end
 local function mkdir(path)
  if win then assert(kernel.CreateDirectoryW(wide_path(path),nil)~=0)

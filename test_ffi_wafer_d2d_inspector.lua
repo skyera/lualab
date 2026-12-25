@@ -1,7 +1,8 @@
 #!/usr/bin/env luajit
 --[[
     test_ffi_wafer_d2d_inspector.lua
-    Unit, regression, and integration test suite for ffi_wafer_d2d_inspector.lua.
+    Unit, regression, and integration test suite for
+    ffi_wafer_d2d_inspector.lua.
 ]]
 
 local ffi = require("ffi")

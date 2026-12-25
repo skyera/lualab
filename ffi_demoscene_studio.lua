@@ -4,16 +4,24 @@
     Classic 1990s Demoscene Visuals Studio in pure LuaJIT FFI.
 
     Features:
-      - 5 Legendary 90s Demoscene Effects in real-time Truecolor terminal graphics:
-          1. PSX DOOM Fire: The famous bottom-up procedural fire spread with wind.
-          2. Sine Plasma: Multi-frequency trigonometric interference & rainbow cycling.
-          3. Comanche Voxel Space: 3D flight simulator over fractal terrain heightmaps.
-          4. 3D Starfield Warp: Perspective projection with motion blur trails & hyperdrive.
-          5. Matrix Digital Rain: Cascading code streams with glowing white heads.
+      - 5 Legendary 90s Demoscene Effects in real-time Truecolor terminal
+        graphics:
+          1. PSX DOOM Fire: The famous bottom-up procedural fire spread with
+             wind.
+          2. Sine Plasma: Multi-frequency trigonometric interference & rainbow
+             cycling.
+          3. Comanche Voxel Space: 3D flight simulator over fractal terrain
+             heightmaps.
+          4. 3D Starfield Warp: Perspective projection with motion blur trails &
+             hyperdrive.
+          5. Matrix Digital Rain: Cascading code streams with glowing white
+             heads.
       - High-performance flat C RGB framebuffer (74x36 pixels at 60 FPS).
       - Dual-pixel Truecolor ANSI 24-bit half-block renderer (▀) and ASCII fallback.
-      - Interactive camera flight controls (WASD/Arrows) and parameter tuning (+/-).
-      - Zero external C library dependencies: pure LuaJIT FFI with POSIX / Win32 console I/O.
+      - Interactive camera flight controls (WASD/Arrows) and parameter tuning
+        (+/-).
+      - Zero external C library dependencies: pure LuaJIT FFI with POSIX / Win32
+        console I/O.
       - Pixel-perfect 80x25 terminal layout.
 --]]
 
@@ -60,8 +68,11 @@ if is_windows then
         HANDLE GetStdHandle(DWORD nStdHandle);
         BOOL GetConsoleMode(HANDLE hConsoleHandle, DWORD *lpMode);
         BOOL SetConsoleMode(HANDLE hConsoleHandle, DWORD dwMode);
-        BOOL GetNumberOfConsoleInputEvents(HANDLE hConsoleInput, DWORD *lpcNumberOfEvents);
-        BOOL ReadConsoleInputA(HANDLE hConsoleInput, INPUT_RECORD *lpBuffer, DWORD nLength, DWORD *lpNumberOfEventsRead);
+        BOOL GetNumberOfConsoleInputEvents(
+            HANDLE hConsoleInput, DWORD *lpcNumberOfEvents);
+        BOOL ReadConsoleInputA(
+            HANDLE hConsoleInput, INPUT_RECORD *lpBuffer, DWORD nLength,
+            DWORD *lpNumberOfEventsRead);
         void Sleep(DWORD dwMilliseconds);
     ]]
 else

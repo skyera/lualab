@@ -5,7 +5,8 @@
 
     Features:
     1. Portraits of Ladies:
-       - Supports curated photo/art portraits of ladies (Traditional Hanfu, Silk Pavilion,
+       - Supports curated photo/art portraits of ladies (Traditional Hanfu, Silk
+         Pavilion,
          Cyberpunk Neon, Renaissance Emerald, Modern Studio, Bohemian Floral).
        - Dynamic procedural lady portrait generation with randomized hairstyles,
          jewelry, hairpins, dresses, skin tones, and lighting.
@@ -14,11 +15,14 @@
        - Highlights active selection with glowing focus frame and badge.
     3. Interactive Selector & Full High-Resolution Display:
        - Browse with arrow keys (← / → / ↑ / ↓) or direct numbers (1-6).
-       - Press Enter to inspect selected lady portrait enlarged with dominant color palette analysis.
-       - Re-roll procedural variations ('R'), save image to disk ('S'), export HTML ('H').
+       - Press Enter to inspect selected lady portrait enlarged with dominant
+         color palette analysis.
+       - Re-roll procedural variations ('R'), save image to disk ('S'), export
+         HTML ('H').
     4. POSIX Raw Mode & CLI fallbacks:
        - Instant keystrokes via tcsetattr/poll when interactive.
-       - Graceful fallback for non-interactive / piped environments and CLI flags.
+       - Graceful fallback for non-interactive / piped environments and CLI
+         flags.
 ]]
 
 local ffi = require("ffi")
@@ -53,7 +57,12 @@ end
 if is_windows then
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -71,11 +80,14 @@ if is_windows then
         } LARGE_INTEGER;
 
         void* __stdcall GetStdHandle(uint32_t nStdHandle);
-        int   __stdcall GetConsoleScreenBufferInfo(void* hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
+        int   __stdcall GetConsoleScreenBufferInfo(
+            void* hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
         int   __stdcall GetConsoleMode(void* hConsoleHandle, uint32_t* lpMode);
         int   __stdcall SetConsoleMode(void* hConsoleHandle, uint32_t dwMode);
         int   __stdcall SetConsoleOutputCP(uint32_t wCodePageID);
-        int   __stdcall QueryPerformanceCounter(LARGE_INTEGER* lpPerformanceCount);
+        int   __stdcall QueryPerformanceCounter(
+            LARGE_INTEGER* lpPerformanceCount);
         int   __stdcall QueryPerformanceFrequency(LARGE_INTEGER* lpFrequency);
         void  __stdcall Sleep(uint32_t dwMilliseconds);
 

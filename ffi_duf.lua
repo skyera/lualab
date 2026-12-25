@@ -8,7 +8,8 @@
 --   ffi_duf_shared.lua   ← shared: formatting, classification, table rendering
 --   ffi_duf_linux.lua    ← Linux:   /proc/mounts + statvfs()
 --   ffi_duf_macos.lua    ← macOS:   getmntinfo() + struct statfs
---   ffi_duf_windows.lua  ← Windows: GetLogicalDriveStringsW + GetDiskFreeSpaceExW
+--   ffi_duf_windows.lua  ← Windows: GetLogicalDriveStringsW +
+--                        GetDiskFreeSpaceExW
 --
 -- Backend contract:
 --   get_mounts() → { mountpoint, device, fstype, total, used, avail }[]

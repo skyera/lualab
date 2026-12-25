@@ -3,11 +3,15 @@
     A terminal Snake arcade game built entirely using LuaJIT FFI.
 
     Demonstrates FFI capabilities:
-    1. POSIX Raw Terminal Mode (tcgetattr / tcsetattr) for instant non-blocking keystrokes (no Enter needed).
+    1. POSIX Raw Terminal Mode (tcgetattr / tcsetattr) for instant non-blocking
+       keystrokes (no Enter needed).
     2. Non-blocking I/O polling via poll() syscall.
-    3. High-resolution game-loop delta-time timing via clock_gettime(CLOCK_MONOTONIC).
-    4. Fast fixed-size screen buffer array using C structs (ffi.new("Cell[?]", W * H)).
-    5. High-performance terminal rendering using double-buffered ANSI escape codes.
+    3. High-resolution game-loop delta-time timing via
+       clock_gettime(CLOCK_MONOTONIC).
+    4. Fast fixed-size screen buffer array using C structs (ffi.new("Cell[?]", W
+       * H)).
+    5. High-performance terminal rendering using double-buffered ANSI escape
+       codes.
 ]]
 
 local ffi = require("ffi")
@@ -25,7 +29,12 @@ local sleep_ms
 if is_windows then
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -248,7 +257,8 @@ local HEIGHT = 20
 ffi.cdef[[
     typedef struct {
         char ch;
-        uint8_t color; // 0: default, 1: border, 2: snake head, 3: snake body, 4: food
+        // 0: default, 1: border, 2: snake head, 3: snake body, 4: food
+        uint8_t color;
     } ScreenCell;
 ]]
 

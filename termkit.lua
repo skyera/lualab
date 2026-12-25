@@ -1,26 +1,32 @@
 #!/usr/bin/env luajit
 --[[
     termkit.lua
-    Shared POSIX terminal toolkit for LuaJIT FFI TUI programs (Linux, macOS, BSD).
+    Shared POSIX terminal toolkit for LuaJIT FFI TUI programs (Linux, macOS,
+    BSD).
 
     Features:
-    - Raw-mode lifecycle: enter() switches to raw no-echo input on the alternate screen
-      (hidden cursor, line wrap off, optional SGR mouse reporting) and arranges for
-      SIGHUP/SIGINT/SIGQUIT/SIGTERM to restore the terminal before exiting; leave()
-      undoes it. On Linux the signals are blocked and read from a signalfd inside
-      read_key(), because LuaJIT cannot safely run Lua code in an asynchronous signal
-      handler (it panics with "bad callback" when the signal lands mid-operation).
+    - Raw-mode lifecycle: enter() switches to raw no-echo input on the alternate
+      screen (hidden cursor, line wrap off, optional SGR mouse reporting) and
+      arranges for
+      SIGHUP/SIGINT/SIGQUIT/SIGTERM to restore the terminal before exiting;
+      leave() undoes it. On Linux the signals are blocked and read from a
+      signalfd inside read_key(), because LuaJIT cannot safely run Lua code in
+      an asynchronous signal handler (it panics with "bad callback" when the
+      signal lands mid-operation).
       Elsewhere an FFI-callback handler is used as a best-effort fallback.
-    - suspend()/resume() hand the terminal to an inline subprocess without leaving the
-      alternate screen buffer, flushing pending input around the handoff.
-    - read_key() returns one key token at a time and buffers bursts (pasted text,
-      mouse floods, piped input) so no key is ever dropped.
-    - next_token() is the pure tokenizer behind read_key(), usable in unit tests.
+    - suspend()/resume() hand the terminal to an inline subprocess without
+      leaving the alternate screen buffer, flushing pending input around the
+      handoff.
+    - read_key() returns one key token at a time and buffers bursts (pasted
+      text, mouse floods, piped input) so no key is ever dropped.
+    - next_token() is the pure tokenizer behind read_key(), usable in unit
+      tests.
     - size() returns the terminal size with a safe default.
 
-    Key tokens: printable UTF-8 characters, "UP" "DOWN" "LEFT" "RIGHT" "HOME" "END"
-    "PAGE_UP" "PAGE_DOWN" "SHIFT_TAB" "F5" "ENTER" "ESC" "SPACE" "TAB" "BACKSPACE",
-    and mouse events { type = "mouse", btn, x, y, release }.
+    Key tokens: printable UTF-8 characters, "UP" "DOWN" "LEFT" "RIGHT" "HOME"
+    "END"
+    "PAGE_UP" "PAGE_DOWN" "SHIFT_TAB" "F5" "ENTER" "ESC" "SPACE" "TAB"
+    "BACKSPACE", and mouse events { type = "mouse", btn, x, y, release }.
 
     Usage:
         local termkit = require("termkit")

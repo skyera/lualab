@@ -53,7 +53,8 @@ if is_windows then
         int listen(SOCKET s, int backlog);
         SOCKET accept(SOCKET s, void *addr, int *addrlen);
         int closesocket(SOCKET s);
-        int setsockopt(SOCKET s, int level, int optname, const void *optval, int optlen);
+        int setsockopt(
+            SOCKET s, int level, int optname, const void *optval, int optlen);
         int getsockname(SOCKET s, void *name, int *namelen);
         int shutdown(SOCKET s, int how);
         int recv(SOCKET s, char *buf, int len, int flags);
@@ -68,7 +69,9 @@ if is_windows then
         };
         struct timeval { int32_t tv_sec; int32_t tv_usec; };
         typedef struct { unsigned int fd_count; SOCKET fd_array[64]; } fd_set;
-        int select(int nfds, fd_set *readfds, fd_set *writefds, fd_set *exceptfds, const struct timeval *timeout);
+        int select(
+            int nfds, fd_set *readfds, fd_set *writefds, fd_set *exceptfds,
+            const struct timeval *timeout);
 
         uint32_t inet_addr(const char *cp);
         char *inet_ntoa(struct in_addr in);
@@ -88,7 +91,9 @@ else
         int accept(int s, void *addr, unsigned int *addrlen);
         int close(int s);
         int fcntl(int s, int cmd, int arg);
-        int setsockopt(int s, int level, int optname, const void *optval, unsigned int optlen);
+        int setsockopt(
+            int s, int level, int optname, const void *optval,
+            unsigned int optlen);
         int getsockname(int s, void *name, unsigned int *namelen);
         int shutdown(int s, int how);
         long recv(int s, void *buf, size_t len, int flags);
@@ -124,7 +129,9 @@ else
         int listen(int s, int backlog);
         int accept(int s, void *addr, unsigned int *addrlen);
         int close(int s);
-        int setsockopt(int s, int level, int optname, const void *optval, unsigned int optlen);
+        int setsockopt(
+            int s, int level, int optname, const void *optval,
+            unsigned int optlen);
         int getsockname(int s, void *name, unsigned int *namelen);
         int shutdown(int s, int how);
         long recv(int s, void *buf, size_t len, int flags);

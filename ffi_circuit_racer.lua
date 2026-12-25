@@ -758,7 +758,12 @@ local function launch_game(use_color)
     if is_windows then
         ffi.cdef[[
             typedef struct { short X; short Y; } RacerCoord;
-            typedef struct { short Left; short Top; short Right; short Bottom; } RacerRect;
+            typedef struct {
+                short Left;
+                short Top;
+                short Right;
+                short Bottom;
+            } RacerRect;
             typedef struct {
                 RacerCoord dwSize;
                 RacerCoord dwCursorPosition;
@@ -774,7 +779,8 @@ local function launch_game(use_color)
             int __stdcall SetConsoleCP(uint32_t codepage);
             uint32_t __stdcall GetConsoleOutputCP(void);
             void __stdcall Sleep(uint32_t milliseconds);
-            int __stdcall GetConsoleScreenBufferInfo(void *handle, RacerConsoleInfo *info);
+            int __stdcall GetConsoleScreenBufferInfo(
+                void *handle, RacerConsoleInfo *info);
             uint64_t __stdcall GetTickCount64(void);
             int _kbhit(void);
             int _getch(void);
@@ -784,9 +790,9 @@ local function launch_game(use_color)
     else
                 -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to
                 -- 20, while Linux
-        -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
-        -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef
-        -- time.
+        -- uses 32-bit and NCCS=32. Picking the wrong layout shifts every field
+        -- offset and makes tcgetattr overrun the LuaJIT buffer, so select it at
+        -- cdef time.
         -- On Linux the definition below passes through byte-for-byte unchanged.
         local function posix_termios_cdef(def)
             if ffi.os == "OSX" or ffi.os == "BSD" then

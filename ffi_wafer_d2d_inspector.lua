@@ -1,36 +1,45 @@
 #!/usr/bin/env luajit
 --[[
     ffi_wafer_d2d_inspector.lua
-    Semiconductor Wafer Die-to-Die (D2D) Inspection & Wafer Map Defect Classifier
-    built entirely with LuaJIT FFI for Linux and Windows.
+    Semiconductor Wafer Die-to-Die (D2D) Inspection & Wafer Map Defect
+    Classifier built entirely with LuaJIT FFI for Linux and Windows.
 
     Semiconductor Domain:
-    In photolithography and optical wafer inspection (KLA, Applied Materials, Hitachi),
-    a golden CAD template is rarely available for every process variation. Instead, tools
-    perform Die-to-Die (D2D) differential inspection:
-    - Compares Die(x, y) against its adjacent neighbor Die(x-1, y) or Die(x+1, y).
-    - Sub-pixel mechanical stage alignment (cross-correlation / translation registration).
+    In photolithography and optical wafer inspection (KLA, Applied Materials,
+    Hitachi), a golden CAD template is rarely available for every process
+    variation. Instead, tools perform Die-to-Die (D2D) differential inspection:
+    - Compares Die(x, y) against its adjacent neighbor Die(x-1, y) or Die(x+1,
+      y).
+    - Sub-pixel mechanical stage alignment (cross-correlation / translation
+      registration).
     - Normalized differential thresholding to reject process/grain variation.
     - Wafer-level spatial defect pattern classification:
       * Random Defect (airborne dust, isolated point)
-      * Reticle Repeater (defect repeating at identical intra-die coordinates across exposures)
+      * Reticle Repeater (defect repeating at identical intra-die coordinates
+        across exposures)
       * Scratch / Slip-Line (linear multi-die scratch across the wafer)
-      * Ring / Donut Cluster (CMP slurry residue or spin-coater edge bead buildup)
+      * Ring / Donut Cluster (CMP slurry residue or spin-coater edge bead
+        buildup)
       * Edge Fallout (bevel exclusion defect clustering)
 
     Features & FFI Highlights:
     1. Zero-Overhead C Memory:
        - PixelRGB[W * H] C struct buffers for die images.
        - WaferDie[GRID_ROWS * GRID_COLS] for the 300mm wafer circular map.
-       - C struct defect database storing coordinates, die indices, area, and signatures.
+       - C struct defect database storing coordinates, die indices, area, and
+         signatures.
     2. Dynamic Synthetic Silicon Wafer Generator:
        - 300mm circular silicon wafer with flat notch / alignment notch.
-       - Realistic IC dies with SRAM cache arrays, logic gate tracks, and bus routings.
-       - Injects realistic fab defects (particles, CMP scratches, reticle repeaters).
+       - Realistic IC dies with SRAM cache arrays, logic gate tracks, and bus
+         routings.
+       - Injects realistic fab defects (particles, CMP scratches, reticle
+         repeaters).
     3. Production-Grade D2D Differential Pipeline:
-       - Translation alignment search (±dx, ±dy) using normalized minimum absolute difference.
+       - Translation alignment search (±dx, ±dy) using normalized minimum
+         absolute difference.
        - Per-pixel difference kernel running at native C speed outside Lua GC.
-       - Connected component labeling (CCL) with bounding box and centroid extraction.
+       - Connected component labeling (CCL) with bounding box and centroid
+         extraction.
     4. Full Terminal TUI & KLARF Exporter:
        - Interactive 300mm circular wafer map (Unicode / ANSI truecolor).
        - Side-by-side zoom view: Die(N) vs Die(Neighbor) vs D2D Diff Mask.
@@ -63,7 +72,8 @@ ffi.cdef[[
 
     typedef struct {
         int die_x, die_y;
-        int is_valid_die;     // 1 if inside 300mm circular boundary, 0 if bevel edge
+        // 1 if inside 300mm circular boundary, 0 if bevel edge
+        int is_valid_die;
         int defect_count;
         int has_repeater;
         double yield_pct;
@@ -81,7 +91,12 @@ local get_time_ms
 if is_windows then
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -91,9 +106,13 @@ if is_windows then
         } CONSOLE_SCREEN_BUFFER_INFO;
 
         void*    __stdcall GetStdHandle(uint32_t nStdHandle);
-        int      __stdcall GetConsoleScreenBufferInfo(void* hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
-        int      __stdcall GetConsoleMode(void* hConsoleHandle, uint32_t* lpMode);
-        int      __stdcall SetConsoleMode(void* hConsoleHandle, uint32_t dwMode);
+        int      __stdcall GetConsoleScreenBufferInfo(
+            void* hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
+        int      __stdcall GetConsoleMode(
+            void* hConsoleHandle, uint32_t* lpMode);
+        int      __stdcall SetConsoleMode(
+            void* hConsoleHandle, uint32_t dwMode);
         int      __stdcall SetConsoleOutputCP(uint32_t wCodePageID);
         void     __stdcall Sleep(uint32_t dwMilliseconds);
         int _kbhit(void);

@@ -35,8 +35,10 @@ uint64_t __stdcall GetTickCount64(void);
 void * __stdcall GetStdHandle(unsigned long);
 int __stdcall GetConsoleMode(void *, unsigned long *);
 int __stdcall SetConsoleMode(void *, unsigned long);
-int __stdcall PeekConsoleInputW(void *, struct leaf_key_event *, unsigned long, unsigned long *);
-int __stdcall ReadConsoleInputW(void *, struct leaf_key_event *, unsigned long, unsigned long *);
+int __stdcall PeekConsoleInputW(
+    void *, struct leaf_key_event *, unsigned long, unsigned long *);
+int __stdcall ReadConsoleInputW(
+    void *, struct leaf_key_event *, unsigned long, unsigned long *);
 ]]
 
 local W, K = ffi.load('ws2_32'), ffi.load('kernel32')

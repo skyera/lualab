@@ -14,8 +14,10 @@ local M = {}
 function M.getenv(name)
     if ffi.os ~= 'Windows' then return os.getenv(name) end
     ffi.cdef[[
-    unsigned long __stdcall GetEnvironmentVariableW(const uint16_t *, uint16_t *, unsigned long);
-    int __stdcall WideCharToMultiByte(unsigned int, unsigned long, const uint16_t *, int,
+    unsigned long __stdcall GetEnvironmentVariableW(
+        const uint16_t *, uint16_t *, unsigned long);
+    int __stdcall WideCharToMultiByte(
+        unsigned int, unsigned long, const uint16_t *, int,
         char *, int, const char *, int *);
     ]]
     assert(name:match('^[%w_]+$'), 'Invalid environment variable name')
@@ -48,7 +50,8 @@ function M.normalize()
     const uint16_t * __stdcall GetCommandLineW(void);
     uint16_t ** __stdcall CommandLineToArgvW(const uint16_t *, int *);
     void * __stdcall LocalFree(void *);
-    int __stdcall WideCharToMultiByte(unsigned int, unsigned long, const uint16_t *, int,
+    int __stdcall WideCharToMultiByte(
+        unsigned int, unsigned long, const uint16_t *, int,
         char *, int, const char *, int *);
     ]]
     local kernel, shell = ffi.load('kernel32'), ffi.load('shell32')

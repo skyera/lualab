@@ -1,6 +1,7 @@
 --[[
     ffi_sqlite_demo.lua
-    A complete, practical demonstration of LuaJIT FFI interacting with libsqlite3.
+    A complete, practical demonstration of LuaJIT FFI interacting with
+    libsqlite3.
 
     Features demonstrated:
     1. C structure and function bindings (ffi.cdef)
@@ -39,7 +40,9 @@ ffi.cdef[[
     // Parameter binding
     int sqlite3_bind_int(sqlite3_stmt *pStmt, int idx, int val);
     int sqlite3_bind_double(sqlite3_stmt *pStmt, int idx, double val);
-    int sqlite3_bind_text(sqlite3_stmt *pStmt, int idx, const char *val, int len, void(*destructor)(void*));
+    int sqlite3_bind_text(
+        sqlite3_stmt *pStmt, int idx, const char *val, int len,
+        void(*destructor)(void*));
 
     // Column extraction
     int sqlite3_column_count(sqlite3_stmt *pStmt);

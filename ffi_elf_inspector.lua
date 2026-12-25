@@ -6,7 +6,8 @@
 --
 -- Features:
 --   - Full ELF64 / ELF32 header, section, and program header parser via FFI
---   - Symbol table extraction (.symtab & .dynsym) with function & export filters
+--   - Symbol table extraction (.symtab & .dynsym) with function & export
+--     filters
 --   - C++ symbol demangling via dynamic libstdc++ __cxa_demangle binding
 --   - Function code extraction, hex dump, and integrated disassembly
 --   - Dual interface: Split-pane interactive terminal TUI & scriptable CLI/JSON

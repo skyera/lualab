@@ -5,7 +5,8 @@
 -- Built with pure LuaJIT FFI and SQLite FTS5 (Zero external dependencies)
 --
 -- Commands:
---   add <word>      Add a word to your deck (auto-fills from imported dictionary)
+--   add <word>      Add a word to your deck (auto-fills from imported
+--                   dictionary)
 --   review          Interactive flashcard review with SM-2 grading
 --   quiz            Multiple-choice quiz (cloze from example sentences)
 --   lookup <query>  Search the dictionary and your deck
@@ -46,7 +47,9 @@ ffi.cdef[[
     int sqlite3_bind_int64(sqlite3_stmt *pStmt, int idx, int64_t val);
     int sqlite3_bind_double(sqlite3_stmt *pStmt, int idx, double val);
     int sqlite3_bind_null(sqlite3_stmt *pStmt, int idx);
-    int sqlite3_bind_text(sqlite3_stmt *pStmt, int idx, const char *val, int len, void(*destructor)(void*));
+    int sqlite3_bind_text(
+        sqlite3_stmt *pStmt, int idx, const char *val, int len,
+        void(*destructor)(void*));
 
     int sqlite3_column_count(sqlite3_stmt *pStmt);
     int sqlite3_column_type(sqlite3_stmt *pStmt, int iCol);
@@ -131,7 +134,12 @@ else
     ffi.cdef[[
         typedef void *HANDLE;
         typedef struct _COORD { short X; short Y; } COORD;
-        typedef struct _SMALL_RECT { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct _SMALL_RECT {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct _CONSOLE_SCREEN_BUFFER_INFO {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -141,9 +149,12 @@ else
         } CONSOLE_SCREEN_BUFFER_INFO;
 
         HANDLE __stdcall GetStdHandle(uint32_t nStdHandle);
-        int    __stdcall GetConsoleMode(HANDLE hConsoleHandle, uint32_t *lpMode);
+        int    __stdcall GetConsoleMode(
+            HANDLE hConsoleHandle, uint32_t *lpMode);
         int    __stdcall SetConsoleMode(HANDLE hConsoleHandle, uint32_t dwMode);
-        int    __stdcall GetConsoleScreenBufferInfo(HANDLE hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
+        int    __stdcall GetConsoleScreenBufferInfo(
+            HANDLE hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
         int    __stdcall SetConsoleOutputCP(uint32_t wCodePageID);
         void   __stdcall Sleep(uint32_t dwMilliseconds);
         uint64_t __stdcall GetTickCount64(void);

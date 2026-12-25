@@ -1,12 +1,14 @@
 --[[
     weblite.lua
-    A fast, beautiful, Vim-driven terminal web browser written in pure LuaJIT with FFI.
+    A fast, beautiful, Vim-driven terminal web browser written in pure LuaJIT
+    with FFI.
     Inspired by Lynx, w3m, qutebrowser, and Vimium.
 
     Key Features:
     1. Full Vim Keybindings & Modal Navigation:
        - Normal Mode:
-         * j / k / ↓ / ↑       : Scroll down / up 1 line (supports counts, e.g. 5j)
+         * j / k / ↓ / ↑       : Scroll down / up 1 line (supports counts, e.g.
+                                 5j)
          * d / u               : Half-page scroll down / up (Ctrl-d / Ctrl-u)
          * Ctrl-f / Space / PgDn: Full-page scroll down
          * Ctrl-b / PgUp       : Full-page scroll up
@@ -15,38 +17,50 @@
          * r / R               : Reload current page
          * yy                  : Yank (copy) current page URL to clipboard
          * yl / yf             : Yank focused link URL or interactive hint link
-         * } / {               : Jump directly to next / previous section heading
+         * } / {               : Jump directly to next / previous section
+                                 heading
          * Tab / Shift-Tab     : Cycle focus to next / previous link on page
          * Enter               : Follow currently focused link
          * o                   : Open URL / Search prompt (:open )
          * O                   : Open URL prompt prefilled with current URL
-         * s                   : Search Panel (is-fast style): type query, browse results + live preview
+         * s                   : Search Panel (is-fast style): type query,
+                                 browse results + live preview
          * /                   : In-page text search
          * n / N               : Jump to next / previous search match
-         * :                   : Ex-command mode (:open, :q, :help, :reload, :reader, :toc)
+         * :                   : Ex-command mode (:open, :q, :help, :reload,
+                                 :reader, :toc)
          * q                   : Quit browser
        - Vimium Hint Mode (f / yf):
-         * Press 'f' to overlay letter badges ([A], [B], [C]...) on all visible links to open.
+         * Press 'f' to overlay letter badges ([A], [B], [C]...) on all visible
+           links to open.
          * Press 'yf' to overlay letter badges to copy target URL to clipboard.
          * Press Esc to cancel hint mode.
        - Smart Omnibox URL Input:
-         * Type direct domain (e.g., "news.ycombinator.com" -> auto-adds https://)
-         * Type search query (e.g., "luajit ffi tutorial" -> routes to DuckDuckGo Lite)
+         * Type direct domain (e.g., "news.ycombinator.com" -> auto-adds
+           https://)
+         * Type search query (e.g., "luajit ffi tutorial" -> routes to
+           DuckDuckGo Lite)
          * History navigation with Up / Down arrow keys
-         * Editing with Backspace, Left/Right, Ctrl-U (clear), Ctrl-W (delete word)
+         * Editing with Backspace, Left/Right, Ctrl-U (clear), Ctrl-W (delete
+           word)
     2. HTML5 Reader & Layout Reflow Engine:
-       - Fast streaming tokenizer & entity decoder (&amp;, &lt;, &gt;, &quot;, &mdash;, &#...;).
+       - Fast streaming tokenizer & entity decoder (&amp;, &lt;, &gt;, &quot;,
+         &mdash;, &#...;).
        - Semantics: Headings (h1-h6) with styling, blockquotes (│ ), code fences, lists (•, 1.).
-       - Distraction-free Reader Mode (gr / :reader) stripping sidebars, navbars, and footers.
+       - Distraction-free Reader Mode (gr / :reader) stripping sidebars,
+         navbars, and footers.
        - Interactive Table of Contents (:toc).
-       - Preserves images with [IMG: alt] badges, openable in system viewer via 'gx'.
+       - Preserves images with [IMG: alt] badges, openable in system viewer via
+         'gx'.
        - Unicode box-drawing Table Formatter (┌─┬─┐, │ │ │, ├─┼─┤, └─┴─┘).
     3. Cross-Platform FFI Architecture:
-       - Windows: Win32 Console API (kernel32.dll) for VT100, raw mode, and terminal sizing.
+       - Windows: Win32 Console API (kernel32.dll) for VT100, raw mode, and
+         terminal sizing.
        - Linux / macOS: POSIX termios, poll, ioctl(TIOCGWINSZ).
        - Network: HTTPS fetching via curl.exe / curl / local file:// support.
     4. Headless Dump Mode:
-       - Run 'luajit weblite.lua --dump <url>' for instant terminal plain-text rendering (like lynx -dump).
+       - Run 'luajit weblite.lua --dump <url>' for instant terminal plain-text
+         rendering (like lynx -dump).
 ]]
 
 local ffi = require("ffi")
@@ -76,7 +90,12 @@ if is_windows then
         ffi.cdef[[
             typedef void *HANDLE;
             typedef struct _COORD { short X; short Y; } COORD;
-            typedef struct _SMALL_RECT { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+            typedef struct _SMALL_RECT {
+                short Left;
+                short Top;
+                short Right;
+                short Bottom;
+            } SMALL_RECT;
             typedef struct _CONSOLE_SCREEN_BUFFER_INFO {
                 COORD      dwSize;
                 COORD      dwCursorPosition;
@@ -85,7 +104,9 @@ if is_windows then
                 COORD      dwMaximumWindowSize;
             } CONSOLE_SCREEN_BUFFER_INFO;
             HANDLE GetStdHandle(uint32_t nStdHandle);
-            int GetConsoleScreenBufferInfo(HANDLE hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
+            int GetConsoleScreenBufferInfo(
+                HANDLE hConsoleOutput,
+                CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
             int GetConsoleMode(HANDLE hConsoleHandle, uint32_t *lpMode);
             int SetConsoleMode(HANDLE hConsoleHandle, uint32_t dwMode);
             int SetConsoleCP(uint32_t wCodePageID);

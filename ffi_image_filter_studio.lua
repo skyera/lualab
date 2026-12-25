@@ -18,7 +18,8 @@
        - Invert, Sepia, Grayscale (Luminance preserving)
        - Solarize / Threshold / Posterize
     5. Real-Time Terminal RGB Luminance Histogram display.
-    6. Built-in test procedural pattern generator (so it works standalone without external files).
+    6. Built-in test procedural pattern generator (so it works standalone
+       without external files).
     7. Save filtered image to disk (PPM or PNG via ImageMagick/ffmpeg).
     8. Interactive keyboard controls or headless CLI batch processing.
 ]]
@@ -45,7 +46,12 @@ local is_stdin_tty
 if is_windows then
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -55,7 +61,9 @@ if is_windows then
         } CONSOLE_SCREEN_BUFFER_INFO;
 
         void* __stdcall GetStdHandle(uint32_t nStdHandle);
-        int   __stdcall GetConsoleScreenBufferInfo(void* hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
+        int   __stdcall GetConsoleScreenBufferInfo(
+            void* hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
         int   __stdcall GetConsoleMode(void* hConsoleHandle, uint32_t* lpMode);
         int   __stdcall SetConsoleMode(void* hConsoleHandle, uint32_t dwMode);
         int   __stdcall SetConsoleOutputCP(uint32_t wCodePageID);

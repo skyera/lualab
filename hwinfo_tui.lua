@@ -1,24 +1,27 @@
 #!/usr/bin/env luajit
 --[[
     hwinfo_tui.lua
-    Tabbed terminal hardware inventory viewer written in LuaJIT with FFI (Linux).
+    Tabbed terminal hardware inventory viewer written in LuaJIT with FFI
+    (Linux).
 
     Features:
     - Eight tabs: System, CPU, Memory, GPU/PCI, Storage, Network, Sensors, USB.
     - Zero-fork data collection: direct /sys and /proc reads plus libc FFI
       (uname, statvfs, readlink, opendir/readdir, getifaddrs, termios, poll).
-    - Differential, flicker-free rendering: pure frame generators, per-row diffing,
-      synchronized-update escapes, one atomic write per frame, no screen clears
-      on user actions.
-    - Filter (/), scrolling, tab switching, auto refresh, JSON snapshot export (e).
-    - Dual mode: CLI tool and reusable module (local HW = require("hwinfo_tui")).
+    - Differential, flicker-free rendering: pure frame generators, per-row
+      diffing, synchronized-update escapes, one atomic write per frame, no
+      screen clears on user actions.
+    - Filter (/), scrolling, tab switching, auto refresh, JSON snapshot export
+      (e).
+    - Dual mode: CLI tool and reusable module (local HW =
+      require("hwinfo_tui")).
 
     Usage:
         luajit hwinfo_tui.lua [--tab <name>] [--json] [--text] [--help]
 
     Environment:
-        HWINFO_ROOT   Prefix prepended to every /sys and /proc path (used by tests
-                      to read fixture trees instead of the live system).
+        HWINFO_ROOT   Prefix prepended to every /sys and /proc path (used by
+                      tests to read fixture trees instead of the live system).
 ]]
 
 local ffi = require("ffi")

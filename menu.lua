@@ -1,8 +1,10 @@
 #!/usr/bin/env luajit
 --[[
     menu.lua - Adaptive Interactive Program Launcher for lualab
-    Rock-solid border alignment, dual-pane (wide) & compact (standard) responsive layouts.
-    Cross-platform support for Windows (Win32 Console API) and POSIX (Linux / macOS / BSD).
+    Rock-solid border alignment, dual-pane (wide) & compact (standard)
+    responsive layouts.
+    Cross-platform support for Windows (Win32 Console API) and POSIX (Linux /
+    macOS / BSD).
 --]]
 
 local ffi = require("ffi")
@@ -23,7 +25,12 @@ local flush_input
 if is_windows then
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;

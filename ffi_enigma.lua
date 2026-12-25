@@ -5,16 +5,20 @@
     High-Performance, Cross-Platform Pure LuaJIT FFI Implementation.
 
     Key Features:
-    - Accurate mechanical rotor stepping including the historical "double-stepping" anomaly.
-    - Historical Wehrmacht / Luftwaffe Rotors I, II, III, IV, V with authentic wiring and notches.
+    - Accurate mechanical rotor stepping including the historical
+      "double-stepping" anomaly.
+    - Historical Wehrmacht / Luftwaffe Rotors I, II, III, IV, V with authentic
+      wiring and notches.
     - Standard Reflectors UKW-B and UKW-C with reciprocal involutions.
-    - Full Ringstellung (Ring Settings) and Grundstellung (Rotor Positions) support.
+    - Full Ringstellung (Ring Settings) and Grundstellung (Rotor Positions)
+      support.
     - Steckerbrett (Plugboard) with arbitrary bidirectional letter swap pairs.
-    - Interactive Flicker-Free Terminal UI with illuminated Lampboard, Rotor Windows,
-      and Plugboard Patch display.
+    - Interactive Flicker-Free Terminal UI with illuminated Lampboard, Rotor
+      Windows, and Plugboard Patch display.
     - Non-interactive batch encryption and Unix pipeline support.
     - Full undo / backspace support in interactive mode.
-    - Cross-platform Windows (Win32 Console API) and POSIX / Linux (termios / poll).
+    - Cross-platform Windows (Win32 Console API) and POSIX / Linux (termios /
+      poll).
 ]]
 
 local ffi = require("ffi")
@@ -36,7 +40,12 @@ local get_terminal_size
 if is_windows then
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -46,7 +55,8 @@ if is_windows then
         } CONSOLE_SCREEN_BUFFER_INFO;
 
         void* __stdcall GetStdHandle(uint32_t nStdHandle);
-        int   __stdcall GetConsoleScreenBufferInfo(void* h, CONSOLE_SCREEN_BUFFER_INFO* csbi);
+        int   __stdcall GetConsoleScreenBufferInfo(
+            void* h, CONSOLE_SCREEN_BUFFER_INFO* csbi);
         int   __stdcall GetConsoleMode(void* h, uint32_t* mode);
         int   __stdcall SetConsoleMode(void* h, uint32_t mode);
         int   __stdcall SetConsoleOutputCP(uint32_t cp);
@@ -169,7 +179,8 @@ else
         };
 
         int tcgetattr(int fd, struct termios *termios_p);
-        int tcsetattr(int fd, int optional_actions, const struct termios *termios_p);
+        int tcsetattr(
+            int fd, int optional_actions, const struct termios *termios_p);
 
         struct pollfd {
             int   fd;

@@ -53,13 +53,21 @@ do
     if IS_WIN then
         pcall(ffi.cdef, [[
             typedef struct { short X; short Y; } COORD;
-            typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+            typedef struct {
+                short Left;
+                short Top;
+                short Right;
+                short Bottom;
+            } SMALL_RECT;
             typedef struct {
                 COORD      dwSize; COORD dwCursorPosition;
-                uint16_t   wAttributes; SMALL_RECT srWindow; COORD dwMaximumWindowSize;
+                uint16_t   wAttributes;
+                SMALL_RECT srWindow;
+                COORD dwMaximumWindowSize;
             } CONSOLE_SCREEN_BUFFER_INFO;
             void*    __stdcall GetStdHandle(uint32_t n);
-            int      __stdcall GetConsoleScreenBufferInfo(void* h, CONSOLE_SCREEN_BUFFER_INFO* p);
+            int      __stdcall GetConsoleScreenBufferInfo(
+                void* h, CONSOLE_SCREEN_BUFFER_INFO* p);
             int      __stdcall GetConsoleMode(void* h, uint32_t* mode);
             int      __stdcall SetConsoleMode(void* h, uint32_t mode);
             int      __stdcall SetConsoleOutputCP(uint32_t cp);

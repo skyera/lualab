@@ -1,7 +1,8 @@
 #!/usr/bin/env luajit
 --[[
     test_ffi_wolf3d_raycaster.lua
-    Unit, integration, and FFI regression test suite for ffi_wolf3d_raycaster.lua (Wolf3D Raycaster Engine).
+    Unit, integration, and FFI regression test suite for
+    ffi_wolf3d_raycaster.lua (Wolf3D Raycaster Engine).
 --]]
 
 local ffi = require("ffi")

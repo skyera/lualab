@@ -11,10 +11,11 @@
        - 4: Tricorn / Mandelbar Fractal (Complex conjugate z -> (conj(z))^2 + c)
        - 5: Newton-Raphson Fractal (Basins of attraction for z^3 - 1 = 0)
     2. High-Performance Math & Rendering:
-       - Smooth continuous potential coloring (renormalized fractional iteration count)
-         to eliminate banding artifacts.
+       - Smooth continuous potential coloring (renormalized fractional iteration
+         count) to eliminate banding artifacts.
        - 24-bit ANSI Truecolor half-block engine ('▄' for 2 vertical pixels per text row).
-       - Automatically adapts to terminal dimensions via POSIX ioctl(TIOCGWINSZ).
+       - Automatically adapts to terminal dimensions via POSIX
+         ioctl(TIOCGWINSZ).
     3. Vibrant Color Palettes:
        - 1: Cyberpunk Neon (Electric Pink, Cyan, Violet, Dark Indigo)
        - 2: Fire & Magma (Black, Red, Orange, Gold, White)
@@ -59,7 +60,12 @@ local sleep_ms
 if is_windows then
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -77,11 +83,14 @@ if is_windows then
         } LARGE_INTEGER;
 
         void* __stdcall GetStdHandle(uint32_t nStdHandle);
-        int   __stdcall GetConsoleScreenBufferInfo(void* hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
+        int   __stdcall GetConsoleScreenBufferInfo(
+            void* hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
         int   __stdcall GetConsoleMode(void* hConsoleHandle, uint32_t* lpMode);
         int   __stdcall SetConsoleMode(void* hConsoleHandle, uint32_t dwMode);
         int   __stdcall SetConsoleOutputCP(uint32_t wCodePageID);
-        int   __stdcall QueryPerformanceCounter(LARGE_INTEGER* lpPerformanceCount);
+        int   __stdcall QueryPerformanceCounter(
+            LARGE_INTEGER* lpPerformanceCount);
         int   __stdcall QueryPerformanceFrequency(LARGE_INTEGER* lpFrequency);
         void  __stdcall Sleep(uint32_t dwMilliseconds);
 

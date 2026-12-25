@@ -133,7 +133,12 @@ assert_test(
 local win32_cdef_ok, win32_err = pcall(function()
     ffi.cdef[[
         typedef struct { short X; short Y; } _TEST_COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } _TEST_SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } _TEST_SMALL_RECT;
         typedef struct {
             _TEST_COORD      dwSize;
             _TEST_COORD      dwCursorPosition;
@@ -143,7 +148,8 @@ local win32_cdef_ok, win32_err = pcall(function()
         } _TEST_CSBI;
 
         void* __stdcall _test_GetStdHandle(uint32_t nStdHandle);
-        int   __stdcall _test_GetConsoleScreenBufferInfo(void* h, _TEST_CSBI* csbi);
+        int   __stdcall _test_GetConsoleScreenBufferInfo(
+            void* h, _TEST_CSBI* csbi);
         int   __stdcall _test_SetConsoleMode(void* h, uint32_t mode);
         void  __stdcall _test_Sleep(uint32_t ms);
     ]]

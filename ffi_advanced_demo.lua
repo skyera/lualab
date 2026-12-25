@@ -7,7 +7,8 @@ ffi.cdef[[
     int clock_gettime(int clk_id, timespec_t *tp);
 
     // For Sorting (qsort)
-    // The last argument is a function pointer: int (*compar)(const void *, const void *)
+    // The last argument is a function pointer: int (*compar)(const void *,
+    // const void *)
     void qsort(void *base, size_t nmemb, size_t size, 
                int (*compar)(const void *, const void *));
 

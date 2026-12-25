@@ -31,7 +31,8 @@ if is_windows then
         int listen(SOCKET s, int backlog);
         int connect(SOCKET s, const void *name, int namelen);
         int closesocket(SOCKET s);
-        int setsockopt(SOCKET s, int level, int optname, const void *optval, int optlen);
+        int setsockopt(
+            SOCKET s, int level, int optname, const void *optval, int optlen);
         int getsockname(SOCKET s, void *name, int *namelen);
         uint32_t inet_addr(const char *cp);
 
@@ -55,7 +56,8 @@ if is_windows then
         BOOL SetConsoleMode(HANDLE hConsoleHandle, DWORD dwMode);
         DWORD GetFileAttributesA(const char *lpFileName);
         void Sleep(DWORD dwMilliseconds);
-        HANDLE OpenProcess(DWORD dwDesiredAccess, BOOL bInheritHandle, DWORD dwProcessId);
+        HANDLE OpenProcess(
+            DWORD dwDesiredAccess, BOOL bInheritHandle, DWORD dwProcessId);
         BOOL TerminateProcess(HANDLE hProcess, uint32_t uExitCode);
         BOOL CloseHandle(HANDLE hObject);
 

@@ -22,10 +22,12 @@
     3. Industrial Defect Detection & Differencing Pipeline:
        - Per-pixel color distance metric (Euclidean ΔE / Manhattan Δ).
        - Adaptive thresholding for noise rejection.
-       - Morphological noise cleaning (erosion / dilation) to discard camera grain.
+       - Morphological noise cleaning (erosion / dilation) to discard camera
+         grain.
        - 2-Pass Connected Component Labeling (CCL) for blob clustering.
        - Bounding Box extraction (X, Y, Width, Height, Area, Peak ΔE).
-       - Defect classification (Missing Element, Linear Scratch, Solder Bridge, Dust Particle).
+       - Defect classification (Missing Element, Linear Scratch, Solder Bridge,
+         Dust Particle).
     4. 4-Panel Truecolor ANSI Terminal Dashboard:
        - [1] Golden Reference Template
        - [2] Inspection Sample Under Test
@@ -36,7 +38,8 @@
        - Netpbm PPM (P6 binary / P3 ASCII) reader & writer.
        - Automatic fallback loader for PNG, JPG, WEBP via ImageMagick/ffmpeg.
        - JSON structured report export (--json).
-       - Headless batch processing, snapshot export, and full automated test suite (--test).
+       - Headless batch processing, snapshot export, and full automated test
+         suite (--test).
 ]]
 
 local ffi = require("ffi")
@@ -118,7 +121,12 @@ local install_signals, restore_signals
 if is_windows then
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -128,9 +136,13 @@ if is_windows then
         } CONSOLE_SCREEN_BUFFER_INFO;
 
         void*    __stdcall GetStdHandle(uint32_t nStdHandle);
-        int      __stdcall GetConsoleScreenBufferInfo(void* hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
-        int      __stdcall GetConsoleMode(void* hConsoleHandle, uint32_t* lpMode);
-        int      __stdcall SetConsoleMode(void* hConsoleHandle, uint32_t dwMode);
+        int      __stdcall GetConsoleScreenBufferInfo(
+            void* hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
+        int      __stdcall GetConsoleMode(
+            void* hConsoleHandle, uint32_t* lpMode);
+        int      __stdcall SetConsoleMode(
+            void* hConsoleHandle, uint32_t dwMode);
         int      __stdcall SetConsoleOutputCP(uint32_t wCodePageID);
         uint32_t __stdcall GetConsoleOutputCP(void);
         void     __stdcall Sleep(uint32_t dwMilliseconds);

@@ -2808,7 +2808,8 @@ local function init_av_ffi()
             typedef struct SwsContext SwsContext;
             SwsContext *sws_getContext(int srcW, int srcH, int srcFormat,
                                        int dstW, int dstH, int dstFormat,
-                                       int flags, void *srcFilter, void *dstFilter,
+                                       int flags, void *srcFilter,
+                                       void *dstFilter,
                                        const double *param);
             void sws_freeContext(SwsContext *swsContext);
             int sws_scale(SwsContext *c, const uint8_t *const *srcSlice,
@@ -3286,9 +3287,11 @@ end
 -- 5. timg-style UnicodeBlockCanvas — Native LuaJIT Port
 --    Implements timg's half-block and quarter-block rendering algorithms:
 --      * framebuffer.h  → LinearColor (γ≈x²/sqrt), avd()
---      * unicode-block-canvas.cc → FindBestGlyph<1> (half), FindBestGlyph<2> (quarter)
+--      * unicode-block-canvas.cc → FindBestGlyph<1> (half), FindBestGlyph<2>
+--        (quarter)
 --      * image-source.cc → CalcScaleToFitDisplay
---    Area-averaging (box filter) downscale in linear space = libswscale equivalent.
+--    Area-averaging (box filter) downscale in linear space = libswscale
+--    equivalent.
 -- =============================================================================
 
 --------------------------------------------------------------------------------
@@ -3769,9 +3772,11 @@ end
 
 -- =============================================================================
 -- 5h. Chafa Terminal Graphics Engine (Multi-Tier Architecture)
---     Tier 1: Direct FFI binding to libchafa.so.0 / chafa.dll (SIMD accelerated)
+--     Tier 1: Direct FFI binding to libchafa.so.0 / chafa.dll (SIMD
+--     accelerated)
 --     Tier 2: CLI chafa pipe fallback if binary is in $PATH
---     Tier 3: Pure LuaJIT Native 2x4 Braille & Smooth-Block engine (Zero Dependencies)
+--     Tier 3: Pure LuaJIT Native 2x4 Braille & Smooth-Block engine (Zero
+--     Dependencies)
 -- =============================================================================
 
 local libchafa_instance = nil
@@ -5332,7 +5337,8 @@ local function render_image_screen(
         )
         if ok then return true end
     elseif protocol == "timg-quarter" or protocol == "quarter" then
-        -- timg -p q  (quarter-block, 2x2 pixels per cell, linear-space avd minimisation, aspect-corrected)
+        -- timg -p q  (quarter-block, 2x2 pixels per cell, linear-space avd
+        --            minimisation, aspect-corrected)
         local ok, err = render_image_unicode_block(
             img_entry, current_idx, total_count, term_w, term_h, true, cur_e,
             total_e, zoom, pan_x, pan_y
@@ -5446,9 +5452,11 @@ end
 
 -- Video play engines, in cycle order. [m] in the video player walks the
 -- detected ones.
---   ffi    : in-process LuaJIT FFI decode (libavformat / libavcodec / libswscale)
+--   ffi    : in-process LuaJIT FFI decode (libavformat / libavcodec /
+--            libswscale)
 --   ffmpeg : external ffmpeg CLI raw-frame (rgb24) pipeline
---   mpv    : hand-off to mpv's own terminal player (separate process, real audio)
+--   mpv    : hand-off to mpv's own terminal player (separate process, real
+--            audio)
 local VIDEO_PLAY_ENGINES = {
     {
         id = "ffi",
@@ -5530,7 +5538,8 @@ local video_play_engine = default_play_engine()
 -- mpv's own log is muted with --msg-level=all=no, but library dependencies
 -- (libvdpau, VA-API, mesa, fontconfig) write raw diagnostics straight to
 -- stderr, e.g.
---   Failed to open VDPAU backend libvdpau_nvidia.so: cannot open shared object file
+--   Failed to open VDPAU backend libvdpau_nvidia.so: cannot open shared object
+--   file
 -- Those cannot be suppressed by mpv options, and they land on the main screen
 -- because the alternate buffer is released while mpv owns the terminal. Capture
 -- them to a log instead and surface the tail only when mpv actually fails; tct

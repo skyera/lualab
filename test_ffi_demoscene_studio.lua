@@ -1,7 +1,8 @@
 #!/usr/bin/env luajit
 --[[
     test_ffi_demoscene_studio.lua
-    Unit, integration, and FFI regression test suite for ffi_demoscene_studio.lua (1990s Demoscene Studio).
+    Unit, integration, and FFI regression test suite for
+    ffi_demoscene_studio.lua (1990s Demoscene Studio).
 --]]
 
 local ffi = require("ffi")

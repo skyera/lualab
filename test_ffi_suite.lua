@@ -4,7 +4,8 @@
     for LuaJIT FFI code.
 
     Demonstrates:
-    1. Testing C struct sizes, alignment, and field offsets (ffi.sizeof, ffi.offsetof).
+    1. Testing C struct sizes, alignment, and field offsets (ffi.sizeof,
+       ffi.offsetof).
     2. Testing C library calls and return value assertions.
     3. Testing pointer manipulation and memory boundary conditions.
     4. Testing C error recovery and status codes without segfaults.

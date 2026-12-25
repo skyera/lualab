@@ -4,7 +4,8 @@
 
     Features:
     1. Built-in native Netpbm PPM decoder (P6 binary and P3 ASCII).
-    2. Automatic fallback pipeline for PNG, JPG/JPEG, WEBP, GIF, BMP via ImageMagick / ffmpeg.
+    2. Automatic fallback pipeline for PNG, JPG/JPEG, WEBP, GIF, BMP via
+       ImageMagick / ffmpeg.
     3. Auto-detects terminal width & height via POSIX ioctl(TIOCGWINSZ) syscall.
     4. Aspect-ratio preserving downsampling to fit the terminal window.
     5. High-resolution truecolor rendering: uses 24-bit ANSI colors with UTF-8
@@ -25,7 +26,12 @@ if is_windows then
     ffi.cdef[[
         typedef void *HANDLE;
         typedef struct _COORD { short X; short Y; } COORD;
-        typedef struct _SMALL_RECT { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct _SMALL_RECT {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct _CONSOLE_SCREEN_BUFFER_INFO {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -34,7 +40,9 @@ if is_windows then
             COORD      dwMaximumWindowSize;
         } CONSOLE_SCREEN_BUFFER_INFO;
         HANDLE GetStdHandle(uint32_t nStdHandle);
-        int GetConsoleScreenBufferInfo(HANDLE hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
+        int GetConsoleScreenBufferInfo(
+            HANDLE hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
     ]]
 else
     ffi.cdef[[

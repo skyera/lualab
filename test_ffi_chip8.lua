@@ -1,7 +1,8 @@
 #!/usr/bin/env luajit
 --[[
     test_ffi_chip8.lua
-    Unit, integration, and FFI regression test suite for ffi_chip8.lua (Chip-8 CPU Emulator).
+    Unit, integration, and FFI regression test suite for ffi_chip8.lua (Chip-8
+    CPU Emulator).
 --]]
 
 local ffi = require("ffi")

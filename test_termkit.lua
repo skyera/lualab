@@ -1,9 +1,9 @@
 #!/usr/bin/env luajit
 --[[
     test_termkit.lua
-    Unit tests for termkit.lua: key tokenizer, burst/piped input via read_key, size
-    fallback, and behaviour when no terminal is attached. Terminal-mode behaviour is
-    covered by test_termkit_pty.py.
+    Unit tests for termkit.lua: key tokenizer, burst/piped input via read_key,
+    size fallback, and behaviour when no terminal is attached. Terminal-mode
+    behaviour is covered by test_termkit_pty.py.
 ]]
 
 local termkit = require("termkit")

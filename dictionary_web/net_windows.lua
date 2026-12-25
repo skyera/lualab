@@ -11,20 +11,29 @@ local ffi = require('ffi')
 --------------------------------------------------------------------------------
 
 ffi.cdef[[
-void * __stdcall WinHttpOpen(const uint16_t *, unsigned long, const uint16_t *, const uint16_t *, unsigned long);
+void * __stdcall WinHttpOpen(
+    const uint16_t *, unsigned long, const uint16_t *, const uint16_t *,
+    unsigned long);
 int __stdcall WinHttpSetTimeouts(void *, int, int, int, int);
-void * __stdcall WinHttpConnect(void *, const uint16_t *, unsigned short, unsigned long);
-void * __stdcall WinHttpOpenRequest(void *, const uint16_t *, const uint16_t *, const uint16_t *,
+void * __stdcall WinHttpConnect(
+    void *, const uint16_t *, unsigned short, unsigned long);
+void * __stdcall WinHttpOpenRequest(
+    void *, const uint16_t *, const uint16_t *, const uint16_t *,
     const uint16_t *, const uint16_t **, unsigned long);
 int __stdcall WinHttpSetOption(void *, unsigned long, void *, unsigned long);
-int __stdcall WinHttpSendRequest(void *, const uint16_t *, unsigned long, void *, unsigned long,
+int __stdcall WinHttpSendRequest(
+    void *, const uint16_t *, unsigned long, void *, unsigned long,
     unsigned long, uintptr_t);
 int __stdcall WinHttpReceiveResponse(void *, void *);
-int __stdcall WinHttpQueryHeaders(void *, unsigned long, const uint16_t *, void *, unsigned long *, unsigned long *);
+int __stdcall WinHttpQueryHeaders(
+    void *, unsigned long, const uint16_t *, void *, unsigned long *,
+    unsigned long *);
 int __stdcall WinHttpReadData(void *, void *, unsigned long, unsigned long *);
 int __stdcall WinHttpCloseHandle(void *);
-int __stdcall MultiByteToWideChar(unsigned int, unsigned long, const char *, int, uint16_t *, int);
-int __stdcall WideCharToMultiByte(unsigned int, unsigned long, const uint16_t *, int,
+int __stdcall MultiByteToWideChar(
+    unsigned int, unsigned long, const char *, int, uint16_t *, int);
+int __stdcall WideCharToMultiByte(
+    unsigned int, unsigned long, const uint16_t *, int,
     char *, int, const char *, int *);
 unsigned long __stdcall GetLastError(void);
 uint64_t __stdcall GetTickCount64(void);

@@ -6,10 +6,12 @@
 
     Features & FFI Highlights:
     1. Cross-Platform C Terminal Control:
-       - Windows: Win32 Console API (GetStdHandle, GetConsoleMode, SetConsoleMode,
+       - Windows: Win32 Console API (GetStdHandle, GetConsoleMode,
+         SetConsoleMode,
          SetConsoleOutputCP(65001 UTF-8), _kbhit, _getch, Sleep).
-       - Linux/POSIX: termios (tcgetattr/tcsetattr raw mode), poll() non-blocking input,
-         ioctl(TIOCGWINSZ), clock_gettime(CLOCK_MONOTONIC) microsecond timer, usleep().
+       - Linux/POSIX: termios (tcgetattr/tcsetattr raw mode), poll()
+         non-blocking input, ioctl(TIOCGWINSZ), clock_gettime(CLOCK_MONOTONIC)
+         microsecond timer, usleep().
     2. Zero-Overhead C Memory Data Structures:
        - Fixed-size 2D board in C struct array: BoardCell[TOTAL_ROWS * COLS].
        - Fast memory clearing & copying via ffi.fill.
@@ -17,14 +19,16 @@
     3. Complete Modern Russian Block (Tetris) Mechanics:
        - Standard 7 Tetrominoes (I, O, T, S, Z, J, L).
        - 7-Bag Randomizer (guarantees fair piece distribution without droughts).
-       - Super Rotation System (SRS) wall kicks (left, right, floor kick resilience).
+       - Super Rotation System (SRS) wall kicks (left, right, floor kick
+         resilience).
        - Real-time Ghost Piece shadow projection.
        - Hold Piece swapping (C / H key, once per drop).
        - 3-Piece Next & Upcoming Queue preview.
        - Hard Drop (instant lock with drop score bonus, Spacebar).
        - Soft Drop (accelerated fall with score bonus, Down / S).
        - Dynamic Lock Delay (500ms grace period with real-time drain meter).
-       - Line Clears with 45ms flash animation, Back-to-Back Tetris bonus, and Combos.
+       - Line Clears with 45ms flash animation, Back-to-Back Tetris bonus, and
+         Combos.
        - Level progression with accelerating gravity.
        - High score tracking saved to disk (.tetris_score).
        - Built-in heuristic AI Bot autoplay (--demo mode).
@@ -51,7 +55,12 @@ local get_terminal_size
 if is_windows then
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -61,9 +70,13 @@ if is_windows then
         } CONSOLE_SCREEN_BUFFER_INFO;
 
         void*    __stdcall GetStdHandle(uint32_t nStdHandle);
-        int      __stdcall GetConsoleScreenBufferInfo(void* hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
-        int      __stdcall GetConsoleMode(void* hConsoleHandle, uint32_t* lpMode);
-        int      __stdcall SetConsoleMode(void* hConsoleHandle, uint32_t dwMode);
+        int      __stdcall GetConsoleScreenBufferInfo(
+            void* hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
+        int      __stdcall GetConsoleMode(
+            void* hConsoleHandle, uint32_t* lpMode);
+        int      __stdcall SetConsoleMode(
+            void* hConsoleHandle, uint32_t dwMode);
         int      __stdcall SetConsoleOutputCP(uint32_t wCodePageID);
         void     __stdcall Sleep(uint32_t dwMilliseconds);
 
@@ -524,14 +537,20 @@ ffi.cdef[[
     int sqlite3_open(const char *filename, sqlite3 **ppDb);
     int sqlite3_close(sqlite3 *db);
     const char *sqlite3_errmsg(sqlite3 *db);
-    int sqlite3_exec(sqlite3 *db, const char *sql, int (*callback)(void*, int, char**, char**), void *arg, char **errmsg);
-    int sqlite3_prepare_v2(sqlite3 *db, const char *zSql, int nByte, sqlite3_stmt **ppStmt, const char **pzTail);
+    int sqlite3_exec(
+        sqlite3 *db, const char *sql, int (*callback)(void*, int, char**,
+        char**), void *arg, char **errmsg);
+    int sqlite3_prepare_v2(
+        sqlite3 *db, const char *zSql, int nByte, sqlite3_stmt **ppStmt,
+        const char **pzTail);
     int sqlite3_step(sqlite3_stmt *pStmt);
     int sqlite3_finalize(sqlite3_stmt *pStmt);
     int sqlite3_reset(sqlite3_stmt *pStmt);
     int sqlite3_bind_int(sqlite3_stmt *pStmt, int idx, int val);
     int sqlite3_bind_double(sqlite3_stmt *pStmt, int idx, double val);
-    int sqlite3_bind_text(sqlite3_stmt *pStmt, int idx, const char *val, int len, void(*destructor)(void*));
+    int sqlite3_bind_text(
+        sqlite3_stmt *pStmt, int idx, const char *val, int len,
+        void(*destructor)(void*));
     int sqlite3_column_count(sqlite3_stmt *pStmt);
     int sqlite3_column_int(sqlite3_stmt *pStmt, int iCol);
     double sqlite3_column_double(sqlite3_stmt *pStmt, int iCol);

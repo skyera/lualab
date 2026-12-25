@@ -63,8 +63,10 @@ function M.discover(root, script_dir, file_names)
         }
     end
     ffi.cdef[[
-    unsigned long __stdcall GetModuleFileNameW(void *, uint16_t *, unsigned long);
-    int __stdcall WideCharToMultiByte(unsigned int, unsigned long, const uint16_t *, int,
+    unsigned long __stdcall GetModuleFileNameW(
+        void *, uint16_t *, unsigned long);
+    int __stdcall WideCharToMultiByte(
+        unsigned int, unsigned long, const uint16_t *, int,
         char *, int, const char *, int *);
     ]]
     local kernel = ffi.load('kernel32')
@@ -128,7 +130,10 @@ end
 function M.open_library(path)
     local load_path = path
     if WINDOWS and path:find('[\128-\255]') then
-        ffi.cdef[[unsigned long __stdcall GetShortPathNameW(const uint16_t *, uint16_t *, unsigned long);]]
+        ffi.cdef[[
+            unsigned long __stdcall GetShortPathNameW(
+                const uint16_t *, uint16_t *, unsigned long);
+        ]]
         local kernel = ffi.load('kernel32')
         local count = kernel.MultiByteToWideChar(65001, 8, path, #path, nil, 0)
         local wide = ffi.new('uint16_t[?]', count + 1)

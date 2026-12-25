@@ -1,7 +1,8 @@
 #!/usr/bin/env luajit
 --[[
   outrun_racer.lua - Fast Pseudo-3D Road Racer in LuaJIT FFI
-  Zero external dependencies. Pure POSIX syscalls + ANSI VT100 / TrueColor output.
+  Zero external dependencies. Pure POSIX syscalls + ANSI VT100 / TrueColor
+  output.
 --]]
 
 local ffi = require("ffi")

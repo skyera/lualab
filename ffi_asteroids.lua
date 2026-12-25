@@ -244,9 +244,11 @@ end
 -- Each backend provides:
 --   is_interactive() -> bool   stdin and stdout are both a real terminal
 --   open()                     enter raw input mode (errors if impossible)
---   close()                    restore terminal state; safe after a failed open()
+--   close()                    restore terminal state; safe after a failed
+--                              open()
 --   read() -> string|nil|false input bytes, nil on timeout, false on end of input
---   interrupted() -> bool      an external stop request (SIGINT/SIGTERM) arrived
+--   interrupted() -> bool      an external stop request (SIGINT/SIGTERM)
+--                              arrived
 --   size() -> cols, rows
 --   now() -> seconds from a monotonic clock
 
@@ -393,7 +395,8 @@ local function windows_backend()
         int SetConsoleMode(AstHandle h, AstDword mode);
         AstDword WaitForSingleObject(AstHandle h, AstDword ms);
         int GetNumberOfConsoleInputEvents(AstHandle h, AstDword *count);
-        int ReadConsoleInputA(AstHandle h, AstInputRecord *records, AstDword n, AstDword *read);
+        int ReadConsoleInputA(
+            AstHandle h, AstInputRecord *records, AstDword n, AstDword *read);
         int GetConsoleScreenBufferInfo(AstHandle h, AstScreenInfo *info);
         int QueryPerformanceCounter(int64_t *count);
         int QueryPerformanceFrequency(int64_t *freq);

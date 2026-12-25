@@ -1,7 +1,8 @@
 #!/usr/bin/env luajit
 --[[
     test_ffi_enigma.lua
-    Unit, integration, and historical cryptographic test suite for ffi_enigma.lua.
+    Unit, integration, and historical cryptographic test suite for
+    ffi_enigma.lua.
 ]]
 
 print("=== Running Unit Tests for ffi_enigma.lua (Enigma) ===")

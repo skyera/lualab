@@ -4,18 +4,26 @@
     Wolfenstein-style 3D Raycasting Engine in Terminal using pure LuaJIT FFI.
     
     Highlights:
-      - 60+ FPS Digital Differential Analyzer (DDA) raymarching loop in C memory.
+      - 60+ FPS Digital Differential Analyzer (DDA) raymarching loop in C
+        memory.
       - Dual-pixel Truecolor ANSI 24-bit half-block renderer ('▀') compressing
         a 74x36 3D canvas into 18 terminal rows, with full ASCII fallback.
-      - 6 procedural 32x32 wall textures: Classic Stone, Castle Blue, Wood Planks,
+      - 6 procedural 32x32 wall textures: Classic Stone, Castle Blue, Wood
+        Planks,
         Mossy Dungeon, Reinforced Steel Door, and Red Prison Brick.
-      - Distance fog attenuation and directional side-shading (North/South vs East/West).
-      - Recessed sliding interactive doors with John Carmack's 1992 DDA door algorithm.
+      - Distance fog attenuation and directional side-shading (North/South vs
+        East/West).
+      - Recessed sliding interactive doors with John Carmack's 1992 DDA door
+        algorithm.
       - 1D Z-buffer depth testing for billboarded 3D sprites (patrolling guards,
-        gold chalice treasures, first aid medkits, ammo crates, animated torches).
-      - First-person player weapon with kickback recoil, muzzle flash, and hitscan combat.
-      - Toggleable 2D minimap radar with player FOV cone and live entity tracking.
-      - Cross-platform raw terminal input (POSIX termios/poll and Win32 Console API).
+        gold chalice treasures, first aid medkits, ammo crates, animated
+        torches).
+      - First-person player weapon with kickback recoil, muzzle flash, and
+        hitscan combat.
+      - Toggleable 2D minimap radar with player FOV cone and live entity
+        tracking.
+      - Cross-platform raw terminal input (POSIX termios/poll and Win32 Console
+        API).
       - Zero external C library dependencies (pure LuaJIT + libc / win32).
 --]]
 
@@ -89,8 +97,11 @@ if is_windows then
         HANDLE GetStdHandle(DWORD nStdHandle);
         BOOL GetConsoleMode(HANDLE hConsoleHandle, DWORD *lpMode);
         BOOL SetConsoleMode(HANDLE hConsoleHandle, DWORD dwMode);
-        BOOL GetNumberOfConsoleInputEvents(HANDLE hConsoleInput, DWORD *lpcNumberOfEvents);
-        BOOL ReadConsoleInputA(HANDLE hConsoleInput, INPUT_RECORD *lpBuffer, DWORD nLength, DWORD *lpNumberOfEventsRead);
+        BOOL GetNumberOfConsoleInputEvents(
+            HANDLE hConsoleInput, DWORD *lpcNumberOfEvents);
+        BOOL ReadConsoleInputA(
+            HANDLE hConsoleInput, INPUT_RECORD *lpBuffer, DWORD nLength,
+            DWORD *lpNumberOfEventsRead);
         void Sleep(DWORD dwMilliseconds);
     ]]
 else

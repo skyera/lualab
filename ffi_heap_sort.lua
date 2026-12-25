@@ -260,7 +260,8 @@ end
 -- ─────────────────────────── Step generator ───────────────────────────
 -- We pre-generate all the steps so the user can walk through them.
 -- Each step is a table:
---   { phase, description, highlight_a, highlight_b, swap, heap_size, sorted_from }
+--   { phase, description, highlight_a, highlight_b, swap, heap_size,
+--   sorted_from }
 -- We record snapshots of the array at each step.
 
 local steps = {}

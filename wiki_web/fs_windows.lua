@@ -9,17 +9,25 @@ local ffi = require('ffi')
 local bit = require('bit')
 ffi.cdef[[
 typedef struct { unsigned long low, high; } leaf_filetime;
-typedef struct { unsigned long attributes; leaf_filetime created, accessed, written;
-    unsigned long volume, size_high, size_low, links, index_high, index_low; } leaf_file_info;
-typedef struct { unsigned long attributes; leaf_filetime created, accessed, written;
+typedef struct { unsigned long attributes; leaf_filetime created, accessed,
+written;
+    unsigned long volume, size_high, size_low, links, index_high, index_low;
+    } leaf_file_info;
+typedef struct { unsigned long attributes; leaf_filetime created, accessed,
+written;
     unsigned long size_high, size_low, reserved0, reserved1;
     uint16_t name[260], alternate[14]; } leaf_find_data;
-int __stdcall MultiByteToWideChar(unsigned int, unsigned long, const char *, int, uint16_t *, int);
-int __stdcall WideCharToMultiByte(unsigned int, unsigned long, const uint16_t *, int,
+int __stdcall MultiByteToWideChar(
+    unsigned int, unsigned long, const char *, int, uint16_t *, int);
+int __stdcall WideCharToMultiByte(
+    unsigned int, unsigned long, const uint16_t *, int,
     char *, int, const char *, int *);
-unsigned long __stdcall GetFullPathNameW(const uint16_t *, unsigned long, uint16_t *, uint16_t **);
-unsigned long __stdcall GetFinalPathNameByHandleW(void *, uint16_t *, unsigned long, unsigned long);
-void * __stdcall CreateFileW(const uint16_t *, unsigned long, unsigned long, void *,
+unsigned long __stdcall GetFullPathNameW(
+    const uint16_t *, unsigned long, uint16_t *, uint16_t **);
+unsigned long __stdcall GetFinalPathNameByHandleW(
+    void *, uint16_t *, unsigned long, unsigned long);
+void * __stdcall CreateFileW(
+    const uint16_t *, unsigned long, unsigned long, void *,
     unsigned long, unsigned long, void *);
 int __stdcall CreateDirectoryW(const uint16_t *, void *);
 int __stdcall CloseHandle(void *);
@@ -27,7 +35,8 @@ int __stdcall GetFileInformationByHandle(void *, leaf_file_info *);
 unsigned long __stdcall GetFileType(void *);
 unsigned long __stdcall GetLastError(void);
 int __stdcall ReadFile(void *, void *, unsigned long, unsigned long *, void *);
-int __stdcall WriteFile(void *, const void *, unsigned long, unsigned long *, void *);
+int __stdcall WriteFile(
+    void *, const void *, unsigned long, unsigned long *, void *);
 int __stdcall FlushFileBuffers(void *);
 int __stdcall MoveFileExW(const uint16_t *, const uint16_t *, unsigned long);
 int __stdcall DeleteFileW(const uint16_t *);

@@ -22,14 +22,23 @@ if ffi.os == "Windows" then
             unsigned char *reserved_bytes;
             void *input, *output, *error;
         } lg_startup_info;
-        typedef struct { void *process, *thread; unsigned long process_id, thread_id; } lg_process_info;
-        int __stdcall MultiByteToWideChar(unsigned int, unsigned long, const char *, int, uint16_t *, int);
-        int __stdcall CreatePipe(void **, void **, lg_security_attributes *, unsigned long);
-        int __stdcall SetHandleInformation(void *, unsigned long, unsigned long);
-        int __stdcall CreateProcessW(const uint16_t *, uint16_t *, void *, void *, int,
-            unsigned long, void *, const uint16_t *, lg_startup_info *, lg_process_info *);
+        typedef struct {
+            void *process, *thread;
+            unsigned long process_id, thread_id;
+        } lg_process_info;
+        int __stdcall MultiByteToWideChar(
+            unsigned int, unsigned long, const char *, int, uint16_t *, int);
+        int __stdcall CreatePipe(
+            void **, void **, lg_security_attributes *, unsigned long);
+        int __stdcall SetHandleInformation(
+            void *, unsigned long, unsigned long);
+        int __stdcall CreateProcessW(
+            const uint16_t *, uint16_t *, void *, void *, int,
+            unsigned long, void *, const uint16_t *, lg_startup_info *,
+            lg_process_info *);
         void * __stdcall GetStdHandle(unsigned long);
-        int __stdcall ReadFile(void *, void *, unsigned long, unsigned long *, void *);
+        int __stdcall ReadFile(
+            void *, void *, unsigned long, unsigned long *, void *);
         unsigned long __stdcall WaitForSingleObject(void *, unsigned long);
         int __stdcall GetExitCodeProcess(void *, unsigned long *);
         int __stdcall CloseHandle(void *);

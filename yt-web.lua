@@ -9,8 +9,10 @@
 --    - Zero-dependency YouTube Privacy-Enhanced iframe embed fallback.
 --    - Full browser navigator.mediaSession support (lock screen & media keys).
 -- 2. Powerful Dual Search Engine:
---    - Primary: yt-dlp with flat-playlist JSON extraction (YouTube, SoundCloud, Twitch).
---    - Automatic Fallback: Direct YouTube HTML scraping via curl (no keys needed).
+--    - Primary: yt-dlp with flat-playlist JSON extraction (YouTube, SoundCloud,
+--      Twitch).
+--    - Automatic Fallback: Direct YouTube HTML scraping via curl (no keys
+--      needed).
 --    - Search filters: Music/Video modes, Duration, Sort order, and Site.
 -- 3. Queue & Playlist Management:
 --    - Interactive Up Next queue, auto-advance, shuffle, and repeat modes.
@@ -208,7 +210,8 @@ if is_windows then
         int listen(SOCKET s, int backlog);
         SOCKET accept(SOCKET s, void *addr, int *addrlen);
         int closesocket(SOCKET s);
-        int setsockopt(SOCKET s, int level, int optname, const void *optval, int optlen);
+        int setsockopt(
+            SOCKET s, int level, int optname, const void *optval, int optlen);
         int getsockname(SOCKET s, void *name, int *namelen);
         int shutdown(SOCKET s, int how);
         int recv(SOCKET s, char *buf, int len, int flags);
@@ -258,7 +261,9 @@ else
         int listen(int sockfd, int backlog);
         int accept(int sockfd, void *addr, unsigned int *addrlen);
         int close(int fd);
-        int setsockopt(int sockfd, int level, int optname, const void *optval, unsigned int optlen);
+        int setsockopt(
+            int sockfd, int level, int optname, const void *optval,
+            unsigned int optlen);
         int getsockname(int sockfd, void *addr, unsigned int *addrlen);
         int shutdown(int sockfd, int how);
         long recv(int sockfd, void *buf, size_t len, int flags);

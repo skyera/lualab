@@ -1,19 +1,26 @@
 #!/usr/bin/env luajit
 --[[
     ffi_falling_sand.lua
-    Interactive Falling Sand & Cellular Automata Physics Sandbox in pure LuaJIT FFI.
+    Interactive Falling Sand & Cellular Automata Physics Sandbox in pure LuaJIT
+    FFI.
 
     Features:
-      - High-performance cellular physics: 12 distinct elements (Sand, Water, Fire,
+      - High-performance cellular physics: 12 distinct elements (Sand, Water,
+        Fire,
         Oil, Acid, Gunpowder, Wood, Stone, Plant, Smoke, Steam, Eraser).
-      - Fluid dynamics & buoyancy: Oil floats on water; sand sinks through liquids;
-        liquids disperse horizontally.
-      - Chemical & thermodynamic reactions: Fire ignites oil & wood; water extinguishes
-        fire and creates steam; gunpowder causes chain-reaction explosions; acid dissolves matter.
-      - Dual Truecolor Unicode half-block renderer (74x36 pixels at 60 FPS) and ASCII fallback.
-      - Mouse interaction (click & drag to pour) + Keyboard navigation (WASD/Arrows + Space).
-      - 5 Built-in presets (Hourglass, Oil Lake, Volcano Fireworks, Acid Chamber, Blank).
-      - Zero external C library dependencies: pure LuaJIT FFI with POSIX / Win32 console I/O.
+      - Fluid dynamics & buoyancy: Oil floats on water; sand sinks through
+        liquids; liquids disperse horizontally.
+      - Chemical & thermodynamic reactions: Fire ignites oil & wood; water
+        extinguishes fire and creates steam; gunpowder causes chain-reaction
+        explosions; acid dissolves matter.
+      - Dual Truecolor Unicode half-block renderer (74x36 pixels at 60 FPS) and
+        ASCII fallback.
+      - Mouse interaction (click & drag to pour) + Keyboard navigation
+        (WASD/Arrows + Space).
+      - 5 Built-in presets (Hourglass, Oil Lake, Volcano Fireworks, Acid
+        Chamber, Blank).
+      - Zero external C library dependencies: pure LuaJIT FFI with POSIX / Win32
+        console I/O.
       - Pixel-perfect 80x25 terminal layout.
 --]]
 
@@ -53,7 +60,12 @@ if is_windows then
         typedef unsigned long DWORD;
         typedef int BOOL;
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -85,9 +97,14 @@ if is_windows then
         HANDLE GetStdHandle(DWORD nStdHandle);
         BOOL GetConsoleMode(HANDLE hConsoleHandle, DWORD *lpMode);
         BOOL SetConsoleMode(HANDLE hConsoleHandle, DWORD dwMode);
-        BOOL GetNumberOfConsoleInputEvents(HANDLE hConsoleInput, DWORD *lpcNumberOfEvents);
-        BOOL ReadConsoleInputA(HANDLE hConsoleInput, INPUT_RECORD *lpBuffer, DWORD nLength, DWORD *lpNumberOfEventsRead);
-        BOOL GetConsoleScreenBufferInfo(HANDLE hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
+        BOOL GetNumberOfConsoleInputEvents(
+            HANDLE hConsoleInput, DWORD *lpcNumberOfEvents);
+        BOOL ReadConsoleInputA(
+            HANDLE hConsoleInput, INPUT_RECORD *lpBuffer, DWORD nLength,
+            DWORD *lpNumberOfEventsRead);
+        BOOL GetConsoleScreenBufferInfo(
+            HANDLE hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
         void Sleep(DWORD dwMilliseconds);
         unsigned int GetConsoleOutputCP(void);
         BOOL SetConsoleOutputCP(unsigned int wCodePageID);
@@ -95,8 +112,9 @@ if is_windows then
 else
     -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
     -- Linux
-    -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
-    -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
+    -- uses 32-bit and NCCS=32. Picking the wrong layout shifts every field
+    -- offset and makes tcgetattr overrun the LuaJIT buffer, so select it at
+    -- cdef time.
     -- On Linux the definition below passes through byte-for-byte unchanged.
     local function posix_termios_cdef(def)
         if ffi.os == "OSX" or ffi.os == "BSD" then

@@ -6,10 +6,12 @@
 
     Features & FFI Highlights:
     1. Cross-Platform C Terminal Control:
-       - Windows: Win32 Console API (GetStdHandle, GetConsoleMode, SetConsoleMode,
+       - Windows: Win32 Console API (GetStdHandle, GetConsoleMode,
+         SetConsoleMode,
          SetConsoleOutputCP(65001 UTF-8), _kbhit, _getch, Sleep).
-       - Linux/POSIX: termios (tcgetattr/tcsetattr raw mode), poll() non-blocking input,
-         ioctl(TIOCGWINSZ), clock_gettime(CLOCK_MONOTONIC) microsecond timer, usleep().
+       - Linux/POSIX: termios (tcgetattr/tcsetattr raw mode), poll()
+         non-blocking input, ioctl(TIOCGWINSZ), clock_gettime(CLOCK_MONOTONIC)
+         microsecond timer, usleep().
     2. Zero-Overhead C Memory Data Structures:
        - Bitboard / uint64_t / C struct board representations:
          * BoardCell[16] for direct cell access and animations.
@@ -20,13 +22,17 @@
        - Authentic spawn distribution (90% 2, 10% 4).
        - Unlimited Undo history stack using C struct ring buffer.
        - Best/High score persistence to disk (.game_2048_score).
-       - Win condition detection (reaching 2048 tile, with option to keep playing).
+       - Win condition detection (reaching 2048 tile, with option to keep
+         playing).
        - Game over detection (no valid moves remaining).
     4. Fast Expectimax AI Solver:
        - Transposition table using FFI 64-bit hashing.
-       - Heuristic evaluation: Monotonicity, Smoothness, Empty Tiles count, Corner Max Tile bonus.
-       - Expectimax tree search evaluating Up/Down/Left/Right and stochastic tile spawns.
-       - Automatic play mode (--auto or pressing 'A' in-game) running at 30-60 moves/sec.
+       - Heuristic evaluation: Monotonicity, Smoothness, Empty Tiles count,
+         Corner Max Tile bonus.
+       - Expectimax tree search evaluating Up/Down/Left/Right and stochastic
+         tile spawns.
+       - Automatic play mode (--auto or pressing 'A' in-game) running at 30-60
+         moves/sec.
     5. Modern Terminal UI & Visualization:
        - Truecolor (24-bit ANSI) and 256-color gradient tile palettes.
        - Unicode box-drawing with clean rounded cards.
@@ -54,7 +60,12 @@ local get_terminal_size
 if is_windows then
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -64,9 +75,13 @@ if is_windows then
         } CONSOLE_SCREEN_BUFFER_INFO;
 
         void*    __stdcall GetStdHandle(uint32_t nStdHandle);
-        int      __stdcall GetConsoleScreenBufferInfo(void* hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
-        int      __stdcall GetConsoleMode(void* hConsoleHandle, uint32_t* lpMode);
-        int      __stdcall SetConsoleMode(void* hConsoleHandle, uint32_t dwMode);
+        int      __stdcall GetConsoleScreenBufferInfo(
+            void* hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
+        int      __stdcall GetConsoleMode(
+            void* hConsoleHandle, uint32_t* lpMode);
+        int      __stdcall SetConsoleMode(
+            void* hConsoleHandle, uint32_t dwMode);
         int      __stdcall SetConsoleOutputCP(uint32_t wCodePageID);
         void     __stdcall Sleep(uint32_t dwMilliseconds);
 

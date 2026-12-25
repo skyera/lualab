@@ -5,11 +5,13 @@
 
     Features:
     1. Full 3D Graphics Pipeline:
-       - 3D Matrix Transformations: Model translation, pitch/yaw/roll rotations, scaling.
+       - 3D Matrix Transformations: Model translation, pitch/yaw/roll rotations,
+         scaling.
        - Perspective projection camera model (Fov, near/far planes).
        - Backface culling via triangle face normals.
        - Standard depth-buffering (Z-Buffer) for proper 3D surface occlusion.
-       - Dynamic Directional Lighting + Ambient light with Phong/diffuse shading.
+       - Dynamic Directional Lighting + Ambient light with Phong/diffuse
+         shading.
        - Sub-pixel edge rasterization for solid triangle polygons.
     2. Multiple 3D Geometries:
        - 1: Cube (with multi-colored faces)
@@ -19,7 +21,8 @@
        - 5: Cylinder / Prism
     3. Terminal Truecolor Half-Block Rasterizer:
        - Uses 24-bit ANSI color codes with UTF-8 half-block '▄' (2 vertical pixels per text row).
-       - Automatically tracks terminal width & height dynamically via ioctl(TIOCGWINSZ).
+       - Automatically tracks terminal width & height dynamically via
+         ioctl(TIOCGWINSZ).
     4. Real-time Interactive Control:
        - [← / → / ↑ / ↓] or [H / J / K / L]: Manual pitch and yaw rotation
        - [Space]: Toggle auto-rotation on / off
@@ -54,7 +57,12 @@ local sleep_ms
 if is_windows then
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -72,11 +80,14 @@ if is_windows then
         } LARGE_INTEGER;
 
         void* __stdcall GetStdHandle(uint32_t nStdHandle);
-        int   __stdcall GetConsoleScreenBufferInfo(void* hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
+        int   __stdcall GetConsoleScreenBufferInfo(
+            void* hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
         int   __stdcall GetConsoleMode(void* hConsoleHandle, uint32_t* lpMode);
         int   __stdcall SetConsoleMode(void* hConsoleHandle, uint32_t dwMode);
         int   __stdcall SetConsoleOutputCP(uint32_t wCodePageID);
-        int   __stdcall QueryPerformanceCounter(LARGE_INTEGER* lpPerformanceCount);
+        int   __stdcall QueryPerformanceCounter(
+            LARGE_INTEGER* lpPerformanceCount);
         int   __stdcall QueryPerformanceFrequency(LARGE_INTEGER* lpFrequency);
         void  __stdcall Sleep(uint32_t dwMilliseconds);
 

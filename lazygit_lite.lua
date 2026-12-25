@@ -81,7 +81,12 @@ if is_windows then
     ffi.cdef[[
         typedef void *HANDLE;
         typedef struct _COORD { short X; short Y; } COORD;
-        typedef struct _SMALL_RECT { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct _SMALL_RECT {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct _CONSOLE_SCREEN_BUFFER_INFO {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -90,7 +95,9 @@ if is_windows then
             COORD      dwMaximumWindowSize;
         } CONSOLE_SCREEN_BUFFER_INFO;
         HANDLE GetStdHandle(uint32_t nStdHandle);
-        int GetConsoleScreenBufferInfo(HANDLE hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
+        int GetConsoleScreenBufferInfo(
+            HANDLE hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
         int GetConsoleMode(HANDLE hConsoleHandle, uint32_t *lpMode);
         int SetConsoleMode(HANDLE hConsoleHandle, uint32_t dwMode);
         int SetConsoleOutputCP(uint32_t wCodePageID);
@@ -249,8 +256,9 @@ if is_windows then
 else
     -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
     -- Linux
-    -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
-    -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
+    -- uses 32-bit and NCCS=32. Picking the wrong layout shifts every field
+    -- offset and makes tcgetattr overrun the LuaJIT buffer, so select it at
+    -- cdef time.
     -- On Linux the definition below passes through byte-for-byte unchanged.
     local function posix_termios_cdef(def)
         if ffi.os == "OSX" or ffi.os == "BSD" then

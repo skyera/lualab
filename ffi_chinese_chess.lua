@@ -1,26 +1,32 @@
 #!/usr/bin/env luajit
 --[[
     ffi_chinese_chess.lua
-    A complete, cross-platform Chinese Chess (Xiangqi / 中国象棋) engine and terminal game
-    built entirely with LuaJIT FFI for both Windows and Linux.
+    A complete, cross-platform Chinese Chess (Xiangqi / 中国象棋) engine and
+    terminal game built entirely with LuaJIT FFI for both Windows and Linux.
 
     Features & FFI Highlights:
     1. Cross-Platform C Terminal Control:
-       - Windows: Win32 Console API (GetStdHandle, GetConsoleMode, SetConsoleMode,
+       - Windows: Win32 Console API (GetStdHandle, GetConsoleMode,
+         SetConsoleMode,
          SetConsoleOutputCP(65001 UTF-8), _kbhit, _getch, Sleep).
-       - Linux/POSIX: termios (tcgetattr/tcsetattr raw mode), poll() non-blocking input,
-         ioctl(TIOCGWINSZ), clock_gettime(CLOCK_MONOTONIC) microsecond timer, usleep().
+       - Linux/POSIX: termios (tcgetattr/tcsetattr raw mode), poll()
+         non-blocking input, ioctl(TIOCGWINSZ), clock_gettime(CLOCK_MONOTONIC)
+         microsecond timer, usleep().
     2. Zero-Overhead C Memory Data Structures:
        - Fixed-size 9x10 Xiangqi board in C struct array: BoardPoint[90].
        - Fast state snapshots, moves, and undo stacks.
     3. Complete Official Xiangqi (Chinese Chess) Rules:
-       - General / King (帥/將): Palace bounded, step orthogonally, Flying General (飞将/对脸将).
+       - General / King (帥/將): Palace bounded, step orthogonally, Flying General
+         (飞将/对脸将).
        - Advisor (仕/士): Palace bounded, step diagonally.
-       - Elephant (相/象): River bounded (cannot cross), 2-step diagonal, Blocked Elephant Eye (塞象眼).
+       - Elephant (相/象): River bounded (cannot cross), 2-step diagonal, Blocked
+         Elephant Eye (塞象眼).
        - Horse (傌/馬): "日" shape jump, Hobbled Horse Leg (蹩马腿).
        - Chariot (俥/車): Full orthogonal rank/file range.
-       - Cannon (炮/砲): Moves like Chariot, captures by jumping over exactly 1 piece (mount / 炮架).
-       - Soldier (兵/卒): Forward 1 step; after river can also move left/right (never backwards).
+       - Cannon (炮/砲): Moves like Chariot, captures by jumping over exactly 1
+         piece (mount / 炮架).
+       - Soldier (兵/卒): Forward 1 step; after river can also move left/right
+         (never backwards).
        - Check (将军), Checkmate (绝杀), and Stalemate (困毙为输).
        - Traditional Chinese Move Notation (e.g. 炮二平五, 馬8進7).
     4. Heuristic AI Engine:
@@ -56,7 +62,12 @@ local get_terminal_size
 if is_windows then
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -66,7 +77,9 @@ if is_windows then
         } CONSOLE_SCREEN_BUFFER_INFO;
 
         void* __stdcall GetStdHandle(uint32_t nStdHandle);
-        int   __stdcall GetConsoleScreenBufferInfo(void* hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
+        int   __stdcall GetConsoleScreenBufferInfo(
+            void* hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
         int   __stdcall GetConsoleMode(void* hConsoleHandle, uint32_t* lpMode);
         int   __stdcall SetConsoleMode(void* hConsoleHandle, uint32_t dwMode);
         int   __stdcall SetConsoleOutputCP(uint32_t wCodePageID);
@@ -342,7 +355,9 @@ end
 -- =============================================================================
 ffi.cdef[[
     typedef struct {
-        uint8_t piece_type; // 0: empty, 1: General, 2: Advisor, 3: Elephant, 4: Horse, 5: Chariot, 6: Cannon, 7: Soldier
+        // 0: empty, 1: General, 2: Advisor, 3: Elephant, 4: Horse, 5: Chariot,
+        // 6: Cannon, 7: Soldier
+        uint8_t piece_type;
         uint8_t side;       // 0: empty, 1: Red, 2: Black
     } BoardPoint;
 ]]

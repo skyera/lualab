@@ -10,7 +10,8 @@
     - Block images rendered as truecolor half-block art: PPM/PGM natively,
       PNG/JPEG/GIF/WebP through ImageMagick or ffmpeg when installed.
     - Source line-number gutter (wrapped continuation rows stay blank).
-    - Dark and light terminal palettes (--theme) plus NO_COLOR-compatible output.
+    - Dark and light terminal palettes (--theme) plus NO_COLOR-compatible
+      output.
     - Unicode-aware word wrapping (wide characters, combining marks, tabs).
     - Raw-mode pager via FFI on both POSIX (termios + poll) and Windows
       (Win32 console + VT sequences): alternate screen, resize handling,
@@ -3354,18 +3355,24 @@ local function filesystem()
                 uint32_t size_high, size_low, reserved0, reserved1;
                 uint16_t name[260], alternate[14];
             } mdview_find_data;
-            int __stdcall MultiByteToWideChar(unsigned int, uint32_t, const char *, int, uint16_t *, int);
-            int __stdcall WideCharToMultiByte(unsigned int, uint32_t, const uint16_t *, int,
+            int __stdcall MultiByteToWideChar(
+                unsigned int, uint32_t, const char *, int, uint16_t *, int);
+            int __stdcall WideCharToMultiByte(
+                unsigned int, uint32_t, const uint16_t *, int,
                                               char *, int, const char *, int *);
-            uint32_t __stdcall GetFullPathNameW(const uint16_t *, uint32_t, uint16_t *, uint16_t **);
+            uint32_t __stdcall GetFullPathNameW(
+                const uint16_t *, uint32_t, uint16_t *, uint16_t **);
             uint32_t __stdcall GetFileAttributesW(const uint16_t *);
-            void *__stdcall FindFirstFileW(const uint16_t *, mdview_find_data *);
+            void *__stdcall FindFirstFileW(
+                const uint16_t *, mdview_find_data *);
             int __stdcall FindNextFileW(void *, mdview_find_data *);
             int __stdcall FindClose(void *);
             uint32_t __stdcall GetLastError(void);
-            void *__stdcall CreateFileW(const uint16_t *, uint32_t, uint32_t, void *, uint32_t,
+            void *__stdcall CreateFileW(
+                const uint16_t *, uint32_t, uint32_t, void *, uint32_t,
                                         uint32_t, void *);
-            int __stdcall ReadFile(void *, void *, uint32_t, uint32_t *, void *);
+            int __stdcall ReadFile(
+                void *, void *, uint32_t, uint32_t *, void *);
             int __stdcall CloseHandle(void *);
             const uint16_t *__stdcall GetCommandLineW(void);
             uint16_t **__stdcall CommandLineToArgvW(const uint16_t *, int *);
@@ -3577,7 +3584,11 @@ local function filesystem()
                 uint8_t kind;
                 char name[256];
             } mdview_dirent;
-            typedef struct { int64_t sec; uint32_t nsec; int32_t reserved; } mdview_timestamp;
+            typedef struct {
+                int64_t sec;
+                uint32_t nsec;
+                int32_t reserved;
+            } mdview_timestamp;
             typedef struct {
                 uint32_t mask, blksize;
                 uint64_t attributes;
@@ -4274,7 +4285,8 @@ local function gui_native()
         return nil
     end
     ffi.cdef[[
-        typedef intptr_t (__stdcall *mdview_wndproc)(void *, uint32_t, uintptr_t, intptr_t);
+        typedef intptr_t (
+            __stdcall *mdview_wndproc)(void *, uint32_t, uintptr_t, intptr_t);
         typedef struct {
             uint32_t cbSize, style;
             mdview_wndproc lpfnWndProc;
@@ -4313,7 +4325,11 @@ local function gui_native()
             mdview_bitmap_header header; uint32_t colors[3];
         } mdview_bitmap_info;
         typedef struct { uint32_t dwSize, dwICC; } mdview_init_controls;
-        typedef struct { void *hwndFrom; uintptr_t idFrom; uint32_t code; } mdview_nmhdr;
+        typedef struct {
+            void *hwndFrom;
+            uintptr_t idFrom;
+            uint32_t code;
+        } mdview_nmhdr;
         typedef struct {
             uint32_t mask;
             void *hItem;
@@ -4355,14 +4371,18 @@ local function gui_native()
         } mdview_shfileinfo;
 
         void *__stdcall GetModuleHandleW(const uint16_t *);
-        int __stdcall MultiByteToWideChar(unsigned int, uint32_t, const char *, int,
+        int __stdcall MultiByteToWideChar(
+            unsigned int, uint32_t, const char *, int,
                                           uint16_t *, int);
         uint32_t __stdcall GetLastError(void);
         uint16_t __stdcall RegisterClassExW(const mdview_wndclass *);
-        void *__stdcall CreateWindowExW(uint32_t, const uint16_t *, const uint16_t *, uint32_t,
-                                        int32_t, int32_t, int32_t, int32_t, void *, void *,
+        void *__stdcall CreateWindowExW(
+            uint32_t, const uint16_t *, const uint16_t *, uint32_t,
+                                        int32_t, int32_t, int32_t, int32_t,
+                                        void *, void *,
                                         void *, void *);
-        intptr_t __stdcall DefWindowProcW(void *, uint32_t, uintptr_t, intptr_t);
+        intptr_t __stdcall DefWindowProcW(
+            void *, uint32_t, uintptr_t, intptr_t);
         int __stdcall DestroyWindow(void *);
         void __stdcall PostQuitMessage(int);
         int __stdcall GetMessageW(mdview_msg *, void *, uint32_t, uint32_t);
@@ -4382,24 +4402,31 @@ local function gui_native()
         uintptr_t __stdcall SetTimer(void *, uintptr_t, uint32_t, void *);
         int __stdcall KillTimer(void *, uintptr_t);
         int __stdcall PostMessageW(void *, uint32_t, uintptr_t, intptr_t);
-        int __stdcall SetScrollInfo(void *, int, const mdview_scroll_info *, int);
+        int __stdcall SetScrollInfo(
+            void *, int, const mdview_scroll_info *, int);
         intptr_t __stdcall SendMessageW(void *, uint32_t, uintptr_t, intptr_t);
         intptr_t __stdcall SetWindowLongPtrW(void *, int, intptr_t);
-        int __stdcall MoveWindow(void *, int32_t, int32_t, int32_t, int32_t, int);
+        int __stdcall MoveWindow(
+            void *, int32_t, int32_t, int32_t, int32_t, int);
         int __stdcall PrintWindow(void *, void *, uint32_t);
         uint32_t __stdcall GetSysColor(int);
         int __stdcall InitCommonControlsEx(const mdview_init_controls *);
         uintptr_t __stdcall SHGetFileInfoW(const uint16_t *, uint32_t,
-                                           mdview_shfileinfo *, uint32_t, uint32_t);
-        intptr_t __stdcall ShellExecuteW(void *, const uint16_t *, const uint16_t *,
-                                         const uint16_t *, const uint16_t *, int);
+                                           mdview_shfileinfo *, uint32_t,
+                                           uint32_t);
+        intptr_t __stdcall ShellExecuteW(
+            void *, const uint16_t *, const uint16_t *,
+                                         const uint16_t *, const uint16_t *,
+                                         int);
         int __stdcall GetClientRect(void *, mdview_rect *);
-        int __stdcall AdjustWindowRectEx(mdview_rect *, uint32_t, int, uint32_t);
+        int __stdcall AdjustWindowRectEx(
+            mdview_rect *, uint32_t, int, uint32_t);
         int __stdcall SetProcessDPIAware(void);
         int __stdcall GetSystemMetrics(int);
         void *__stdcall SetFocus(void *);
         int __stdcall ScreenToClient(void *, mdview_point *);
-        int __stdcall DrawTextW(void *, const uint16_t *, int, mdview_rect *, uint32_t);
+        int __stdcall DrawTextW(
+            void *, const uint16_t *, int, mdview_rect *, uint32_t);
 
         void *__stdcall CreateCompatibleDC(void *);
         void *__stdcall CreateCompatibleBitmap(void *, int32_t, int32_t);
@@ -4410,16 +4437,20 @@ local function gui_native()
                              int32_t, int32_t, uint32_t);
         void *__stdcall CreateSolidBrush(uint32_t);
         void *__stdcall CreateFontW(int32_t, int32_t, int32_t, int32_t, int32_t,
-                                    uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,
-                                    uint32_t, uint32_t, uint32_t, const uint16_t *);
+                                    uint32_t, uint32_t, uint32_t, uint32_t,
+                                    uint32_t,
+                                    uint32_t, uint32_t, uint32_t,
+                                    const uint16_t *);
         int __stdcall SetTextColor(void *, uint32_t);
         int __stdcall SetBkMode(void *, int);
         int __stdcall TextOutW(void *, int32_t, int32_t, const uint16_t *, int);
-        int __stdcall GetTextExtentPoint32W(void *, const uint16_t *, int, mdview_size *);
+        int __stdcall GetTextExtentPoint32W(
+            void *, const uint16_t *, int, mdview_size *);
         int __stdcall GetDeviceCaps(void *, int);
         int __stdcall SaveDC(void *);
         int __stdcall RestoreDC(void *, int);
-        int __stdcall IntersectClipRect(void *, int32_t, int32_t, int32_t, int32_t);
+        int __stdcall IntersectClipRect(
+            void *, int32_t, int32_t, int32_t, int32_t);
         int __stdcall GetDIBits(void *, void *, uint32_t, uint32_t, void *,
                                 mdview_bitmap_info *, uint32_t);
         typedef struct {
@@ -4429,7 +4460,8 @@ local function gui_native()
         } mdview_bitmap;
         int __stdcall GetObjectW(void *, int, void *);
         int __stdcall SetStretchBltMode(void *, int);
-        int __stdcall StretchBlt(void *, int32_t, int32_t, int32_t, int32_t, void *,
+        int __stdcall StretchBlt(
+            void *, int32_t, int32_t, int32_t, int32_t, void *,
                                  int32_t, int32_t, int32_t, int32_t, uint32_t);
     ]]
     gui_libs = {
@@ -4463,7 +4495,8 @@ local function gui_gdiplus()
             int32_t suppress_background;
             int32_t suppress_codecs;
         } mdview_gdiplus_input;
-        int __stdcall GdiplusStartup(uintptr_t *, const mdview_gdiplus_input *, void *);
+        int __stdcall GdiplusStartup(
+            uintptr_t *, const mdview_gdiplus_input *, void *);
         void __stdcall GdiplusShutdown(uintptr_t);
         int __stdcall GdipCreateBitmapFromFile(const uint16_t *, void **);
         int __stdcall GdipCreateHBITMAPFromBitmap(void *, void **, uint32_t);

@@ -10,21 +10,28 @@ Features:
    - Contiguous C-memory pixel buffers (Grayscale & 24-bit Truecolor RGB).
    - Native PPM / PGM (P2/P3/P5/P6) parser and procedural synthetic targets
      (Cell Colonies, USAF-1951 resolution bars, Linear/Radial Gradients).
-   - Universal pipe loader via FFmpeg / ImageMagick for PNG, JPG, TIFF, BMP, WEBP.
+   - Universal pipe loader via FFmpeg / ImageMagick for PNG, JPG, TIFF, BMP,
+     WEBP.
 2. Scientific ImageJ Analysis Engine:
-   - Live Pixel Probe & Reticle: Coordinates, normalized pos, raw RGB & intensity.
-   - Interactive 2-Point ROI Measure: Area, Mean, StdDev, Min, Max, Median, IntDen.
-   - 1D Line Profile (Plot Profile): Horizontal/Vertical scan, Peak, FWHM analysis.
-   - Real-time 256-bin Histogram with bidirectional Window/Level and Auto-Contrast.
+   - Live Pixel Probe & Reticle: Coordinates, normalized pos, raw RGB &
+     intensity.
+   - Interactive 2-Point ROI Measure: Area, Mean, StdDev, Min, Max, Median,
+     IntDen.
+   - 1D Line Profile (Plot Profile): Horizontal/Vertical scan, Peak, FWHM
+     analysis.
+   - Real-time 256-bin Histogram with bidirectional Window/Level and
+     Auto-Contrast.
    - Truecolor RGB + Scientific Lookup Tables (LUTs): Grayscale, Fire, Viridis,
      Cool, Turbo, Green, and Invert.
    - Live Split-Pane Thresholding & Particle Analysis: Otsu's method and 8-way
      connected component blob labeling with live red segmentation overlay.
-   - Spatial Convolutions: 3x3 Median, Gaussian Blur, Sobel Edge, Sharpen, Invert.
+   - Spatial Convolutions: 3x3 Median, Gaussian Blur, Sobel Edge, Sharpen,
+     Invert.
    - Verified Export: Save CSV measurement reports and processed PPM images.
 3. Flicker-Free Terminal UI:
    - 24-bit Truecolor ANSI half-block ('▄') rendering with interactive Zoom & Pan.
-   - Synchronized atomic updates (\27[?2026h ... \27[?2026l) with universal \27[K.
+   - Synchronized atomic updates (\27[?2026h ... \27[?2026l) with universal
+     \27[K.
    - Zero-CPU idle loop (renders only on input or terminal resize).
 ================================================================================
 ]]
@@ -52,7 +59,12 @@ local sleep_ms
 if is_windows then
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -62,7 +74,9 @@ if is_windows then
         } CONSOLE_SCREEN_BUFFER_INFO;
 
         void* __stdcall GetStdHandle(uint32_t nStdHandle);
-        int   __stdcall GetConsoleScreenBufferInfo(void* hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
+        int   __stdcall GetConsoleScreenBufferInfo(
+            void* hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
         int   __stdcall GetConsoleMode(void* hConsoleHandle, uint32_t* lpMode);
         int   __stdcall SetConsoleMode(void* hConsoleHandle, uint32_t dwMode);
         int   __stdcall SetConsoleOutputCP(uint32_t wCodePageID);
@@ -194,7 +208,8 @@ else
         };
 
         int tcgetattr(int fd, struct termios* termios_p);
-        int tcsetattr(int fd, int optional_actions, const struct termios* termios_p);
+        int tcsetattr(
+            int fd, int optional_actions, const struct termios* termios_p);
         int ioctl(int fd, unsigned long request, ...);
         int poll(struct pollfd* fds, unsigned long nfds, int timeout);
         long read(int fd, void* buf, size_t count);

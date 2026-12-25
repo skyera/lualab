@@ -9,7 +9,8 @@ local function check(ok, message) assert(ok, message); count=count+1 end
 if ffi.os == 'Windows' then
  ffi.cdef[[
  uint32_t __stdcall GetTempPathW(uint32_t, uint16_t*);
- unsigned int __stdcall GetTempFileNameW(const uint16_t*, const uint16_t*, unsigned int, uint16_t*);
+ unsigned int __stdcall GetTempFileNameW(
+     const uint16_t*, const uint16_t*, unsigned int, uint16_t*);
  int __stdcall CreateDirectoryW(const uint16_t*, void*);
  int __stdcall DeleteFileW(const uint16_t*);
  int __stdcall RemoveDirectoryW(const uint16_t*);

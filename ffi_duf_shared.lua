@@ -1,7 +1,8 @@
 -- ffi_duf_shared.lua
 -- Shared formatting, classification, and table rendering for ffi_duf.
 -- Platform-specific data collection is handled by backend modules.
--- Each backend must expose:  get_mounts() → { mountpoint, device, fstype, total, used, avail }[]
+-- Each backend must expose:  get_mounts() → { mountpoint, device, fstype,
+--                            total, used, avail }[]
 
 local M = {}
 

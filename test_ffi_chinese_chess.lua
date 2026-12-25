@@ -1,7 +1,8 @@
 #!/usr/bin/env luajit
 --[[
     test_ffi_chinese_chess.lua
-    Unit, integration, and FFI regression test suite for ffi_chinese_chess.lua (Xiangqi / 中国象棋).
+    Unit, integration, and FFI regression test suite for ffi_chinese_chess.lua
+    (Xiangqi / 中国象棋).
 ]]
 
 local ffi = require("ffi")

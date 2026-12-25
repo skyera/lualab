@@ -1,7 +1,8 @@
 #!/usr/bin/env luajit
 --[[
     test_ffi_falling_sand.lua
-    Unit, integration, and FFI regression test suite for ffi_falling_sand.lua (Falling Sand Sandbox).
+    Unit, integration, and FFI regression test suite for ffi_falling_sand.lua
+    (Falling Sand Sandbox).
 --]]
 
 local ffi = require("ffi")

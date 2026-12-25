@@ -17,11 +17,14 @@ local is_windows = ffi.os == 'Windows'
 if is_windows then
     ffi.cdef[[
     typedef struct { unsigned long low, high; } zim_filetime;
-    typedef struct { unsigned long attributes; zim_filetime created, accessed, written;
+    typedef struct { unsigned long attributes; zim_filetime created, accessed,
+    written;
         unsigned long size_high, size_low, reserved0, reserved1;
         uint16_t name[260], alternate[14]; } zim_find_data;
-    int __stdcall MultiByteToWideChar(unsigned int, unsigned long, const char *, int, uint16_t *, int);
-    int __stdcall WideCharToMultiByte(unsigned int, unsigned long, const uint16_t *, int,
+    int __stdcall MultiByteToWideChar(
+        unsigned int, unsigned long, const char *, int, uint16_t *, int);
+    int __stdcall WideCharToMultiByte(
+        unsigned int, unsigned long, const uint16_t *, int,
         char *, int, const char *, int *);
     void * __stdcall FindFirstFileW(const uint16_t *, zim_find_data *);
     int __stdcall FindNextFileW(void *, zim_find_data *);

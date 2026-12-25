@@ -13,7 +13,12 @@ local bit = require('bit')
 --------------------------------------------------------------------------------
 
 ffi.cdef[[
-struct wb_sockaddr_in { uint16_t family; uint16_t port; uint32_t address; unsigned char zero[8]; };
+struct wb_sockaddr_in {
+    uint16_t family;
+    uint16_t port;
+    uint32_t address;
+    unsigned char zero[8];
+};
 struct wb_sockaddr_in6 { uint16_t family; uint16_t port; uint32_t flow;
     unsigned char address[16]; uint32_t scope; };
 struct wb_timespec { long seconds; long nanoseconds; };

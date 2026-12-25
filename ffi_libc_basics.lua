@@ -1,8 +1,9 @@
 #!/usr/bin/env luajit
 --[[
     ffi_libc_basics.lua
-    Demonstrates calling C standard library functions (libc) and structs via LuaJIT FFI,
-    paired with an A/B performance benchmark comparing pure Lua tables against C struct arrays.
+    Demonstrates calling C standard library functions (libc) and structs via
+    LuaJIT FFI, paired with an A/B performance benchmark comparing pure Lua
+    tables against C struct arrays.
 ]]
 
 local ffi = require("ffi")

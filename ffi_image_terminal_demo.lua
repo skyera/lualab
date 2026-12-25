@@ -1,6 +1,7 @@
 --[[
     ffi_image_terminal_demo.lua
-    Demonstrates image generation, manipulation, and terminal rendering with LuaJIT FFI.
+    Demonstrates image generation, manipulation, and terminal rendering with
+    LuaJIT FFI.
 
     Features:
     1. Zero-allocation contiguous C pixel memory: ffi.new("PixelRGB[?]", W * H).

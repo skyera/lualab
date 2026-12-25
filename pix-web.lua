@@ -10,7 +10,8 @@
 --    - Audio:  MP3, FLAC, WAV, OGG, M4A, AAC, OPUS, WMA
 -- 2. HTTP Server Engine with Zero External Dependencies:
 --    - Pure LuaJIT FFI Sockets (POSIX on Linux/macOS, Winsock2 on Windows)
---    - HTTP 1.1 with Byte-Range partial content streaming (seekable audio/video)
+--    - HTTP 1.1 with Byte-Range partial content streaming (seekable
+--      audio/video)
 --    - Multi-file binary upload and file deletion
 -- 3. Modern Responsive Web Interface:
 --    - Dark glassmorphism gallery with Grid and List views
@@ -209,7 +210,8 @@ if is_windows then
         int listen(SOCKET s, int backlog);
         SOCKET accept(SOCKET s, void *addr, int *addrlen);
         int closesocket(SOCKET s);
-        int setsockopt(SOCKET s, int level, int optname, const void *optval, int optlen);
+        int setsockopt(
+            SOCKET s, int level, int optname, const void *optval, int optlen);
         int getsockname(SOCKET s, void *name, int *namelen);
         int shutdown(SOCKET s, int how);
         int recv(SOCKET s, char *buf, int len, int flags);
@@ -233,7 +235,9 @@ if is_windows then
 
         int _mkdir(const char *path);
         int remove(const char *filename);
-        int GetDiskFreeSpaceExA(const char *lpDirectoryName, uint64_t *lpFreeBytesAvailable, uint64_t *lpTotalNumberOfBytes, uint64_t *lpTotalNumberOfFreeBytes);
+        int GetDiskFreeSpaceExA(
+            const char *lpDirectoryName, uint64_t *lpFreeBytesAvailable,
+            uint64_t *lpTotalNumberOfBytes, uint64_t *lpTotalNumberOfFreeBytes);
 
         typedef struct _FILETIME {
             uint32_t dwLowDateTime;
@@ -253,11 +257,18 @@ if is_windows then
             wchar_t  cAlternateFileName[14];
         } WIN32_FIND_DATAW;
 
-        void* __stdcall FindFirstFileW(const wchar_t *lpFileName, WIN32_FIND_DATAW *lpFindFileData);
-        int   __stdcall FindNextFileW(void *hFindFile, WIN32_FIND_DATAW *lpFindFileData);
+        void* __stdcall FindFirstFileW(
+            const wchar_t *lpFileName, WIN32_FIND_DATAW *lpFindFileData);
+        int   __stdcall FindNextFileW(
+            void *hFindFile, WIN32_FIND_DATAW *lpFindFileData);
         int   __stdcall FindClose(void *hFindFile);
-        int   __stdcall MultiByteToWideChar(uint32_t CodePage, uint32_t dwFlags, const char *lpMultiByteStr, int cbMultiByte, wchar_t *lpWideCharStr, int cchWideChar);
-        int   __stdcall WideCharToMultiByte(uint32_t CodePage, uint32_t dwFlags, const wchar_t *lpWideCharStr, int cchWideChar, char *lpMultiByteStr, int cbMultiByte, const char *lpDefaultChar, int *lpUsedDefaultChar);
+        int   __stdcall MultiByteToWideChar(
+            uint32_t CodePage, uint32_t dwFlags, const char *lpMultiByteStr,
+            int cbMultiByte, wchar_t *lpWideCharStr, int cchWideChar);
+        int   __stdcall WideCharToMultiByte(
+            uint32_t CodePage, uint32_t dwFlags, const wchar_t *lpWideCharStr,
+            int cchWideChar, char *lpMultiByteStr, int cbMultiByte,
+            const char *lpDefaultChar, int *lpUsedDefaultChar);
         uint32_t __stdcall GetACP(void);
         int   __stdcall SetConsoleOutputCP(uint32_t wCodePageID);
         int   __stdcall SetConsoleCP(uint32_t wCodePageID);
@@ -305,7 +316,9 @@ else
         int listen(int sockfd, int backlog);
         int accept(int sockfd, void *addr, unsigned int *addrlen);
         int close(int fd);
-        int setsockopt(int sockfd, int level, int optname, const void *optval, unsigned int optlen);
+        int setsockopt(
+            int sockfd, int level, int optname, const void *optval,
+            unsigned int optlen);
         int getsockname(int sockfd, void *addr, unsigned int *addrlen);
         int shutdown(int sockfd, int how);
         long recv(int sockfd, void *buf, size_t len, int flags);

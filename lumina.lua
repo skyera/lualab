@@ -1,19 +1,24 @@
 --[[
     lumina.lua
-    A fast, modern, Miller-columns terminal file manager written in pure LuaJIT with FFI.
+    A fast, modern, Miller-columns terminal file manager written in pure LuaJIT
+    with FFI.
     Inspired by ranger & yazi.
 
     Architecture & Features:
     - POSIX FFI Native APIs:
       * ioctl(TIOCGWINSZ) for real-time terminal dimensions.
-      * termios raw mode + poll() for non-blocking sub-millisecond keyboard input.
-      * opendir / readdir / closedir / stat for zero-fork native directory reading.
+      * termios raw mode + poll() for non-blocking sub-millisecond keyboard
+        input.
+      * opendir / readdir / closedir / stat for zero-fork native directory
+        reading.
     - 3-Column Miller Columns Layout:
       * Column 1 (Left, 20% width) : Parent directory list.
       * Column 2 (Middle, 30% width): Current directory list (active cursor).
       * Column 3 (Right, 50% width) : Instant live preview pane:
-        - Image files (.png, .jpg, .ppm, etc.): Truecolor half-block graphics preview.
-        - Text & source files (.lua, .c, .h, .py, .md, .txt, .json): Syntax-highlighted text preview.
+        - Image files (.png, .jpg, .ppm, etc.): Truecolor half-block graphics
+          preview.
+        - Text & source files (.lua, .c, .h, .py, .md, .txt, .json):
+          Syntax-highlighted text preview.
         - Subdirectories: Contents peek with file count and sizes.
         - Binary files: Hex dump preview.
     - Keybindings:
@@ -39,9 +44,12 @@
       * D                : Delete selected or tagged items (with confirmation)
       * s                : Sort mode menu (Name, Size, Time, Ext)
       * z                : Toggle full-width preview zoom (100% width)
-      * / (in zoom)      : Search text and highlight matches inside zoomed preview
-      * n / N            : Jump to next / previous search match in zoomed preview
-      * U                : Toggle visual disk usage mode (hierarchical space usage bars)
+      * / (in zoom)      : Search text and highlight matches inside zoomed
+                           preview
+      * n / N            : Jump to next / previous search match in zoomed
+                           preview
+      * U                : Toggle visual disk usage mode (hierarchical space
+                           usage bars)
       * .                : Toggle hidden files (dotfiles)
       * r                : Refresh current directory
       * q / ESC          : Quit (or clear selection/filter)
@@ -70,7 +78,12 @@ if is_windows then
     ffi.cdef[[
         typedef void *HANDLE;
         typedef struct _COORD { short X; short Y; } COORD;
-        typedef struct _SMALL_RECT { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct _SMALL_RECT {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct _CONSOLE_SCREEN_BUFFER_INFO {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -79,7 +92,9 @@ if is_windows then
             COORD      dwMaximumWindowSize;
         } CONSOLE_SCREEN_BUFFER_INFO;
         HANDLE GetStdHandle(uint32_t nStdHandle);
-        int GetConsoleScreenBufferInfo(HANDLE hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
+        int GetConsoleScreenBufferInfo(
+            HANDLE hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
         int GetConsoleMode(HANDLE hConsoleHandle, uint32_t *lpMode);
         int SetConsoleMode(HANDLE hConsoleHandle, uint32_t dwMode);
         int SetConsoleOutputCP(uint32_t wCodePageID);
@@ -87,7 +102,10 @@ if is_windows then
         int _kbhit(void);
         int _getch(void);
 
-        typedef struct _FILETIME { uint32_t dwLowDateTime; uint32_t dwHighDateTime; } FILETIME;
+        typedef struct _FILETIME {
+            uint32_t dwLowDateTime;
+            uint32_t dwHighDateTime;
+        } FILETIME;
         typedef struct _WIN32_FIND_DATAA {
             uint32_t dwFileAttributes;
             FILETIME ftCreationTime;
@@ -100,12 +118,14 @@ if is_windows then
             char     cFileName[260];
             char     cAlternateFileName[14];
         } WIN32_FIND_DATAA;
-        void* FindFirstFileA(const char* lpFileName, WIN32_FIND_DATAA* lpFindFileData);
+        void* FindFirstFileA(
+            const char* lpFileName, WIN32_FIND_DATAA* lpFindFileData);
         int   FindNextFileA(void* hFindFile, WIN32_FIND_DATAA* lpFindFileData);
         int   FindClose(void* hFindFile);
         int   DeleteFileA(const char* lpFileName);
         int   RemoveDirectoryA(const char* lpPathName);
-        int   SetFileAttributesA(const char* lpFileName, uint32_t dwFileAttributes);
+        int   SetFileAttributesA(
+            const char* lpFileName, uint32_t dwFileAttributes);
         int FlushConsoleInputBuffer(HANDLE hConsoleInput);
         char* _fullpath(char *absPath, const char *relPath, size_t maxLength);
     ]]

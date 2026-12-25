@@ -4,11 +4,14 @@
     Written in LuaJIT using FFI and 24-bit Truecolor terminal rendering.
 
     Features:
-    - POSIX ioctl(TIOCGWINSZ) via FFI for terminal size detection & auto-centering.
+    - POSIX ioctl(TIOCGWINSZ) via FFI for terminal size detection &
+      auto-centering.
     - Full procedural grassland & yurt landscape backdrop matching the poem:
       "敕勒川，阴山下。天似穹庐，笼盖四野。天苍苍，野茫茫。风吹草低见牛羊。"
-      (Yin Mountain ridges, boundless steppe, yurt under vast sky, grazing sheep & cattle)
-    - Elegant Chinese classical typography card with verse-by-verse Pinyin and English poetic translation.
+      (Yin Mountain ridges, boundless steppe, yurt under vast sky, grazing sheep
+      & cattle)
+    - Elegant Chinese classical typography card with verse-by-verse Pinyin and
+      English poetic translation.
 ]]
 
 local ffi = require("ffi")
@@ -27,7 +30,12 @@ ffi.cdef[[
 if is_windows then
     ffi.cdef[[
         typedef struct { short X; short Y; } COORD;
-        typedef struct { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -37,7 +45,9 @@ if is_windows then
         } CONSOLE_SCREEN_BUFFER_INFO;
 
         void* __stdcall GetStdHandle(uint32_t nStdHandle);
-        int   __stdcall GetConsoleScreenBufferInfo(void* hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
+        int   __stdcall GetConsoleScreenBufferInfo(
+            void* hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO* lpConsoleScreenBufferInfo);
         int   __stdcall GetConsoleMode(void* hConsoleHandle, uint32_t* lpMode);
         int   __stdcall SetConsoleMode(void* hConsoleHandle, uint32_t dwMode);
         int   __stdcall SetConsoleOutputCP(uint32_t wCodePageID);

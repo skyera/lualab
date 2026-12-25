@@ -14,7 +14,8 @@ local digest_bytes
 --------------------------------------------------------------------------------
 if ffi.os == 'Windows' then
     ffi.cdef[[
-    long __stdcall BCryptOpenAlgorithmProvider(void **, const uint16_t *, const uint16_t *, unsigned long);
+    long __stdcall BCryptOpenAlgorithmProvider(
+        void **, const uint16_t *, const uint16_t *, unsigned long);
     long __stdcall BCryptHash(void *, const unsigned char *, unsigned long,
         const unsigned char *, unsigned long, unsigned char *, unsigned long);
     long __stdcall BCryptCloseAlgorithmProvider(void *, unsigned long);
@@ -34,7 +35,9 @@ if ffi.os == 'Windows' then
         assert(status == 0, 'SHA-256 failed')
     end
 else
-    ffi.cdef[[unsigned char *SHA256(const unsigned char *, size_t, unsigned char *);]]
+    ffi.cdef[[
+        unsigned char *SHA256(const unsigned char *, size_t, unsigned char *);
+    ]]
     local loaded, crypto = pcall(ffi.load, 'crypto')
     if not loaded then
         loaded, crypto = pcall(ffi.load, 'libcrypto.so.3')

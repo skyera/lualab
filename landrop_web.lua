@@ -52,18 +52,24 @@ if is_windows then
         int listen(SOCKET s, int backlog);
         SOCKET accept(SOCKET s, void *addr, int *addrlen);
         int closesocket(SOCKET s);
-        int setsockopt(SOCKET s, int level, int optname, const void *optval, int optlen);
+        int setsockopt(
+            SOCKET s, int level, int optname, const void *optval, int optlen);
         int getsockname(SOCKET s, void *name, int *namelen);
         int shutdown(SOCKET s, int how);
         int recv(SOCKET s, char *buf, int len, int flags);
         int send(SOCKET s, const char *buf, int len, int flags);
         int connect(SOCKET s, const void *name, int namelen);
-        typedef struct { SOCKET fd; short events; short revents; } LandropPollFD;
+        typedef struct {
+            SOCKET fd;
+            short events;
+            short revents;
+        } LandropPollFD;
         int WSAPoll(LandropPollFD *fds, unsigned long count, int timeout);
         int ioctlsocket(SOCKET s, long command, unsigned long *value);
         int WSAGetLastError(void);
         unsigned long GetCurrentProcessId(void);
-        int MoveFileExA(const char *existing, const char *replacement, unsigned long flags);
+        int MoveFileExA(
+            const char *existing, const char *replacement, unsigned long flags);
 
         struct in_addr { uint32_t s_addr; };
         struct sockaddr_in {
@@ -82,7 +88,9 @@ if is_windows then
 
         int _mkdir(const char *path);
         int remove(const char *filename);
-        int GetDiskFreeSpaceExA(const char *lpDirectoryName, uint64_t *lpFreeBytesAvailable, uint64_t *lpTotalNumberOfBytes, uint64_t *lpTotalNumberOfFreeBytes);
+        int GetDiskFreeSpaceExA(
+            const char *lpDirectoryName, uint64_t *lpFreeBytesAvailable,
+            uint64_t *lpTotalNumberOfBytes, uint64_t *lpTotalNumberOfFreeBytes);
     ]]
     ws2 = ffi.load("ws2_32")
     local wsa_data = ffi.new("WSADATA")
@@ -109,7 +117,9 @@ else
         int listen(int sockfd, int backlog);
         int accept(int sockfd, void *addr, unsigned int *addrlen);
         int close(int fd);
-        int setsockopt(int sockfd, int level, int optname, const void *optval, unsigned int optlen);
+        int setsockopt(
+            int sockfd, int level, int optname, const void *optval,
+            unsigned int optlen);
         int getsockname(int sockfd, void *addr, unsigned int *addrlen);
         int shutdown(int sockfd, int how);
         long recv(int sockfd, void *buf, size_t len, int flags);

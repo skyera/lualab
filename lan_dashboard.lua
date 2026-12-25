@@ -10,13 +10,17 @@
 --    Espressif IoT, Dahua/Hikvision/Reolink Cameras, Samsung, Google, etc.)
 --  * Intelligent Device Classifier: Windows, Linux, Phone, Camera, Router, IoT
 --  * Service port detection (22 SSH, 80 HTTP, 443 HTTPS, 445 SMB, 554 RTSP)
---  * Embedded High-Speed HTTP/REST Server (GET /, GET /api/devices, POST /api/scan,
+--  * Embedded High-Speed HTTP/REST Server (GET /, GET /api/devices, POST
+--    /api/scan,
 --    GET /api/stats, GET /api/probe?ip=...)
---  * Sleek Glassmorphism Dark-Mode Web Dashboard with real-time search, filters,
---    card/table views, live ping latency badges, and 1-click action triggers
+--  * Sleek Glassmorphism Dark-Mode Web Dashboard with real-time search,
+--    filters, card/table views, live ping latency badges, and 1-click action
+--    triggers
 --  * Diagnostic CLI modes: --scan-only, --json, --port <P>, --test
---  * Persistent JSON inventory with first/last seen times and MAC-based identity
---  * Background web scans with progress and cancellation (CLI scans stay synchronous)
+--  * Persistent JSON inventory with first/last seen times and MAC-based
+--    identity
+--  * Background web scans with progress and cancellation (CLI scans stay
+--    synchronous)
 --  * Persistent change timeline, trusted-device labels, and user-defined tags
 --------------------------------------------------------------------------------
 
@@ -63,13 +67,17 @@ if is_windows then
         int connect(SOCKET s, const void *name, int namelen);
         int closesocket(SOCKET s);
         int ioctlsocket(SOCKET s, int32_t cmd, uint32_t *argp);
-        int setsockopt(SOCKET s, int level, int optname, const void *optval, int optlen);
+        int setsockopt(
+            SOCKET s, int level, int optname, const void *optval, int optlen);
         int getsockname(SOCKET s, void *name, int *namelen);
         int shutdown(SOCKET s, int how);
         int recv(SOCKET s, char *buf, int len, int flags);
         int send(SOCKET s, const char *buf, int len, int flags);
-        int sendto(SOCKET s, const char *buf, int len, int flags, const void *to, int tolen);
-        int recvfrom(SOCKET s, char *buf, int len, int flags, void *from, int *fromlen);
+        int sendto(
+            SOCKET s, const char *buf, int len, int flags, const void *to,
+            int tolen);
+        int recvfrom(
+            SOCKET s, char *buf, int len, int flags, void *from, int *fromlen);
 
         struct in_addr { uint32_t s_addr; };
         struct sockaddr_in {
@@ -80,7 +88,9 @@ if is_windows then
         };
         struct timeval { int32_t tv_sec; int32_t tv_usec; };
         typedef struct { unsigned int fd_count; SOCKET fd_array[64]; } fd_set;
-        int select(int nfds, fd_set *readfds, fd_set *writefds, fd_set *exceptfds, const struct timeval *timeout);
+        int select(
+            int nfds, fd_set *readfds, fd_set *writefds, fd_set *exceptfds,
+            const struct timeval *timeout);
 
         uint32_t inet_addr(const char *cp);
         uint16_t htons(uint16_t hostshort);
@@ -171,7 +181,9 @@ if is_windows then
             } Data;
         } DNS_RECORDA, *PDNS_RECORDA;
 
-        uint32_t DnsQuery_A(const char *pszName, uint16_t wType, uint32_t Options, void *pExtra, PDNS_RECORDA *ppQueryResults, void **pReserved);
+        uint32_t DnsQuery_A(
+            const char *pszName, uint16_t wType, uint32_t Options, void *pExtra,
+            PDNS_RECORDA *ppQueryResults, void **pReserved);
         void DnsRecordListFree(PDNS_RECORDA pRecordList, int FreeType);
     ]]
     ws2 = ffi.load("ws2_32")
@@ -192,13 +204,19 @@ else
         int connect(int s, const void *name, unsigned int namelen);
         int close(int s);
         int fcntl(int s, int cmd, int arg);
-        int setsockopt(int s, int level, int optname, const void *optval, unsigned int optlen);
-        int getsockopt(int s, int level, int optname, void *optval, unsigned int *optvallen);
+        int setsockopt(
+            int s, int level, int optname, const void *optval,
+            unsigned int optlen);
+        int getsockopt(
+            int s, int level, int optname, void *optval,
+            unsigned int *optvallen);
         int getsockname(int s, void *name, unsigned int *namelen);
         int shutdown(int s, int how);
         long recv(int s, void *buf, size_t len, int flags);
         long send(int s, const void *buf, size_t len, int flags);
-        long sendto(int s, const void *buf, size_t len, int flags, const void *to, unsigned int tolen);
+        long sendto(
+            int s, const void *buf, size_t len, int flags, const void *to,
+            unsigned int tolen);
 
         struct pollfd {
             int fd;
@@ -228,7 +246,8 @@ else
             int h_length;
             char **h_addr_list;
         };
-        struct hostent *gethostbyaddr(const void *addr, unsigned int len, int type);
+        struct hostent *gethostbyaddr(
+            const void *addr, unsigned int len, int type);
         int gethostname(char *name, size_t namelen);
     ]]
 end

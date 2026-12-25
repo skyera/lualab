@@ -4,7 +4,8 @@
     
     Demonstrates:
     1. Zero-allocation C pixel buffers (ffi.new("PixelRGB[?]", W * H)).
-    2. Multi-octave Fractional Brownian Motion (fBm) with Domain Warping (simulating fluid gas dynamics).
+    2. Multi-octave Fractional Brownian Motion (fBm) with Domain Warping
+       (simulating fluid gas dynamics).
     3. Volumetric emission and dark dust absorption physics.
     4. Starfield generation with optical diffraction spikes and bloom.
     5. Direct binary PPM export + Terminal true-color preview.
