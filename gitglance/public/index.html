@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>gitglance</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>gitglance</h1>
+    <span id="summary" role="status">Scanning...</span>
+    <button id="refresh" type="button">Refresh</button>
+  </header>
+  <div id="error" class="notice" role="alert" hidden></div>
+  <div id="warnings" class="notice" hidden></div>
+  <div class="controls">
+    <div id="filters" role="group" aria-label="Show">
+      <button type="button" data-filter="all" aria-pressed="true">
+        All</button>
+      <button type="button" data-filter="attention" aria-pressed="false">
+        Needs attention</button>
+      <button type="button" data-filter="dirty" aria-pressed="false">
+        Dirty</button>
+      <button type="button" data-filter="unpushed" aria-pressed="false">
+        Unpushed</button>
+    </div>
+    <input id="search" type="search" placeholder="Filter by name or branch"
+      aria-label="Filter by name or branch">
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Repo</th><th>Branch</th><th>Changes</th>
+          <th>Sync</th><th>Last commit</th>
+        </tr>
+      </thead>
+      <tbody id="repos"></tbody>
+    </table>
+  </div>
+  <p id="empty" hidden></p>
+  <footer>
+    &uarr; to push, &darr; to pull. Counts are as of your last
+    <code>git fetch</code>; gitglance never fetches.
+  </footer>
+</body>
+</html>

@@ -65,6 +65,14 @@ local test_suites = {
         file = "sysmon_live/test_facts.lua",
         description = "sysmon_live fastfetch-style system facts",
     },
+    {
+        file = "gitglance/test_status.lua",
+        description = "gitglance git status and log parser",
+    },
+    {
+        file = "gitglance/test_browser.lua",
+        description = "gitglance source browser",
+    },
 }
 
 local luajit_bin = "luajit"
