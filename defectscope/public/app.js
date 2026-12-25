@@ -5,8 +5,10 @@
 import { renderPlot } from "/plot.js";
 
 const DIM = 256;
-const BOX_COLOR = "#ef4444";
-const LINE_COLOR = "#38bdf8";
+// Defect boxes are yellow so they stay distinct from the red cutline arrow.
+const BOX_COLOR = "#facc15";
+const LINE_COLOR = "#ef4444";
+const ARROW_HEAD = 9;
 
 const dom = {
   reference: document.getElementById("referenceCanvas"),
@@ -93,23 +95,37 @@ function drawBoxes(ctx) {
   }
 }
 
-function drawLine(ctx) {
+// Draws the cutline as a red arrow from A (dot) to B (arrowhead).
+function drawArrow(ctx) {
   const seg = state.segment;
   if (!seg) {
     return;
   }
   ctx.strokeStyle = LINE_COLOR;
+  ctx.fillStyle = LINE_COLOR;
   ctx.lineWidth = 1.5;
+
   ctx.beginPath();
   ctx.moveTo(seg.x1, seg.y1);
   ctx.lineTo(seg.x2, seg.y2);
   ctx.stroke();
-  for (const point of [[seg.x1, seg.y1], [seg.x2, seg.y2]]) {
-    ctx.fillStyle = LINE_COLOR;
-    ctx.beginPath();
-    ctx.arc(point[0], point[1], 3, 0, Math.PI * 2);
-    ctx.fill();
-  }
+
+  // Start marker at A.
+  ctx.beginPath();
+  ctx.arc(seg.x1, seg.y1, 2.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Arrowhead at B, two wings swept back from the line's direction.
+  const angle = Math.atan2(seg.y2 - seg.y1, seg.x2 - seg.x1);
+  const wing = Math.PI / 7;
+  ctx.beginPath();
+  ctx.moveTo(seg.x2, seg.y2);
+  ctx.lineTo(seg.x2 - ARROW_HEAD * Math.cos(angle - wing),
+    seg.y2 - ARROW_HEAD * Math.sin(angle - wing));
+  ctx.lineTo(seg.x2 - ARROW_HEAD * Math.cos(angle + wing),
+    seg.y2 - ARROW_HEAD * Math.sin(angle + wing));
+  ctx.closePath();
+  ctx.fill();
 }
 
 function drawBoard(canvas, image, opts) {
@@ -121,14 +137,14 @@ function drawBoard(canvas, image, opts) {
   if (opts.boxes) {
     drawBoxes(ctx);
   }
-  if (opts.line) {
-    drawLine(ctx);
+  if (opts.arrow) {
+    drawArrow(ctx);
   }
 }
 
 function redrawBoards() {
-  drawBoard(dom.reference, state.images.reference, { line: true });
-  drawBoard(dom.test, state.images.test, { line: true, boxes: true });
+  drawBoard(dom.reference, state.images.reference, { arrow: true });
+  drawBoard(dom.test, state.images.test, { arrow: true, boxes: true });
   drawBoard(dom.diff, state.images.diff, { boxes: true });
 }
 

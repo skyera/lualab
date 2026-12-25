@@ -6,14 +6,15 @@
 const PAD = { top: 16, right: 16, bottom: 30, left: 44 };
 const AXIS_MAX = 255;
 
-// Series drawn on the plot, in a fixed order. Colors are chosen to stay
-// distinct for colorblind readers; the delta series is also dashed so it is
-// identifiable without color.
+// Series drawn on the plot, in draw order (last on top). Colors are chosen to
+// stay distinct for colorblind readers; the delta series is also dashed so it
+// is identifiable without color. The reference curve is drawn last so it stays
+// visible where the test curve coincides with it (most of a clean line).
 export const SERIES = [
-  { key: "ref_luma", label: "reference", color: "#3b82f6", width: 2 },
   { key: "test_luma", label: "test", color: "#f59e0b", width: 2 },
   { key: "delta", label: "|difference|", color: "#ef4444", width: 1.5,
     dashed: true },
+  { key: "ref_luma", label: "reference", color: "#3b82f6", width: 2 },
 ];
 
 function clearCanvas(ctx, width, height) {
