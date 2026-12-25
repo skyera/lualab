@@ -39,7 +39,11 @@ local function wide(text)
     local count = kernel.MultiByteToWideChar(65001, 8, text, #text, nil, 0)
     assert(count > 0, 'Invalid UTF-8 proxy URL')
     local value = ffi.new('uint16_t[?]', count + 1)
-    assert(kernel.MultiByteToWideChar(65001, 8, text, #text, value, count) == count, 'Cannot encode proxy URL')
+    assert(
+        kernel.MultiByteToWideChar(65001, 8, text, #text, value, count)
+            == count,
+        'Cannot encode proxy URL'
+    )
     return value
 end
 
@@ -47,10 +51,14 @@ local function utf8(value)
     if value == nil then
         return nil
     end
-    local count = kernel.WideCharToMultiByte(65001, 0, value, -1, nil, 0, nil, nil)
+    local count = kernel.WideCharToMultiByte(
+        65001, 0, value, -1, nil, 0, nil, nil
+    )
     assert(count > 0, 'Cannot read Windows proxy settings')
     local text = ffi.new('char[?]', count)
-    assert(kernel.WideCharToMultiByte(65001, 0, value, -1, text, count, nil, nil) == count,
+    assert(
+        kernel.WideCharToMultiByte(65001, 0, value, -1, text, count, nil, nil)
+            == count,
         'Cannot convert Windows proxy settings')
     return ffi.string(text)
 end
@@ -75,7 +83,9 @@ function M.settings()
         if code == 2 then
             return {}
         end
-        error('Cannot read Windows proxy settings (Windows error ' .. code .. ')')
+        error(
+            'Cannot read Windows proxy settings (Windows error ' .. code .. ')'
+        )
     end
     local ok, result = pcall(function()
         return {
@@ -118,7 +128,8 @@ function M.bypassed(url, patterns)
                 return true
             end
         else
-            local pattern = token:gsub('([%^%$%(%)%%%.%[%]%+%-])', '%%%1'):gsub('%*', '.*'):gsub('%?', '.')
+            local pattern = token:gsub('([%^%$%(%)%%%.%[%]%+%-])', '%%%1')
+                :gsub('%*', '.*'):gsub('%?', '.')
             if host:match('^' .. pattern .. '$') then
                 return true
             end
@@ -135,20 +146,31 @@ function M.resolve(url, settings)
     settings = settings or M.settings()
     local scheme = assert(url:match('^(%a+)://'), 'Invalid proxy request URL')
     if settings.auto_url or settings.auto_detect then
-        local session = winhttp.WinHttpOpen(wide('Wordbook/1.0'), 1, nil, nil, 0)
+        local session = winhttp.WinHttpOpen(
+            wide('Wordbook/1.0'), 1, nil, nil, 0
+        )
         assert(session ~= nil, 'Cannot open Windows proxy resolver')
-        local options, result = ffi.new('dict_auto_proxy'), ffi.new('dict_proxy_info')
+        local options, result = ffi.new('dict_auto_proxy'),
+            ffi.new('dict_proxy_info')
         -- Keep the PAC URL buffer alive through the native call.
         local auto_url = settings.auto_url and wide(settings.auto_url) or nil
-        options.flags = (settings.auto_url and 2 or 0) + (settings.auto_detect and 1 or 0)
+        options.flags = (settings.auto_url and 2 or 0) + (
+            settings.auto_detect and 1 or 0
+        )
         options.detect_flags, options.auto_url = 3, auto_url
-        local timed = winhttp.WinHttpSetTimeouts(session, 5000, 5000, 5000, 5000)
-        local resolved = timed ~= 0 and winhttp.WinHttpGetProxyForUrl(session, wide(url), options, result) ~= 0
+        local timed = winhttp.WinHttpSetTimeouts(
+            session, 5000, 5000, 5000, 5000
+        )
+        local resolved = timed ~= 0
+            and winhttp.WinHttpGetProxyForUrl(
+                session, wide(url), options, result
+            ) ~= 0
         local code = tonumber(kernel.GetLastError())
         winhttp.WinHttpCloseHandle(session)
         if resolved then
             local ok, proxy = pcall(function()
-                if result.access == 1 or M.bypassed(url, utf8(result.bypass)) then
+                if result.access == 1
+                    or M.bypassed(url, utf8(result.bypass)) then
                     return ''
                 end
                 return M.select_proxy(utf8(result.proxy), scheme)
@@ -159,19 +181,26 @@ function M.resolve(url, settings)
         end
         release(result, { 'proxy', 'bypass' })
         if settings.proxy then
-            local proxy = M.bypassed(url, settings.bypass) and '' or M.select_proxy(settings.proxy, scheme)
+            local proxy = M.bypassed(url, settings.bypass) and ''
+                or M.select_proxy(settings.proxy, scheme)
             return proxy, 'Windows static proxy',
-                'PAC resolution failed (Windows error ' .. code .. '); using static settings'
+                'PAC resolution failed (Windows error ' .. code
+                    .. '); using static settings'
         end
         if not settings.auto_url and code == 12180 then
             return '', 'Windows direct'
         end
-        error('Windows PAC resolution failed (Windows error ' .. code .. '). Configure --proxy URL or --proxy none.')
+        error(
+            'Windows PAC resolution failed (Windows error ' .. code
+                .. '). Configure --proxy URL or --proxy none.'
+        )
     end
     if M.bypassed(url, settings.bypass) then
         return '', 'Windows direct'
     end
-    return M.select_proxy(settings.proxy, scheme), settings.proxy and 'Windows static proxy' or 'Windows direct'
+    return M.select_proxy(settings.proxy, scheme), settings.proxy
+        and 'Windows static proxy'
+        or 'Windows direct'
 end
 
 return M

@@ -1,12 +1,14 @@
 #!/usr/bin/env luajit
 --------------------------------------------------------------------------------
 -- app.lua
--- Local dictionary web app: LuaJIT + SQLite/libcurl, Linux workers or Windows inline requests.
+-- Local dictionary web app: LuaJIT + SQLite/libcurl, Linux workers or Windows
+-- inline requests.
 --------------------------------------------------------------------------------
 
 local script = arg[0]:gsub('\\', '/')
 local root = script:match('^(.*)/[^/]+$') or '.'
-package.path = root .. '/?.lua;' .. root .. '/../?.lua;' .. root .. '/../wiki_web/?.lua;' .. package.path
+package.path = root .. '/?.lua;' .. root .. '/../?.lua;' .. root
+    .. '/../wiki_web/?.lua;' .. package.path
 
 --------------------------------------------------------------------------------
 -- Application Entry & Configuration
@@ -18,7 +20,9 @@ local function main()
     local json = require('json')
     local http = require('http')
     local ffi = require('ffi')
-    local workers = ffi.os ~= 'Windows' and require('workers').new(http.close_inherited) or nil
+    local workers = ffi.os ~= 'Windows'
+        and require('workers').new(http.close_inherited)
+        or nil
 
     local function read_file(path)
         local file, err = io.open(path, 'rb')
@@ -59,11 +63,16 @@ local function main()
             sqlite_options.tls_revoke_best_effort = false
         elseif arg[index] == '--save-config' then
             sqlite_options.save_config = true
-        elseif arg[index] == '--sqlite-dll' or arg[index] == '--curl-dll' or arg[index] == '--proxy'
+        elseif arg[index] == '--sqlite-dll'
+            or arg[index] == '--curl-dll'
+            or arg[index] == '--proxy'
             or arg[index] == '--http-client' or arg[index] == '--config' then
             local flag = arg[index]
             index = index + 1
-            assert(arg[index] and arg[index]:sub(1, 2) ~= '--', 'Missing value for ' .. flag)
+            assert(
+                arg[index] and arg[index]:sub(1, 2) ~= '--',
+                'Missing value for ' .. flag
+            )
             sqlite_options[flag:sub(3):gsub('-', '_')] = arg[index]
         elseif arg[index] == '--port' then
             index = index + 1
@@ -107,10 +116,15 @@ local function main()
         io.stdout:flush()
     end
     if force_import then
-        assert(dictionary_path ~= 'none', '--import-dict requires a local dictionary database.')
+        assert(
+            dictionary_path ~= 'none',
+            '--import-dict requires a local dictionary database.'
+        )
     end
     if dictionary_path ~= 'none' and (auto_import or force_import) then
-        require('download_dict').ensure({ db = dictionary_path, force = force_import })
+        require('download_dict').ensure(
+            { db = dictionary_path, force = force_import }
+        )
     end
     local db = Store.open(database, schema, dictionary_path)
     local files = {
@@ -130,18 +144,27 @@ local function main()
             return json.encode(data), status, 'application/json; charset=utf-8'
         end
         local host = request.headers.host
-        local allowed = { ['127.0.0.1:' .. actual_port] = true, ['localhost:' .. actual_port] = true }
+        local allowed = {
+            ['127.0.0.1:' .. actual_port] = true,
+            ['localhost:' .. actual_port] = true
+        }
         local hostname, host_port = (host or ''):match('^([%w%.%-]+):(%d+)$')
-        local network_host = bind_host == '0.0.0.0' and hostname and tonumber(host_port) == actual_port
+        local network_host = bind_host == '0.0.0.0'
+            and hostname
+            and tonumber(host_port) == actual_port
         if not allowed[host] and not network_host then
             return reply({ error = 'Invalid Host header.' }, 403)
         end
         local origin = request.headers.origin
         if origin and origin ~= 'http://' .. host then
-            return reply({ error = 'Cross-origin requests are not allowed.' }, 403)
+            return reply(
+                { error = 'Cross-origin requests are not allowed.' }, 403
+            )
         end
         local path, params = http.target(request.target)
-        if request.method ~= 'GET' and request.method ~= 'POST' and request.method ~= 'HEAD' then
+        if request.method ~= 'GET'
+            and request.method ~= 'POST'
+            and request.method ~= 'HEAD' then
             return reply({ error = 'Method not allowed.' }, 405)
         end
         if path == '/api/export' then
@@ -152,13 +175,25 @@ local function main()
             if format ~= 'json' and format ~= 'csv' then
                 return reply({ error = 'Invalid export format.' }, 400)
             end
-            local data = format == 'json' and json.encode(db:export_backup()) or db:export_csv()
+            local data = format == 'json' and json.encode(db:export_backup())
+                or db:export_csv()
             if format == 'json' and #data > 16 * 1024 * 1024 then
-                return reply({ error = 'JSON backups are limited to 16 MB. Back up the database files directly.' }, 413)
+                return reply(
+                    {
+                        error =
+                            'JSON backups are limited to 16 MB. Back up the database files directly.'
+                    },
+                    413
+                )
             end
-            local filename = 'wordbook-' .. os.date('!%Y-%m-%d') .. '.' .. format
-            return data, 200, format == 'csv' and 'text/csv; charset=utf-8' or 'application/json; charset=utf-8',
-                { ['Content-Disposition'] = 'attachment; filename="' .. filename .. '"' }
+            local filename = 'wordbook-' .. os.date('!%Y-%m-%d') .. '.'
+                .. format
+            return data, 200, format == 'csv' and 'text/csv; charset=utf-8'
+                or 'application/json; charset=utf-8',
+                {
+                    ['Content-Disposition'] = 'attachment; filename="'
+                        .. filename .. '"'
+                }
         end
         if path:sub(1, 5) == '/api/' then
             local payload
@@ -176,15 +211,21 @@ local function main()
                 payload = result
             end
             local generation = db.lookup_generation
-            local word = type(payload) == 'table' and service.normalize(payload.word) or nil
+            local word = type(payload) == 'table'
+                and service.normalize(payload.word)
+                or nil
             local version = word and (db.word_versions[word] or 0) or 0
             local background = request.background and {
                 run = request.background,
                 guard = function()
-                    return db.lookup_generation == generation and (not word or (db.word_versions[word] or 0) == version)
+                    return db.lookup_generation == generation
+                        and (
+                            not word or (db.word_versions[word] or 0) == version
+                        )
                 end,
             } or nil
-            local data, status = service.route(db, request.method == 'HEAD' and 'GET' or request.method,
+            local data, status = service.route(
+                db, request.method == 'HEAD' and 'GET' or request.method,
                 path, params, payload, background)
             return reply(data, status)
         end
@@ -209,7 +250,8 @@ local function main()
     local ok, err = pcall(http.serve, port, handler, function(actual_port)
         print('Wordbook: http://127.0.0.1:' .. actual_port
             .. ' | Listening: ' .. bind_host .. ':' .. actual_port
-            .. (bind_host == '0.0.0.0' and ' (IPv4 + IPv6)' or '') .. ' | SQLite: ' .. database)
+            .. (bind_host == '0.0.0.0' and ' (IPv4 + IPv6)' or '')
+                .. ' | SQLite: ' .. database)
         io.stdout:flush()
     end, bind_host, workers, { dual_stack = true })
     db:close()

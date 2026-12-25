@@ -1,6 +1,7 @@
 --------------------------------------------------------------------------------
 -- http.lua
--- HTTP/1.1 server via POSIX / Winsock FFI with coroutine-based non-blocking I/O.
+-- HTTP/1.1 server via POSIX / Winsock FFI with coroutine-based non-blocking
+-- I/O.
 --------------------------------------------------------------------------------
 
 local ffi = require('ffi')
@@ -56,7 +57,8 @@ local function socket_failure(message)
 end
 
 -- ffi_dict also declares poll with its own identically laid-out pollfd type.
-local poll_fds = windows and windows.poll or ffi.cast('int (*)(struct wb_pollfd *, unsigned long, int)', C.poll)
+local poll_fds = windows and windows.poll
+    or ffi.cast('int (*)(struct wb_pollfd *, unsigned long, int)', C.poll)
 
 local AF_INET         = 2
 local SOCK_STREAM     = 1
@@ -76,7 +78,8 @@ local SIG_SETMASK     = 2
 
 local M = {}
 local owned_fds = {}
-local clock_gettime = not windows and ffi.cast('int (*)(int, struct wb_timespec *)', C.clock_gettime)
+local clock_gettime = not windows
+    and ffi.cast('int (*)(int, struct wb_timespec *)', C.clock_gettime)
 
 --------------------------------------------------------------------------------
 -- Monotonic Timing & Socket Status Constants
@@ -111,7 +114,9 @@ local reasons = {
 }
 
 local function readable(fd, milliseconds)
-    return coroutine.yield({ events = POLLIN, deadline = now_seconds() + milliseconds / 1000 }) ~= false
+    return coroutine.yield(
+        { events = POLLIN, deadline = now_seconds() + milliseconds / 1000 }
+    ) ~= false
 end
 
 --------------------------------------------------------------------------------
@@ -119,12 +124,15 @@ end
 --------------------------------------------------------------------------------
 
 function M.parse_headers(raw, body_limits)
-    local method, target, version = raw:match('^(%u+) ([^%s]+) (HTTP/1%.[01])\r\n')
+    local method, target, version = raw:match(
+        '^(%u+) ([^%s]+) (HTTP/1%.[01])\r\n'
+    )
     if not method or not target:match('^/') then
         return nil, 'Invalid request line.'
     end
     local headers = {}
-    for line in raw:sub((raw:find('\r\n', 1, true) or 0) + 2):gmatch('(.-)\r\n') do
+    for line in raw:sub((raw:find('\r\n', 1, true) or 0) + 2)
+        :gmatch('(.-)\r\n') do
         if line ~= '' then
             local key, value = line:match('^([%w%-]+):%s*(.-)%s*$')
             if not key then
@@ -174,11 +182,14 @@ local function read_request(fd, body_limits)
         end
         buffer = buffer .. ffi.string(chunk, bytes)
         header_end = buffer:find('\r\n\r\n', 1, true)
-        if (header_end and header_end > 16384) or (not header_end and #buffer > 16384) then
+        if (header_end and header_end > 16384)
+            or (not header_end and #buffer > 16384) then
             return nil, 'Request headers are too large.', 413
         end
     end
-    local request, err, status = M.parse_headers(buffer:sub(1, header_end + 3), body_limits)
+    local request, err, status = M.parse_headers(
+        buffer:sub(1, header_end + 3), body_limits
+    )
     if not request then
         return nil, err, status or 400
     end
@@ -192,7 +203,9 @@ local function read_request(fd, body_limits)
         if now_seconds() >= deadline or not readable(fd, 1000) then
             return nil, 'Request timed out.', 408
         end
-        local bytes = tonumber(C.recv(fd, body + filled, request.length - filled, MSG_DONTWAIT))
+        local bytes = tonumber(
+            C.recv(fd, body + filled, request.length - filled, MSG_DONTWAIT)
+        )
         if bytes <= 0 then
             return nil, 'Incomplete request body.', 400
         end
@@ -229,18 +242,25 @@ function M.respond(fd, status, body, content_type, head, extra_headers)
             custom_csp = value
         end
     end
-    local csp = custom_csp or ("default-src 'self'; style-src 'self'; script-src 'self'; "
+    local csp = custom_csp
+        or ("default-src 'self'; style-src 'self'; script-src 'self'; "
         .. "connect-src 'self' https://bible-api.com; "
         .. "media-src 'self' https://audio.dict.cn https://dict.youdao.com https://iciba.com https://*.iciba.com; "
         .. "frame-ancestors 'none'")
-    local frame = 'HTTP/1.1 ' .. status .. ' ' .. (reasons[status] or 'Error') .. '\r\n'
-        .. 'Content-Type: ' .. (content_type or 'application/json; charset=utf-8') .. '\r\n'
-        .. 'Content-Length: ' .. #body .. '\r\nConnection: close\r\nCache-Control: no-store\r\n'
+    local frame = 'HTTP/1.1 ' .. status .. ' ' .. (reasons[status] or 'Error')
+        .. '\r\n'
+        .. 'Content-Type: '
+            .. (content_type or 'application/json; charset=utf-8') .. '\r\n'
+        .. 'Content-Length: ' .. #body
+            .. '\r\nConnection: close\r\nCache-Control: no-store\r\n'
         .. 'X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n'
         .. 'Content-Security-Policy: ' .. csp .. '\r\n'
     for key, value in pairs(headers) do
         if key:lower() ~= 'content-security-policy' then
-            assert(key:match('^[%w%-]+$') and not value:find('[\r\n]'), 'Invalid response header')
+            assert(
+                key:match('^[%w%-]+$') and not value:find('[\r\n]'),
+                'Invalid response header'
+            )
             frame = frame .. key .. ': ' .. value .. '\r\n'
         end
     end
@@ -248,10 +268,16 @@ function M.respond(fd, status, body, content_type, head, extra_headers)
     local offset, deadline = 0, now_seconds() + 5
     local pointer = ffi.cast('const char *', frame)
     while offset < #frame and now_seconds() <= deadline do
-        if coroutine.yield({ events = POLLOUT, deadline = deadline }) == false then
+        if coroutine.yield({ events = POLLOUT, deadline = deadline })
+            == false then
             return false
         end
-        local bytes = tonumber(C.send(fd, pointer + offset, #frame - offset, MSG_NOSIGNAL + MSG_DONTWAIT))
+        local bytes = tonumber(
+            C.send(
+                fd, pointer + offset, #frame - offset,
+                MSG_NOSIGNAL + MSG_DONTWAIT
+            )
+        )
         if bytes > 0 then
             offset = offset + bytes
         elseif bytes == 0 or (socket_errno() ~= 4 and socket_errno() ~= 11) then
@@ -266,18 +292,29 @@ end
 --------------------------------------------------------------------------------
 
 function M.serve(port, handler, ready, host, workers, options)
-    assert(ffi.os == 'Linux' or windows, 'This HTTP server supports Linux and Windows.')
+    assert(
+        ffi.os == 'Linux' or windows,
+        'This HTTP server supports Linux and Windows.'
+    )
     host = host or '127.0.0.1'
-    assert(host == '127.0.0.1' or host == '0.0.0.0', 'Host must be 127.0.0.1 or 0.0.0.0.')
+    assert(
+        host == '127.0.0.1' or host == '0.0.0.0',
+        'Host must be 127.0.0.1 or 0.0.0.0.'
+    )
     local listener, signals = -1, -1
     local previous = ffi.new('wb_sigset[1]')
     local blocked = false
     local clients = {}
     local ok, err = xpcall(function()
         local mask = ffi.new('wb_sigset[1]')
-        assert(C.sigemptyset(mask) == 0 and C.sigaddset(mask, SIGINT) == 0 and C.sigaddset(mask, SIGTERM) == 0,
+        assert(
+            C.sigemptyset(mask) == 0
+                and C.sigaddset(mask, SIGINT) == 0
+                and C.sigaddset(mask, SIGTERM) == 0,
             'Signal setup failed')
-        assert(C.sigprocmask(SIG_BLOCK, mask, previous) == 0, 'Signal mask failed')
+        assert(
+            C.sigprocmask(SIG_BLOCK, mask, previous) == 0, 'Signal mask failed'
+        )
         blocked = true
         signals = C.signalfd(-1, mask, SFD_NONBLOCK)
         assert(signals >= 0, 'Cannot create signal descriptor')
@@ -291,12 +328,14 @@ function M.serve(port, handler, ready, host, workers, options)
                 or 'Cannot create server socket')
         end
         local enabled = ffi.new('int[1]', 1)
-        if C.setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, enabled, 4) ~= 0 then
+        if C.setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, enabled, 4)
+            ~= 0 then
             socket_failure('Cannot configure server socket')
         end
         if dual_stack then
             local disabled = ffi.new('int[1]', 0)
-            if C.setsockopt(listener, 41, windows and 27 or 26, disabled, 4) ~= 0 then
+            if C.setsockopt(listener, 41, windows and 27 or 26, disabled, 4)
+                ~= 0 then
                 socket_failure('Cannot enable IPv4 + IPv6; check operating system IPv6 support')
             end
         end
@@ -333,7 +372,9 @@ function M.serve(port, handler, ready, host, workers, options)
         end
 
         local function serve_client(client)
-            local request, message, status = read_request(client.fd, options and options.body_limits)
+            local request, message, status = read_request(
+                client.fd, options and options.body_limits
+            )
             if not request then
                 M.respond(client.fd, status, json.encode({ error = message }))
                 return
@@ -345,7 +386,9 @@ function M.serve(port, handler, ready, host, workers, options)
                 return workers:run(client, run, timeout)
             end or nil
             local body, code, mime, headers = handler(request, port)
-            M.respond(client.fd, code, body, mime, request.method == 'HEAD', headers)
+            M.respond(
+                client.fd, code, body, mime, request.method == 'HEAD', headers
+            )
         end
 
         while true do
@@ -358,7 +401,8 @@ function M.serve(port, handler, ready, host, workers, options)
             fds[1].fd, fds[1].events = signals, POLLIN
             for i, client in ipairs(clients) do
                 fds[i + 1].fd = client.fd
-                fds[i + 1].events = client.pending.events or (client.eof and 0 or POLLIN)
+                fds[i + 1].events = client.pending.events
+                    or (client.eof and 0 or POLLIN)
             end
             local result = poll_fds(fds, count + 2, 50)
             if result < 0 and socket_errno() ~= 4 then
@@ -376,7 +420,8 @@ function M.serve(port, handler, ready, host, workers, options)
                     discard(i)
                 else
                     local expired = pending.deadline and now >= pending.deadline
-                    local resume = pending.events and (events ~= 0 or expired) or pending.done
+                    local resume = pending.events and (events ~= 0 or expired)
+                        or pending.done
                     if not pending.events and now - client.started >= 120 then
                         client.cancelled = true
                         if workers then
@@ -385,17 +430,25 @@ function M.serve(port, handler, ready, host, workers, options)
                         resume = true
                     end
                     if not pending.events and events ~= 0 and not resume then
-                        -- TCP half-close is legal after sending a complete request.
+                        -- TCP half-close is legal after sending a complete
+                        -- request.
                         local probe = ffi.new('char[4096]')
-                        if C.recv(client.fd, probe, 4096, MSG_DONTWAIT) == 0 then
+                        if C.recv(client.fd, probe, 4096, MSG_DONTWAIT)
+                            == 0 then
                             client.eof = true
                         end
                     end
                     if resume then
-                        local served, waiting = coroutine.resume(client.thread, not expired)
-                        if not served or coroutine.status(client.thread) == 'dead' then
+                        local served, waiting = coroutine.resume(
+                            client.thread, not expired
+                        )
+                        if not served
+                            or coroutine.status(client.thread) == 'dead' then
                             if not served then
-                                io.stderr:write('Request failed: ' .. tostring(waiting) .. '\n')
+                                io.stderr:write(
+                                    'Request failed: ' .. tostring(waiting)
+                                        .. '\n'
+                                )
                             end
                             discard(i)
                         else
@@ -410,17 +463,29 @@ function M.serve(port, handler, ready, host, workers, options)
                     if #clients >= 64 then
                         C.close(fd)
                     else
-                        local client = { fd = tonumber(fd), started = now_seconds() }
+                        local client = {
+                            fd = tonumber(fd),
+                            started = now_seconds()
+                        }
                         owned_fds[client.fd] = true
                         client.thread = coroutine.create(function()
                             local served, failure = pcall(serve_client, client)
                             if not served then
-                                io.stderr:write('Request failed: ' .. tostring(failure) .. '\n')
-                                M.respond(client.fd, 500, json.encode({ error = 'Internal server error.' }))
+                                io.stderr:write(
+                                    'Request failed: ' .. tostring(failure)
+                                        .. '\n'
+                                )
+                                M.respond(
+                                    client.fd, 500,
+                                    json.encode(
+                                        { error = 'Internal server error.' }
+                                    )
+                                )
                             end
                         end)
                         local served, waiting = coroutine.resume(client.thread)
-                        if served and coroutine.status(client.thread) ~= 'dead' then
+                        if served
+                            and coroutine.status(client.thread) ~= 'dead' then
                             client.pending = waiting
                             clients[#clients + 1] = client
                         else

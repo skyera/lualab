@@ -1,6 +1,7 @@
 --------------------------------------------------------------------------------
 -- learning.lua
--- Word organization and bounded review sessions across web and shared TUI decks.
+-- Word organization and bounded review sessions across web and shared TUI
+-- decks.
 --------------------------------------------------------------------------------
 
 local json = require('json')
@@ -18,9 +19,15 @@ local function label(value)
     local count, bytes = 0, 0
     for char in value:gmatch('[\1-\127\194-\244][\128-\191]*') do
         local first, second = char:byte(1, 2)
-        local expected = first < 128 and 1 or first < 224 and 2 or first < 240 and 3 or 4
-        if #char ~= expected or (first == 224 and second < 160) or (first == 237 and second >= 160)
-            or (first == 240 and second < 144) or (first == 244 and second >= 144) then
+        local expected = first < 128 and 1
+            or first < 224 and 2
+            or first < 240 and 3
+            or 4
+        if #char ~= expected
+            or (first == 224 and second < 160)
+            or (first == 237 and second >= 160)
+            or (first == 240 and second < 144)
+                or (first == 244 and second >= 144) then
             return nil
         end
         count, bytes = count + 1, bytes + #char
@@ -53,7 +60,8 @@ function M.validate(folder, tags)
     for _, value in ipairs(tags) do
         local tag = label(value)
         if not tag or tag == '' or tag:find(',', 1, true) then
-            return nil, 'Use nonempty tags of at most 64 characters, without commas.'
+            return nil,
+                'Use nonempty tags of at most 64 characters, without commas.'
         end
         if not seen[tag:lower()] then
             seen[tag:lower()] = true
@@ -66,7 +74,10 @@ end
 function M.decorate(store, rows)
     local metadata = {}
     for _, row in ipairs(store.web:query('SELECT * FROM word_organization')) do
-        metadata[row.word] = { folder = row.folder, tags = json.decode(row.tags) }
+        metadata[row.word] = {
+            folder = row.folder,
+            tags = json.decode(row.tags)
+        }
     end
     for _, row in ipairs(rows) do
         local saved = metadata[row.word:lower()]
@@ -83,7 +94,9 @@ function M.organize(store, id, collection, folder, tags)
     end
     local row
     if collection == 'tui' and store.shared then
-        local rows, failure = store.shared:query('SELECT word FROM words WHERE id=?', { id })
+        local rows, failure = store.shared:query(
+            'SELECT word FROM words WHERE id=?', { id }
+        )
         assert(rows, failure)
         row = rows[1]
     elseif collection == 'web' then
@@ -106,7 +119,10 @@ function M.session(store, params, stamp)
     params = params or {}
     stamp = stamp or os.time()
     local mode = params.mode or 'due'
-    if mode ~= 'due' and mode ~= 'new' and mode ~= 'overdue' and mode ~= 'all' then
+    if mode ~= 'due'
+        and mode ~= 'new'
+        and mode ~= 'overdue'
+        and mode ~= 'all' then
         return nil, 'Select a valid review mode.'
     end
     local limit = tonumber(params.limit or '20')
@@ -123,7 +139,8 @@ function M.session(store, params, stamp)
         local due = (row.due_at or 0) <= stamp
         local reviewed = (row.review_count or 0) > 0
         local keep = mode == 'all' or (mode == 'due' and due)
-            or (mode == 'new' and not reviewed) or (mode == 'overdue' and due and reviewed)
+            or (mode == 'new' and not reviewed)
+                or (mode == 'overdue' and due and reviewed)
         if folder ~= '' and row.folder:lower() ~= folder:lower() then
             keep = false
         end

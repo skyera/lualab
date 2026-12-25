@@ -1,10 +1,14 @@
 --------------------------------------------------------------------------------
 -- curl_loader.lua
--- libcurl DLL discovery and validation: concrete paths, HTTPS capability and saved pins.
+-- libcurl DLL discovery and validation: concrete paths, HTTPS capability and
+-- saved pins.
 --------------------------------------------------------------------------------
 
-local directory = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/'):match('^(.*)/') or '.'
-package.path = directory .. '/?.lua;' .. directory .. '/../wiki_web/?.lua;' .. package.path
+local directory = debug.getinfo(1, 'S').source:sub(2):gsub('\\', '/')
+    :match('^(.*)/')
+    or '.'
+package.path = directory .. '/?.lua;' .. directory .. '/../wiki_web/?.lua;'
+    .. package.path
 
 local ffi = require('ffi')
 local Fs = require('fs')
@@ -65,13 +69,19 @@ function M.validate(path, report)
     end
     local library = native.open_library(path)
     for _, symbol in ipairs(SYMBOLS) do
-        assert(pcall(function() return library[symbol] end), 'Curl library is missing ' .. symbol .. ': ' .. path)
+        assert(
+            pcall(function() return library[symbol] end),
+            'Curl library is missing ' .. symbol .. ': ' .. path
+        )
     end
     if report then
         report('Reading curl capability metadata')
     end
     local info = library.curl_version_info(0)
-    assert(info ~= nil and info.protocols ~= nil, 'Cannot inspect curl protocols: ' .. path)
+    assert(
+        info ~= nil and info.protocols ~= nil,
+        'Cannot inspect curl protocols: ' .. path
+    )
     local https, protocols = false, {}
     local index = 0
     while index < 128 and info.protocols[index] ~= nil do
@@ -84,12 +94,16 @@ function M.validate(path, report)
     end
     assert(https, 'Curl library lacks HTTPS support: ' .. path
         .. ' (protocols: ' .. table.concat(protocols, ', ') .. ')')
-    assert(library.curl_global_init(ffi.new('long', 3)) == 0, 'Curl initialization failed: ' .. path)
+    assert(
+        library.curl_global_init(ffi.new('long', 3)) == 0,
+        'Curl initialization failed: ' .. path
+    )
     return library, {
         path = path,
         version = ffi.string(info.version),
         version_num = tonumber(info.version_num),
-        tls = info.ssl_version ~= nil and ffi.string(info.ssl_version) or 'unknown TLS backend',
+        tls = info.ssl_version ~= nil and ffi.string(info.ssl_version)
+            or 'unknown TLS backend',
     }
 end
 
@@ -102,23 +116,32 @@ function M.load(root, options, config, report, warn)
     if environment == '' then
         environment = nil
     end
-    local override = options.curl_dll or (not options.curl_select and (environment or config.curl_dll))
+    local override = options.curl_dll
+        or (not options.curl_select and (environment or config.curl_dll))
     if override then
-        local path = not WINDOWS and not override:find('/', 1, true) and override or Fs.resolve(override)
+        local path = not WINDOWS
+            and not override:find('/', 1, true)
+            and override
+            or Fs.resolve(override)
         return M.validate(path, report)
     end
     local candidates = M.discover(root, options.script_dir)
     if options.curl_select then
         assert(#candidates > 0, 'No curl library found. Use --curl-dll PATH.')
         for index, candidate in ipairs(candidates) do
-            print(index .. '. ' .. candidate.path .. ' [' .. candidate.source .. ']'
+            print(
+                index .. '. ' .. candidate.path .. ' [' .. candidate.source
+                    .. ']'
                 .. (candidate.reason and ' - ' .. candidate.reason or ''))
         end
         io.write('Select curl library [1-' .. #candidates .. '] (default 1): ')
         io.stdout:flush()
         local choice = io.read('*l')
         local selected = choice == '' and 1 or tonumber(choice)
-        assert(selected and selected % 1 == 0 and candidates[selected], 'Invalid curl selection')
+        assert(
+            selected and selected % 1 == 0 and candidates[selected],
+            'Invalid curl selection'
+        )
         return M.validate(candidates[selected].path, report)
     end
     local errors = {}
@@ -133,7 +156,8 @@ function M.load(root, options, config, report, warn)
         end
     end
     return nil, {
-        error = 'No HTTPS-capable curl library found. Use --curl-list or --curl-select, '
+        error =
+            'No HTTPS-capable curl library found. Use --curl-list or --curl-select, '
             .. 'or configure --curl-dll PATH. ' .. table.concat(errors, '; '),
     }
 end

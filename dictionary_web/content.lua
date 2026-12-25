@@ -16,29 +16,61 @@ local words = {
         'A fortunate discovery made by chance.',
         'A wrong turn led us to a wonderful café: pure serendipity.',
     },
-    { 'resilient', 'Able to recover after difficulty.', 'The resilient garden grew again after the storm.' },
-    { 'curiosity', 'A desire to learn or understand.', 'Her curiosity led her to study the night sky.' },
+    {
+        'resilient',
+        'Able to recover after difficulty.',
+        'The resilient garden grew again after the storm.'
+    },
+    {
+        'curiosity',
+        'A desire to learn or understand.',
+        'Her curiosity led her to study the night sky.'
+    },
     {
         'eloquent',
         'Expressing ideas clearly and beautifully.',
         'His eloquent speech made a complex idea easy to understand.',
     },
-    { 'tranquil', 'Calm and peaceful.', 'The lake was tranquil before sunrise.' },
+    {
+        'tranquil',
+        'Calm and peaceful.',
+        'The lake was tranquil before sunrise.'
+    },
     {
         'perseverance',
         'Continuing to work despite difficulty.',
         'Learning a language takes practice and perseverance.',
     },
-    { 'ephemeral', 'Lasting only a short time.', 'The rainbow was beautiful but ephemeral.' },
+    {
+        'ephemeral',
+        'Lasting only a short time.',
+        'The rainbow was beautiful but ephemeral.'
+    },
     {
         'thoughtful',
         'Showing careful consideration or kindness.',
         'Leaving a welcoming note was a thoughtful gesture.',
     },
-    { 'vivid', 'Clear, bright, or full of detail.', 'She gave a vivid description of the mountain trail.' },
-    { 'versatile', 'Useful in many different situations.', 'This versatile tool works in the kitchen and garden.' },
-    { 'diligent', 'Working with steady care and effort.', 'The diligent student reviewed a few words every day.' },
-    { 'wanderlust', 'A strong desire to travel.', 'The map awakened his wanderlust.' },
+    {
+        'vivid',
+        'Clear, bright, or full of detail.',
+        'She gave a vivid description of the mountain trail.'
+    },
+    {
+        'versatile',
+        'Useful in many different situations.',
+        'This versatile tool works in the kitchen and garden.'
+    },
+    {
+        'diligent',
+        'Working with steady care and effort.',
+        'The diligent student reviewed a few words every day.'
+    },
+    {
+        'wanderlust',
+        'A strong desire to travel.',
+        'The map awakened his wanderlust.'
+    },
 }
 
 local proverbs = {
@@ -67,8 +99,16 @@ local proverbs = {
         '迟做总比不做好。',
         'Starting late is still better than giving up before you start.',
     },
-    { 'Many hands make light work.', '众人拾柴火焰高。', 'Sharing a task makes it easier for everyone.' },
-    { 'Look before you leap.', '三思而后行。', 'Consider the consequences before making a decision.' },
+    {
+        'Many hands make light work.',
+        '众人拾柴火焰高。',
+        'Sharing a task makes it easier for everyone.'
+    },
+    {
+        'Look before you leap.',
+        '三思而后行。',
+        'Consider the consequences before making a decision.'
+    },
 }
 
 local M = {}
@@ -119,13 +159,17 @@ function M.fetch_online(fetch_fn, date_str)
         local offset = math.random(1, 1500) * 86400
         date_str = os.date('!%Y-%m-%d', os.time() - offset)
     end
-    local url = 'https://open.iciba.com/dsapi/' .. (date_str and ('?date=' .. date_str) or '')
+    local url = 'https://open.iciba.com/dsapi/'
+        .. (date_str and ('?date=' .. date_str) or '')
     local ok, res, code = pcall(fetch_fn, url)
     if not ok or not res or (code ~= nil and code ~= 200) then
         return nil, 'Failed to fetch online proverb'
     end
     local parse_ok, data = pcall(json.decode, res)
-    if not parse_ok or type(data) ~= 'table' or not data.content or data.content == '' then
+    if not parse_ok
+        or type(data) ~= 'table'
+        or not data.content
+        or data.content == '' then
         return nil, 'Invalid response from proverb service'
     end
     local audio = (data.tts and data.tts ~= '') and data.tts or nil
@@ -135,7 +179,11 @@ function M.fetch_online(fetch_fn, date_str)
     return {
         text = data.content,
         chinese = data.note or '',
-        explanation = (data.translation and data.translation ~= '' and data.translation ~= '新版每日一句')
+        explanation = (
+            data.translation
+                and data.translation ~= ''
+                and data.translation ~= '新版每日一句'
+        )
             and data.translation or '',
         audio_url = audio,
     }
@@ -156,14 +204,19 @@ function M.fetch_zenquotes(fetch_fn)
         return nil
     end
     local parse_ok, data = pcall(json.decode, res)
-    if not parse_ok or type(data) ~= 'table' or not data[1] or not data[1].q then
+    if not parse_ok
+        or type(data) ~= 'table'
+        or not data[1]
+        or not data[1].q then
         return nil
     end
     local item = data[1]
     return {
         text = item.q,
         chinese = '',
-        explanation = (item.a and item.a ~= '') and ('— ' .. item.a .. ' · ZenQuotes') or 'ZenQuotes',
+        explanation = (item.a and item.a ~= '')
+            and ('— ' .. item.a .. ' · ZenQuotes')
+            or 'ZenQuotes',
         audio_url = nil,
     }
 end
@@ -183,7 +236,9 @@ function M.fetch_dummyjson(fetch_fn)
     return {
         text = data.quote,
         chinese = '',
-        explanation = (data.author and data.author ~= '') and ('— ' .. data.author .. ' · Quotes') or 'Quotes',
+        explanation = (data.author and data.author ~= '')
+            and ('— ' .. data.author .. ' · Quotes')
+            or 'Quotes',
         audio_url = nil,
     }
 end
@@ -197,7 +252,10 @@ function M.fetch_favqs(fetch_fn)
         return nil
     end
     local parse_ok, data = pcall(json.decode, res)
-    if not parse_ok or type(data) ~= 'table' or not data.quote or not data.quote.body then
+    if not parse_ok
+        or type(data) ~= 'table'
+        or not data.quote
+        or not data.quote.body then
         return nil
     end
     local q = data.quote
@@ -214,21 +272,29 @@ function M.fetch_wikiquote(fetch_fn)
     if not fetch_fn then
         return nil, 'No fetch function provided'
     end
-    local url = 'https://en.wikiquote.org/w/api.php?action=parse&format=json&page=English_proverbs&prop=text'
+    local url =
+        'https://en.wikiquote.org/w/api.php?action=parse&format=json&page=English_proverbs&prop=text'
     local ok, res, code = pcall(fetch_fn, url)
     if not ok or not res or (code ~= nil and code ~= 200) then
         return nil
     end
     local parse_ok, data = pcall(json.decode, res)
-    if not parse_ok or type(data) ~= 'table' or not data.parse or not data.parse.text or not data.parse.text['*'] then
+    if not parse_ok
+        or type(data) ~= 'table'
+        or not data.parse
+        or not data.parse.text
+        or not data.parse.text['*'] then
         return nil
     end
     local html = data.parse.text['*']
     local proverbs_list = {}
     for li in html:gmatch('<li>(.-)</li>') do
-        local clean_text = li:gsub('<[^>]+>', ''):gsub('%s+', ' '):gsub('^%s+', ''):gsub('%s+$', '')
+        local clean_text = li:gsub('<[^>]+>', ''):gsub('%s+', ' ')
+            :gsub('^%s+', ''):gsub('%s+$', '')
         clean_text = clean_text:gsub('^["“”\']', ''):gsub('["“”\']$', '')
-        if #clean_text >= 15 and #clean_text <= 140 and not clean_text:find('^Adapted')
+        if #clean_text >= 15
+            and #clean_text <= 140
+            and not clean_text:find('^Adapted')
             and not clean_text:find('^Source') then
             proverbs_list[#proverbs_list + 1] = clean_text
         end
@@ -247,7 +313,8 @@ end
 
 function M.fetch_fortune(runner)
     if ffi.os == 'Windows' and not runner then
-        return nil, 'Fortune requires Linux. Select another proverb source on Windows.'
+        return nil,
+            'Fortune requires Linux. Select another proverb source on Windows.'
     end
     runner = runner or function(cmd)
         local p = io.popen(cmd)
@@ -258,7 +325,9 @@ function M.fetch_fortune(runner)
         p:close()
         return out
     end
-    local ok, raw = pcall(runner, 'fortune -s wisdom literature fortunes computers 2>/dev/null')
+    local ok, raw = pcall(
+        runner, 'fortune -s wisdom literature fortunes computers 2>/dev/null'
+    )
     if not ok or not raw or raw:match('^%s*$') then
         return nil
     end
@@ -272,11 +341,13 @@ function M.fetch_fortune(runner)
     local author = ''
     local quote_lines = {}
     for _, line in ipairs(lines) do
-        local m_author = line:match('^%s*%-%-%s*(.+)$') or line:match('^\t+%-%-%s*(.+)$')
+        local m_author = line:match('^%s*%-%-%s*(.+)$')
+            or line:match('^\t+%-%-%s*(.+)$')
         if m_author then
             author = m_author:gsub('%s+$', '')
         else
-            quote_lines[#quote_lines + 1] = line:gsub('^%s+', ''):gsub('%s+$', '')
+            quote_lines[#quote_lines + 1] = line:gsub('^%s+', '')
+                :gsub('%s+$', '')
         end
     end
     local quote_text = table.concat(quote_lines, ' '):gsub('%s+', ' ')
@@ -287,7 +358,8 @@ function M.fetch_fortune(runner)
     return {
         text = quote_text,
         chinese = '',
-        explanation = author ~= '' and ('— ' .. author .. ' · Fortune') or 'Fortune · Linux',
+        explanation = author ~= '' and ('— ' .. author .. ' · Fortune')
+            or 'Fortune · Linux',
         audio_url = nil,
     }
 end

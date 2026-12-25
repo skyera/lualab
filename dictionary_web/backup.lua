@@ -1,6 +1,7 @@
 --------------------------------------------------------------------------------
 -- backup.lua
--- Versioned journal backups, validated restore, and spreadsheet-safe CSV export.
+-- Versioned journal backups, validated restore, and spreadsheet-safe CSV
+-- export.
 --------------------------------------------------------------------------------
 
 local json = require('json')
@@ -142,7 +143,9 @@ local SHARED = {
 
 local function attach(store)
     if store.shared and not store.deletion_attached then
-        store.web:query('ATTACH DATABASE ? AS shared_deletion', { store.shared.path })
+        store.web:query(
+            'ATTACH DATABASE ? AS shared_deletion', { store.shared.path }
+        )
         store.deletion_attached = true
     end
 end
@@ -158,7 +161,8 @@ end
 local function snapshot(db, schema, specs)
     local data = {}
     for _, spec in ipairs(specs) do
-        data[spec.name] = db:query('SELECT ' .. columns(spec) .. ' FROM ' .. schema .. '.' .. spec.name
+        data[spec.name] = db:query(
+            'SELECT ' .. columns(spec) .. ' FROM ' .. schema .. '.' .. spec.name
             .. ' ORDER BY ' .. spec.columns[1][1])
     end
     return data
@@ -212,7 +216,9 @@ local function array(value)
 end
 
 local function valid_number(value, kind)
-    return type(value) == 'number' and value == value and value >= (kind == 'id' and 1 or 0)
+    return type(value) == 'number'
+        and value == value
+        and value >= (kind == 'id' and 1 or 0)
         and value <= 9007199254740991 and (kind == 'number' or value % 1 == 0)
 end
 
@@ -231,9 +237,13 @@ local function valid_entry(raw)
             return false
         end
         for _, example in ipairs(entry.examples) do
-            if type(example) ~= 'string' and (type(example) ~= 'table' or type(example.text) ~= 'string'
+            if type(example) ~= 'string'
+                and (type(example) ~= 'table' or type(example.text) ~= 'string'
                 or (example.en ~= nil and type(example.en) ~= 'string')
-                or (example.audio_url ~= nil and type(example.audio_url) ~= 'string')) then
+                or (
+                    example.audio_url ~= nil
+                        and type(example.audio_url) ~= 'string'
+                )) then
                 return false
             end
         end
@@ -277,16 +287,19 @@ local function validate_tables(data, specs)
                 local name, kind = column[1], column[2]
                 allowed[name] = true
                 local value = row[name]
-                local optional = kind == 'optional' or kind == 'optional_integer'
+                local optional = kind == 'optional'
+                    or kind == 'optional_integer'
                 if not (optional and value == nil) then
                     local valid
                     if kind == 'text' or kind == 'optional' then
-                        valid = type(value) == 'string' and #value <= 2 * 1024 * 1024
+                        valid = type(value) == 'string'
+                            and #value <= 2 * 1024 * 1024
                     else
                         valid = valid_number(value, kind)
                     end
                     if not valid then
-                        return nil, 'Invalid backup field: ' .. spec.name .. '.' .. name
+                        return nil, 'Invalid backup field: ' .. spec.name .. '.'
+                            .. name
                     end
                 end
             end
@@ -300,27 +313,40 @@ local function validate_tables(data, specs)
                 return nil, 'Duplicate backup row.'
             end
             seen[key] = true
-            if row.word and (row.word == '' or #row.word > 400 or row.word:find('[%z\1-\31\127]')) then
+            if row.word
+                and (
+                    row.word == ''
+                        or #row.word > 400
+                        or row.word:find('[%z\1-\31\127]')
+                ) then
                 return nil, 'Invalid backup word.'
             end
-            if spec.name == 'words' and row.entry and not valid_entry(row.entry) then
+            if spec.name == 'words'
+                and row.entry
+                and not valid_entry(row.entry) then
                 return nil, 'Invalid saved definition.'
             end
             if spec.name == 'word_organization' then
                 local ok, tags = pcall(json.decode, row.tags)
                 local normalized = ok and learning.validate(row.folder, tags)
-                if not normalized or normalized.folder ~= row.folder or #normalized.tags ~= #tags
-                    or json.encode(normalized.tags) ~= json.encode(tags) or row.word ~= row.word:lower() then
+                if not normalized
+                    or normalized.folder ~= row.folder
+                    or #normalized.tags ~= #tags
+                    or json.encode(normalized.tags) ~= json.encode(tags)
+                        or row.word ~= row.word:lower() then
                     return nil, 'Invalid saved organization.'
                 end
             end
-            if (spec.name == 'reviews' or spec.name == 'review_log') and row.grade > 3 then
+            if (spec.name == 'reviews' or spec.name == 'review_log')
+                and row.grade > 3 then
                 return nil, 'Invalid review grade.'
             end
-            if spec.name == 'study_meanings' and (#row.meaning > 4000 or row.word ~= row.word:lower()) then
+            if spec.name == 'study_meanings'
+                and (#row.meaning > 4000 or row.word ~= row.word:lower()) then
                 return nil, 'Invalid study meaning.'
             end
-            if spec.name == 'study_examples' and (#row.example > 4000 or row.word ~= row.word:lower()) then
+            if spec.name == 'study_examples'
+                and (#row.example > 4000 or row.word ~= row.word:lower()) then
                 return nil, 'Invalid study example.'
             end
             if spec.name == 'study_plan' and row.id ~= 1 then
@@ -338,10 +364,16 @@ end
 
 function M.validate(payload)
     if type(payload) ~= 'table' or payload.format ~= 'wordbook'
-        or (payload.version ~= 1 and payload.version ~= 2 and payload.version ~= 3) then
+        or (
+            payload.version ~= 1
+                and payload.version ~= 2
+                and payload.version ~= 3
+        ) then
         return nil, 'Select a Wordbook version 1, 2 or 3 JSON backup.'
     end
-    local specs = payload.version == 1 and WEB_V1 or payload.version == 2 and WEB_V2 or WEB
+    local specs = payload.version == 1 and WEB_V1
+        or payload.version == 2 and WEB_V2
+        or WEB
     local ok, err = validate_tables(payload.web, specs)
     if not ok then
         return nil, err
@@ -417,7 +449,8 @@ local function replace(db, schema, specs, data)
         for _ in ipairs(spec.columns) do
             placeholders[#placeholders + 1] = '?'
         end
-        local sql = 'INSERT INTO ' .. schema .. '.' .. spec.name .. '(' .. columns(spec)
+        local sql = 'INSERT INTO ' .. schema .. '.' .. spec.name .. '('
+            .. columns(spec)
             .. ') VALUES(' .. table.concat(placeholders, ',') .. ')'
         for _, row in ipairs(data[spec.name]) do
             local params = {}
@@ -443,7 +476,8 @@ function M.restore(store, payload)
         return nil, err
     end
     if payload.shared and not store.shared then
-        return nil, 'Enable the local dictionary before restoring a backup with shared TUI words.'
+        return nil,
+            'Enable the local dictionary before restoring a backup with shared TUI words.'
     end
     attach(store)
     store.web:query('BEGIN IMMEDIATE;')
@@ -454,7 +488,8 @@ function M.restore(store, payload)
                 words = web.words,
                 proverbs = web.proverbs,
                 word_organization = web.word_organization,
-                study_meanings = payload.version == 2 and web.study_meanings or {},
+                study_meanings = payload.version == 2 and web.study_meanings
+                    or {},
                 review_log = payload.version == 2 and web.review_log or {},
                 study_examples = {},
             }

@@ -41,7 +41,8 @@ function Store.open(path, schema, dictionary_path)
                 error(err)
             end
             self.shared = shared
-            -- The existing TUI connection also benefits from a bounded busy wait.
+            -- The existing TUI connection also benefits from a bounded busy
+            -- wait.
             checked(shared:exec('PRAGMA busy_timeout=5000;'))
         end
     end
@@ -84,7 +85,10 @@ local function deck_entry(row)
         syn = row.syn,
         synonyms = parse_synonyms(row.syn),
         ant = row.ant,
-        definitions = row.definition and row.definition ~= '' and { row.definition } or {},
+        definitions = row.definition
+            and row.definition ~= ''
+            and { row.definition }
+            or {},
         examples = row.example and row.example ~= '' and { row.example } or {},
     }
 end
@@ -116,7 +120,8 @@ end
 
 function Store:local_lookup(word)
     if not self.shared then
-        return nil, 'Local dictionary is unavailable. Import a dictionary with ffi_dict or configure --dict-db.'
+        return nil,
+            'Local dictionary is unavailable. Import a dictionary with ffi_dict or configure --dict-db.'
     end
     local deck = self.shared:deck_get(word)
     if deck and deck.definition and deck.definition ~= '' then
@@ -125,8 +130,12 @@ function Store:local_lookup(word)
     local senses = checked(self.shared:dict_lookup(word))
     local definitions, examples, synonyms, antonyms = {}, {}, {}, {}
     for _, sense in ipairs(senses) do
-        if sense.definition and sense.definition ~= '' and #definitions < 12 then
-            definitions[#definitions + 1] = (sense.pos and sense.pos ~= '' and sense.pos .. ' · ' or '')
+        if sense.definition
+            and sense.definition ~= ''
+            and #definitions < 12 then
+            definitions[#definitions + 1] = (
+                sense.pos and sense.pos ~= '' and sense.pos .. ' · ' or ''
+            )
                 .. sense.definition
         end
         if sense.example and sense.example ~= '' and #examples < 4 then
@@ -140,7 +149,8 @@ function Store:local_lookup(word)
         end
     end
     if #definitions == 0 then
-        return nil, 'Word not found in the local dictionary. Try an online source.'
+        return nil,
+            'Word not found in the local dictionary. Try an online source.'
     end
     local syn_combined = table.concat(synonyms, ', ')
     return {
@@ -202,7 +212,8 @@ function Store:random_proverb(fetch_fn, source, quote_fn)
         if existing then
             return existing
         end
-        local date, suffix = os.date('!%Y-%m-%d %H:%M:%S', os.time()), math.random(100, 999)
+        local date, suffix = os.date('!%Y-%m-%d %H:%M:%S', os.time()),
+            math.random(100, 999)
         online.date = date .. '-' .. suffix
         while self.web:get_proverb(online.date) do
             suffix = suffix + 1
@@ -276,7 +287,8 @@ function Store:save(word, source, entry, stamp)
             deck = self.shared:deck_get(word)
         end
         if deck then
-            saved.id, saved.collection, saved.note = deck.id, 'tui', deck.mnem or ''
+            saved.id, saved.collection, saved.note = deck.id, 'tui', deck.mnem
+                or ''
         end
     end
     saved.study_meaning = self:study_meaning(word)
@@ -293,7 +305,8 @@ function Store:words(query, due, stamp)
         history[row.word] = row
     end
     if self.shared then
-        local escaped = (query or ''):gsub('\\', '\\\\'):gsub('%%', '\\%%'):gsub('_', '\\_')
+        local escaped = (query or ''):gsub('\\', '\\\\'):gsub('%%', '\\%%')
+            :gsub('_', '\\_')
         local sql = [[SELECT w.*,s.due_at,s.interval_days,
             (SELECT count(*) FROM reviews r WHERE r.word_id=w.id) AS review_count
             FROM words w LEFT JOIN srs s ON s.word_id=w.id WHERE w.word LIKE ? ESCAPE '\']]
@@ -302,7 +315,13 @@ function Store:words(query, due, stamp)
             sql = sql .. ' AND s.due_at<=?'
             params[2] = stamp
         end
-        for _, row in ipairs(checked(self.shared:query(sql .. ' ORDER BY w.added_at DESC,w.id DESC', params))) do
+        for _, row in ipairs(
+            checked(
+                self.shared:query(
+                    sql .. ' ORDER BY w.added_at DESC,w.id DESC', params
+                )
+            )
+        ) do
             local item = deck_row(row)
             local lookups = history[row.word:lower()]
             if lookups then
@@ -312,7 +331,9 @@ function Store:words(query, due, stamp)
             rows[#rows + 1] = item
         end
         -- Exclude web duplicates even if their shared deck row is not due yet.
-        for _, row in ipairs(checked(self.shared:query('SELECT word FROM words'))) do
+        for _, row in ipairs(
+            checked(self.shared:query('SELECT word FROM words'))
+        ) do
             shared_words[row.word:lower()] = true
         end
     end
@@ -352,7 +373,8 @@ function Store:suggest(prefix, limit)
     end
     local results = {}
     local seen = {}
-    local escaped = (prefix or ''):gsub('\\', '\\\\'):gsub('%%', '\\%%'):gsub('_', '\\_')
+    local escaped = (prefix or ''):gsub('\\', '\\\\'):gsub('%%', '\\%%')
+        :gsub('_', '\\_')
     local pattern = escaped:lower() .. '%'
 
     if self.shared then
@@ -366,7 +388,10 @@ function Store:suggest(prefix, limit)
                 local w_lower = r.word:lower()
                 if not seen[w_lower] then
                     seen[w_lower] = true
-                    local snippet = (r.pos and r.pos ~= '' and r.pos .. ' · ' or '') .. (r.definition or '')
+                    local snippet = (
+                        r.pos and r.pos ~= '' and r.pos .. ' · ' or ''
+                    )
+                        .. (r.definition or '')
                     results[#results + 1] = { word = r.word, snippet = snippet }
                 end
             end
@@ -393,7 +418,11 @@ function Store:review(id, remembered, stamp, collection, grade)
         return nil, 'Shared dictionary is unavailable.'
     end
     stamp = stamp or os.time()
-    grade = grade or (remembered and dictionary.SM2.GRADE_GOOD or dictionary.SM2.GRADE_AGAIN)
+    grade = grade
+        or (
+            remembered and dictionary.SM2.GRADE_GOOD
+                or dictionary.SM2.GRADE_AGAIN
+        )
     local old = self.shared:srs_state(id)
     if not old then
         return nil, 'Word not found.'
@@ -407,10 +436,28 @@ function Store:review(id, remembered, stamp, collection, grade)
     local ok, failure = pcall(function()
         -- Re-read after acquiring the write lock so another interface cannot
         -- update the schedule between our state read and write.
-        next_state = checked(dictionary.SM2.schedule(checked(self.shared:srs_state(id)), grade, stamp))
-        checked(self.shared:run([[UPDATE srs SET ease=?,interval_days=?,due_at=?,reps=?,lapses=? WHERE word_id=?]],
-            { next_state.ease, next_state.interval_days, next_state.due_at, next_state.reps, next_state.lapses, id }))
-        checked(self.shared:run('INSERT INTO reviews(word_id,rated_at,grade) VALUES(?,?,?)', { id, stamp, grade }))
+        next_state = checked(
+            dictionary.SM2.schedule(
+                checked(self.shared:srs_state(id)), grade, stamp
+            )
+        )
+        checked(
+            self.shared:run(
+                [[UPDATE srs SET ease=?,interval_days=?,due_at=?,reps=?,lapses=? WHERE word_id=?]],
+            {
+                next_state.ease,
+                next_state.interval_days,
+                next_state.due_at,
+                next_state.reps,
+                next_state.lapses,
+                id
+            }))
+        checked(
+            self.shared:run(
+                'INSERT INTO reviews(word_id,rated_at,grade) VALUES(?,?,?)',
+                { id, stamp, grade }
+            )
+        )
         checked(self.shared:commit())
     end)
     if not ok then
@@ -427,7 +474,9 @@ function Store:note(id, note, collection)
     if not self.shared then
         return nil, 'Shared dictionary is unavailable.'
     end
-    if not checked(self.shared:query('SELECT id FROM words WHERE id=?', { id }))[1] then
+    if not checked(
+        self.shared:query('SELECT id FROM words WHERE id=?', { id })
+    )[1] then
         return nil, 'Word not found.'
     end
     checked(self.shared:run('UPDATE words SET mnem=? WHERE id=?', { note, id }))
@@ -436,11 +485,15 @@ end
 
 function Store:delete(id, collection)
     if collection ~= 'tui' then
-        local row = self.web:query('SELECT word FROM words WHERE id=?', { id })[1]
+        local row = self.web:query(
+            'SELECT word FROM words WHERE id=?', { id }
+        )[1]
         local preserve = row and self.shared and self.shared:deck_get(row.word)
         local result, err = self.web:delete(id, not not preserve)
         if result then
-            self.word_versions[result.word:lower()] = (self.word_versions[result.word:lower()] or 0) + 1
+            self.word_versions[result.word:lower()] = (
+                self.word_versions[result.word:lower()] or 0
+            ) + 1
         end
         return result, err
     end
@@ -449,24 +502,38 @@ function Store:delete(id, collection)
     end
     -- One SQLite connection coordinates rollback across the two databases.
     if not self.deletion_attached then
-        self.web:query('ATTACH DATABASE ? AS shared_deletion', { self.shared.path })
+        self.web:query(
+            'ATTACH DATABASE ? AS shared_deletion', { self.shared.path }
+        )
         self.deletion_attached = true
     end
     self.web:query('BEGIN IMMEDIATE;')
     local ok, result = pcall(function()
-        local row = self.web:query('SELECT word FROM shared_deletion.words WHERE id=?', { id })[1]
+        local row = self.web:query(
+            'SELECT word FROM shared_deletion.words WHERE id=?', { id }
+        )[1]
         if not row then
             return nil
         end
         for _, name in ipairs({ 'study_plan_words', 'reviews', 'srs' }) do
-            self.web:query('DELETE FROM shared_deletion.' .. name .. ' WHERE word_id=?', { id })
+            self.web:query(
+                'DELETE FROM shared_deletion.' .. name .. ' WHERE word_id=?',
+                { id }
+            )
         end
         self.web:query('DELETE FROM shared_deletion.words WHERE id=?', { id })
         self.web:query('DELETE FROM main.review_log WHERE word_id IN '
-            .. '(SELECT id FROM main.words WHERE lower(word)=lower(?))', { row.word })
-        self.web:query('DELETE FROM main.words WHERE lower(word)=lower(?)', { row.word })
-        self.web:query('DELETE FROM main.study_meanings WHERE word=lower(?)', { row.word })
-        self.web:query('DELETE FROM main.study_examples WHERE word=lower(?)', { row.word })
+            .. '(SELECT id FROM main.words WHERE lower(word)=lower(?))',
+            { row.word })
+        self.web:query(
+            'DELETE FROM main.words WHERE lower(word)=lower(?)', { row.word }
+        )
+        self.web:query(
+            'DELETE FROM main.study_meanings WHERE word=lower(?)', { row.word }
+        )
+        self.web:query(
+            'DELETE FROM main.study_examples WHERE word=lower(?)', { row.word }
+        )
         self.web:query('COMMIT;')
         return { deleted = true, word = row.word, collection = 'tui' }
     end)
@@ -477,7 +544,9 @@ function Store:delete(id, collection)
         error(result)
     end
     if result then
-        self.word_versions[result.word:lower()] = (self.word_versions[result.word:lower()] or 0) + 1
+        self.word_versions[result.word:lower()] = (
+            self.word_versions[result.word:lower()] or 0
+        ) + 1
     end
     return result, not result and 'Word not found.' or nil
 end
@@ -511,14 +580,18 @@ function Store:restore(payload)
 end
 
 function Store:study_meaning(word)
-    local row = self.web:query('SELECT meaning FROM study_meanings WHERE word=lower(?)', { word })[1]
+    local row = self.web:query(
+        'SELECT meaning FROM study_meanings WHERE word=lower(?)', { word }
+    )[1]
     return row and row.meaning or ''
 end
 
 function Store:meaning(id, collection, meaning)
     local row
     if collection == 'tui' and self.shared then
-        row = checked(self.shared:query('SELECT word FROM words WHERE id=?', { id }))[1]
+        row = checked(
+            self.shared:query('SELECT word FROM words WHERE id=?', { id })
+        )[1]
     elseif collection == 'web' then
         row = self.web:query('SELECT word FROM words WHERE id=?', { id })[1]
     end
@@ -535,14 +608,18 @@ function Store:statistics(stamp)
 end
 
 function Store:study_example(word)
-    local row = self.web:query('SELECT example FROM study_examples WHERE word=lower(?)', { word })[1]
+    local row = self.web:query(
+        'SELECT example FROM study_examples WHERE word=lower(?)', { word }
+    )[1]
     return row and row.example or ''
 end
 
 function Store:example(id, collection, example)
     local row
     if collection == 'tui' and self.shared then
-        row = checked(self.shared:query('SELECT word FROM words WHERE id=?', { id }))[1]
+        row = checked(
+            self.shared:query('SELECT word FROM words WHERE id=?', { id })
+        )[1]
     elseif collection == 'web' then
         row = self.web:query('SELECT word FROM words WHERE id=?', { id })[1]
     end

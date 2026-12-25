@@ -88,7 +88,8 @@ end
 
 function C.socket(family, kind, protocol)
     if not started then
-        local data = ffi.new('uint64_t[64]') -- large enough and aligned for WSADATA
+        -- large enough and aligned for WSADATA
+        local data = ffi.new('uint64_t[64]')
         assert(W.WSAStartup(0x0202, data) == 0, 'Cannot initialize Winsock')
         started = true
     end
@@ -107,9 +108,11 @@ function C.close(fd)
 end
 
 function C.setsockopt(fd, level, option, value, size)
-    -- Exclusive bind prevents another Windows process from stealing this address.
+    -- Exclusive bind prevents another Windows process from stealing this
+    -- address.
     return W.setsockopt(fd, level == 1 and 0xffff or level,
-        level == 1 and option == 2 and -5 or option, ffi.cast('const char *', value), size)
+        level == 1 and option == 2 and -5 or option,
+        ffi.cast('const char *', value), size)
 end
 
 function C.bind(fd, address, size)
@@ -168,7 +171,8 @@ function C.signalfd()
     local handle, mode = K.GetStdHandle(0xfffffff6), ffi.new('unsigned long[1]')
     if K.GetConsoleMode(handle, mode) ~= 0 then
         console_mode = tonumber(mode[0])
-        assert(K.SetConsoleMode(handle, bit.band(console_mode, bit.bnot(1))) ~= 0,
+        assert(
+            K.SetConsoleMode(handle, bit.band(console_mode, bit.bnot(1))) ~= 0,
             'Cannot configure console Ctrl-C')
         console = handle
     end
@@ -179,13 +183,20 @@ local function interrupted()
     if not console then
         return false
     end
-    local event, count = ffi.new('struct leaf_key_event[1]'), ffi.new('unsigned long[1]')
+    local event, count = ffi.new('struct leaf_key_event[1]'),
+        ffi.new('unsigned long[1]')
     while K.PeekConsoleInputW(console, event, 1, count) ~= 0 and count[0] > 0 do
         if K.ReadConsoleInputW(console, event, 1, count) == 0 then
             break
         end
         if event[0].kind == 1 and event[0].down ~= 0
-            and (event[0].character == 3 or (event[0].key == 67 and bit.band(event[0].control, 12) ~= 0)) then
+            and (
+                event[0].character == 3
+                    or (
+                        event[0].key == 67
+                            and bit.band(event[0].control, 12) ~= 0
+                    )
+            ) then
             return true
         end
     end
@@ -195,7 +206,8 @@ end
 function M.poll(fds, count, timeout)
     local native = ffi.new('struct leaf_wsapollfd[?]', count)
     for index = 0, count - 1 do
-        native[index].fd = fds[index].fd == SIGNAL_FD and INVALID or fds[index].fd
+        native[index].fd = fds[index].fd == SIGNAL_FD and INVALID
+            or fds[index].fd
         native[index].events = bit.band(fds[index].events, 1) ~= 0 and 0x100
             or bit.band(fds[index].events, 4) ~= 0 and 0x10 or 0
     end
@@ -205,8 +217,10 @@ function M.poll(fds, count, timeout)
         if fds[index].fd == SIGNAL_FD then
             fds[index].revents = interrupted() and 1 or 0
         else
-            fds[index].revents = bit.bor(bit.band(events, 0x300) ~= 0 and 1 or 0,
-                bit.band(events, 0x10) ~= 0 and 4 or 0, bit.band(events, 7) ~= 0 and 8 or 0)
+            fds[index].revents = bit.bor(
+                bit.band(events, 0x300) ~= 0 and 1 or 0,
+                bit.band(events, 0x10) ~= 0 and 4 or 0,
+                bit.band(events, 7) ~= 0 and 8 or 0)
         end
     end
     return result

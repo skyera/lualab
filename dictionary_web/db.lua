@@ -76,21 +76,27 @@ end
 function DB.open(path, schema, readonly)
     load_library()
     local ptr = ffi.new('sqlite3 *[1]')
-    local status = readonly and sqlite.sqlite3_open_v2(path, ptr, 1, nil) or sqlite.sqlite3_open(path, ptr)
+    local status = readonly and sqlite.sqlite3_open_v2(path, ptr, 1, nil)
+        or sqlite.sqlite3_open(path, ptr)
     if status ~= 0 then
-        local message = ptr[0] ~= nil and ffi.string(sqlite.sqlite3_errmsg(ptr[0])) or 'SQLite open failed'
+        local message = ptr[0] ~= nil
+            and ffi.string(sqlite.sqlite3_errmsg(ptr[0]))
+            or 'SQLite open failed'
         if ptr[0] ~= nil then
             sqlite.sqlite3_close(ptr[0])
         end
         error(message)
     end
-    local self = setmetatable({ handle = ffi.gc(ptr[0], sqlite.sqlite3_close) }, DB)
+    local self = setmetatable(
+        { handle = ffi.gc(ptr[0], sqlite.sqlite3_close) }, DB
+    )
     sqlite.sqlite3_busy_timeout(self.handle, 5000)
     if schema then
         local err_msg = ffi.new('char *[1]')
         local rc = sqlite.sqlite3_exec(self.handle, schema, nil, nil, err_msg)
         if rc ~= 0 then
-            local err = err_msg[0] ~= nil and ffi.string(err_msg[0]) or 'Schema execution failed'
+            local err = err_msg[0] ~= nil and ffi.string(err_msg[0])
+                or 'Schema execution failed'
             if err_msg[0] ~= nil then
                 sqlite.sqlite3_free(err_msg[0])
             end
@@ -128,7 +134,9 @@ function DB:query(sql, params)
                 rc = sqlite.sqlite3_bind_null(stmt, index)
             else
                 local text = tostring(value)
-                rc = sqlite.sqlite3_bind_text(stmt, index, text, #text, transient)
+                rc = sqlite.sqlite3_bind_text(
+                    stmt, index, text, #text, transient
+                )
             end
             assert(rc == 0, 'SQLite parameter binding failed')
         end
@@ -149,7 +157,9 @@ function DB:query(sql, params)
                     row[name] = sqlite.sqlite3_column_double(stmt, index)
                 elseif kind == SQLITE_TEXT then
                     local text = sqlite.sqlite3_column_text(stmt, index)
-                    row[name] = ffi.string(text, sqlite.sqlite3_column_bytes(stmt, index))
+                    row[name] = ffi.string(
+                        text, sqlite.sqlite3_column_bytes(stmt, index)
+                    )
                 end
             end
             rows[#rows + 1] = row
@@ -168,7 +178,9 @@ end
 --------------------------------------------------------------------------------
 
 function DB:get(word, source)
-    return self:query('SELECT * FROM words WHERE word=? AND source=?', { word, source })[1]
+    return self:query(
+        'SELECT * FROM words WHERE word=? AND source=?', { word, source }
+    )[1]
 end
 
 function DB:get_proverb(date)
@@ -188,7 +200,9 @@ function DB:get_proverb(date)
 end
 
 function DB:random_proverb()
-    local row = self:query('SELECT * FROM proverbs ORDER BY RANDOM() LIMIT 1')[1]
+    local row = self:query(
+        'SELECT * FROM proverbs ORDER BY RANDOM() LIMIT 1'
+    )[1]
     if not row then
         return nil
     end
@@ -215,8 +229,10 @@ function DB:proverbs(query)
     local sql = 'SELECT * FROM proverbs'
     local params = {}
     if query and query ~= '' then
-        local escaped = query:gsub('\\', '\\\\'):gsub('%%', '\\%%'):gsub('_', '\\_')
-        sql = sql .. " WHERE (text LIKE ? ESCAPE '\\' OR chinese LIKE ? ESCAPE '\\')"
+        local escaped = query:gsub('\\', '\\\\'):gsub('%%', '\\%%')
+            :gsub('_', '\\_')
+        sql = sql
+            .. " WHERE (text LIKE ? ESCAPE '\\' OR chinese LIKE ? ESCAPE '\\')"
         params[1] = '%' .. escaped .. '%'
         params[2] = '%' .. escaped .. '%'
     end
@@ -256,7 +272,14 @@ function DB:save_proverb(p, stamp)
         VALUES(?, ?, ?, ?, ?, ?) ON CONFLICT(date) DO UPDATE SET
         text=excluded.text, chinese=excluded.chinese,
         explanation=excluded.explanation, audio_url=excluded.audio_url]],
-        { p.date, p.text, p.chinese, p.explanation or '', p.audio_url or false, stamp })
+        {
+            p.date,
+            p.text,
+            p.chinese,
+            p.explanation or '',
+            p.audio_url or false,
+            stamp
+        })
     return self:get_proverb(p.date)
 end
 
@@ -271,12 +294,21 @@ function DB:save(word, source, entry, stamp)
         lookup_count=lookup_count+1,last_seen=excluded.last_seen,
         entry=COALESCE(excluded.entry,words.entry),
         fetched_at=COALESCE(excluded.fetched_at,words.fetched_at)]],
-        { word, source, entry and json.encode(entry) or false, stamp, stamp, entry and stamp or false, stamp })
+        {
+            word,
+            source,
+            entry and json.encode(entry) or false,
+            stamp,
+            stamp,
+            entry and stamp or false,
+            stamp
+        })
     return self:get(word, source)
 end
 
 function DB:words(query, due, stamp)
-    local escaped = (query or ''):gsub('\\', '\\\\'):gsub('%%', '\\%%'):gsub('_', '\\_')
+    local escaped = (query or ''):gsub('\\', '\\\\'):gsub('%%', '\\%%')
+        :gsub('_', '\\_')
     local sql = "SELECT * FROM words WHERE word LIKE ? ESCAPE '\\'"
     local params = { '%' .. escaped .. '%' }
     if due then
@@ -297,8 +329,10 @@ function DB:suggest(prefix, limit)
     if not prefix or #prefix == 0 then
         return {}
     end
-    local escaped = (prefix or ''):gsub('\\', '\\\\'):gsub('%%', '\\%%'):gsub('_', '\\_')
-    local sql = "SELECT DISTINCT word, note FROM words WHERE lower(word) LIKE ? ESCAPE '\\' "
+    local escaped = (prefix or ''):gsub('\\', '\\\\'):gsub('%%', '\\%%')
+        :gsub('_', '\\_')
+    local sql =
+        "SELECT DISTINCT word, note FROM words WHERE lower(word) LIKE ? ESCAPE '\\' "
         .. "ORDER BY lookup_count DESC, last_seen DESC LIMIT ?"
     local rows = self:query(sql, { escaped:lower() .. '%', limit })
     local suggestions = {}
@@ -321,10 +355,14 @@ function DB:review(id, remembered, stamp)
             return nil
         end
         local streak = remembered and row.streak + 1 or 0
-        local delay = remembered and math.min(30, 2 ^ math.min(streak - 1, 5)) * 86400 or 600
-        self:query('UPDATE words SET streak=?,review_count=review_count+1,due_at=? WHERE id=?',
+        local delay = remembered
+            and math.min(30, 2 ^ math.min(streak - 1, 5)) * 86400
+            or 600
+        self:query(
+            'UPDATE words SET streak=?,review_count=review_count+1,due_at=? WHERE id=?',
             { streak, stamp + delay, id })
-        self:query('INSERT INTO review_log(word_id,rated_at,grade) VALUES(?,?,?)',
+        self:query(
+            'INSERT INTO review_log(word_id,rated_at,grade) VALUES(?,?,?)',
             { id, stamp, remembered and 2 or 0 })
         self:query('COMMIT;')
         return { due_at = stamp + delay }
@@ -356,9 +394,15 @@ function DB:delete(id, preserve_meaning)
         self:query('DELETE FROM review_log WHERE word_id=?', { id })
         self:query('DELETE FROM words WHERE id=?', { id })
         if not preserve_meaning
-            and not self:query('SELECT id FROM words WHERE lower(word)=lower(?)', { row.word })[1] then
-            self:query('DELETE FROM study_meanings WHERE word=lower(?)', { row.word })
-            self:query('DELETE FROM study_examples WHERE word=lower(?)', { row.word })
+            and not self:query(
+                'SELECT id FROM words WHERE lower(word)=lower(?)', { row.word }
+            )[1] then
+            self:query(
+                'DELETE FROM study_meanings WHERE word=lower(?)', { row.word }
+            )
+            self:query(
+                'DELETE FROM study_examples WHERE word=lower(?)', { row.word }
+            )
         end
         self:query('COMMIT;')
         return { deleted = true, word = row.word }

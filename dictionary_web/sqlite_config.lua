@@ -39,8 +39,13 @@ end
 --------------------------------------------------------------------------------
 
 function M.configure(root, options)
-    local home = windows_args.getenv(ffi.os == 'Windows' and 'USERPROFILE' or 'HOME') or '.'
-    local base = windows_args.getenv(ffi.os == 'Windows' and 'APPDATA' or 'XDG_CONFIG_HOME')
+    local home = windows_args.getenv(
+        ffi.os == 'Windows' and 'USERPROFILE' or 'HOME'
+    )
+        or '.'
+    local base = windows_args.getenv(
+        ffi.os == 'Windows' and 'APPDATA' or 'XDG_CONFIG_HOME'
+    )
         or home .. '/.config'
     local path = Fs.resolve(options.config or base .. '/wordbook/config.json')
     report('Reading configuration: ' .. path)
@@ -49,7 +54,9 @@ function M.configure(root, options)
         report('Configuration not found; using defaults: ' .. path)
     end
     local config = text and json.decode(text) or {}
-    assert(type(config) == 'table', 'Configuration must be a JSON object: ' .. path)
+    assert(
+        type(config) == 'table', 'Configuration must be a JSON object: ' .. path
+    )
     local tls_best_effort = options.tls_revoke_best_effort
     if tls_best_effort == nil then
         tls_best_effort = config.tls_revoke_best_effort
@@ -61,7 +68,9 @@ function M.configure(root, options)
         print('Curl library candidates (not loaded):')
         local candidates = curl_loader.discover(root, options.script_dir)
         for index, candidate in ipairs(candidates) do
-            print(index .. '. ' .. candidate.path .. ' [' .. candidate.source .. ']'
+            print(
+                index .. '. ' .. candidate.path .. ' [' .. candidate.source
+                    .. ']'
                 .. (candidate.reason and ' - ' .. candidate.reason or ''))
         end
         if #candidates == 0 then
@@ -75,7 +84,9 @@ function M.configure(root, options)
         print('SQLite library candidates (not loaded):')
         local candidates = loader.discover(root, options.script_dir)
         for index, candidate in ipairs(candidates) do
-            print(index .. '. ' .. candidate.path .. ' [' .. candidate.source .. ']'
+            print(
+                index .. '. ' .. candidate.path .. ' [' .. candidate.source
+                    .. ']'
                 .. (candidate.reason and ' - ' .. candidate.reason or ''))
         end
         if #candidates == 0 then
@@ -93,13 +104,19 @@ function M.configure(root, options)
             io.stderr:flush()
         end)
         require('ffi_dict').Database.set_library(info.library)
-        report('SQLite ' .. info.version .. ' selected (FTS5 verified): ' .. info.path)
+        report(
+            'SQLite ' .. info.version .. ' selected (FTS5 verified): '
+                .. info.path
+        )
     end
 
     local curl_info
-    assert(not (options.curl_select or options.curl_dll) or not options.http_client
-        or options.http_client == 'curl', 'Curl selection requires --http-client curl')
-    local client = options.http_client or (options.curl_select or options.curl_dll) and 'curl'
+    assert(
+        not (options.curl_select or options.curl_dll) or not options.http_client
+        or options.http_client == 'curl',
+        'Curl selection requires --http-client curl')
+    local client = options.http_client
+        or (options.curl_select or options.curl_dll) and 'curl'
         or config.http_client or (ffi.os == 'Windows' and 'native' or 'curl')
 
     if not options.sqlite_select then
@@ -108,12 +125,17 @@ function M.configure(root, options)
         local proxy = options.proxy or config.proxy or 'auto'
         net.set_proxy(proxy)
         if client == 'native' then
-            report('HTTP client: Windows WinHTTP (' .. (proxy == 'auto' and 'automatic system proxy'
-                or proxy == 'none' and 'direct connection' or 'configured proxy') .. ')')
+            report(
+                'HTTP client: Windows WinHTTP ('
+                    .. (proxy == 'auto' and 'automatic system proxy'
+                or proxy == 'none' and 'direct connection'
+                    or 'configured proxy')
+                    .. ')')
             report('TLS: Windows defaults; certificate and hostname verification enabled')
         else
             local library
-            library, curl_info = curl_loader.load(root, options, config, report, function(message)
+            library, curl_info = curl_loader.load(
+                root, options, config, report, function(message)
                 io.stderr:write('Wordbook warning: ' .. message .. '\n')
                 io.stderr:flush()
             end)
@@ -124,9 +146,15 @@ function M.configure(root, options)
                 report('HTTP proxy: Windows settings (explicit proxy environment variables take precedence)')
             else
                 report('HTTP proxy: '
-                    .. (proxy == 'auto' and 'curl defaults' or proxy == 'none' and 'direct' or 'configured'))
+                    .. (
+                        proxy == 'auto' and 'curl defaults'
+                            or proxy == 'none' and 'direct'
+                            or 'configured'
+                    ))
             end
-            local active = require('net').set_tls_revoke_best_effort(tls_best_effort == true)
+            local active = require('net').set_tls_revoke_best_effort(
+                tls_best_effort == true
+            )
             if active then
                 report('TLS revocation: best effort (Schannel); certificate and hostname verification enabled')
             elseif tls_best_effort then
@@ -135,7 +163,10 @@ function M.configure(root, options)
                 report('TLS revocation: backend defaults; certificate and hostname verification enabled')
             end
             if library then
-                report('Curl ' .. curl_info.version .. ' selected (HTTPS, ' .. curl_info.tls .. '): ' .. curl_info.path)
+                report(
+                    'Curl ' .. curl_info.version .. ' selected (HTTPS, '
+                        .. curl_info.tls .. '): ' .. curl_info.path
+                )
             else
                 io.stderr:write('Wordbook warning: ' .. curl_info.error .. '\n')
                 io.stderr:flush()
@@ -167,7 +198,10 @@ function M.configure(root, options)
             local name = path:match('[^/]+$')
             local encoded = json.encode(config)
             fs:write(name, encoded)
-            assert(fs:read(name) == encoded, 'Saved configuration verification failed: ' .. path)
+            assert(
+                fs:read(name) == encoded,
+                'Saved configuration verification failed: ' .. path
+            )
         end)
         fs:close()
         assert(saved, err)

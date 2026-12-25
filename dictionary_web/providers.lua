@@ -1,6 +1,7 @@
 --------------------------------------------------------------------------------
 -- providers.lua
--- Online dictionary scraping and OpenAPI integration for dict.cn, youdao, iciba.
+-- Online dictionary scraping and OpenAPI integration for dict.cn, youdao,
+-- iciba.
 --------------------------------------------------------------------------------
 
 local json = require('json')
@@ -32,9 +33,14 @@ local function utf8(code)
         return string.char(192 + math.floor(code / 64), 128 + code % 64)
     end
     if code < 65536 then
-        return string.char(224 + math.floor(code / 4096), 128 + math.floor(code / 64) % 64, 128 + code % 64)
+        return string.char(
+            224 + math.floor(code / 4096),
+            128 + math.floor(code / 64) % 64,
+            128 + code % 64
+        )
     end
-    return string.char(240 + math.floor(code / 262144), 128 + math.floor(code / 4096) % 64,
+    return string.char(
+        240 + math.floor(code / 262144), 128 + math.floor(code / 4096) % 64,
         128 + math.floor(code / 64) % 64, 128 + code % 64)
 end
 
@@ -61,9 +67,13 @@ local function clean(text)
         if entities[entity] then
             return entities[entity]
         end
-        local code = entity:sub(1, 2):lower() == '#x' and tonumber(entity:sub(3), 16)
+        local code = entity:sub(1, 2):lower() == '#x'
+            and tonumber(entity:sub(3), 16)
             or entity:sub(1, 1) == '#' and tonumber(entity:sub(2))
-        if code and code >= 0 and code <= 0x10ffff and not (code >= 0xd800 and code <= 0xdfff) then
+        if code
+            and code >= 0
+            and code <= 0x10ffff
+            and not (code >= 0xd800 and code <= 0xdfff) then
             return utf8(code)
         end
         return '&' .. entity .. ';'
@@ -77,10 +87,14 @@ M.clean = clean
 --------------------------------------------------------------------------------
 
 function M.parse_dict(html)
-    local basic = html:match('<ul[^>]*class=["\'][^"\']*dict%-basic%-ul[^"\']*["\'][^>]*>(.-)</ul>')
+    local basic = html:match(
+        '<ul[^>]*class=["\'][^"\']*dict%-basic%-ul[^"\']*["\'][^>]*>(.-)</ul>'
+    )
     -- Phrase entries omit dict-basic-ul but retain the enclosing basic block.
     if not basic then
-        basic = html:match('<div[^>]*class=["\']basic clearfix["\'][^>]*>%s*<ul[^>]*>(.-)</ul>')
+        basic = html:match(
+            '<div[^>]*class=["\']basic clearfix["\'][^>]*>%s*<ul[^>]*>(.-)</ul>'
+        )
     end
     local definitions, phonetics, examples = {}, {}, {}
     for definition in (basic or ''):gmatch('<strong[^>]*>(.-)</strong>') do
@@ -90,7 +104,9 @@ function M.parse_dict(html)
         end
     end
     -- Chinese-to-English pages put basic translations in a separate layout.
-    local chinese = html:match('<div[^>]*class=["\']layout cn["\'][^>]*>(.-)</ul>')
+    local chinese = html:match(
+        '<div[^>]*class=["\']layout cn["\'][^>]*>(.-)</ul>'
+    )
     if #definitions == 0 then
         for definition in (chinese or ''):gmatch('<li[^>]*>(.-)</li>') do
             local text = clean(definition)
@@ -100,12 +116,18 @@ function M.parse_dict(html)
         end
     end
     if #definitions == 0 then
-        return nil, 'No definition found on dict.cn. Try another word or open the source page.'
+        return nil,
+            'No definition found on dict.cn. Try another word or open the source page.'
     end
     local seen = {}
-    local pronunciation = html:match('<div[^>]*class=["\']phonetic["\'][^>]*>(.-)</div>')
-    if chinese and (not pronunciation or not pronunciation:find('<bdo', 1, true)) then
-        pronunciation = html:match('<div[^>]*class=["\']layout ref["\'][^>]*>(.-)</dt>')
+    local pronunciation = html:match(
+        '<div[^>]*class=["\']phonetic["\'][^>]*>(.-)</div>'
+    )
+    if chinese
+        and (not pronunciation or not pronunciation:find('<bdo', 1, true)) then
+        pronunciation = html:match(
+            '<div[^>]*class=["\']layout ref["\'][^>]*>(.-)</dt>'
+        )
     end
     for phonetic in (pronunciation or ''):gmatch('<bdo[^>]*>(.-)</bdo>') do
         local text = clean(phonetic)
@@ -114,15 +136,21 @@ function M.parse_dict(html)
             seen[text] = true
         end
     end
-    local sentences = html:match('<div[^>]*class=["\']section sent["\'][^>]*>(.-)</ol>')
+    local sentences = html:match(
+        '<div[^>]*class=["\']section sent["\'][^>]*>(.-)</ol>'
+    )
     for sentence in (sentences or ''):gmatch('<li[^>]*>(.-)</li>') do
         if #examples < 4 then
             examples[#examples + 1] = clean(sentence)
         end
     end
     local synonyms, syn_seen = {}, {}
-    local rel_section = html:match('<div[^>]*class=["\'][^"\']*rel[^"\']*["\'][^>]*>(.-)</div>')
-        or html:match('<div[^>]*class=["\'][^"\']*ncs[^"\']*["\'][^>]*>(.-)</div>')
+    local rel_section = html:match(
+        '<div[^>]*class=["\'][^"\']*rel[^"\']*["\'][^>]*>(.-)</div>'
+    )
+        or html:match(
+            '<div[^>]*class=["\'][^"\']*ncs[^"\']*["\'][^>]*>(.-)</div>'
+        )
     for syn in (rel_section or ''):gmatch('<a[^>]*>(.-)</a>') do
         local text = clean(syn)
         if text ~= '' and not syn_seen[text:lower()] and #synonyms < 8 then
@@ -131,7 +159,8 @@ function M.parse_dict(html)
         end
     end
     local audio_url
-    local naudio = html:match('<i[^>]*class=["\'][^"\']*sound[^"\']*["\'][^>]*naudio=["\']([^"\']+)["\']')
+    local naudio =
+        html:match('<i[^>]*class=["\'][^"\']*sound[^"\']*["\'][^>]*naudio=["\']([^"\']+)["\']')
         or html:match('naudio=["\']([^"\']+)["\']')
     if naudio and naudio ~= '' then
         audio_url = 'https://audio.dict.cn/' .. naudio
@@ -191,13 +220,22 @@ function M.parse_youdao(data)
         end
         if type(node.sentence) == 'string' and #examples < 4 then
             examples[#examples + 1] = clean(node.sentence)
-                .. (type(node.translation) == 'string' and ' / ' .. clean(node.translation) or '')
+                .. (
+                    type(node.translation) == 'string'
+                        and ' / ' .. clean(node.translation)
+                        or ''
+                )
         end
         for key, value in pairs(node) do
-            if key == 'phonetic' and type(value) == 'string' and phonetic == '' then
+            if key == 'phonetic'
+                and type(value) == 'string'
+                and phonetic == '' then
                 phonetic = value
             end
-            if key == 'explains' or key == 'explain' or key == 'trans' or key == 'i' then
+            if key == 'explains'
+                or key == 'explain'
+                or key == 'trans'
+                or key == 'i' then
                 add(value)
             elseif key == 'syno' or key == 'synonyms' then
                 if type(value) == 'table' then
@@ -216,7 +254,8 @@ function M.parse_youdao(data)
     end
     walk(data.result or data.data or data)
     if #definitions == 0 then
-        return nil, 'Youdao returned no readable definitions. Open the source page for the full entry.'
+        return nil,
+            'Youdao returned no readable definitions. Open the source page for the full entry.'
     end
     return {
         definitions = definitions,
@@ -234,13 +273,16 @@ function M.youdao_input(word)
     if #chars <= 20 then
         return word
     end
-    return table.concat(chars, '', 1, 10) .. #chars .. table.concat(chars, '', #chars - 9)
+    return table.concat(chars, '', 1, 10) .. #chars
+        .. table.concat(chars, '', #chars - 9)
 end
 
 local function class_elements(html, tag, class_name, limit)
     local values, position = {}, 1
     while #values < (limit or 12) do
-        local first, last, attrs = html:find('<' .. tag .. '(%s[^>]*)>', position)
+        local first, last, attrs = html:find(
+            '<' .. tag .. '(%s[^>]*)>', position
+        )
         if not first then
             break
         end
@@ -265,13 +307,17 @@ local function class_elements(html, tag, class_name, limit)
 end
 
 function M.parse_youdao_public(html)
-    -- Ignore JavaScript, CSS and comments; only inspect server-rendered content.
-    html = html:gsub('<[sS][cC][rR][iI][pP][tT][^>]*>.-</[sS][cC][rR][iI][pP][tT]%s*>', '')
+    -- Ignore JavaScript, CSS and comments; only inspect server-rendered
+    -- content.
+    html = html:gsub(
+        '<[sS][cC][rR][iI][pP][tT][^>]*>.-</[sS][cC][rR][iI][pP][tT]%s*>', ''
+    )
         :gsub('<[sS][tT][yY][lL][eE][^>]*>.-</[sS][tT][yY][lL][eE]%s*>', '')
         :gsub('<!%-%-.-%-%->', '')
     local basic = class_elements(html, 'ul', 'basic', 1)[1]
     if not basic then
-        return nil, 'No definition found on Youdao’s public page. Open the source page or try another dictionary.'
+        return nil,
+            'No definition found on Youdao’s public page. Open the source page or try another dictionary.'
     end
     local definitions, phonetics, examples, seen = {}, {}, {}, {}
     local function add(text)
@@ -291,7 +337,8 @@ function M.parse_youdao_public(html)
         end
     end
     if #definitions == 0 then
-        return nil, 'No definition found on Youdao’s public page. Open the source page or try another dictionary.'
+        return nil,
+            'No definition found on Youdao’s public page. Open the source page or try another dictionary.'
     end
     for _, text in ipairs(class_elements(html, 'span', 'phonetic', 2)) do
         phonetics[#phonetics + 1] = clean(text)
@@ -299,7 +346,8 @@ function M.parse_youdao_public(html)
     local english = class_elements(html, 'div', 'sen-eng', 4)
     local chinese = class_elements(html, 'div', 'sen-ch', 4)
     for index, text in ipairs(english) do
-        examples[#examples + 1] = clean(text) .. (chinese[index] and ' / ' .. clean(chinese[index]) or '')
+        examples[#examples + 1] = clean(text)
+            .. (chinese[index] and ' / ' .. clean(chinese[index]) or '')
     end
     return {
         definitions = definitions,
@@ -314,23 +362,31 @@ end
 --------------------------------------------------------------------------------
 
 function M.parse_iciba(html)
-    local next_data = html:match('<script id="__NEXT_DATA__"[^>]*>(.-)</script>')
+    local next_data = html:match(
+        '<script id="__NEXT_DATA__"[^>]*>(.-)</script>'
+    )
     if not next_data then
-        return nil, 'No definition found on iciba. Try another word or open the source page.'
+        return nil,
+            'No definition found on iciba. Try another word or open the source page.'
     end
     local ok, data = pcall(json.decode, next_data)
     if not ok or type(data) ~= 'table' then
         return nil, 'The iciba page returned an invalid structure.'
     end
-    local word_info = data.props and data.props.pageProps and data.props.pageProps.initialReduxState
-        and data.props.pageProps.initialReduxState.word and data.props.pageProps.initialReduxState.word.wordInfo
+    local word_info = data.props
+        and data.props.pageProps
+        and data.props.pageProps.initialReduxState
+        and data.props.pageProps.initialReduxState.word
+            and data.props.pageProps.initialReduxState.word.wordInfo
     if not word_info or type(word_info) ~= 'table' then
-        return nil, 'No definition found on iciba. Try another word or open the source page.'
+        return nil,
+            'No definition found on iciba. Try another word or open the source page.'
     end
     local base = word_info.baesInfo or {}
     local symbols = base.symbols or {}
     if #symbols == 0 then
-        return nil, 'No definition found on iciba. Try another word or open the source page.'
+        return nil,
+            'No definition found on iciba. Try another word or open the source page.'
     end
 
     local definitions, phonetics, examples, synonyms = {}, {}, {}, {}
@@ -345,7 +401,9 @@ function M.parse_iciba(html)
         if symbol.ph_am and symbol.ph_am ~= '' then
             ph_list[#ph_list + 1] = '/' .. symbol.ph_am .. '/ (US)'
         end
-        if #ph_list == 0 and symbol.word_symbol and symbol.word_symbol ~= '' then
+        if #ph_list == 0
+            and symbol.word_symbol
+            and symbol.word_symbol ~= '' then
             ph_list[#ph_list + 1] = symbol.word_symbol
         end
         for _, ph in ipairs(ph_list) do
@@ -354,9 +412,12 @@ function M.parse_iciba(html)
             end
         end
         if not audio_url then
-            local audio = (symbol.ph_am_mp3 and symbol.ph_am_mp3 ~= '') and symbol.ph_am_mp3
-                or (symbol.ph_en_mp3 and symbol.ph_en_mp3 ~= '') and symbol.ph_en_mp3
-                or (symbol.ph_tts_mp3 and symbol.ph_tts_mp3 ~= '') and symbol.ph_tts_mp3
+            local audio = (symbol.ph_am_mp3 and symbol.ph_am_mp3 ~= '')
+                and symbol.ph_am_mp3
+                or (symbol.ph_en_mp3 and symbol.ph_en_mp3 ~= '')
+                    and symbol.ph_en_mp3
+                or (symbol.ph_tts_mp3 and symbol.ph_tts_mp3 ~= '')
+                    and symbol.ph_tts_mp3
             if audio then
                 if audio:sub(1, 7) == 'http://' then
                     audio = 'https://' .. audio:sub(8)
@@ -370,7 +431,8 @@ function M.parse_iciba(html)
             prefix = prefix ~= '' and prefix .. ' ' or ''
             local means = {}
             for _, m in ipairs(part.means or {}) do
-                local m_text = type(m) == 'table' and (m.word_mean or '') or tostring(m)
+                local m_text = type(m) == 'table' and (m.word_mean or '')
+                    or tostring(m)
                 m_text = clean(m_text)
                 if m_text ~= '' then
                     means[#means + 1] = m_text
@@ -387,14 +449,17 @@ function M.parse_iciba(html)
     end
 
     if #definitions == 0 then
-        return nil, 'No definition found on iciba. Try another word or open the source page.'
+        return nil,
+            'No definition found on iciba. Try another word or open the source page.'
     end
 
     for _, syn_group in ipairs(word_info.synonym or {}) do
         for _, mean in ipairs(syn_group.means or {}) do
             for _, ci in ipairs(mean.cis or {}) do
                 local word_syn = clean(tostring(ci))
-                if word_syn ~= '' and not seen_syn[word_syn:lower()] and #synonyms < 8 then
+                if word_syn ~= ''
+                    and not seen_syn[word_syn:lower()]
+                    and #synonyms < 8 then
                     seen_syn[word_syn:lower()] = true
                     synonyms[#synonyms + 1] = word_syn
                 end
@@ -435,10 +500,12 @@ end
 --------------------------------------------------------------------------------
 
 local function decorate(entry, source, word)
-    entry.word, entry.source, entry.source_url = word, source, M.source_url(source, word)
+    entry.word, entry.source, entry.source_url = word, source,
+        M.source_url(source, word)
     if not entry.audio_url then
         if source == 'youdao' then
-            entry.audio_url = 'https://dict.youdao.com/dictvoice?audio=' .. net.encode(word) .. '&type=2'
+            entry.audio_url = 'https://dict.youdao.com/dictvoice?audio='
+                .. net.encode(word) .. '&type=2'
         end
     end
     return entry
@@ -451,7 +518,8 @@ local function youdao_public_lookup(word, fetch)
     end
     local ok, entry, err = pcall(M.parse_youdao_public, raw)
     if not ok then
-        return nil, 'Youdao’s public page could not be read. Open the source page for this word.'
+        return nil,
+            'Youdao’s public page could not be read. Open the source page for this word.'
     end
     if not entry then
         return nil, err
@@ -465,7 +533,11 @@ local function nonce()
         local bytes = file:read(16)
         file:close()
         if bytes and #bytes == 16 then
-            return (bytes:gsub('.', function(char) return string.format('%02x', char:byte()) end))
+            return (
+                bytes:gsub('.', function(char)
+                    return string.format('%02x', char:byte())
+                end)
+            )
         end
     end
     local hex = {}
@@ -490,7 +562,9 @@ function M.lookup(source, word, options)
             return youdao_public_lookup(word, fetch)
         end
         local salt, stamp = nonce(), tostring(os.time())
-        local sign = net.sha256(key .. M.youdao_input(word) .. salt .. stamp .. secret)
+        local sign = net.sha256(
+            key .. M.youdao_input(word) .. salt .. stamp .. secret
+        )
         body = net.form({
             q = word,
             langType = 'auto',
