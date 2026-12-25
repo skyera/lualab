@@ -1,28 +1,42 @@
 --[[
     luatop.lua
-    A fast, beautiful, and real-time Linux & Windows System, Hardware, & Process Monitor
-    written in LuaJIT with FFI.
+    A fast, beautiful, and real-time Linux & Windows System, Hardware, & Process
+    Monitor written in LuaJIT with FFI.
     Inspired by btop, htop, and bottom.
 
     Features:
     - Zero-Fork Telemetry Engine via direct POSIX C I/O and LuaJIT FFI:
-      * CPU: Per-core & overall usage, frequency scaling (GHz), thermal sensors (°C).
-      * Memory & Swap: RAM used/free/cached/available breakdown + Swap meter + rolling sparklines.
-      * Storage & Disk I/O: Filesystem capacity (statvfs) + real-time Read/Write disk throughput.
-      * Network I/O: Real-time Download/Upload bandwidth + cumulative counters + sparklines.
-      * Process Table: Zero-fork /proc parser with greedy comm matching, threads, and UID caching.
+      * CPU: Per-core & overall usage, frequency scaling (GHz), thermal sensors
+        (°C).
+      * Memory & Swap: RAM used/free/cached/available breakdown + Swap meter +
+        rolling sparklines.
+      * Storage & Disk I/O: Filesystem capacity (statvfs) + real-time Read/Write
+        disk throughput.
+      * Network I/O: Real-time Download/Upload bandwidth + cumulative counters +
+        sparklines.
+      * Process Table: Zero-fork /proc parser with greedy comm matching,
+        threads, and UID caching.
       * Disk I/O per process: Real-time delta rates via /proc/[pid]/io.
     - Professional TUI Architecture:
-      * Responsive 4-Pane Grid Layout: CPU | Memory & Storage | Network I/O | Processes.
-      * Process Tree Mode (t / F5): Subtree folding/unfolding [Space/Tab] & aggregate metric rollups.
-      * Smart Search & Filter (/): Multi-tag filtering (u:<user>, s:<state>, cpu>X, m>XM, text).
-      * Process Inspector Modal (Enter / i): Deep inspection of memory, cmdline, state, I/O rates.
-      * Safe Signal Dispatcher Modal (k): Interactive signal picker (SIGTERM, SIGKILL, SIGHUP, etc.).
-      * Process Renice Modal (R): Interactive priority adjustment (-20 to 19) via POSIX setpriority.
-      * Full SGR Mouse Support: Header click-to-sort, row click-to-select, wheel scroll.
-      * Multiple Color Themes (T): Tokyo Night, Dracula, Nord, Monokai, Cyberpunk.
+      * Responsive 4-Pane Grid Layout: CPU | Memory & Storage | Network I/O |
+        Processes.
+      * Process Tree Mode (t / F5): Subtree folding/unfolding [Space/Tab] &
+        aggregate metric rollups.
+      * Smart Search & Filter (/): Multi-tag filtering (u:<user>, s:<state>,
+        cpu>X, m>XM, text).
+      * Process Inspector Modal (Enter / i): Deep inspection of memory, cmdline,
+        state, I/O rates.
+      * Safe Signal Dispatcher Modal (k): Interactive signal picker (SIGTERM,
+        SIGKILL, SIGHUP, etc.).
+      * Process Renice Modal (R): Interactive priority adjustment (-20 to 19)
+        via POSIX setpriority.
+      * Full SGR Mouse Support: Header click-to-sort, row click-to-select, wheel
+        scroll.
+      * Multiple Color Themes (T): Tokyo Night, Dracula, Nord, Monokai,
+        Cyberpunk.
     - Dual-Mode Executable & Library:
-      * Run directly as CLI tool: luajit luatop.lua [--test] [--theme <name>] [--interval <ms>] [--tree]
+      * Run directly as CLI tool: luajit luatop.lua [--test] [--theme <name>]
+        [--interval <ms>] [--tree]
       * Reusable module: local luatop = require("luatop")
 ]]
 
@@ -34,8 +48,9 @@ local is_windows = (ffi.os == "Windows")
 -- =============================================================================
 -- Wall clock
 -- =============================================================================
--- os.clock() is CPU time on POSIX, which barely advances while the monitor sleeps, so refresh
--- timing and every rate (CPU%, disk, network, I/O) would be wrong. Windows os.clock() is wall time.
+-- os.clock() is CPU time on POSIX, which barely advances while the monitor
+-- sleeps, so refresh timing and every rate (CPU%, disk, network, I/O) would be
+-- wrong. Windows os.clock() is wall time.
 local CLOCK_MONOTONIC_IDS = { Linux = 1, OSX = 6, BSD = 4 }
 local monotonic_now = os.clock
 
@@ -56,7 +71,8 @@ if not is_windows and CLOCK_MONOTONIC_IDS[ffi.os] then
     end
 end
 
--- Shared POSIX terminal toolkit (raw mode, key input); Windows uses the Win32 code below.
+-- Shared POSIX terminal toolkit (raw mode, key input); Windows uses the Win32
+-- code below.
 local termkit
 if not is_windows then
     local script_dir = (arg and arg[0] or ""):match("^(.*)/[^/]*$")
@@ -66,7 +82,8 @@ if not is_windows then
     termkit = require("termkit")
 end
 
-local enable_raw_mode, disable_raw_mode, suspend_raw_mode, resume_raw_mode, get_terminal_size, read_key
+local enable_raw_mode, disable_raw_mode, suspend_raw_mode, resume_raw_mode,
+    get_terminal_size, read_key
 local in_raw_mode = false
 local kernel32, psapi
 
@@ -80,7 +97,12 @@ if is_windows then
     ffi.cdef[[
         typedef void *HANDLE;
         typedef struct _COORD { short X; short Y; } COORD;
-        typedef struct _SMALL_RECT { short Left; short Top; short Right; short Bottom; } SMALL_RECT;
+        typedef struct _SMALL_RECT {
+            short Left;
+            short Top;
+            short Right;
+            short Bottom;
+        } SMALL_RECT;
         typedef struct _CONSOLE_SCREEN_BUFFER_INFO {
             COORD      dwSize;
             COORD      dwCursorPosition;
@@ -90,7 +112,9 @@ if is_windows then
         } CONSOLE_SCREEN_BUFFER_INFO;
 
         HANDLE GetStdHandle(uint32_t nStdHandle);
-        int GetConsoleScreenBufferInfo(HANDLE hConsoleOutput, CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
+        int GetConsoleScreenBufferInfo(
+            HANDLE hConsoleOutput,
+            CONSOLE_SCREEN_BUFFER_INFO *lpConsoleScreenBufferInfo);
         int GetConsoleMode(HANDLE hConsoleHandle, uint32_t *lpMode);
         int SetConsoleMode(HANDLE hConsoleHandle, uint32_t dwMode);
         int SetConsoleOutputCP(uint32_t wCodePageID);
@@ -99,8 +123,12 @@ if is_windows then
         int _kbhit(void);
         int _getch(void);
 
-        typedef struct _FILETIME { uint32_t dwLowDateTime; uint32_t dwHighDateTime; } FILETIME;
-        int GetSystemTimes(FILETIME *lpIdleTime, FILETIME *lpKernelTime, FILETIME *lpUserTime);
+        typedef struct _FILETIME {
+            uint32_t dwLowDateTime;
+            uint32_t dwHighDateTime;
+        } FILETIME;
+        int GetSystemTimes(
+            FILETIME *lpIdleTime, FILETIME *lpKernelTime, FILETIME *lpUserTime);
         void GetSystemTimeAsFileTime(FILETIME *lpSystemTimeAsFileTime);
 
         typedef struct _SYSTEM_INFO {
@@ -145,14 +173,18 @@ if is_windows then
             uint32_t dwFlags;
             char szExeFile[260];
         } PROCESSENTRY32;
-        HANDLE CreateToolhelp32Snapshot(uint32_t dwFlags, uint32_t th32ProcessID);
+        HANDLE CreateToolhelp32Snapshot(
+            uint32_t dwFlags, uint32_t th32ProcessID);
         int Process32First(HANDLE hSnapshot, PROCESSENTRY32 *lppe);
         int Process32Next(HANDLE hSnapshot, PROCESSENTRY32 *lppe);
         int CloseHandle(HANDLE hObject);
 
-        HANDLE OpenProcess(uint32_t dwDesiredAccess, int bInheritHandle, uint32_t dwProcessId);
+        HANDLE OpenProcess(
+            uint32_t dwDesiredAccess, int bInheritHandle, uint32_t dwProcessId);
         int TerminateProcess(HANDLE hProcess, uint32_t uExitCode);
-        int GetProcessTimes(HANDLE hProcess, FILETIME *lpCreationTime, FILETIME *lpExitTime, FILETIME *lpKernelTime, FILETIME *lpUserTime);
+        int GetProcessTimes(
+            HANDLE hProcess, FILETIME *lpCreationTime, FILETIME *lpExitTime,
+            FILETIME *lpKernelTime, FILETIME *lpUserTime);
         int ProcessIdToSessionId(uint32_t dwProcessId, uint32_t *pSessionId);
 
         typedef struct _PROCESS_MEMORY_COUNTERS {
@@ -167,10 +199,14 @@ if is_windows then
             size_t PagefileUsage;
             size_t PeakPagefileUsage;
         } PROCESS_MEMORY_COUNTERS;
-        int GetProcessMemoryInfo(HANDLE hProcess, PROCESS_MEMORY_COUNTERS *ppmc, uint32_t cb);
+        int GetProcessMemoryInfo(
+            HANDLE hProcess, PROCESS_MEMORY_COUNTERS *ppmc, uint32_t cb);
 
-        int GetDiskFreeSpaceExA(const char *lpDirectoryName, uint64_t *lpFreeBytesAvailableToCaller, uint64_t *lpTotalNumberOfBytes, uint64_t *lpTotalNumberOfFreeBytes);
-        uint32_t GetLogicalDriveStringsA(uint32_t nBufferLength, char *lpBuffer);
+        int GetDiskFreeSpaceExA(
+            const char *lpDirectoryName, uint64_t *lpFreeBytesAvailableToCaller,
+            uint64_t *lpTotalNumberOfBytes, uint64_t *lpTotalNumberOfFreeBytes);
+        uint32_t GetLogicalDriveStringsA(
+            uint32_t nBufferLength, char *lpBuffer);
         uint32_t GetDriveTypeA(const char *lpRootPathName);
 
         typedef struct _OSVERSIONINFOW {
@@ -186,8 +222,12 @@ if is_windows then
         typedef void *HKEY;
         typedef unsigned long DWORD;
         typedef unsigned char BYTE;
-        long RegOpenKeyExA(HKEY hKey, const char *lpSubKey, DWORD ulOptions, DWORD samDesired, HKEY *phkResult);
-        long RegQueryValueExA(HKEY hKey, const char *lpValueName, DWORD *lpReserved, DWORD *lpType, BYTE *lpData, DWORD *lpcbData);
+        long RegOpenKeyExA(
+            HKEY hKey, const char *lpSubKey, DWORD ulOptions, DWORD samDesired,
+            HKEY *phkResult);
+        long RegQueryValueExA(
+            HKEY hKey, const char *lpValueName, DWORD *lpReserved,
+            DWORD *lpType, BYTE *lpData, DWORD *lpcbData);
         long RegCloseKey(HKEY hKey);
     ]]
 
@@ -205,11 +245,16 @@ if is_windows then
         end
         kernel32.GetConsoleMode(hOut, orig_out_mode)
         kernel32.SetConsoleOutputCP(65001)
-        local raw_out = bit.bor(orig_out_mode[0], 0x0004) -- ENABLE_VIRTUAL_TERMINAL_PROCESSING
-        raw_out = bit.bor(raw_out, 0x0008)                -- DISABLE_NEWLINE_AUTO_RETURN
-        raw_out = bit.band(raw_out, bit.bnot(0x0002))     -- Clear ENABLE_WRAP_AT_EOL_OUTPUT
+        -- ENABLE_VIRTUAL_TERMINAL_PROCESSING
+        local raw_out = bit.bor(orig_out_mode[0], 0x0004)
+        -- DISABLE_NEWLINE_AUTO_RETURN
+        raw_out = bit.bor(raw_out, 0x0008)
+        -- Clear ENABLE_WRAP_AT_EOL_OUTPUT
+        raw_out = bit.band(raw_out, bit.bnot(0x0002))
         kernel32.SetConsoleMode(hOut, raw_out)
-        local raw_mode = bit.band(orig_in_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004))
+        local raw_mode = bit.band(
+            orig_in_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004)
+        )
         raw_mode = bit.bor(raw_mode, 0x0200)
         kernel32.SetConsoleMode(hIn, raw_mode)
         in_raw_mode = true
@@ -224,8 +269,12 @@ if is_windows then
             io.flush()
             local hIn = kernel32.GetStdHandle(0xFFFFFFF6)
             local hOut = kernel32.GetStdHandle(0xFFFFFFF5)
-            if orig_in_mode[0] ~= 0 then kernel32.SetConsoleMode(hIn, orig_in_mode[0]) end
-            if orig_out_mode[0] ~= 0 then kernel32.SetConsoleMode(hOut, orig_out_mode[0]) end
+            if orig_in_mode[0] ~= 0 then
+                kernel32.SetConsoleMode(hIn, orig_in_mode[0])
+            end
+            if orig_out_mode[0] ~= 0 then
+                kernel32.SetConsoleMode(hOut, orig_out_mode[0])
+            end
             in_raw_mode = false
         end
     end
@@ -234,8 +283,12 @@ if is_windows then
         if in_raw_mode then
             local hIn = kernel32.GetStdHandle(0xFFFFFFF6)
             local hOut = kernel32.GetStdHandle(0xFFFFFFF5)
-            if orig_in_mode[0] ~= 0 then kernel32.SetConsoleMode(hIn, orig_in_mode[0]) end
-            if orig_out_mode[0] ~= 0 then kernel32.SetConsoleMode(hOut, orig_out_mode[0]) end
+            if orig_in_mode[0] ~= 0 then
+                kernel32.SetConsoleMode(hIn, orig_in_mode[0])
+            end
+            if orig_out_mode[0] ~= 0 then
+                kernel32.SetConsoleMode(hOut, orig_out_mode[0])
+            end
             pcall(function() kernel32.FlushConsoleInputBuffer(hIn) end)
             io.write("\27[?25h\27[?7h")
             io.flush()
@@ -246,11 +299,16 @@ if is_windows then
         if in_raw_mode then
             local hIn = kernel32.GetStdHandle(0xFFFFFFF6)
             local hOut = kernel32.GetStdHandle(0xFFFFFFF5)
-            local raw_out = bit.bor(orig_out_mode[0], 0x0004) -- ENABLE_VIRTUAL_TERMINAL_PROCESSING
-            raw_out = bit.bor(raw_out, 0x0008)                -- DISABLE_NEWLINE_AUTO_RETURN
-            raw_out = bit.band(raw_out, bit.bnot(0x0002))     -- Clear ENABLE_WRAP_AT_EOL_OUTPUT
+            -- ENABLE_VIRTUAL_TERMINAL_PROCESSING
+            local raw_out = bit.bor(orig_out_mode[0], 0x0004)
+            -- DISABLE_NEWLINE_AUTO_RETURN
+            raw_out = bit.bor(raw_out, 0x0008)
+            -- Clear ENABLE_WRAP_AT_EOL_OUTPUT
+            raw_out = bit.band(raw_out, bit.bnot(0x0002))
             kernel32.SetConsoleMode(hOut, raw_out)
-            local raw_mode = bit.band(orig_in_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004))
+            local raw_mode = bit.band(
+                orig_in_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004)
+            )
             raw_mode = bit.bor(raw_mode, 0x0200)
             kernel32.SetConsoleMode(hIn, raw_mode)
             pcall(function() kernel32.FlushConsoleInputBuffer(hIn) end)
@@ -306,7 +364,9 @@ if is_windows then
                     elseif ch2 == 15 then return "SHIFT_TAB"
                     end
                 elseif ch == 27 then
-                    -- Parse VT sequences emitted when ENABLE_VIRTUAL_TERMINAL_INPUT (0x0200) is enabled on Windows Console/Terminal
+                    -- Parse VT sequences emitted when
+                    -- ENABLE_VIRTUAL_TERMINAL_INPUT (0x0200) is enabled on
+                    -- Windows Console/Terminal
                     local wait_seq = 0
                     while ffi.C._kbhit() == 0 and wait_seq < 25 do
                         kernel32.Sleep(5)
@@ -330,33 +390,48 @@ if is_windows then
                                 elseif ch3 == 72 then return "HOME"
                                 elseif ch3 == 70 then return "END"
                                 elseif ch3 == 53 then -- PAGE_UP: \27[5~
-                                    if ffi.C._kbhit() ~= 0 and ffi.C._getch() == 126 then return "PAGE_UP" end
+                                    if ffi.C._kbhit() ~= 0
+                                        and ffi.C._getch() == 126 then
+                                        return "PAGE_UP"
+                                    end
                                     return "PAGE_UP"
                                 elseif ch3 == 54 then -- PAGE_DOWN: \27[6~
-                                    if ffi.C._kbhit() ~= 0 and ffi.C._getch() == 126 then return "PAGE_DOWN" end
+                                    if ffi.C._kbhit() ~= 0
+                                        and ffi.C._getch() == 126 then
+                                        return "PAGE_DOWN"
+                                    end
                                     return "PAGE_DOWN"
                                 elseif ch3 == 49 then -- F5: \27[15~
                                     if ffi.C._kbhit() ~= 0 then
                                         local ch4 = ffi.C._getch()
                                         if ch4 == 53 then
-                                            if ffi.C._kbhit() ~= 0 and ffi.C._getch() == 126 then return "F5" end
+                                            if ffi.C._kbhit() ~= 0
+                                                and ffi.C._getch() == 126 then
+                                                return "F5"
+                                            end
                                             return "F5"
                                         end
                                     end
-                                elseif ch3 == 60 then -- SGR mouse: \27[<btn;x;yM/m
+                                elseif ch3 == 60 then
+                                    -- SGR mouse: \27[<btn;x;yM/m
                                     local mseq = ""
                                     local mwait = 0
                                     while mwait < 50 do
                                         if ffi.C._kbhit() ~= 0 then
                                             local mc = ffi.C._getch()
                                             mseq = mseq .. string.char(mc)
-                                            if mc == 77 or mc == 109 then break end -- 'M' or 'm'
+                                            -- 'M' or 'm'
+                                            if mc == 77 or mc == 109 then
+                                                break
+                                            end
                                         else
                                             kernel32.Sleep(2)
                                             mwait = mwait + 2
                                         end
                                     end
-                                    local b, x, y, act = mseq:match("^(%d+);(%d+);(%d+)([Mm])")
+                                    local b, x, y, act = mseq:match(
+                                        "^(%d+);(%d+);(%d+)([Mm])"
+                                    )
                                     if b and x and y and act then
                                         return {
                                             type = "mouse",
@@ -735,7 +810,8 @@ local function format_bytes(kb)
         return string.format("%d K", kb)
     elseif kb < 1024 * 1024 then
         local mb = kb / 1024
-        return mb >= 100 and string.format("%.0f M", mb) or string.format("%.1f M", mb)
+        return mb >= 100 and string.format("%.0f M", mb)
+            or string.format("%.1f M", mb)
     elseif kb < 1024 * 1024 * 1024 then
         return string.format("%.2f G", kb / (1024 * 1024))
     else
@@ -819,7 +895,13 @@ local function make_meter_bar(pct, width, col_override)
         else col = C.cpu_low end
     end
 
-    return string.format("%s%s\27[90m%s%s", col, string.rep("■", filled), string.rep("·", empty), C.reset)
+    return string.format(
+        "%s%s\27[90m%s%s",
+        col,
+        string.rep("■", filled),
+        string.rep("·", empty),
+        C.reset
+    )
 end
 
 local function make_sparkline(history_tbl, max_chars, color_code)
@@ -875,8 +957,11 @@ local function get_state_badge(state_char, is_sel, theme)
     end
 
     local reset_code = is_sel and (t.sel_bg or "") or (t.reset or "\27[0m")
-    -- Format: symbol (1 col) + space (1 col) + char (1 col) + 2 spaces = exactly 5 columns
-    local badge_str = string.format("%s%s%s %s  ", col, def.sym, reset_code, def.char)
+    -- Format: symbol (1 col) + space (1 col) + char (1 col) + 2 spaces =
+    -- exactly 5 columns
+    local badge_str = string.format(
+        "%s%s%s %s  ", col, def.sym, reset_code, def.char
+    )
     return badge_str, def.sym, def.char, def.name, col
 end
 
@@ -916,7 +1001,9 @@ local function matches_process_category(pr, cat_id, current_user)
         end
     elseif cat_id == "system" then
         if my_user ~= "root" then
-            return (pr_user ~= my_user) or (pr.uid and pr.uid < 1000) or (pr_user == "system")
+            return (pr_user ~= my_user)
+                or (pr.uid and pr.uid < 1000)
+                or (pr_user == "system")
         else
             -- If running as root, system processes are kernel threads or init
             return (pr.ppid and pr.ppid == 2)
@@ -927,7 +1014,9 @@ local function matches_process_category(pr, cat_id, current_user)
     elseif cat_id == "active" then
         local is_running = (pr.state == "R")
         local has_cpu = (pr.cpu_pct and pr.cpu_pct > 0.05)
-        local has_io = ((pr.io_total_rate or 0) > 0) or ((pr.io_read_rate or 0) > 0) or ((pr.io_write_rate or 0) > 0)
+        local has_io = ((pr.io_total_rate or 0) > 0)
+            or ((pr.io_read_rate or 0) > 0)
+            or ((pr.io_write_rate or 0) > 0)
         return is_running or has_cpu or has_io
     elseif cat_id == "zombies" then
         return (pr.state == "Z" or pr.state == "z")
@@ -964,7 +1053,9 @@ local function count_process_categories(procs, current_user)
     return counts
 end
 
-local function render_category_pills(categories, active_cat_idx, counts, max_w, theme)
+local function render_category_pills(
+    categories, active_cat_idx, counts, max_w, theme
+)
     local t = theme or C
     local is_compact = max_w and (max_w < 68)
     local out = {}
@@ -984,14 +1075,22 @@ local function render_category_pills(categories, active_cat_idx, counts, max_w, 
 
         if is_active then
             local active_style = t.border_focus or "\27[1;36m"
-            table.insert(out, string.format(" %s▶[%s]◀%s", active_style, pill_text, t.reset))
+            table.insert(
+                out,
+                string.format(" %s▶[%s]◀%s", active_style, pill_text, t.reset)
+            )
         else
             if cat.id == "zombies" and count > 0 then
                 local alert_col = t.cpu_high or "\27[1;31m"
-                table.insert(out, string.format(" %s[%s]%s", alert_col, pill_text, t.reset))
+                table.insert(
+                    out,
+                    string.format(" %s[%s]%s", alert_col, pill_text, t.reset)
+                )
             else
                 local dim_col = t.dim or "\27[2m"
-                table.insert(out, string.format(" %s[%s]%s", dim_col, pill_text, t.reset))
+                table.insert(
+                    out, string.format(" %s[%s]%s", dim_col, pill_text, t.reset)
+                )
             end
         end
     end
@@ -1003,17 +1102,23 @@ local function render_category_pills(categories, active_cat_idx, counts, max_w, 
 
     if max_w and (cur_vlen + hint_len + 4) <= max_w then
         local pad = string.rep(" ", max_w - cur_vlen - hint_len - 2)
-        pills_str = pills_str .. pad .. (t.dim or "\27[2m") .. hint .. (t.reset or "\27[0m")
+        pills_str = pills_str .. pad .. (t.dim or "\27[2m") .. hint
+            .. (t.reset or "\27[0m")
     elseif max_w and (cur_vlen + 12) <= max_w then
         local short_hint = "([ / ])"
-        local pad = string.rep(" ", max_w - cur_vlen - visual_len(short_hint) - 2)
-        pills_str = pills_str .. pad .. (t.dim or "\27[2m") .. short_hint .. (t.reset or "\27[0m")
+        local pad = string.rep(
+            " ", max_w - cur_vlen - visual_len(short_hint) - 2
+        )
+        pills_str = pills_str .. pad .. (t.dim or "\27[2m") .. short_hint
+            .. (t.reset or "\27[0m")
     end
 
     return pills_str
 end
 
-local function get_category_tab_at_x(click_x, categories, counts, active_idx, max_w)
+local function get_category_tab_at_x(
+    click_x, categories, counts, active_idx, max_w
+)
     local is_compact = max_w and (max_w < 68)
     local cur_x = 2
     for idx, cat in ipairs(categories) do
@@ -1045,7 +1150,8 @@ end
 local read_cpu_stats, read_cpu_sensors, read_memory_stats
 local read_network_stats, read_storage_stats, read_loadavg, read_gpu_stats
 local read_os_info, read_cpu_model
-local read_process_table, terminate_process, kill_process, send_signal_to_process, renice_process
+local read_process_table, terminate_process, kill_process,
+    send_signal_to_process, renice_process
 
 local uid_cache = {}
 local function resolve_username(uid)
@@ -1053,11 +1159,14 @@ local function resolve_username(uid)
     if uid_cache[uid] then return uid_cache[uid] end
 
     if is_windows then
-        uid_cache[uid] = (uid == 0) and "SYSTEM" or (os.getenv("USERNAME") or "User")
+        uid_cache[uid] = (uid == 0) and "SYSTEM"
+            or (os.getenv("USERNAME") or "User")
         return uid_cache[uid]
     else
         local pw = ffi.C.getpwuid(uid)
-        local name = (pw ~= nil and pw.pw_name ~= nil) and ffi.string(pw.pw_name) or tostring(uid)
+        local name = (pw ~= nil and pw.pw_name ~= nil)
+            and ffi.string(pw.pw_name)
+            or tostring(uid)
         uid_cache[uid] = name
         return name
     end
@@ -1082,7 +1191,9 @@ if is_windows then
     psapi = psapi or ffi.load("psapi")
 
     local function filetime_to_num(ft)
-        return tonumber(ft.dwHighDateTime) * 4294967296 + tonumber(ft.dwLowDateTime)
+        return tonumber(
+            ft.dwHighDateTime
+        ) * 4294967296 + tonumber(ft.dwLowDateTime)
     end
 
     local sys_info = ffi.new("SYSTEM_INFO")
@@ -1112,7 +1223,9 @@ if is_windows then
             local total_sys = d_kern + d_user
             local busy = (d_kern - d_idle) + d_user
             if total_sys > 0 then
-                overall_pct = math.min(100.0, math.max(0.0, (busy / total_sys) * 100.0))
+                overall_pct = math.min(
+                    100.0, math.max(0.0, (busy / total_sys) * 100.0)
+                )
             end
         end
         prev_idle_t = idle_t
@@ -1162,23 +1275,43 @@ if is_windows then
             local advapi32 = ffi.load("advapi32")
             local hk = ffi.new("HKEY[1]")
             local HKEY_LOCAL_MACHINE = ffi.cast("HKEY", 0x80000002)
-            if advapi32.RegOpenKeyExA(HKEY_LOCAL_MACHINE, "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", 0, 0x20019, hk) == 0 then
+            if advapi32.RegOpenKeyExA(
+                HKEY_LOCAL_MACHINE,
+                "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+                0,
+                0x20019,
+                hk
+            )
+                == 0 then
                 local buf = ffi.new("char[256]")
                 local sz = ffi.new("DWORD[1]", 256)
-                if advapi32.RegQueryValueExA(hk[0], "ProcessorNameString", nil, nil, ffi.cast("BYTE*", buf), sz) == 0 then
+                if advapi32.RegQueryValueExA(
+                    hk[0],
+                    "ProcessorNameString",
+                    nil,
+                    nil,
+                    ffi.cast("BYTE*", buf),
+                    sz
+                )
+                    == 0 then
                     local raw = ffi.string(buf)
-                    cached_cpu_model = raw:gsub("%(R%)", ""):gsub("%(TM%)", ""):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+                    cached_cpu_model = raw:gsub("%(R%)", ""):gsub("%(TM%)", "")
+                        :gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
                 end
                 local mhz = ffi.new("DWORD[1]")
                 local msz = ffi.new("DWORD[1]", 4)
-                if advapi32.RegQueryValueExA(hk[0], "~MHz", nil, nil, ffi.cast("BYTE*", mhz), msz) == 0 then
+                if advapi32.RegQueryValueExA(
+                    hk[0], "~MHz", nil, nil, ffi.cast("BYTE*", mhz), msz
+                )
+                    == 0 then
                     cached_cpu_mhz = tonumber(mhz[0])
                 end
                 advapi32.RegCloseKey(hk[0])
             end
         end)
         if not cached_cpu_model or #cached_cpu_model == 0 then
-            cached_cpu_model = os.getenv("PROCESSOR_IDENTIFIER") or "Windows Processor"
+            cached_cpu_model = os.getenv("PROCESSOR_IDENTIFIER")
+                or "Windows Processor"
         end
     end
 
@@ -1194,7 +1327,8 @@ if is_windows then
 
     read_cpu_sensors = function()
         probe_win_sysinfo()
-        local freq_ghz = (cached_cpu_mhz > 0) and (cached_cpu_mhz / 1000.0) or nil
+        local freq_ghz = (cached_cpu_mhz > 0) and (cached_cpu_mhz / 1000.0)
+            or nil
         return nil, freq_ghz
     end
 
@@ -1203,7 +1337,8 @@ if is_windows then
         mem_status.dwLength = ffi.sizeof(mem_status)
         if kernel32.GlobalMemoryStatusEx(mem_status) == 0 then
             return {
-                total_kb = 1, used_kb = 0, avail_kb = 1, buffers_kb = 0, cached_kb = 0,
+                total_kb = 1, used_kb = 0, avail_kb = 1, buffers_kb = 0,
+                cached_kb = 0,
                 used_pct = 0, swap_total_kb = 0, swap_used_kb = 0, swap_pct = 0
             }
         end
@@ -1215,8 +1350,15 @@ if is_windows then
         local pagefile_total_kb = tonumber(mem_status.ullTotalPageFile / 1024)
         local pagefile_avail_kb = tonumber(mem_status.ullAvailPageFile / 1024)
         local swap_total_kb = math.max(0, pagefile_total_kb - total_kb)
-        local swap_used_kb  = math.min(swap_total_kb, math.max(0, (pagefile_total_kb - pagefile_avail_kb) - used_kb))
-        local swap_pct = (swap_total_kb > 0) and math.min(100.0, math.max(0.0, (swap_used_kb / swap_total_kb) * 100.0)) or 0
+        local swap_used_kb  = math.min(
+            swap_total_kb,
+            math.max(0, (pagefile_total_kb - pagefile_avail_kb) - used_kb)
+        )
+        local swap_pct = (swap_total_kb > 0)
+            and math.min(
+                100.0, math.max(0.0, (swap_used_kb / swap_total_kb) * 100.0)
+            )
+            or 0
 
         return {
             total_kb = total_kb,
@@ -1254,8 +1396,13 @@ if is_windows then
         while p < dlen do
             local drive = ffi.string(dbuf + p)
             local dtype = kernel32.GetDriveTypeA(drive)
-            -- Only probe DRIVE_FIXED (3) or DRIVE_REMOTE (4) to avoid blocking on empty removable drives
-            if (dtype == 3 or dtype == 4) and kernel32.GetDiskFreeSpaceExA(drive, free_caller, total_bytes, total_free) ~= 0 then
+            -- Only probe DRIVE_FIXED (3) or DRIVE_REMOTE (4) to avoid blocking
+            -- on empty removable drives
+            if (dtype == 3 or dtype == 4)
+                and kernel32.GetDiskFreeSpaceExA(
+                    drive, free_caller, total_bytes, total_free
+                )
+                    ~= 0 then
                 local tot = tonumber(total_bytes[0])
                 local fre = tonumber(total_free[0])
                 local usd = math.max(0, tot - fre)
@@ -1274,7 +1421,11 @@ if is_windows then
         end
 
         -- Fallback to C: if drive enumeration returned empty
-        if #mounts == 0 and kernel32.GetDiskFreeSpaceExA("C:\\", free_caller, total_bytes, total_free) ~= 0 then
+        if #mounts == 0
+            and kernel32.GetDiskFreeSpaceExA(
+                "C:\\", free_caller, total_bytes, total_free
+            )
+                ~= 0 then
             local tot = tonumber(total_bytes[0])
             local fre = tonumber(total_free[0])
             local usd = math.max(0, tot - fre)
@@ -1298,7 +1449,9 @@ if is_windows then
 
     read_loadavg = function(overall_cpu, num_procs)
         local approx_load = (overall_cpu or 0) / 100 * num_cores
-        return string.format("%.2f", approx_load), string.format("%d procs", num_procs or 0)
+        return string.format("%.2f", approx_load), string.format(
+            "%d procs", num_procs or 0
+        )
     end
 
     -- GPU Telemetry Engine (NVML + DXGI)
@@ -1314,7 +1467,10 @@ if is_windows then
         -- 1. Try NVML (NVIDIA)
         local ok, lib = pcall(ffi.load, "nvml")
         if not ok then
-            ok, lib = pcall(ffi.load, "C:\\Program Files\\NVIDIA Corporation\\NVSMI\\nvml.dll")
+            ok, lib = pcall(
+                ffi.load,
+                "C:\\Program Files\\NVIDIA Corporation\\NVSMI\\nvml.dll"
+            )
         end
         if ok then
             pcall(function()
@@ -1332,11 +1488,17 @@ if is_windows then
                     int nvmlInit_v2(void);
                     int nvmlShutdown(void);
                     int nvmlDeviceGetCount_v2(unsigned int *deviceCount);
-                    int nvmlDeviceGetHandleByIndex_v2(unsigned int index, nvmlDevice_t *device);
-                    int nvmlDeviceGetName(nvmlDevice_t device, char *name, unsigned int length);
-                    int nvmlDeviceGetMemoryInfo(nvmlDevice_t device, nvmlMemory_t *memory);
-                    int nvmlDeviceGetUtilizationRates(nvmlDevice_t device, nvmlUtilization_t *utilization);
-                    int nvmlDeviceGetTemperature(nvmlDevice_t device, int sensorType, unsigned int *temp);
+                    int nvmlDeviceGetHandleByIndex_v2(
+                        unsigned int index, nvmlDevice_t *device);
+                    int nvmlDeviceGetName(
+                        nvmlDevice_t device, char *name, unsigned int length);
+                    int nvmlDeviceGetMemoryInfo(
+                        nvmlDevice_t device, nvmlMemory_t *memory);
+                    int nvmlDeviceGetUtilizationRates(
+                        nvmlDevice_t device, nvmlUtilization_t *utilization);
+                    int nvmlDeviceGetTemperature(
+                        nvmlDevice_t device, int sensorType,
+                        unsigned int *temp);
                 ]]
             end)
             local init_ok = false
@@ -1367,7 +1529,10 @@ if is_windows then
                         size_t DedicatedVideoMemory;
                         size_t DedicatedSystemMemory;
                         size_t SharedSystemMemory;
-                        struct { uint32_t LowPart; int32_t HighPart; } AdapterLuid;
+                        struct {
+                            uint32_t LowPart;
+                            int32_t HighPart;
+                        } AdapterLuid;
                     } DXGI_ADAPTER_DESC;
 
                     typedef struct IDXGIAdapterVtbl {
@@ -1394,26 +1559,44 @@ if is_windows then
                         void* SetPrivateDataInterface;
                         void* GetPrivateData;
                         void* GetParent;
-                        int (*EnumAdapters)(void* this, uint32_t Adapter, IDXGIAdapter** ppAdapter);
+                        int (*EnumAdapters)(
+                            void* this, uint32_t Adapter,
+                            IDXGIAdapter** ppAdapter);
                     } IDXGIFactoryVtbl;
 
                     typedef struct IDXGIFactory {
                         IDXGIFactoryVtbl* lpVtbl;
                     } IDXGIFactory;
 
-                    typedef struct { uint32_t Data1; uint16_t Data2; uint16_t Data3; uint8_t Data4[8]; } GUID;
+                    typedef struct {
+                        uint32_t Data1;
+                        uint16_t Data2;
+                        uint16_t Data3;
+                        uint8_t Data4[8];
+                    } GUID;
                     int CreateDXGIFactory(const GUID* riid, void** ppFactory);
                 ]]
             end)
-            local IID_IDXGIFactory = ffi.new("GUID", {0x7b7166ec, 0x21c7, 0x44ae, {0xb2, 0x1a, 0xc9, 0xae, 0x32, 0x1a, 0xe3, 0x69}})
+            local IID_IDXGIFactory = ffi.new(
+                "GUID",
+                {
+                    0x7b7166ec,
+                    0x21c7,
+                    0x44ae,
+                    {0xb2, 0x1a, 0xc9, 0xae, 0x32, 0x1a, 0xe3, 0x69}
+                }
+            )
             local ppFactory = ffi.new("void*[1]")
-            local ok_f = pcall(function() return dxgi.CreateDXGIFactory(IID_IDXGIFactory, ppFactory) end)
+            local ok_f = pcall(function()
+                return dxgi.CreateDXGIFactory(IID_IDXGIFactory, ppFactory)
+            end)
             if ok_f and ppFactory[0] ~= nil then
                 local factory = ffi.cast("IDXGIFactory*", ppFactory[0])
                 local pAdapter = ffi.new("IDXGIAdapter*[1]")
                 local idx = 0
                 dxgi_cached_gpus = {}
-                while factory.lpVtbl.EnumAdapters(factory, idx, pAdapter) == 0 do
+                while factory.lpVtbl.EnumAdapters(factory, idx, pAdapter)
+                    == 0 do
                     local adapter = pAdapter[0]
                     local desc = ffi.new("DXGI_ADAPTER_DESC")
                     if adapter.lpVtbl.GetDesc(adapter, desc) == 0 then
@@ -1423,13 +1606,17 @@ if is_windows then
                             for ci = 0, 127 do
                                 local c = desc.Description[ci]
                                 if c == 0 then break end
-                                table.insert(chars, string.char(bit.band(c, 0xFF)))
+                                table.insert(
+                                    chars, string.char(bit.band(c, 0xFF))
+                                )
                             end
                             local name = table.concat(chars)
                             if not name:find("Basic Render Driver") then
                                 table.insert(dxgi_cached_gpus, {
                                     name = name,
-                                    mem_total_kb = math.floor(vram_bytes / 1024),
+                                    mem_total_kb = math.floor(
+                                        vram_bytes / 1024
+                                    ),
                                     mem_used_kb = 0,
                                     mem_used_pct = 0,
                                     temp_c = nil,
@@ -1460,7 +1647,10 @@ if is_windows then
                     local util = ffi.new("nvmlUtilization_t")
                     nvml_handle.nvmlDeviceGetUtilizationRates(dev[0], util)
                     local temp = ffi.new("unsigned int[1]")
-                    local has_temp = (nvml_handle.nvmlDeviceGetTemperature(dev[0], 0, temp) == 0)
+                    local has_temp = (
+                        nvml_handle.nvmlDeviceGetTemperature(dev[0], 0, temp)
+                            == 0
+                    )
 
                     local tot_kb = math.floor(tonumber(mem.total) / 1024)
                     local usd_kb = math.floor(tonumber(mem.used) / 1024)
@@ -1493,7 +1683,8 @@ if is_windows then
         pe.dwSize = ffi.sizeof(pe)
         local pmc = ffi.new("PROCESS_MEMORY_COUNTERS")
         pmc.cb = ffi.sizeof(pmc)
-        local c_ft, e_ft, k_ft, u_ft = ffi.new("FILETIME"), ffi.new("FILETIME"), ffi.new("FILETIME"), ffi.new("FILETIME")
+        local c_ft, e_ft, k_ft, u_ft = ffi.new("FILETIME"), ffi.new("FILETIME"),
+            ffi.new("FILETIME"), ffi.new("FILETIME")
         local now_ft = ffi.new("FILETIME")
         kernel32.GetSystemTimeAsFileTime(now_ft)
         local now_t = filetime_to_num(now_ft)
@@ -1523,22 +1714,36 @@ if is_windows then
                     if psapi.GetProcessMemoryInfo(h, pmc, pmc.cb) ~= 0 then
                         res_kb = tonumber(pmc.WorkingSetSize / 1024)
                     end
-                    if kernel32.GetProcessTimes(h, c_ft, e_ft, k_ft, u_ft) ~= 0 then
+                    if kernel32.GetProcessTimes(h, c_ft, e_ft, k_ft, u_ft)
+                        ~= 0 then
                         local create_t = filetime_to_num(c_ft)
                         if create_t > 0 and now_t >= create_t then
                             elapsed_sec = (now_t - create_t) / 1e7
                         end
-                        cpu_time_sec = (filetime_to_num(k_ft) + filetime_to_num(u_ft)) / 1e7
-                        local total_t = filetime_to_num(k_ft) + filetime_to_num(u_ft)
+                        cpu_time_sec = (
+                            filetime_to_num(k_ft) + filetime_to_num(u_ft)
+                        ) / 1e7
+                        local total_t = filetime_to_num(k_ft)
+                            + filetime_to_num(u_ft)
                         local prev = prev_win_proc_times[pid]
                         if prev and prev.clock > 0 then
                             local d_t = total_t - prev.time
                             local d_clock = now_clock - prev.clock
                             if d_clock > 0 and d_t >= 0 then
-                                cpu_pct = math.min(100.0, math.max(0.0, (d_t / 1e7 / d_clock) * 100.0 / num_cores))
+                                cpu_pct = math.min(
+                                    100.0,
+                                    math.max(
+                                        0.0,
+                                        (
+                                            d_t / 1e7 / d_clock
+                                        ) * 100.0 / num_cores
+                                    )
+                                )
                             end
                         end
-                        prev_win_proc_times[pid] = { time = total_t, clock = now_clock }
+                        prev_win_proc_times[pid] = {
+                            time = total_t, clock = now_clock
+                        }
                     end
                     kernel32.CloseHandle(h)
                 end
@@ -1566,7 +1771,8 @@ if is_windows then
                 uid = (username == "SYSTEM") and 0 or 1000
             end
 
-            -- State determination: Z if 0 threads, R if consuming CPU, S if sleeping/waiting
+            -- State determination: Z if 0 threads, R if consuming CPU, S if
+            -- sleeping/waiting
             local proc_state = "S"
             if threads == 0 then
                 proc_state = "Z"
@@ -1576,7 +1782,9 @@ if is_windows then
                 proc_state = "S"
             end
 
-            local mem_pct = (mem_total_kb > 0) and ((res_kb / mem_total_kb) * 100.0) or 0
+            local mem_pct = (mem_total_kb > 0)
+                and ((res_kb / mem_total_kb) * 100.0)
+                or 0
             table.insert(procs, {
                 pid = pid,
                 ppid = ppid,
@@ -1650,7 +1858,9 @@ else
     local posix_stat
     if pcall(function() return ffi.C.__xstat end) then
         local stat_ver = (ffi.arch == "arm") and 3 or 1
-        posix_stat = function(path, st) return ffi.C.__xstat(stat_ver, path, st) end
+        posix_stat = function(path, st)
+            return ffi.C.__xstat(stat_ver, path, st)
+        end
     else
         posix_stat = function(path, st) return ffi.C.stat(path, st) end
     end
@@ -1662,7 +1872,8 @@ else
         if t > 0 then clk_tck = tonumber(t) end
     end)
 
-    -- /proc reports RSS in pages; 4 KiB is not universal (16K/64K on some ARM kernels).
+    -- /proc reports RSS in pages; 4 KiB is not universal (16K/64K on some ARM
+    -- kernels).
     local SC_PAGESIZE = 30
     local PAGE_SIZE_KB = 4
     pcall(function()
@@ -1686,7 +1897,9 @@ else
             if not line or not line:find("^cpu") then break end
 
             local name, user, nice, sys, idle, iowait, irq, softirq =
-                line:match("^(cpu%w*)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)")
+                line:match(
+                    "^(cpu%w*)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)"
+                )
 
             if name then
                 user = tonumber(user) or 0
@@ -1706,7 +1919,9 @@ else
                     local d_total = total - prev.total
                     local d_busy  = busy - prev.busy
                     if d_total > 0 then
-                        pct = math.min(100.0, math.max(0.0, (d_busy / d_total) * 100.0))
+                        pct = math.min(
+                            100.0, math.max(0.0, (d_busy / d_total) * 100.0)
+                        )
                     end
                 end
                 prev_cpu_totals[name] = { total = total, busy = busy }
@@ -1724,16 +1939,22 @@ else
 
     read_cpu_sensors = function()
         local temp_c = nil
-        -- 1. Check /sys/class/hwmon for dedicated CPU temperature drivers (coretemp, k10temp, zenpower, cpu_thermal)
+        -- 1. Check /sys/class/hwmon for dedicated CPU temperature drivers
+        -- (coretemp, k10temp, zenpower, cpu_thermal)
         for h = 0, 8 do
             local base = "/sys/class/hwmon/hwmon" .. h
             local f_name = io.open(base .. "/name", "r")
             if f_name then
                 local dname = (f_name:read("*l") or ""):lower()
                 f_name:close()
-                if dname:find("coretemp") or dname:find("k10temp") or dname:find("zenpower") or dname:find("cpu") then
+                if dname:find("coretemp")
+                    or dname:find("k10temp")
+                    or dname:find("zenpower")
+                    or dname:find("cpu") then
                     for t_idx = 1, 5 do
-                        local f_t = io.open(string.format("%s/temp%d_input", base, t_idx), "r")
+                        local f_t = io.open(
+                            string.format("%s/temp%d_input", base, t_idx), "r"
+                        )
                         if f_t then
                             local raw = f_t:read("*l")
                             f_t:close()
@@ -1749,10 +1970,13 @@ else
             end
         end
 
-        -- 2. Fallback to /sys/class/thermal zones if hwmon yielded no CPU sensor
+        -- 2. Fallback to /sys/class/thermal zones if hwmon yielded no CPU
+        -- sensor
         if not temp_c then
             for zone = 0, 5 do
-                local f = io.open("/sys/class/thermal/thermal_zone" .. zone .. "/temp", "r")
+                local f = io.open(
+                    "/sys/class/thermal/thermal_zone" .. zone .. "/temp", "r"
+                )
                 if f then
                     local raw = f:read("*l")
                     f:close()
@@ -1766,7 +1990,9 @@ else
         end
 
         local freq_ghz = nil
-        local f_freq = io.open("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "r")
+        local f_freq = io.open(
+            "/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "r"
+        )
         if f_freq then
             local raw = f_freq:read("*l")
             f_freq:close()
@@ -1814,7 +2040,8 @@ else
             used_pct = (used / total) * 100.0,
             swap_total_kb = swap_total,
             swap_used_kb = swap_used,
-            swap_pct = (swap_total > 0) and ((swap_used / swap_total) * 100.0) or 0,
+            swap_pct = (swap_total > 0) and ((swap_used / swap_total) * 100.0)
+                or 0,
         }
     end
 
@@ -1824,7 +2051,14 @@ else
     read_network_stats = function(now_clock)
         local f = io.open("/proc/net/dev", "r")
         if not f then
-            return { active_iface = "lo", rx_rate = 0, tx_rate = 0, rx_total = 0, tx_total = 0, ifaces = {} }
+            return {
+                active_iface = "lo",
+                rx_rate = 0,
+                tx_rate = 0,
+                rx_total = 0,
+                tx_total = 0,
+                ifaces = {}
+            }
         end
 
         local ifaces = {}
@@ -1876,7 +2110,17 @@ else
         f:close()
         prev_net_clock = now_clock
 
-        primary = primary or (ifaces[1] or { name = "eth0", rx_rate = 0, tx_rate = 0, rx_total = 0, tx_total = 0 })
+        primary = primary
+            or (
+                ifaces[1]
+                    or {
+                        name = "eth0",
+                        rx_rate = 0,
+                        tx_rate = 0,
+                        rx_total = 0,
+                        tx_total = 0
+                    }
+            )
 
         return {
             active_iface = primary.name,
@@ -1900,8 +2144,11 @@ else
         if f_mnt then
             for line in f_mnt:lines() do
                 local dev, mnt, fstype = line:match("^(%S+)%s+(%S+)%s+(%S+)")
-                if dev and dev:find("^/dev/") and not dev:find("^/dev/loop") then
-                    -- Priority: / (1) > /home (2) > /boot (3) > /var (4) > /srv (5) > others
+                if dev
+                    and dev:find("^/dev/")
+                    and not dev:find("^/dev/loop") then
+                    -- Priority: / (1) > /home (2) > /boot (3) > /var (4) > /srv
+                    -- (5) > others
                     local prio = 100
                     if mnt == "/" then prio = 1
                     elseif mnt == "/home" then prio = 2
@@ -1911,10 +2158,14 @@ else
                     elseif mnt:find("^/root") then prio = 70
                     end
 
-                    -- For multi-subvolume setups (e.g. Btrfs on CachyOS/Fedora) sharing the exact same device,
-                    -- prioritize the main root / or home mount over subvolumes to avoid redundant identical meters.
+                    -- For multi-subvolume setups (e.g. Btrfs on CachyOS/Fedora)
+                    -- sharing the exact same device, prioritize the main root /
+                    -- or home mount over subvolumes to avoid redundant
+                    -- identical meters.
                     if not seen_devs[dev] or prio < seen_devs[dev].prio then
-                        seen_devs[dev] = { dev = dev, mnt = mnt, fstype = fstype, prio = prio }
+                        seen_devs[dev] = {
+                            dev = dev, mnt = mnt, fstype = fstype, prio = prio
+                        }
                     end
                 end
             end
@@ -1928,12 +2179,15 @@ else
             local sv = ffi.new("struct statvfs")
             for _, c in ipairs(candidates) do
                 if ffi.C.statvfs(c.mnt, sv) == 0 then
-                    local bsize = tonumber(sv.f_frsize) > 0 and tonumber(sv.f_frsize) or tonumber(sv.f_bsize)
+                    local bsize = tonumber(sv.f_frsize) > 0
+                        and tonumber(sv.f_frsize)
+                        or tonumber(sv.f_bsize)
                     local total = tonumber(sv.f_blocks) * bsize
                     local free = tonumber(sv.f_bfree) * bsize
                     local avail = tonumber(sv.f_bavail) * bsize
                     local used = math.max(0, total - free)
-                    -- df convention: reserved blocks count as unavailable, not as free space.
+                    -- df convention: reserved blocks count as unavailable, not
+                    -- as free space.
                     local usable = used + avail
                     local pct = (usable > 0) and (used / usable * 100.0) or 0
 
@@ -1958,9 +2212,20 @@ else
             local total_r_bytes = 0
             local total_w_bytes = 0
             for line in f_disk:lines() do
-                local major, minor, name, r_c, r_m, r_sec, r_t, w_c, w_m, w_sec =
-                    line:match("%s*(%d+)%s+(%d+)%s+(%S+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)")
-                if name and (name:match("^sd[a-z]$") or name:match("^nvme%d+n%d+$") or name:match("^vd[a-z]$") or name:match("^mmcblk%d+$") or name:match("^hd[a-z]$") or name:match("^xvd[a-z]$")) then
+                local major, minor, name, r_c, r_m, r_sec, r_t, w_c, w_m,
+                    w_sec =
+                    line:match(
+                        "%s*(%d+)%s+(%d+)%s+(%S+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)"
+                    )
+                if name
+                    and (
+                        name:match("^sd[a-z]$")
+                            or name:match("^nvme%d+n%d+$")
+                            or name:match("^vd[a-z]$")
+                            or name:match("^mmcblk%d+$")
+                            or name:match("^hd[a-z]$")
+                            or name:match("^xvd[a-z]$")
+                    ) then
                     total_r_bytes = total_r_bytes + (tonumber(r_sec) or 0) * 512
                     total_w_bytes = total_w_bytes + (tonumber(w_sec) or 0) * 512
                 end
@@ -1992,8 +2257,13 @@ else
         if not f then return "0.00 0.00 0.00", "0/0" end
         local content = f:read("*l") or ""
         f:close()
-        local l1, l5, l15, tasks = content:match("^(%S+)%s+(%S+)%s+(%S+)%s+(%S+)")
-        return string.format("%s %s %s", l1 or "0.00", l5 or "0.00", l15 or "0.00"), tasks or ""
+        local l1, l5, l15, tasks = content:match(
+            "^(%S+)%s+(%S+)%s+(%S+)%s+(%S+)"
+        )
+        return string.format(
+            "%s %s %s", l1 or "0.00", l5 or "0.00", l15 or "0.00"
+        ), tasks
+            or ""
     end
 
     local cached_linux_os = nil
@@ -2017,7 +2287,8 @@ else
             pcall(function()
                 local u = ffi.new("struct utsname")
                 if ffi.C.uname(u) == 0 then
-                    cached_linux_os = ffi.string(u.sysname) .. " " .. (ffi.string(u.release):match("^%d+%.%d+") or "")
+                    cached_linux_os = ffi.string(u.sysname) .. " "
+                        .. (ffi.string(u.release):match("^%d+%.%d+") or "")
                 end
             end)
         end
@@ -2035,19 +2306,24 @@ else
                     or line:match("^Hardware%s*:%s*(.+)")
                     or line:match("^Processor%s*:%s*(.+)")
                 if m then
-                    cached_linux_cpu = m:gsub("%(R%)", ""):gsub("%(TM%)", ""):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+                    cached_linux_cpu = m:gsub("%(R%)", ""):gsub("%(TM%)", "")
+                        :gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
                     if #cached_linux_cpu > 0 then break end
                 end
             end
             f:close()
         end
-        if not cached_linux_cpu or #cached_linux_cpu == 0 or cached_linux_cpu == "BCM2835" then
-            local f_dt = io.open("/sys/firmware/devicetree/base/model", "r") or io.open("/proc/device-tree/model", "r")
+        if not cached_linux_cpu
+            or #cached_linux_cpu == 0
+            or cached_linux_cpu == "BCM2835" then
+            local f_dt = io.open("/sys/firmware/devicetree/base/model", "r")
+                or io.open("/proc/device-tree/model", "r")
             if f_dt then
                 local m = f_dt:read("*a")
                 f_dt:close()
                 if m and #m > 0 then
-                    local clean_m = m:gsub("%z", ""):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+                    local clean_m = m:gsub("%z", ""):gsub("%s+", " ")
+                        :gsub("^%s+", ""):gsub("%s+$", "")
                     if #clean_m > 0 then cached_linux_cpu = clean_m end
                 end
             end
@@ -2058,7 +2334,8 @@ else
                 local m = f_dmi:read("*l")
                 f_dmi:close()
                 if m and #m > 0 then
-                    local clean_m = m:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+                    local clean_m = m:gsub("%s+", " "):gsub("^%s+", "")
+                        :gsub("%s+$", "")
                     if #clean_m > 0 then cached_linux_cpu = clean_m end
                 end
             end
@@ -2097,11 +2374,17 @@ else
                     int nvmlInit_v2(void);
                     int nvmlShutdown(void);
                     int nvmlDeviceGetCount_v2(unsigned int *deviceCount);
-                    int nvmlDeviceGetHandleByIndex_v2(unsigned int index, nvmlDevice_t *device);
-                    int nvmlDeviceGetName(nvmlDevice_t device, char *name, unsigned int length);
-                    int nvmlDeviceGetMemoryInfo(nvmlDevice_t device, nvmlMemory_t *memory);
-                    int nvmlDeviceGetUtilizationRates(nvmlDevice_t device, nvmlUtilization_t *utilization);
-                    int nvmlDeviceGetTemperature(nvmlDevice_t device, int sensorType, unsigned int *temp);
+                    int nvmlDeviceGetHandleByIndex_v2(
+                        unsigned int index, nvmlDevice_t *device);
+                    int nvmlDeviceGetName(
+                        nvmlDevice_t device, char *name, unsigned int length);
+                    int nvmlDeviceGetMemoryInfo(
+                        nvmlDevice_t device, nvmlMemory_t *memory);
+                    int nvmlDeviceGetUtilizationRates(
+                        nvmlDevice_t device, nvmlUtilization_t *utilization);
+                    int nvmlDeviceGetTemperature(
+                        nvmlDevice_t device, int sensorType,
+                        unsigned int *temp);
                 ]]
             end)
             local init_ok = false
@@ -2124,7 +2407,8 @@ else
         if linux_nvml_lib and linux_nvml_cnt > 0 then
             for i = 0, linux_nvml_cnt - 1 do
                 local dev = ffi.new("nvmlDevice_t[1]")
-                if linux_nvml_lib.nvmlDeviceGetHandleByIndex_v2(i, dev) == 0 then
+                if linux_nvml_lib.nvmlDeviceGetHandleByIndex_v2(i, dev)
+                    == 0 then
                     local name_buf = ffi.new("char[64]")
                     linux_nvml_lib.nvmlDeviceGetName(dev[0], name_buf, 64)
                     local mem = ffi.new("nvmlMemory_t")
@@ -2132,7 +2416,10 @@ else
                     local util = ffi.new("nvmlUtilization_t")
                     linux_nvml_lib.nvmlDeviceGetUtilizationRates(dev[0], util)
                     local temp = ffi.new("unsigned int[1]")
-                    local has_temp = (linux_nvml_lib.nvmlDeviceGetTemperature(dev[0], 0, temp) == 0)
+                    local has_temp = (
+                        linux_nvml_lib.nvmlDeviceGetTemperature(dev[0], 0, temp)
+                            == 0
+                    )
 
                     local tot_kb = math.floor(tonumber(mem.total) / 1024)
                     local usd_kb = math.floor(tonumber(mem.used) / 1024)
@@ -2151,7 +2438,8 @@ else
             return gpus
         end
 
-        -- Linux sysfs & DRM fallback (Intel iGPU / AMDGPU / Broadcom VideoCore / DRM Cards)
+        -- Linux sysfs & DRM fallback (Intel iGPU / AMDGPU / Broadcom VideoCore
+        -- / DRM Cards)
         for card_idx = 0, 7 do
             local card_base = "/sys/class/drm/card" .. card_idx
             local f_uevent = io.open(card_base .. "/device/uevent", "r")
@@ -2175,35 +2463,55 @@ else
                 local gpu_name = cached_drm_names[card_idx]
                 if gpu_name == nil then
                     if slot and slot:match("^%x+:%x+:%x+%.%x$") then
-                        local p = io.popen("lspci -s " .. slot .. " 2>/dev/null")
+                        local p = io.popen(
+                            "lspci -s " .. slot .. " 2>/dev/null"
+                        )
                         if p then
                             local l = p:read("*l")
                             p:close()
                             if l then
-                                local desc = l:match(":%s+(.-)%s*%(rev") or l:match(":%s+(.*)")
+                                local desc = l:match(":%s+(.-)%s*%(rev")
+                                    or l:match(":%s+(.*)")
                                 if desc then
                                     local bracket = desc:match("%[(.-)%]")
-                                    if bracket and not bracket:find("^%x%x%x%x") then
-                                        local brand = desc:find("^Intel") and "Intel " or (desc:find("^AMD") and "AMD " or "")
+                                    if bracket
+                                        and not bracket:find("^%x%x%x%x") then
+                                        local brand = desc:find("^Intel")
+                                            and "Intel "
+                                            or (
+                                                desc:find("^AMD") and "AMD "
+                                                    or ""
+                                            )
                                         gpu_name = brand .. bracket
                                     else
-                                        gpu_name = desc:gsub("^Corporation%s+", "")
+                                        gpu_name = desc:gsub(
+                                            "^Corporation%s+", ""
+                                        )
                                     end
                                 end
                             end
                         end
                     end
                     if not gpu_name and driver then
-                        if driver == "i915" or driver == "xe" then gpu_name = "Intel HD/UHD Graphics"
-                        elseif driver == "amdgpu" or driver == "radeon" then gpu_name = "AMD Radeon Graphics"
-                        elseif driver == "nouveau" then gpu_name = "NVIDIA Graphics (nouveau)"
-                        elseif driver == "v3d" or driver == "vc4" or driver == "vc4-drm" then
-                            if of_compat and of_compat:find("2712") then gpu_name = "Broadcom VideoCore VII (RPi 5)"
-                            elseif of_compat and of_compat:find("2711") then gpu_name = "Broadcom VideoCore VI (RPi 4)"
+                        if driver == "i915" or driver == "xe" then
+                            gpu_name = "Intel HD/UHD Graphics"
+                        elseif driver == "amdgpu" or driver == "radeon" then
+                            gpu_name = "AMD Radeon Graphics"
+                        elseif driver == "nouveau" then
+                            gpu_name = "NVIDIA Graphics (nouveau)"
+                        elseif driver == "v3d"
+                            or driver == "vc4"
+                            or driver == "vc4-drm" then
+                            if of_compat and of_compat:find("2712") then
+                                gpu_name = "Broadcom VideoCore VII (RPi 5)"
+                            elseif of_compat and of_compat:find("2711") then
+                                gpu_name = "Broadcom VideoCore VI (RPi 4)"
                             else gpu_name = "Broadcom VideoCore 3D Graphics"
                             end
-                        elseif driver == "panfrost" or driver == "mali" then gpu_name = "ARM Mali Graphics"
-                        elseif driver == "msm" or driver == "freedreno" then gpu_name = "Qualcomm Adreno Graphics"
+                        elseif driver == "panfrost" or driver == "mali" then
+                            gpu_name = "ARM Mali Graphics"
+                        elseif driver == "msm" or driver == "freedreno" then
+                            gpu_name = "Qualcomm Adreno Graphics"
                         end
                     end
                     cached_drm_names[card_idx] = gpu_name or false
@@ -2211,16 +2519,23 @@ else
 
                 if gpu_name then
                     -- Check VRAM (discrete AMD / Intel)
-                    local f_tot = io.open(card_base .. "/device/mem_info_vram_total", "r")
+                    local f_tot = io.open(
+                        card_base .. "/device/mem_info_vram_total", "r"
+                    )
                     local tot_bytes = nil
                     local usd_bytes = 0
                     if f_tot then
                         tot_bytes = tonumber(f_tot:read("*a"):match("%d+"))
                         f_tot:close()
                         if tot_bytes and tot_bytes > 0 then
-                            local f_usd = io.open(card_base .. "/device/mem_info_vram_used", "r")
+                            local f_usd = io.open(
+                                card_base .. "/device/mem_info_vram_used", "r"
+                            )
                             if f_usd then
-                                usd_bytes = tonumber(f_usd:read("*a"):match("%d+")) or 0
+                                usd_bytes = tonumber(
+                                    f_usd:read("*a"):match("%d+")
+                                )
+                                    or 0
                                 f_usd:close()
                             end
                         end
@@ -2228,13 +2543,16 @@ else
 
                     -- Check utilization
                     local util_pct = nil
-                    local f_busy = io.open(card_base .. "/device/gpu_busy_percent", "r")
+                    local f_busy = io.open(
+                        card_base .. "/device/gpu_busy_percent", "r"
+                    )
                     if f_busy then
                         util_pct = tonumber(f_busy:read("*a"):match("%d+"))
                         f_busy:close()
                     end
 
-                    -- Check frequency (e.g. Intel gt_act_freq_mhz or gt_cur_freq_mhz)
+                    -- Check frequency (e.g. Intel gt_act_freq_mhz or
+                    -- gt_cur_freq_mhz)
                     local freq_ghz = nil
                     local function read_mhz(p)
                         local f = io.open(p, "r")
@@ -2244,7 +2562,10 @@ else
                         return (m and m > 0) and m or nil
                     end
                     local mhz = read_mhz(card_base .. "/gt_act_freq_mhz")
-                        or read_mhz(card_base .. "/device/drm/card" .. card_idx .. "/gt_act_freq_mhz")
+                        or read_mhz(
+                            card_base .. "/device/drm/card" .. card_idx
+                                .. "/gt_act_freq_mhz"
+                        )
                         or read_mhz(card_base .. "/gt_cur_freq_mhz")
                         or read_mhz(card_base .. "/gt_max_freq_mhz")
                     if mhz then
@@ -2254,15 +2575,25 @@ else
                     local temp_c = nil
 
                     -- Raspberry Pi Broadcom VideoCore Fallback Telemetry
-                    if (driver == "v3d" or driver == "vc4" or driver == "vc4-drm") then
-                        local f_t = io.open("/sys/class/thermal/thermal_zone0/temp", "r")
+                    if (
+                        driver == "v3d"
+                            or driver == "vc4"
+                            or driver == "vc4-drm"
+                    ) then
+                        local f_t = io.open(
+                            "/sys/class/thermal/thermal_zone0/temp", "r"
+                        )
                         if f_t then
                             local raw_t = tonumber(f_t:read("*a"):match("%d+"))
                             f_t:close()
-                            if raw_t then temp_c = math.floor(raw_t / 1000.0 + 0.5) end
+                            if raw_t then
+                                temp_c = math.floor(raw_t / 1000.0 + 0.5)
+                            end
                         end
                         if not freq_ghz then
-                            local p = io.popen("vcgencmd measure_clock core 2>/dev/null")
+                            local p = io.popen(
+                                "vcgencmd measure_clock core 2>/dev/null"
+                            )
                             if p then
                                 local out = p:read("*a") or ""
                                 p:close()
@@ -2271,7 +2602,9 @@ else
                             end
                         end
                         if not tot_bytes or tot_bytes == 0 then
-                            local p = io.popen("vcgencmd get_mem gpu 2>/dev/null")
+                            local p = io.popen(
+                                "vcgencmd get_mem gpu 2>/dev/null"
+                            )
                             if p then
                                 local out = p:read("*a") or ""
                                 p:close()
@@ -2284,9 +2617,11 @@ else
                         end
                     end
 
-                    local tot_kb = tot_bytes and math.floor(tot_bytes / 1024) or 0
+                    local tot_kb = tot_bytes and math.floor(tot_bytes / 1024)
+                        or 0
                     local usd_kb = math.floor(usd_bytes / 1024)
-                    local mem_pct = (tot_kb > 0) and (usd_kb / tot_kb * 100.0) or nil
+                    local mem_pct = (tot_kb > 0) and (usd_kb / tot_kb * 100.0)
+                        or nil
 
                     table.insert(gpus, {
                         name = gpu_name,
@@ -2311,7 +2646,14 @@ else
                 f_chk:close()
                 tegra_gpu_path = "/sys/devices/gpu.0"
             else
-                for _, p in ipairs({"/sys/devices/57000000.gpu", "/sys/devices/17000000.gp10b", "/sys/devices/17000000.gv11b", "/sys/devices/platform/17000000.ga10b"}) do
+                for _, p in ipairs(
+                    {
+                        "/sys/devices/57000000.gpu",
+                        "/sys/devices/17000000.gp10b",
+                        "/sys/devices/17000000.gv11b",
+                        "/sys/devices/platform/17000000.ga10b"
+                    }
+                ) do
                     local f = io.open(p .. "/load", "r")
                     if f then f:close(); tegra_gpu_path = p; break end
                 end
@@ -2324,7 +2666,9 @@ else
                     local raw = f_load:read("*a")
                     f_load:close()
                     local n = tonumber(raw and raw:match("%d+"))
-                    if n then util_pct = math.min(100, math.floor(n / 10 + 0.5)) end
+                    if n then
+                        util_pct = math.min(100, math.floor(n / 10 + 0.5))
+                    end
                 end
 
                 local freq_ghz = nil
@@ -2349,13 +2693,24 @@ else
                             local ent = ffi.C.readdir(d_df)
                             if ent == nil then break end
                             local entry_name = ffi.string(ent.d_name)
-                            if entry_name:find("%.gpu$") or entry_name:find("gv11b") or entry_name:find("ga10b") or entry_name:find("gp10b") then
-                                local f_fq = io.open("/sys/class/devfreq/" .. entry_name .. "/cur_freq", "r")
+                            if entry_name:find("%.gpu$")
+                                or entry_name:find("gv11b")
+                                or entry_name:find("ga10b")
+                                or entry_name:find("gp10b") then
+                                local f_fq = io.open(
+                                    "/sys/class/devfreq/" .. entry_name
+                                        .. "/cur_freq",
+                                    "r"
+                                )
                                 if f_fq then
                                     local raw_fq = f_fq:read("*a")
                                     f_fq:close()
-                                    local hz = tonumber(raw_fq and raw_fq:match("%d+"))
-                                    if hz and hz > 0 then freq_ghz = hz / 1e9; break end
+                                    local hz = tonumber(
+                                        raw_fq and raw_fq:match("%d+")
+                                    )
+                                    if hz and hz > 0 then
+                                        freq_ghz = hz / 1e9; break
+                                    end
                                 end
                             end
                         end
@@ -2365,16 +2720,27 @@ else
 
                 local temp_c = nil
                 for z = 0, 9 do
-                    local f_t = io.open("/sys/class/thermal/thermal_zone" .. z .. "/type", "r")
+                    local f_t = io.open(
+                        "/sys/class/thermal/thermal_zone" .. z .. "/type", "r"
+                    )
                     if f_t then
                         local ztype = f_t:read("*l") or ""
                         f_t:close()
                         if ztype:upper():find("GPU") then
-                            local f_v = io.open("/sys/class/thermal/thermal_zone" .. z .. "/temp", "r")
+                            local f_v = io.open(
+                                "/sys/class/thermal/thermal_zone" .. z
+                                    .. "/temp",
+                                "r"
+                            )
                             if f_v then
-                                local raw_t = tonumber(f_v:read("*a"):match("%d+"))
+                                local raw_t = tonumber(
+                                    f_v:read("*a"):match("%d+")
+                                )
                                 f_v:close()
-                                if raw_t then temp_c = math.floor(raw_t / 1000 + 0.5); break end
+                                if raw_t then
+                                    temp_c = math.floor(raw_t / 1000 + 0.5)
+                                    break
+                                end
                             end
                         end
                     end
@@ -2385,10 +2751,14 @@ else
                 if f_comp then
                     local s = f_comp:read("*a") or ""
                     f_comp:close()
-                    if s:find("gm20b") then gpu_name = "NVIDIA Tegra Maxwell GPU"
-                    elseif s:find("gp10b") then gpu_name = "NVIDIA Tegra Pascal GPU"
-                    elseif s:find("gv11b") then gpu_name = "NVIDIA Tegra Volta GPU"
-                    elseif s:find("ga10b") then gpu_name = "NVIDIA Tegra Ampere GPU"
+                    if s:find("gm20b") then
+                        gpu_name = "NVIDIA Tegra Maxwell GPU"
+                    elseif s:find("gp10b") then
+                        gpu_name = "NVIDIA Tegra Pascal GPU"
+                    elseif s:find("gv11b") then
+                        gpu_name = "NVIDIA Tegra Volta GPU"
+                    elseif s:find("ga10b") then
+                        gpu_name = "NVIDIA Tegra Ampere GPU"
                     end
                 end
 
@@ -2442,12 +2812,14 @@ else
 
                 local stat_f = io.open(proc_path .. "/stat", "r")
                 if stat_f then
-                    -- Whole file, not one line: comm may itself contain a newline.
+                    -- Whole file, not one line: comm may itself contain a
+                    -- newline.
                     local stat_line = stat_f:read("*a")
                     stat_f:close()
 
                     if stat_line then
-                        -- Correct greedy parsing of comm and rest to prevent shifts on spaces/parentheses
+                        -- Correct greedy parsing of comm and rest to prevent
+                        -- shifts on spaces/parentheses
                         local raw_comm = stat_line:match("%((.*)%)") or ""
                         local comm = sanitize_process_text(raw_comm)
                         local rest = stat_line:match(".*%)%s+(.*)$")
@@ -2472,13 +2844,16 @@ else
                             local elapsed_sec = 0
                             if sys_uptime > 0 and start_time > 0 then
                                 local start_sec = start_time / clk_tck
-                                elapsed_sec = math.max(0, sys_uptime - start_sec)
+                                elapsed_sec = math.max(
+                                    0, sys_uptime - start_sec
+                                )
                             end
                             local total_time = utime + stime
                             local cpu_time_sec = total_time / clk_tck
                             local prev = prev_proc_times[pid]
                             if prev and prev.start_time ~= start_time then
-                                -- Same pid, different process: old counters are meaningless.
+                                -- Same pid, different process: old counters are
+                                -- meaningless.
                                 prev = nil
                                 prev_proc_io[pid] = nil
                             end
@@ -2487,13 +2862,21 @@ else
                                 local dt = now_clock - prev.clock
                                 local d_proc = total_time - prev.time
                                 if dt > 0 and d_proc >= 0 then
-                                    cpu_pct = math.min(100.0, (d_proc / clk_tck / dt) * 100.0)
+                                    cpu_pct = math.min(
+                                        100.0, (d_proc / clk_tck / dt) * 100.0
+                                    )
                                 end
                             end
-                            prev_proc_times[pid] = { time = total_time, clock = now_clock, start_time = start_time }
+                            prev_proc_times[pid] = {
+                                time = total_time,
+                                clock = now_clock,
+                                start_time = start_time
+                            }
 
                             local res_kb = rss_pages * PAGE_SIZE_KB
-                            local mem_pct = (mem_total_kb > 0) and ((res_kb / mem_total_kb) * 100.0) or 0
+                            local mem_pct = (mem_total_kb > 0)
+                                and ((res_kb / mem_total_kb) * 100.0)
+                                or 0
 
                             local cmdline = comm
                             local cmd_f = io.open(proc_path .. "/cmdline", "r")
@@ -2514,7 +2897,9 @@ else
                             local io_write_rate = 0
                             local io_f = io.open(proc_path .. "/io", "r")
                             if io_f then
-                                local ok, content = pcall(function() return io_f:read("*a") end)
+                                local ok, content = pcall(function()
+                                    return io_f:read("*a")
+                                end)
                                 io_f:close()
                                 if ok and content and #content > 0 then
                                     for l in content:gmatch("[^\r\n]+") do
@@ -2532,11 +2917,19 @@ else
                                         if dt > 0 then
                                             local dr = io_read_bytes - pio.r
                                             local dw = io_write_bytes - pio.w
-                                            if dr >= 0 then io_read_rate = dr / dt end
-                                            if dw >= 0 then io_write_rate = dw / dt end
+                                            if dr >= 0 then
+                                                io_read_rate = dr / dt
+                                            end
+                                            if dw >= 0 then
+                                                io_write_rate = dw / dt
+                                            end
                                         end
                                     end
-                                    prev_proc_io[pid] = { r = io_read_bytes, w = io_write_bytes, clock = now_clock }
+                                    prev_proc_io[pid] = {
+                                        r = io_read_bytes,
+                                        w = io_write_bytes,
+                                        clock = now_clock
+                                    }
                                 end
                             end
 
@@ -2580,17 +2973,23 @@ else
 
     terminate_process = function(pid)
         local ret = ffi.C.kill(pid, 15)
-        return (ret == 0), (ret ~= 0 and "Access denied or process exited" or nil)
+        return (ret == 0), (
+            ret ~= 0 and "Access denied or process exited" or nil
+        )
     end
 
     kill_process = function(pid)
         local ret = ffi.C.kill(pid, 9)
-        return (ret == 0), (ret ~= 0 and "Access denied or process exited" or nil)
+        return (ret == 0), (
+            ret ~= 0 and "Access denied or process exited" or nil
+        )
     end
 
     send_signal_to_process = function(pid, sig)
         local ret = ffi.C.kill(pid, sig)
-        return (ret == 0), (ret ~= 0 and "Access denied or process exited" or nil)
+        return (ret == 0), (
+            ret ~= 0 and "Access denied or process exited" or nil
+        )
     end
 
     renice_process = function(pid, new_nice)
@@ -2632,12 +3031,18 @@ local function match_smart_filter(pr, query)
         local u_val = token:match("^[uU][sS]?[eE]?[rR]?:(.*)$")
         local s_val = token:match("^[sS][tT]?[aA]?[tT]?[eE]?:(.*)$")
         local p_val = token:match("^[pP][iI]?[dD]?:(%d+)$")
-        local cpu_gt = token:match("^[cC][pP][uU]>(%d+%.?%d*)$") or token:match("^[cC][pP][uU]>=(%d+%.?%d*)$")
-        local cpu_lt = token:match("^[cC][pP][uU]<(%d+%.?%d*)$") or token:match("^[cC][pP][uU]<=(%d+%.?%d*)$")
-        local mem_gt = token:match("^[mM][eE]?[mM]?>([%d%.%w]+)$") or token:match("^[mM][eE]?[mM]?>=([%d%.%w]+)$")
-        local mem_lt = token:match("^[mM][eE]?[mM]?<([%d%.%w]+)$") or token:match("^[mM][eE]?[mM]?<=([%d%.%w]+)$")
-        local io_gt  = token:match("^[iI][oO]>([%d%.%w]+)$") or token:match("^[iI][oO]>=([%d%.%w]+)$")
-        local io_lt  = token:match("^[iI][oO]<([%d%.%w]+)$") or token:match("^[iI][oO]<=([%d%.%w]+)$")
+        local cpu_gt = token:match("^[cC][pP][uU]>(%d+%.?%d*)$")
+            or token:match("^[cC][pP][uU]>=(%d+%.?%d*)$")
+        local cpu_lt = token:match("^[cC][pP][uU]<(%d+%.?%d*)$")
+            or token:match("^[cC][pP][uU]<=(%d+%.?%d*)$")
+        local mem_gt = token:match("^[mM][eE]?[mM]?>([%d%.%w]+)$")
+            or token:match("^[mM][eE]?[mM]?>=([%d%.%w]+)$")
+        local mem_lt = token:match("^[mM][eE]?[mM]?<([%d%.%w]+)$")
+            or token:match("^[mM][eE]?[mM]?<=([%d%.%w]+)$")
+        local io_gt  = token:match("^[iI][oO]>([%d%.%w]+)$")
+            or token:match("^[iI][oO]>=([%d%.%w]+)$")
+        local io_lt  = token:match("^[iI][oO]<([%d%.%w]+)$")
+            or token:match("^[iI][oO]<=([%d%.%w]+)$")
         local time_gt = token:match("^[tT][iI]?[mM]?[eE]?>([%d%.%w]+)$")
             or token:match("^[tT][iI]?[mM]?[eE]?>=([%d%.%w]+)$")
             or token:match("^[eE][lL]?[aA]?[pP]?[sS]?[eE]?[dD]?>([%d%.%w]+)$")
@@ -2648,30 +3053,46 @@ local function match_smart_filter(pr, query)
             or token:match("^[eE][lL]?[aA]?[pP]?[sS]?[eE]?[dD]?<=([%d%.%w]+)$")
 
         if u_val then
-            if (pr.username or ""):lower():find(u_val:lower(), 1, true) then matched = true end
+            if (pr.username or ""):lower():find(u_val:lower(), 1, true) then
+                matched = true
+            end
         elseif s_val then
-            if (pr.state or ""):upper():find(s_val:upper(), 1, true) then matched = true end
+            if (pr.state or ""):upper():find(s_val:upper(), 1, true) then
+                matched = true
+            end
         elseif p_val then
             if pr.pid == (tonumber(p_val) or -1) then matched = true end
         elseif cpu_gt then
-            if (pr.cpu_pct or 0) >= (tonumber(cpu_gt) or 0) then matched = true end
+            if (pr.cpu_pct or 0) >= (tonumber(cpu_gt) or 0) then
+                matched = true
+            end
         elseif cpu_lt then
-            if (pr.cpu_pct or 0) <= (tonumber(cpu_lt) or 0) then matched = true end
+            if (pr.cpu_pct or 0) <= (tonumber(cpu_lt) or 0) then
+                matched = true
+            end
         elseif mem_gt then
             local thresh_bytes = parse_bytes_or_num(mem_gt)
-            if not mem_gt:match("[kKmMgGtTbB]$") then thresh_bytes = thresh_bytes * 1024 * 1024 end
+            if not mem_gt:match("[kKmMgGtTbB]$") then
+                thresh_bytes = thresh_bytes * 1024 * 1024
+            end
             if (pr.res_kb or 0) * 1024 >= thresh_bytes then matched = true end
         elseif mem_lt then
             local thresh_bytes = parse_bytes_or_num(mem_lt)
-            if not mem_lt:match("[kKmMgGtTbB]$") then thresh_bytes = thresh_bytes * 1024 * 1024 end
+            if not mem_lt:match("[kKmMgGtTbB]$") then
+                thresh_bytes = thresh_bytes * 1024 * 1024
+            end
             if (pr.res_kb or 0) * 1024 <= thresh_bytes then matched = true end
         elseif io_gt then
             local thresh_bytes = parse_bytes_or_num(io_gt)
-            if not io_gt:match("[kKmMgGtTbB]$") then thresh_bytes = thresh_bytes * 1024 end
+            if not io_gt:match("[kKmMgGtTbB]$") then
+                thresh_bytes = thresh_bytes * 1024
+            end
             if (pr.io_total_rate or 0) >= thresh_bytes then matched = true end
         elseif io_lt then
             local thresh_bytes = parse_bytes_or_num(io_lt)
-            if not io_lt:match("[kKmMgGtTbB]$") then thresh_bytes = thresh_bytes * 1024 end
+            if not io_lt:match("[kKmMgGtTbB]$") then
+                thresh_bytes = thresh_bytes * 1024
+            end
             if (pr.io_total_rate or 0) <= thresh_bytes then matched = true end
         elseif time_gt then
             local thresh_sec = parse_time_sec(time_gt)
@@ -2792,7 +3213,9 @@ end
 -- The active sort column gets a direction arrow and the focus colour.
 -- Padding uses the visible width: the arrow is three bytes but one column,
 -- and byte-based "%-7s" padding pulled every later header two columns left.
-local function format_sort_header(name, mode_key, width, sort_mode, sort_reverse)
+local function format_sort_header(
+    name, mode_key, width, sort_mode, sort_reverse
+)
     if sort_mode ~= mode_key then
         return name .. string.rep(" ", math.max(0, width - visual_len(name)))
     end
@@ -2804,7 +3227,9 @@ end
 -- =============================================================================
 -- 6. Process Tree Construction Engine
 -- =============================================================================
-local function build_process_tree(procs, sort_mode, sort_reverse, collapsed_pids)
+local function build_process_tree(
+    procs, sort_mode, sort_reverse, collapsed_pids
+)
     collapsed_pids = collapsed_pids or {}
     local by_pid = {}
     local children = {}
@@ -2904,19 +3329,45 @@ end
 
 local function draw_pane(out, x, y, w, h, title, is_focused, header_right)
     local bcol = is_focused and C.border_focus or C.border_col
-    local title_str = title and string.format(" %s%s%s ", C.title_col, title, bcol) or ""
-    local r_str = header_right and string.format(" %s%s%s ", C.dim, header_right, bcol) or ""
+    local title_str = title
+        and string.format(" %s%s%s ", C.title_col, title, bcol)
+        or ""
+    local r_str = header_right
+        and string.format(" %s%s%s ", C.dim, header_right, bcol)
+        or ""
 
     local t_len = title and (visual_len(title) + 2) or 0
     local r_len = header_right and (visual_len(header_right) + 2) or 0
     local top_fill = string.rep("─", math.max(0, w - 2 - t_len - r_len))
 
-    table.insert(out, string.format("\27[%d;%dH%s╭%s%s%s%s╮%s", y, x, bcol, title_str, top_fill, r_str, bcol, C.reset))
+    table.insert(
+        out,
+        string.format(
+            "\27[%d;%dH%s╭%s%s%s%s╮%s", y, x, bcol, title_str, top_fill, r_str,
+            bcol, C.reset
+        )
+    )
     for i = 1, h - 2 do
-        table.insert(out, string.format("\27[%d;%dH%s│\27[%d;%dH│%s", y + i, x, bcol, y + i, x + w - 1, C.reset))
+        table.insert(
+            out,
+            string.format(
+                "\27[%d;%dH%s│\27[%d;%dH│%s",
+                y + i,
+                x,
+                bcol,
+                y + i,
+                x + w - 1,
+                C.reset
+            )
+        )
     end
     local bot_fill = string.rep("─", math.max(0, w - 2))
-    table.insert(out, string.format("\27[%d;%dH%s╰%s╯%s", y + h - 1, x, bcol, bot_fill, C.reset))
+    table.insert(
+        out,
+        string.format(
+            "\27[%d;%dH%s╰%s╯%s", y + h - 1, x, bcol, bot_fill, C.reset
+        )
+    )
 end
 
 local function draw_modal_box(out, x, y, w, h, title)
@@ -2927,13 +3378,29 @@ local function draw_modal_box(out, x, y, w, h, title)
     local t_len = visual_len(title) + 2
     local top_fill = string.rep("─", math.max(0, w - 2 - t_len))
 
-    table.insert(out, string.format("\27[%d;%dH%s%s╭%s%s╮%s", y, x, bg, bcol, title_str, top_fill, C.reset))
+    table.insert(
+        out,
+        string.format(
+            "\27[%d;%dH%s%s╭%s%s╮%s", y, x, bg, bcol, title_str, top_fill,
+            C.reset
+        )
+    )
     for i = 1, h - 2 do
         local pad = string.rep(" ", w - 2)
-        table.insert(out, string.format("\27[%d;%dH%s%s│%s│%s", y + i, x, bg, bcol, pad, C.reset))
+        table.insert(
+            out,
+            string.format(
+                "\27[%d;%dH%s%s│%s│%s", y + i, x, bg, bcol, pad, C.reset
+            )
+        )
     end
     local bot_fill = string.rep("─", math.max(0, w - 2))
-    table.insert(out, string.format("\27[%d;%dH%s%s╰%s╯%s", y + h - 1, x, bg, bcol, bot_fill, C.reset))
+    table.insert(
+        out,
+        string.format(
+            "\27[%d;%dH%s%s╰%s╯%s", y + h - 1, x, bg, bcol, bot_fill, C.reset
+        )
+    )
 end
 
 -- Columns kept clear on either side of a modal, and the smallest box that
@@ -2999,10 +3466,20 @@ end
 -- 7. Signals & Modal Subsystems
 -- =============================================================================
 local SIGNALS = {
-    { sig = 15, name = "SIGTERM", desc = "Graceful termination request (Recommended)" },
-    { sig = 9,  name = "SIGKILL", desc = "Immediate forced kill (Uncatchable)" },
+    {
+        sig = 15,
+        name = "SIGTERM",
+        desc = "Graceful termination request (Recommended)"
+    },
+    {
+        sig = 9,  name = "SIGKILL", desc = "Immediate forced kill (Uncatchable)"
+    },
     { sig = 1,  name = "SIGHUP",  desc = "Hangup / reload configuration" },
-    { sig = 2,  name = "SIGINT",  desc = "Terminal interrupt (Equivalent to Ctrl+C)" },
+    {
+        sig = 2,
+        name = "SIGINT",
+        desc = "Terminal interrupt (Equivalent to Ctrl+C)"
+    },
     { sig = 19, name = "SIGSTOP", desc = "Pause / freeze process execution" },
     { sig = 18, name = "SIGCONT", desc = "Resume paused process execution" },
 }
@@ -3075,7 +3552,9 @@ local function build_inspector_modal(process)
 end
 
 local function signal_modal_row(signal, is_selected)
-    local windows_only_kill = is_windows and signal.sig ~= 9 and signal.sig ~= 15
+    local windows_only_kill = is_windows
+        and signal.sig ~= 9
+        and signal.sig ~= 15
     local note = windows_only_kill and " (POSIX only)" or ""
     local line = string.format("   [%2d] %-8s - %s%s",
         signal.sig, signal.name, signal.desc, note)
@@ -3099,7 +3578,8 @@ local function build_signal_modal(pid, comm, selected_index)
         title = string.format("Dispatch Signal to PID %d (%s)", pid, comm),
         width = SIGNAL_MODAL_W,
         body = body,
-        footer = string.format("  %s[↑/↓] Select   [Enter] Send   [Esc] Cancel%s",
+        footer = string.format(
+            "  %s[↑/↓] Select   [Enter] Send   [Esc] Cancel%s",
             C.dim, C.reset),
     }
 end
@@ -3129,8 +3609,11 @@ end
 local function renice_slider(nice_value, slider_w)
     local last_cell = math.max(0, slider_w - 1)
     local ratio = (nice_value - NICE_MIN) / (NICE_MAX - NICE_MIN)
-    local position = math.max(0, math.min(last_cell, math.floor(ratio * last_cell)))
-    return string.rep("─", position) .. "█" .. string.rep("─", last_cell - position)
+    local position = math.max(
+        0, math.min(last_cell, math.floor(ratio * last_cell))
+    )
+    return string.rep("─", position) .. "█"
+        .. string.rep("─", last_cell - position)
 end
 
 --- Builds the renice modal.
@@ -3149,10 +3632,13 @@ local function build_renice_modal(target, term_w)
             C.bold, renice_level_label(target.new_nice), C.reset),
     }
     return {
-        title = string.format("Renice Process: PID %d (%s)", target.pid, target.comm),
+        title = string.format(
+            "Renice Process: PID %d (%s)", target.pid, target.comm
+        ),
         width = RENICE_MODAL_W,
         body = body,
-        footer = string.format("  %s[←/→, +/-] Adjust   [Enter] Apply   [Esc] Cancel%s",
+        footer = string.format(
+            "  %s[←/→, +/-] Adjust   [Enter] Apply   [Esc] Cancel%s",
             C.dim, C.reset),
     }
 end
@@ -3196,26 +3682,81 @@ end
 -- 7.2 Process Diagnostic Command Runner Engine (Proposal 3)
 -- =============================================================================
 local LINUX_DIAGNOSTIC_PRESETS = {
-    { key = "1", name = "Open Files & Sockets",    cmd = "lsof -p %p 2>/dev/null || ls -la /proc/%p/fd", desc = "Inspect open file descriptors, pipes, and network sockets" },
-    { key = "2", name = "Live Syscall Trace",      cmd = "strace -f -p %p", desc = "Attach strace to follow all threads and syscalls" },
-    { key = "3", name = "Thread Stack Trace",      cmd = "pstack %p 2>/dev/null || gdb -batch -ex \"thread apply all bt\" -p %p", desc = "Dump multi-threaded C/native stack backtraces" },
-    { key = "4", name = "Memory Map (pmap)",       cmd = "pmap -x %p", desc = "Detailed virtual memory mappings and RSS allocation" },
-    { key = "5", name = "Systemd Service Journal", cmd = "journalctl _PID=%p -n 50 --no-pager", desc = "Inspect recent systemd service logs associated with PID" },
+    {
+        key = "1",
+        name = "Open Files & Sockets",
+        cmd = "lsof -p %p 2>/dev/null || ls -la /proc/%p/fd",
+        desc = "Inspect open file descriptors, pipes, and network sockets"
+    },
+    {
+        key = "2",
+        name = "Live Syscall Trace",
+        cmd = "strace -f -p %p",
+        desc = "Attach strace to follow all threads and syscalls"
+    },
+    {
+        key = "3",
+        name = "Thread Stack Trace",
+        cmd =
+            "pstack %p 2>/dev/null || gdb -batch -ex \"thread apply all bt\" -p %p",
+        desc = "Dump multi-threaded C/native stack backtraces"
+    },
+    {
+        key = "4",
+        name = "Memory Map (pmap)",
+        cmd = "pmap -x %p",
+        desc = "Detailed virtual memory mappings and RSS allocation"
+    },
+    {
+        key = "5",
+        name = "Systemd Service Journal",
+        cmd = "journalctl _PID=%p -n 50 --no-pager",
+        desc = "Inspect recent systemd service logs associated with PID"
+    },
 }
 
 local WINDOWS_DIAGNOSTIC_PRESETS = {
-    { key = "1", name = "Loaded DLLs & Modules",   cmd = "tasklist /m /fi \"PID eq %p\"", desc = "List all DLL dynamic libraries mapped in process memory" },
-    { key = "2", name = "Active Network Sockets",  cmd = "netstat -ano | findstr \"%p\"", desc = "Inspect listening and established TCP/UDP network connections" },
-    { key = "3", name = "Thread Breakdown & State", cmd = "powershell -Command \"(Get-Process -Id %p).Threads | Format-Table Id,ThreadState,WaitReason,Priority -AutoSize\"", desc = "Inspect thread count, thread states, and scheduling priorities" },
-    { key = "4", name = "Full CLI Command & Paths", cmd = "powershell -Command \"Get-CimInstance Win32_Process -Filter \\\"ProcessId=%p\\\" | Format-List ProcessName,CommandLine,ExecutablePath,ParentProcessId,WorkingSetSize\"", desc = "Query complete command-line invocation, parent PID, and paths via WMI/CIM" },
-    { key = "5", name = "Windows Service Hosting", cmd = "tasklist /svc /fi \"PID eq %p\"", desc = "Identify which Windows service is hosted inside process" },
+    {
+        key = "1",
+        name = "Loaded DLLs & Modules",
+        cmd = "tasklist /m /fi \"PID eq %p\"",
+        desc = "List all DLL dynamic libraries mapped in process memory"
+    },
+    {
+        key = "2",
+        name = "Active Network Sockets",
+        cmd = "netstat -ano | findstr \"%p\"",
+        desc = "Inspect listening and established TCP/UDP network connections"
+    },
+    {
+        key = "3",
+        name = "Thread Breakdown & State",
+        cmd =
+            "powershell -Command \"(Get-Process -Id %p).Threads | Format-Table Id,ThreadState,WaitReason,Priority -AutoSize\"",
+        desc = "Inspect thread count, thread states, and scheduling priorities"
+    },
+    {
+        key = "4",
+        name = "Full CLI Command & Paths",
+        cmd =
+            "powershell -Command \"Get-CimInstance Win32_Process -Filter \\\"ProcessId=%p\\\" | Format-List ProcessName,CommandLine,ExecutablePath,ParentProcessId,WorkingSetSize\"",
+        desc =
+            "Query complete command-line invocation, parent PID, and paths via WMI/CIM"
+    },
+    {
+        key = "5",
+        name = "Windows Service Hosting",
+        cmd = "tasklist /svc /fi \"PID eq %p\"",
+        desc = "Identify which Windows service is hosted inside process"
+    },
 }
 
 local function get_diagnostic_presets()
     return is_windows and WINDOWS_DIAGNOSTIC_PRESETS or LINUX_DIAGNOSTIC_PRESETS
 end
 
---- Quotes a process-controlled value (name, user) so the shell treats it as one literal word.
+--- Quotes a process-controlled value (name, user) so the shell treats it as one
+--- literal word.
 -- Plain identifiers stay unquoted to keep previews readable.
 local function quote_shell_arg(value)
     if value:match("^[%w_.@%-]*$") then
@@ -3275,12 +3816,16 @@ local function diagnostic_modal_rows(view)
     local tc = view.theme
     local field_w = view.modal_w - DIAGNOSTIC_LABEL_MARGIN
     local command = truncate(view.template, field_w)
-    local command_padding = string.rep(" ", math.max(0, field_w - visual_len(command)))
+    local command_padding = string.rep(
+        " ", math.max(0, field_w - visual_len(command))
+    )
     local rows = {
         string.format(" %sCommand:%s [%s%s%s%s]",
-            tc.bold, tc.reset, tc.title_col, command, tc.reset, command_padding),
+            tc.bold, tc.reset, tc.title_col, command, tc.reset,
+            command_padding),
         string.format(" %sPreview:%s %s$ %s%s",
-            tc.dim, tc.reset, tc.cpu_low, truncate(view.preview, field_w), tc.reset),
+            tc.dim, tc.reset, tc.cpu_low, truncate(view.preview, field_w),
+            tc.reset),
     }
     if not view.compact then
         rows[#rows + 1] = ""
@@ -3289,7 +3834,9 @@ local function diagnostic_modal_rows(view)
         tc.title_col, is_windows and "Windows" or "Linux", tc.reset)
     for index, preset in ipairs(get_diagnostic_presets()) do
         local is_selected = (index == view.selected_index)
-        rows[#rows + 1] = diagnostic_preset_row(preset, is_selected, view.modal_w, tc)
+        rows[#rows + 1] = diagnostic_preset_row(
+            preset, is_selected, view.modal_w, tc
+        )
     end
     if not view.compact then
         rows[#rows + 1] = ""
@@ -3302,7 +3849,9 @@ local function diagnostic_modal_rows(view)
     return rows
 end
 
-local function draw_diagnostic_modal(out, pr, custom_cmd, sel_preset_idx, term_w, term_h, theme)
+local function draw_diagnostic_modal(
+    out, pr, custom_cmd, sel_preset_idx, term_w, term_h, theme
+)
     local presets = get_diagnostic_presets()
     local selected_index = math.max(1, math.min(#presets, sel_preset_idx or 1))
     local template = presets[selected_index].cmd
@@ -3327,12 +3876,16 @@ local function draw_diagnostic_modal(out, pr, custom_cmd, sel_preset_idx, term_w
     end
 end
 
-local function render_diagnostic_modal_frame(proc, custom_cmd, sel_preset_idx, term_w, term_h, theme)
+local function render_diagnostic_modal_frame(
+    proc, custom_cmd, sel_preset_idx, term_w, term_h, theme
+)
     proc = proc or { pid = 14820, comm = "luatop", username = "zliu" }
     term_w = term_w or 80
     term_h = term_h or 24
     local out = {}
-    draw_diagnostic_modal(out, proc, custom_cmd, sel_preset_idx, term_w, term_h, theme or C)
+    draw_diagnostic_modal(
+        out, proc, custom_cmd, sel_preset_idx, term_w, term_h, theme or C
+    )
     return table.concat(out)
 end
 
@@ -3344,18 +3897,34 @@ local function execute_diagnostic_command(cmd_template, proc)
     suspend_raw_mode()
 
     io.write("\27[2J\27[1;1H")
-    io.write(string.format("\27[1;36m=== luatop Process Diagnostic Runner ===\27[0m\n"))
-    io.write(string.format("\27[90mTarget:   PID %d (%s) | User: %s\27[0m\n", proc.pid or 0, proc.comm or "process", proc.username or "unknown"))
+    io.write(
+        string.format(
+            "\27[1;36m=== luatop Process Diagnostic Runner ===\27[0m\n"
+        )
+    )
+    io.write(
+        string.format(
+            "\27[90mTarget:   PID %d (%s) | User: %s\27[0m\n",
+            proc.pid or 0,
+            proc.comm or "process",
+            proc.username or "unknown"
+        )
+    )
     io.write(string.format("\27[1;32mCommand:  %s\27[0m\n\n", expanded))
     io.flush()
 
-    local run_cmd = is_windows and ('cmd.exe /c "' .. expanded .. '"') or expanded
+    local run_cmd = is_windows and ('cmd.exe /c "' .. expanded .. '"')
+        or expanded
     local ok, how, code = os.execute(run_cmd)
     local succeeded = (ok == true or ok == 0)
 
-    io.write("\n\27[1;33m────────────────────────────────────────────────────────\27[0m\n")
+    io.write(
+        "\n\27[1;33m────────────────────────────────────────────────────────\27[0m\n"
+    )
     if succeeded then
-        io.write("\27[1;33m[Diagnostic completed. Press Enter to return to luatop]\27[0m\n")
+        io.write(
+            "\27[1;33m[Diagnostic completed. Press Enter to return to luatop]\27[0m\n"
+        )
     else
         io.write(string.format(
             "\27[1;31m[Diagnostic failed (%s %s). Press Enter to return to luatop]\27[0m\n",
@@ -3396,22 +3965,41 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
             c_temp, c_freq = read_cpu_sensors()
         end
         local sensor_parts = {}
-        if c_temp then table.insert(sensor_parts, string.format("%.0f°C", c_temp)) end
-        if c_freq then table.insert(sensor_parts, string.format("%.2fGHz", c_freq)) end
-        local sensor_str = #sensor_parts > 0 and (" [" .. table.concat(sensor_parts, " ") .. "]") or ""
+        if c_temp then
+            table.insert(sensor_parts, string.format("%.0f°C", c_temp))
+        end
+        if c_freq then
+            table.insert(sensor_parts, string.format("%.2fGHz", c_freq))
+        end
+        local sensor_str = #sensor_parts > 0
+            and (" [" .. table.concat(sensor_parts, " ") .. "]")
+            or ""
 
         local spark_w = math.min(30, math.max(8, math.floor(zw * 0.22)))
         local cpu_spark = make_sparkline(cpu_history, spark_w, C.cpu_low)
-        local title = string.format("[1] CPU (MAXIMIZED - Press [z] or [Esc] to Restore): %.1f%%%s", overall_cpu, sensor_str)
+        local title = string.format(
+            "[1] CPU (MAXIMIZED - Press [z] or [Esc] to Restore): %.1f%%%s",
+            overall_cpu,
+            sensor_str
+        )
         draw_pane(out, 1, 2, zw, zh, title, true, "Usage: " .. cpu_spark)
 
         -- Row 3: Overall Banner & Hardware Model
         local bar_w = math.max(8, math.min(30, math.floor(zw * 0.25)))
         local ov_bar = make_meter_bar(overall_cpu, bar_w)
-        local cpu_mod = state.cpu_model_clean or (read_cpu_model and read_cpu_model() or "CPU")
-        table.insert(out, draw_box_row(1, 3, zw, string.format("  %sOverall Usage:%s %s %5.1f%%%s │ %sModel:%s %s%s%s",
+        local cpu_mod = state.cpu_model_clean
+            or (read_cpu_model and read_cpu_model() or "CPU")
+        table.insert(
+            out,
+            draw_box_row(
+                1,
+                3,
+                zw,
+                string.format(
+                    "  %sOverall Usage:%s %s %5.1f%%%s │ %sModel:%s %s%s%s",
             C.bold, C.reset, ov_bar, overall_cpu, C.reset,
-            C.bold, C.reset, C.title_col, truncate(cpu_mod, math.max(12, zw - 60)), C.reset)))
+            C.bold, C.reset, C.title_col,
+            truncate(cpu_mod, math.max(12, zw - 60)), C.reset)))
 
         -- Row 4: Core Statistics & Distribution
         local min_pct, max_pct = 100, 0
@@ -3424,7 +4012,14 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
             if (c.pct or 0) >= 1 then busy_cores = busy_cores + 1 end
         end
         local avg_pct = #cores > 0 and (total_pct / #cores) or 0
-        table.insert(out, draw_box_row(1, 4, zw, string.format("  %sCores:%s %d   %sBusy:%s %d/%d   %sAvg/core:%s %5.1f%%   %sMin:%s %5.1f%%   %sMax:%s %5.1f%%",
+        table.insert(
+            out,
+            draw_box_row(
+                1,
+                4,
+                zw,
+                string.format(
+                    "  %sCores:%s %d   %sBusy:%s %d/%d   %sAvg/core:%s %5.1f%%   %sMin:%s %5.1f%%   %sMax:%s %5.1f%%",
             C.dim, C.reset, #cores,
             C.dim, C.reset, busy_cores, #cores,
             C.dim, C.reset, avg_pct,
@@ -3432,7 +4027,15 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
             C.dim, C.reset, max_pct)))
 
         -- Row 5: Separator
-        table.insert(out, draw_box_row(1, 5, zw, C.dim .. string.rep("─", math.max(0, zw - 4)) .. C.reset))
+        table.insert(
+            out,
+            draw_box_row(
+                1,
+                5,
+                zw,
+                C.dim .. string.rep("─", math.max(0, zw - 4)) .. C.reset
+            )
+        )
 
         -- Rows 6 to zh: Per-core Matrix
         local avail_rows = math.max(1, zh - 5)
@@ -3460,16 +4063,32 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
                 local c = cores[c_idx]
                 if c then
                     has_content = true
-                    local lbl = (col_sub_w >= 14) and string.format("C%-2d", c_idx - 1) or string.format("%2d", c_idx - 1)
+                    local lbl = (col_sub_w >= 14)
+                        and string.format("C%-2d", c_idx - 1)
+                        or string.format("%2d", c_idx - 1)
                     local fixed_w = visual_len(lbl) + 1 + 5
                     local c_bar_w = math.max(3, col_sub_w - fixed_w)
                     local mbar = make_meter_bar(c.pct or 0, c_bar_w)
                     local sep = (col > 1) and " " or ""
-                    table.insert(line_parts, string.format("%s%s%s%s %s%4.0f%%%s", sep, C.dim, lbl, C.reset, mbar, c.pct or 0, C.reset))
+                    table.insert(
+                        line_parts,
+                        string.format(
+                            "%s%s%s%s %s%4.0f%%%s",
+                            sep,
+                            C.dim,
+                            lbl,
+                            C.reset,
+                            mbar,
+                            c.pct or 0,
+                            C.reset
+                        )
+                    )
                 end
             end
             if has_content then
-                table.insert(out, draw_box_row(1, 5 + i, zw, table.concat(line_parts)))
+                table.insert(
+                    out, draw_box_row(1, 5 + i, zw, table.concat(line_parts))
+                )
             else
                 table.insert(out, draw_box_row(1, 5 + i, zw, ""))
             end
@@ -3477,63 +4096,142 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
 
     elseif pane_idx == 2 then
         -- 2. Zoomed Memory & Storage Pane
-        local mem = state.mem or (read_memory_stats and read_memory_stats() or { used_kb = 0, total_kb = 1, used_pct = 0, free_kb = 0, avail_kb = 0, cached_kb = 0, swap_used_kb = 0, swap_total_kb = 0, swap_pct = 0 })
+        local mem = state.mem
+            or (
+                read_memory_stats and read_memory_stats()
+                    or {
+                        used_kb = 0,
+                        total_kb = 1,
+                        used_pct = 0,
+                        free_kb = 0,
+                        avail_kb = 0,
+                        cached_kb = 0,
+                        swap_used_kb = 0,
+                        swap_total_kb = 0,
+                        swap_pct = 0
+                    }
+            )
         local spark_w = math.min(30, math.max(8, math.floor(zw * 0.22)))
         local mem_history = state.mem_history or { mem.used_pct or 0 }
         local mem_spark = make_sparkline(mem_history, spark_w, C.mem_used)
-        local title = "[2] Memory & Storage (MAXIMIZED - Press [z] or [Esc] to Restore)"
+        local title =
+            "[2] Memory & Storage (MAXIMIZED - Press [z] or [Esc] to Restore)"
         draw_pane(out, 1, 2, zw, zh, title, true, "Trend: " .. mem_spark)
 
         -- Row 3: Physical Memory RAM Bar
-        local mem_cap_str = format_bytes(mem.used_kb or 0) .. " / " .. format_bytes(mem.total_kb or 1)
+        local mem_cap_str = format_bytes(mem.used_kb or 0) .. " / "
+            .. format_bytes(mem.total_kb or 1)
         local mem_pct_str = string.format("%5.1f%%", mem.used_pct or 0)
-        local mem_fixed_w = 4 + 1 + visual_len(mem_pct_str) + 2 + visual_len(mem_cap_str)
+        local mem_fixed_w = 4 + 1 + visual_len(mem_pct_str) + 2
+            + visual_len(mem_cap_str)
         local mem_bar_w = math.max(6, (zw - 4) - mem_fixed_w)
         local mem_bar = make_meter_bar(mem.used_pct or 0, mem_bar_w, C.mem_used)
-        table.insert(out, draw_box_row(1, 3, zw, string.format("  %sRAM %s%s %s%5.1f%%%s  %s%s%s",
-            C.bold, C.reset, mem_bar, C.reset, mem.used_pct or 0, C.reset, C.dim, mem_cap_str, C.reset)))
+        table.insert(
+            out,
+            draw_box_row(
+                1, 3, zw, string.format("  %sRAM %s%s %s%5.1f%%%s  %s%s%s",
+            C.bold, C.reset, mem_bar, C.reset, mem.used_pct or 0, C.reset,
+            C.dim, mem_cap_str, C.reset)))
 
         -- Row 4: Detailed RAM Breakdown
-        local free_str = format_bytes(mem.free_kb or math.max(0, (mem.total_kb or 1) - (mem.used_kb or 0)))
+        local free_str = format_bytes(
+            mem.free_kb or math.max(0, (mem.total_kb or 1) - (mem.used_kb or 0))
+        )
         local avail_str = format_bytes(mem.avail_kb or 0)
         local cached_str = format_bytes(mem.cached_kb or 0)
         local buffers_str = format_bytes(mem.buffers_kb or 0)
-        table.insert(out, draw_box_row(1, 4, zw, string.format("    %sFree:%s %s  │  %sAvailable:%s %s  │  %sCached:%s %s  │  %sBuffers:%s %s",
-            C.dim, C.reset, free_str, C.dim, C.reset, avail_str, C.dim, C.reset, cached_str, C.dim, C.reset, buffers_str)))
+        table.insert(
+            out,
+            draw_box_row(
+                1,
+                4,
+                zw,
+                string.format(
+                    "    %sFree:%s %s  │  %sAvailable:%s %s  │  %sCached:%s %s  │  %sBuffers:%s %s",
+            C.dim, C.reset, free_str, C.dim, C.reset, avail_str, C.dim, C.reset,
+            cached_str, C.dim, C.reset, buffers_str)))
 
         -- Row 5: Swap Memory SWP Bar
-        local swp_cap_str = format_bytes(mem.swap_used_kb or 0) .. " / " .. format_bytes(mem.swap_total_kb or 0)
+        local swp_cap_str = format_bytes(mem.swap_used_kb or 0) .. " / "
+            .. format_bytes(mem.swap_total_kb or 0)
         local swp_pct_str = string.format("%5.1f%%", mem.swap_pct or 0)
-        local swp_fixed_w = 4 + 1 + visual_len(swp_pct_str) + 2 + visual_len(swp_cap_str)
+        local swp_fixed_w = 4 + 1 + visual_len(swp_pct_str) + 2
+            + visual_len(swp_cap_str)
         local swp_bar_w = math.max(6, (zw - 4) - swp_fixed_w)
-        local swap_bar = make_meter_bar(mem.swap_pct or 0, swp_bar_w, C.mem_swap)
-        table.insert(out, draw_box_row(1, 5, zw, string.format("  %sSWP %s%s %s%5.1f%%%s  %s%s%s",
-            C.bold, C.reset, swap_bar, C.reset, mem.swap_pct or 0, C.reset, C.dim, swp_cap_str, C.reset)))
+        local swap_bar = make_meter_bar(
+            mem.swap_pct or 0, swp_bar_w, C.mem_swap
+        )
+        table.insert(
+            out,
+            draw_box_row(
+                1, 5, zw, string.format("  %sSWP %s%s %s%5.1f%%%s  %s%s%s",
+            C.bold, C.reset, swap_bar, C.reset, mem.swap_pct or 0, C.reset,
+            C.dim, swp_cap_str, C.reset)))
 
         local row_y = 6
         -- GPU Telemetry (if present)
         local gpus = state.gpus or (read_gpu_stats and read_gpu_stats() or {})
         if #gpus > 0 then
-            table.insert(out, draw_box_row(1, row_y, zw, string.format("  %sGPU Accelerators:%s", C.title_col, C.reset)))
+            table.insert(
+                out,
+                draw_box_row(
+                    1,
+                    row_y,
+                    zw,
+                    string.format(
+                        "  %sGPU Accelerators:%s", C.title_col, C.reset
+                    )
+                )
+            )
             row_y = row_y + 1
             for _, g in ipairs(gpus) do
                 if row_y >= zh then break end
-                local g_temp = g.temp_c and string.format("  \27[1;38;2;251;191;36m%d°C\27[0m", g.temp_c) or ""
-                local g_core = g.util_pct and string.format(" │ Core: \27[1;97m%d%%\27[0m", g.util_pct) or ""
-                local g_freq = g.freq_ghz and string.format(" │ Freq: \27[1;97m%.2f GHz\27[0m", g.freq_ghz) or ""
+                local g_temp = g.temp_c
+                    and string.format(
+                        "  \27[1;38;2;251;191;36m%d°C\27[0m", g.temp_c
+                    )
+                    or ""
+                local g_core = g.util_pct
+                    and string.format(
+                        " │ Core: \27[1;97m%d%%\27[0m", g.util_pct
+                    )
+                    or ""
+                local g_freq = g.freq_ghz
+                    and string.format(
+                        " │ Freq: \27[1;97m%.2f GHz\27[0m", g.freq_ghz
+                    )
+                    or ""
                 local g_name = g.name:gsub("^NVIDIA%s+", ""):gsub("^AMD%s+", "")
-                table.insert(out, draw_box_row(1, row_y, zw, string.format("    %sGPU %s%s%s%s%s%s",
-                    C.bold, C.reset, C.title_col, g_name, C.reset, g_temp, g_core, g_freq)))
+                table.insert(
+                    out,
+                    draw_box_row(
+                        1, row_y, zw, string.format("    %sGPU %s%s%s%s%s%s",
+                    C.bold, C.reset, C.title_col, g_name, C.reset, g_temp,
+                    g_core, g_freq)))
                 row_y = row_y + 1
 
-                if not g.is_integrated and g.mem_total_kb and g.mem_total_kb > 0 and row_y < zh then
-                    local vram_cap_str = format_bytes(g.mem_used_kb) .. " / " .. format_bytes(g.mem_total_kb)
+                if not g.is_integrated
+                    and g.mem_total_kb
+                    and g.mem_total_kb > 0
+                    and row_y < zh then
+                    local vram_cap_str = format_bytes(g.mem_used_kb) .. " / "
+                        .. format_bytes(g.mem_total_kb)
                     local vram_pct = g.mem_used_pct or 0
-                    local vram_fixed_w = 7 + 1 + 6 + 2 + visual_len(vram_cap_str)
+                    local vram_fixed_w = 7 + 1 + 6 + 2
+                        + visual_len(vram_cap_str)
                     local vram_bar_w = math.max(6, (zw - 6) - vram_fixed_w)
-                    local vbar = make_meter_bar(vram_pct, vram_bar_w, C.mem_used)
-                    table.insert(out, draw_box_row(1, row_y, zw, string.format("      %sVRAM%s %s %5.1f%%  %s%s%s",
-                        C.bold, C.reset, vbar, vram_pct, C.dim, vram_cap_str, C.reset)))
+                    local vbar = make_meter_bar(
+                        vram_pct, vram_bar_w, C.mem_used
+                    )
+                    table.insert(
+                        out,
+                        draw_box_row(
+                            1,
+                            row_y,
+                            zw,
+                            string.format("      %sVRAM%s %s %5.1f%%  %s%s%s",
+                        C.bold, C.reset, vbar, vram_pct, C.dim, vram_cap_str,
+                        C.reset)))
                     row_y = row_y + 1
                 end
             end
@@ -3541,11 +4239,27 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
 
         -- Storage Section
         if row_y < zh then
-            table.insert(out, draw_box_row(1, row_y, zw, string.format("  %sStorage Filesystems & Disks:%s", C.title_col, C.reset)))
+            table.insert(
+                out,
+                draw_box_row(
+                    1,
+                    row_y,
+                    zw,
+                    string.format(
+                        "  %sStorage Filesystems & Disks:%s",
+                        C.title_col,
+                        C.reset
+                    )
+                )
+            )
             row_y = row_y + 1
         end
 
-        local storage = state.storage or (read_storage_stats and read_storage_stats(monotonic_now()) or { mounts = {}, read_speed = 0, write_speed = 0 })
+        local storage = state.storage
+            or (
+                read_storage_stats and read_storage_stats(monotonic_now())
+                    or { mounts = {}, read_speed = 0, write_speed = 0 }
+            )
         local num_mounts = #(storage.mounts or {})
         local use_dual = (num_mounts >= 2 and zw >= 70)
 
@@ -3558,14 +4272,18 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
                 local cap_str = format_bytes(u_kb) .. "/" .. format_bytes(t_kb)
                 local pct_str = string.format("%3.0f%%", m.used_pct or 0)
                 local mnt = truncate(m.mount, 10)
-                local mnt_pad = mnt .. string.rep(" ", math.max(0, 10 - visual_len(mnt)))
-                local fixed_w = 10 + 1 + 1 + visual_len(pct_str) + 1 + visual_len(cap_str)
+                local mnt_pad = mnt
+                    .. string.rep(" ", math.max(0, 10 - visual_len(mnt)))
+                local fixed_w = 10 + 1 + 1 + visual_len(pct_str) + 1
+                    + visual_len(cap_str)
                 local bar_w = math.max(2, col_w - fixed_w)
                 local bar = make_meter_bar(m.used_pct, bar_w)
                 local col_txt = string.format("%s%s%s %s %s%s%s %s%s%s",
-                    C.bold, mnt_pad, C.reset, bar, C.title_col, pct_str, C.reset, C.dim, cap_str, C.reset)
+                    C.bold, mnt_pad, C.reset, bar, C.title_col, pct_str,
+                    C.reset, C.dim, cap_str, C.reset)
                 local vlen = visual_len(col_txt)
-                if vlen < col_w then col_txt = col_txt .. string.rep(" ", col_w - vlen)
+                if vlen < col_w then
+                    col_txt = col_txt .. string.rep(" ", col_w - vlen)
                 elseif vlen > col_w then col_txt = truncate(col_txt, col_w) end
                 return col_txt
             end
@@ -3575,7 +4293,16 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
                 local m1 = storage.mounts[m_idx]
                 local m2 = storage.mounts[m_idx + 1]
                 m_idx = m_idx + 2
-                table.insert(out, draw_box_row(1, row_y, zw, "  " .. format_col(m1) .. " " .. C.dim .. "│" .. C.reset .. " " .. format_col(m2)))
+                table.insert(
+                    out,
+                    draw_box_row(
+                        1,
+                        row_y,
+                        zw,
+                        "  " .. format_col(m1) .. " " .. C.dim .. "│" .. C.reset
+                            .. " " .. format_col(m2)
+                    )
+                )
                 row_y = row_y + 1
             end
         else
@@ -3583,22 +4310,34 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
                 if row_y >= zh then break end
                 local u_kb = math.floor(m.used_bytes / 1024)
                 local t_kb = math.floor(m.total_bytes / 1024)
-                local cap_str = format_bytes(u_kb) .. " / " .. format_bytes(t_kb)
+                local cap_str = format_bytes(u_kb) .. " / "
+                    .. format_bytes(t_kb)
                 local pct_str = string.format("%5.1f%%", m.used_pct or 0)
                 local mnt = truncate(m.mount, 12)
-                local mnt_str = mnt .. string.rep(" ", math.max(0, 12 - visual_len(mnt)))
-                local fixed_w = 12 + 1 + 1 + visual_len(pct_str) + 2 + visual_len(cap_str)
+                local mnt_str = mnt
+                    .. string.rep(" ", math.max(0, 12 - visual_len(mnt)))
+                local fixed_w = 12 + 1 + 1 + visual_len(pct_str) + 2
+                    + visual_len(cap_str)
                 local bar_w = math.max(4, (zw - 6) - fixed_w)
                 local dbar = make_meter_bar(m.used_pct, bar_w)
-                table.insert(out, draw_box_row(1, row_y, zw, string.format("    %s%s%s %s %s%s%s  %s%s%s",
-                    C.bold, mnt_str, C.reset, dbar, C.title_col, pct_str, C.reset, C.dim, cap_str, C.reset)))
+                table.insert(
+                    out,
+                    draw_box_row(
+                        1,
+                        row_y,
+                        zw,
+                        string.format("    %s%s%s %s %s%s%s  %s%s%s",
+                    C.bold, mnt_str, C.reset, dbar, C.title_col, pct_str,
+                    C.reset, C.dim, cap_str, C.reset)))
                 row_y = row_y + 1
             end
         end
 
         if row_y < zh then
-            local io_str = string.format("  %sDisk Throughput: %sRead %s%s │ %sWrite %s%s",
-                C.dim, C.disk_read, format_rate(storage.read_speed or 0), C.reset,
+            local io_str = string.format(
+                "  %sDisk Throughput: %sRead %s%s │ %sWrite %s%s",
+                C.dim, C.disk_read, format_rate(storage.read_speed or 0),
+                C.reset,
                 C.disk_write, format_rate(storage.write_speed or 0), C.reset)
             table.insert(out, draw_box_row(1, row_y, zw, io_str))
             row_y = row_y + 1
@@ -3611,33 +4350,86 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
 
     elseif pane_idx == 3 then
         -- 3. Zoomed Network Pane
-        local net = state.net or (read_network_stats and read_network_stats(monotonic_now()) or { active_iface = "lo", rx_rate = 0, tx_rate = 0, rx_total = 0, tx_total = 0, ifaces = {} })
-        local title = string.format("[3] Network (MAXIMIZED - Press [z] or [Esc] to Restore) [Active: %s]", net.active_iface or "net")
+        local net = state.net
+            or (
+                read_network_stats and read_network_stats(monotonic_now())
+                    or {
+                        active_iface = "lo",
+                        rx_rate = 0,
+                        tx_rate = 0,
+                        rx_total = 0,
+                        tx_total = 0,
+                        ifaces = {}
+                    }
+            )
+        local title = string.format(
+            "[3] Network (MAXIMIZED - Press [z] or [Esc] to Restore) [Active: %s]",
+            net.active_iface or "net"
+        )
         draw_pane(out, 1, 2, zw, zh, title, true)
 
         -- Row 3: Active Interface Banner
-        table.insert(out, draw_box_row(1, 3, zw, string.format("  %sActive Interface:%s %s%s%s   │  %sTotal Download:%s %s   │  %sTotal Upload:%s %s",
+        table.insert(
+            out,
+            draw_box_row(
+                1,
+                3,
+                zw,
+                string.format(
+                    "  %sActive Interface:%s %s%s%s   │  %sTotal Download:%s %s   │  %sTotal Upload:%s %s",
             C.bold, C.reset, C.title_col, net.active_iface or "net", C.reset,
-            C.bold, C.reset, format_bytes(math.floor((net.rx_total or 0) / 1024)),
-            C.bold, C.reset, format_bytes(math.floor((net.tx_total or 0) / 1024)))))
+            C.bold, C.reset,
+            format_bytes(math.floor((net.rx_total or 0) / 1024)),
+            C.bold, C.reset,
+            format_bytes(math.floor((net.tx_total or 0) / 1024)))))
 
         -- Row 4: Download Timeline & Sparkline
         local spark_w = math.max(15, zw - 45)
         local rx_history = state.rx_history or { net.rx_rate or 0 }
         local rx_spark = make_sparkline(rx_history, spark_w, C.net_rx)
-        table.insert(out, draw_box_row(1, 4, zw, string.format("  %sRX (Download):%s %-12s %s  %sTotal:%s %s",
-            C.bold, C.reset, format_rate(net.rx_rate or 0), rx_spark, C.dim, C.reset, format_bytes(math.floor((net.rx_total or 0) / 1024)))))
+        table.insert(
+            out,
+            draw_box_row(
+                1,
+                4,
+                zw,
+                string.format("  %sRX (Download):%s %-12s %s  %sTotal:%s %s",
+            C.bold, C.reset, format_rate(net.rx_rate or 0), rx_spark, C.dim,
+            C.reset, format_bytes(math.floor((net.rx_total or 0) / 1024)))))
 
         -- Row 5: Upload Timeline & Sparkline
         local tx_history = state.tx_history or { net.tx_rate or 0 }
         local tx_spark = make_sparkline(tx_history, spark_w, C.net_tx)
-        table.insert(out, draw_box_row(1, 5, zw, string.format("  %sTX (Upload):  %s %-12s %s  %sTotal:%s %s",
-            C.bold, C.reset, format_rate(net.tx_rate or 0), tx_spark, C.dim, C.reset, format_bytes(math.floor((net.tx_total or 0) / 1024)))))
+        table.insert(
+            out,
+            draw_box_row(
+                1,
+                5,
+                zw,
+                string.format("  %sTX (Upload):  %s %-12s %s  %sTotal:%s %s",
+            C.bold, C.reset, format_rate(net.tx_rate or 0), tx_spark, C.dim,
+            C.reset, format_bytes(math.floor((net.tx_total or 0) / 1024)))))
 
         -- Row 6: All Interfaces Header
-        table.insert(out, draw_box_row(1, 6, zw, string.format("  %sAll Detected Network Interfaces:%s", C.title_col, C.reset)))
-        table.insert(out, draw_box_row(1, 7, zw, string.format("    %s%-12s %-15s %-15s %-15s %-15s%s",
-            C.table_hdr, "INTERFACE", "RX RATE", "RX TOTAL", "TX RATE", "TX TOTAL", C.reset)))
+        table.insert(
+            out,
+            draw_box_row(
+                1,
+                6,
+                zw,
+                string.format(
+                    "  %sAll Detected Network Interfaces:%s",
+                    C.title_col,
+                    C.reset
+                )
+            )
+        )
+        table.insert(
+            out,
+            draw_box_row(
+                1, 7, zw, string.format("    %s%-12s %-15s %-15s %-15s %-15s%s",
+            C.table_hdr, "INTERFACE", "RX RATE", "RX TOTAL", "TX RATE",
+            "TX TOTAL", C.reset)))
 
         local row_y = 8
         local ifaces = net.ifaces or {}
@@ -3646,10 +4438,18 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
             local is_act = (iface.name == net.active_iface)
             local prefix = is_act and " ▶" or "  "
             local name_col = is_act and C.title_col or C.reset
-            table.insert(out, draw_box_row(1, row_y, zw, string.format("  %s%s%-12s%s %-15s %-15s %-15s %-15s",
+            table.insert(
+                out,
+                draw_box_row(
+                    1,
+                    row_y,
+                    zw,
+                    string.format("  %s%s%-12s%s %-15s %-15s %-15s %-15s",
                 prefix, name_col, iface.name, C.reset,
-                format_rate(iface.rx_rate or 0), format_bytes(math.floor((iface.rx_total or 0) / 1024)),
-                format_rate(iface.tx_rate or 0), format_bytes(math.floor((iface.tx_total or 0) / 1024)))))
+                format_rate(iface.rx_rate or 0),
+                format_bytes(math.floor((iface.rx_total or 0) / 1024)),
+                format_rate(iface.tx_rate or 0),
+                format_bytes(math.floor((iface.tx_total or 0) / 1024)))))
             row_y = row_y + 1
         end
 
@@ -3660,7 +4460,12 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
 
     elseif pane_idx == 4 then
         -- 4. Zoomed Process Pane
-        local procs = state.procs or (read_process_table and read_process_table(16384000, monotonic_now()) or {})
+        local procs = state.procs
+            or (
+                read_process_table
+                    and read_process_table(16384000, monotonic_now())
+                    or {}
+            )
         local raw_total_procs = state.raw_total_procs or #procs
         local sel_proc = state.sel_proc or 1
         local sort_mode = state.sort_mode or "cpu"
@@ -3668,28 +4473,44 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
         local in_tree_mode = state.in_tree_mode or false
         local filter_query = state.filter_query or ""
         local selected_category_idx = state.selected_category_idx or 1
-        local category_counts = state.category_counts or count_process_categories(procs)
+        local category_counts = state.category_counts
+            or count_process_categories(procs)
 
         local dir_sym = sort_reverse and "▲" or "▼"
-        local sort_tag = string.format("[Sort: %s%s]", sort_mode:upper(), dir_sym)
+        local sort_tag = string.format(
+            "[Sort: %s%s]", sort_mode:upper(), dir_sym
+        )
         local tree_tag = in_tree_mode and "[Tree: ON]" or "[Tree: OFF]"
-        local filter_tag = #filter_query > 0 and string.format("[Filter: /%s]", filter_query) or ""
-        local active_cat = PROCESS_CATEGORIES[selected_category_idx] or PROCESS_CATEGORIES[1]
+        local filter_tag = #filter_query > 0
+            and string.format("[Filter: /%s]", filter_query)
+            or ""
+        local active_cat = PROCESS_CATEGORIES[selected_category_idx]
+            or PROCESS_CATEGORIES[1]
         local count_tag = (active_cat.id ~= "all" or #filter_query > 0)
             and string.format("%d/%d", #procs, raw_total_procs)
             or string.format("%d", raw_total_procs)
-        local title = string.format("[4] Processes (MAXIMIZED - Press [z] or [Esc] to Restore): %s %s %s %s", count_tag, sort_tag, tree_tag, filter_tag)
+        local title = string.format(
+            "[4] Processes (MAXIMIZED - Press [z] or [Esc] to Restore): %s %s %s %s",
+            count_tag,
+            sort_tag,
+            tree_tag,
+            filter_tag
+        )
 
         draw_pane(out, 1, 2, zw, zh, title, true)
 
         -- Row 3: Category Filter Tabs
-        local pills_str = render_category_pills(PROCESS_CATEGORIES, selected_category_idx, category_counts, zw, C)
+        local pills_str = render_category_pills(
+            PROCESS_CATEGORIES, selected_category_idx, category_counts, zw, C
+        )
         table.insert(out, draw_box_row(1, 3, zw, pills_str))
 
         -- Row 4: Column Headers
         local table_header_y = 4
         local function col_hdr(name, mode_key, width)
-            return format_sort_header(name, mode_key, width, sort_mode, sort_reverse)
+            return format_sort_header(
+                name, mode_key, width, sort_mode, sort_reverse
+            )
         end
 
         local show_ext_cols = (zw >= 80)
@@ -3706,11 +4527,14 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
         local h_user    = col_hdr("USER", "user", 8)
         local h_cpu     = col_hdr("%CPU", "cpu", 7)
         local h_mem     = col_hdr("%MEM", "mem", 7)
-        local h_res     = (sort_mode == "mem") and col_hdr("RES", "mem", 9) or string.format("%-9s", "RES")
+        local h_res     = (sort_mode == "mem") and col_hdr("RES", "mem", 9)
+            or string.format("%-9s", "RES")
         local h_th      = col_hdr("TH", "threads", 4)
         local h_stat    = string.format("%-5s", "STAT")
         local h_time    = col_hdr("TIME+", "time", 9)
-        local h_cmd     = in_tree_mode and (C.title_col .. "PROCESS TREE [Space: Fold]" .. C.table_hdr) or col_hdr("COMMAND", "name", 15)
+        local h_cmd     = in_tree_mode
+            and (C.title_col .. "PROCESS TREE [Space: Fold]" .. C.table_hdr)
+            or col_hdr("COMMAND", "name", 15)
 
         local show_io_cols = (zw >= 105)
         local io_hdr_str = ""
@@ -3721,7 +4545,8 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
         end
 
         local th_str = string.format("  %s%s %s %s %s %s%s %s%s %s %s%s %s%s",
-            C.table_hdr, h_pid, h_user, h_cpu, h_mem, h_res, h_virt_str, h_th, h_nice_str, h_stat, h_time, io_hdr_str, h_cmd, C.reset)
+            C.table_hdr, h_pid, h_user, h_cpu, h_mem, h_res, h_virt_str, h_th,
+            h_nice_str, h_stat, h_time, io_hdr_str, h_cmd, C.reset)
         table.insert(out, draw_box_row(1, table_header_y, zw, th_str))
 
         local visible_rows = math.max(1, zh - 4)
@@ -3735,25 +4560,49 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
             local pr = procs[p_idx]
             if pr then
                 local is_sel = (p_idx == sel_proc)
-                local cpu_val = (in_tree_mode and pr.is_collapsed and pr.total_sub_cpu and pr.total_sub_cpu > pr.cpu_pct) and pr.total_sub_cpu or (pr.cpu_pct or 0)
-                local res_val = (in_tree_mode and pr.is_collapsed and pr.total_sub_res and pr.total_sub_res > pr.res_kb) and pr.total_sub_res or (pr.res_kb or 0)
-                local cpu_col = cpu_val > 50 and C.cpu_high or (cpu_val > 15 and C.cpu_mid or C.reset)
+                local cpu_val = (
+                    in_tree_mode
+                        and pr.is_collapsed
+                        and pr.total_sub_cpu
+                        and pr.total_sub_cpu > pr.cpu_pct
+                )
+                    and pr.total_sub_cpu
+                    or (pr.cpu_pct or 0)
+                local res_val = (
+                    in_tree_mode
+                        and pr.is_collapsed
+                        and pr.total_sub_res
+                        and pr.total_sub_res > pr.res_kb
+                )
+                    and pr.total_sub_res
+                    or (pr.res_kb or 0)
+                local cpu_col = cpu_val > 50 and C.cpu_high
+                    or (cpu_val > 15 and C.cpu_mid or C.reset)
                 local user_str = truncate(pr.username or "user", 8)
 
                 local cmd_display
                 if in_tree_mode then
                     local fold_badge = ""
                     if pr.has_children then
-                        fold_badge = pr.is_collapsed and string.format("\27[1;33m[+%d]\27[0m ", pr.child_count or 0) or "\27[36m[-]\27[0m "
+                        fold_badge = pr.is_collapsed
+                            and string.format(
+                                "\27[1;33m[+%d]\27[0m ", pr.child_count or 0
+                            )
+                            or "\27[36m[-]\27[0m "
                     end
-                    cmd_display = C.tree_branch .. (pr.tree_prefix or "") .. C.reset .. fold_badge .. (pr.comm or "")
+                    cmd_display = C.tree_branch .. (pr.tree_prefix or "")
+                        .. C.reset .. fold_badge .. (pr.comm or "")
                 else
                     cmd_display = pr.cmdline or pr.comm or ""
                 end
 
                 local io_val_str = ""
                 if show_io_cols then
-                    io_val_str = string.format(" %-9s %-9s", format_rate(pr.io_read_rate or 0), format_rate(pr.io_write_rate or 0))
+                    io_val_str = string.format(
+                        " %-9s %-9s",
+                        format_rate(pr.io_read_rate or 0),
+                        format_rate(pr.io_write_rate or 0)
+                    )
                 end
 
                 local time_str = format_time_plus(pr.cpu_time_sec or 0)
@@ -3766,21 +4615,44 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
                     nice_col_str = string.format(" %-5d", nice_val)
                 end
                 local badge_str = get_state_badge(pr.state, is_sel, C)
-                local row_content = string.format("%-7d %-8s %s%5.1f%%%s %5.1f%% %-9s%s %-4d%s %s %s%s %s",
-                    pr.pid or 0, user_str, cpu_col, cpu_val, (is_sel and C.sel_bg or C.reset), pr.mem_pct or 0, format_bytes(res_val), virt_col_str, pr.threads or 1, nice_col_str, badge_str, time_str, io_val_str, cmd_display)
+                local row_content = string.format(
+                    "%-7d %-8s %s%5.1f%%%s %5.1f%% %-9s%s %-4d%s %s %s%s %s",
+                    pr.pid or 0, user_str, cpu_col, cpu_val,
+                    (is_sel and C.sel_bg or C.reset), pr.mem_pct or 0,
+                    format_bytes(res_val), virt_col_str, pr.threads or 1,
+                    nice_col_str, badge_str, time_str, io_val_str, cmd_display)
 
                 if is_sel then
-                    table.insert(out, draw_box_row(1, table_header_y + i, zw, C.sel_bg .. "▶ " .. row_content .. C.reset))
+                    table.insert(
+                        out,
+                        draw_box_row(
+                            1,
+                            table_header_y + i,
+                            zw,
+                            C.sel_bg .. "▶ " .. row_content .. C.reset
+                        )
+                    )
                 else
-                    table.insert(out, draw_box_row(1, table_header_y + i, zw, "  " .. row_content))
+                    table.insert(
+                        out,
+                        draw_box_row(
+                            1, table_header_y + i, zw, "  " .. row_content
+                        )
+                    )
                 end
             else
                 if i == 2 and #procs == 0 and #filter_query > 0 then
-                    local empty_msg = string.format("  %sNo processes matching filter '/%s'%s  %s[Esc: Clear]%s",
-                        C.dim, truncate(filter_query, 30), C.reset, C.title_col, C.reset)
-                    table.insert(out, draw_box_row(1, table_header_y + i, zw, empty_msg))
+                    local empty_msg = string.format(
+                        "  %sNo processes matching filter '/%s'%s  %s[Esc: Clear]%s",
+                        C.dim, truncate(filter_query, 30), C.reset, C.title_col,
+                        C.reset)
+                    table.insert(
+                        out, draw_box_row(1, table_header_y + i, zw, empty_msg)
+                    )
                 else
-                    table.insert(out, draw_box_row(1, table_header_y + i, zw, ""))
+                    table.insert(
+                        out, draw_box_row(1, table_header_y + i, zw, "")
+                    )
                 end
             end
         end
@@ -3863,11 +4735,14 @@ Keybindings:
   q, Esc                Quit / Close modal
 ]]
 
-local VERSION_TEXT = "luatop.lua v2.2.0 - High-Performance LuaJIT FFI System Monitor"
+local VERSION_TEXT =
+    "luatop.lua v2.2.0 - High-Performance LuaJIT FFI System Monitor"
 
 local function parse_interval_option(value)
     local interval = tonumber(value)
-    if interval and interval >= MIN_INTERVAL_MS and interval <= MAX_INTERVAL_MS then
+    if interval
+        and interval >= MIN_INTERVAL_MS
+        and interval <= MAX_INTERVAL_MS then
         return interval
     end
     return nil, string.format(
@@ -3957,8 +4832,11 @@ local function main(args)
 
     local os_name = read_os_info and read_os_info() or "System"
     local raw_cpu_model = read_cpu_model and read_cpu_model() or "CPU"
-    local cpu_model_clean = raw_cpu_model:gsub("^Intel%s+", ""):gsub("^AMD%s+", ""):gsub("%s*Processor", ""):gsub("%s*CPU", ""):gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
-    local cpu_model_short = cpu_model_clean:gsub("%s*@.*", ""):gsub("^Core%s+", "")
+    local cpu_model_clean = raw_cpu_model:gsub("^Intel%s+", "")
+        :gsub("^AMD%s+", ""):gsub("%s*Processor", ""):gsub("%s*CPU", "")
+        :gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    local cpu_model_short = cpu_model_clean:gsub("%s*@.*", "")
+        :gsub("^Core%s+", "")
 
     local sort_mode = "cpu" -- "cpu", "mem", "pid", "name", "user", "threads"
     local sort_reverse = false
@@ -3999,10 +4877,13 @@ local function main(args)
     local last_visible_rows = math.max(1, last_h - last_top_h - 3 - 5)
     local last_left_w = math.floor(last_w * 0.50)
     local last_proc_y = last_top_h + 5
-    local focused_pane = 4 -- 1: CPU, 2: Memory & Storage, 3: Network, 4: Processes
+    -- 1: CPU, 2: Memory & Storage, 3: Network, 4: Processes
+    local focused_pane = 4
     local zoomed_pane = nil -- nil: 4-pane grid; 1..4: zoomed pane
     local selected_category_idx = 1
-    local category_counts = { all = 0, user = 0, system = 0, active = 0, zombies = 0 }
+    local category_counts = {
+        all = 0, user = 0, system = 0, active = 0, zombies = 0
+    }
     local last_pills_y = 0
     local last_has_pills = false
     local raw_total_procs = 0
@@ -4020,7 +4901,8 @@ local function main(args)
     local procs = {}
     local snapshot = nil
 
-    -- Warm up telemetry (CPU and processes) so the very first frame renders realistic percentages
+    -- Warm up telemetry (CPU and processes) so the very first frame renders
+    -- realistic percentages
     pcall(function()
         read_cpu_stats()
         if is_windows then
@@ -4071,7 +4953,9 @@ local function main(args)
 
                         for p_i = 1, #presets do
                             local row_y = my + header_offset + p_i
-                            if k.y == row_y and k.x >= mx and k.x <= mx + mw then
+                            if k.y == row_y
+                                and k.x >= mx
+                                and k.x <= mx + mw then
                                 sel_diagnostic_preset = p_i
                                 diagnostic_custom_cmd = presets[p_i].cmd
                                 diagnostic_is_editing = false
@@ -4081,22 +4965,40 @@ local function main(args)
                         end
 
                         if not preset_clicked then
-                            if k.y == my + 1 and k.x >= mx and k.x <= mx + mw then
+                            if k.y == my + 1
+                                and k.x >= mx
+                                and k.x <= mx + mw then
                                 diagnostic_is_editing = true
-                            elseif k.y == my + mh - 2 and k.x >= mx and k.x <= mx + mw then
-                                local pr = procs[sel_proc] or { pid = 0, comm = "process", username = "user" }
-                                local cmd_to_run = (diagnostic_custom_cmd and #diagnostic_custom_cmd > 0)
+                            elseif k.y == my + mh - 2
+                                and k.x >= mx
+                                and k.x <= mx + mw then
+                                local pr = procs[sel_proc]
+                                    or {
+                                        pid = 0,
+                                        comm = "process",
+                                        username = "user"
+                                    }
+                                local cmd_to_run = (
+                                    diagnostic_custom_cmd
+                                        and #diagnostic_custom_cmd > 0
+                                )
                                     and diagnostic_custom_cmd
                                     or presets[sel_diagnostic_preset].cmd
                                 show_diagnostic_modal = false
                                 execute_diagnostic_command(cmd_to_run, pr)
                                 io.write("\27[H\27[2J")
                                 next_refresh_time = 0
-                            elseif k.x < mx or k.x > mx + mw or k.y < my or k.y > my + mh then
+                            elseif k.x < mx
+                                or k.x > mx + mw
+                                or k.y < my
+                                or k.y > my + mh then
                                 show_diagnostic_modal = false
                             end
                         end
-                    elseif show_help or show_inspector or show_signal_modal or show_renice_modal then
+                    elseif show_help
+                        or show_inspector
+                        or show_signal_modal
+                        or show_renice_modal then
                         show_help = false
                         show_inspector = false
                         show_signal_modal = false
@@ -4118,12 +5020,23 @@ local function main(args)
                             local show_io = (term_w >= 105)
 
                             if k.y == pills_y then
-                                local clicked_cat = get_category_tab_at_x(k.x, PROCESS_CATEGORIES, category_counts, selected_category_idx)
+                                local clicked_cat = get_category_tab_at_x(
+                                    k.x,
+                                    PROCESS_CATEGORIES,
+                                    category_counts,
+                                    selected_category_idx
+                                )
                                 if clicked_cat then
                                     selected_category_idx = clicked_cat
                                     sel_proc = 1
-                                    local cat = PROCESS_CATEGORIES[selected_category_idx]
-                                    status_flash_msg = string.format("Category: [%s] (%d processes)", cat.label, category_counts[cat.id] or 0)
+                                    local cat = PROCESS_CATEGORIES[
+                                        selected_category_idx
+                                    ]
+                                    status_flash_msg = string.format(
+                                        "Category: [%s] (%d processes)",
+                                        cat.label,
+                                        category_counts[cat.id] or 0
+                                    )
                                     status_flash_expiry = monotonic_now() + 1.5
                                 end
                             elseif k.y == table_header_y then
@@ -4139,27 +5052,49 @@ local function main(args)
                                         sort_mode = new_mode
                                         sort_reverse = false
                                     end
-                                    status_flash_msg = string.format("Sort: %s (%s)", sort_mode:upper(), sort_reverse and "ASC" or "DESC")
+                                    status_flash_msg = string.format(
+                                        "Sort: %s (%s)",
+                                        sort_mode:upper(),
+                                        sort_reverse and "ASC" or "DESC"
+                                    )
                                     status_flash_expiry = monotonic_now() + 2.0
                                 end
-                            elseif k.y > table_header_y and k.y <= table_header_y + visible_rows then
+                            elseif k.y > table_header_y
+                                and k.y <= table_header_y + visible_rows then
                                 local page_offset = 1
                                 if sel_proc > visible_rows then
                                     page_offset = sel_proc - visible_rows + 1
                                 end
-                                local target_idx = page_offset + (k.y - table_header_y - 1)
+                                local target_idx = page_offset + (
+                                    k.y - table_header_y - 1
+                                )
                                 if target_idx >= 1 and target_idx <= #procs then
                                     if target_idx == sel_proc then
-                                        if in_tree_mode and procs[sel_proc] and procs[sel_proc].has_children then
+                                        if in_tree_mode
+                                            and procs[sel_proc]
+                                            and procs[sel_proc].has_children
+                                        then
                                             local p = procs[sel_proc]
                                             if collapsed_pids[p.pid] then
                                                 collapsed_pids[p.pid] = nil
-                                                status_flash_msg = string.format("Expanded %s (PID %d)", p.comm, p.pid)
+                                                status_flash_msg =
+                                                    string.format(
+                                                    "Expanded %s (PID %d)",
+                                                    p.comm,
+                                                    p.pid
+                                                )
                                             else
                                                 collapsed_pids[p.pid] = true
-                                                status_flash_msg = string.format("Folded %s (%d sub-processes)", p.comm, p.child_count or 0)
+                                                status_flash_msg =
+                                                    string.format(
+                                                    "Folded %s (%d sub-processes)",
+                                                    p.comm,
+                                                    p.child_count or 0
+                                                )
                                             end
-                                            status_flash_expiry = monotonic_now() + 2.0
+                                            status_flash_expiry =
+                                                monotonic_now()
+                                                + 2.0
                                         else
                                             show_inspector = true
                                         end
@@ -4173,31 +5108,46 @@ local function main(args)
                         local net_h = 3
                         local proc_y = last_proc_y
                         local pills_y = proc_y + 1
-                        local table_header_y = last_has_pills and (proc_y + 2) or (proc_y + 1)
+                        local table_header_y = last_has_pills and (proc_y + 2)
+                            or (proc_y + 1)
                         local visible_rows = last_visible_rows
                         local show_io = (term_w >= 115)
 
                         -- Determine clicked pane
                         if k.y >= 2 and k.y <= last_top_h + 1 then
                             focused_pane = (k.x <= last_left_w) and 1 or 2
-                        elseif k.y >= last_top_h + 2 and k.y <= last_top_h + 1 + net_h then
+                        elseif k.y >= last_top_h + 2
+                            and k.y <= last_top_h + 1 + net_h then
                             focused_pane = 3
                         elseif k.y >= proc_y and k.y <= term_h - 1 then
                             focused_pane = 4
                         end
 
                         if last_has_pills and k.y == pills_y then
-                            local clicked_cat = get_category_tab_at_x(k.x, PROCESS_CATEGORIES, category_counts, selected_category_idx)
+                            local clicked_cat = get_category_tab_at_x(
+                                k.x,
+                                PROCESS_CATEGORIES,
+                                category_counts,
+                                selected_category_idx
+                            )
                             if clicked_cat then
                                 selected_category_idx = clicked_cat
                                 sel_proc = 1
-                                local cat = PROCESS_CATEGORIES[selected_category_idx]
-                                status_flash_msg = string.format("Category: [%s] (%d processes)", cat.label, category_counts[cat.id] or 0)
+                                local cat = PROCESS_CATEGORIES[
+                                    selected_category_idx
+                                ]
+                                status_flash_msg = string.format(
+                                    "Category: [%s] (%d processes)",
+                                    cat.label,
+                                    category_counts[cat.id] or 0
+                                )
                                 status_flash_expiry = monotonic_now() + 1.5
                             end
                         elseif k.y == table_header_y then
                             -- Clicked column header
-                            local new_mode = process_sort_mode_at_x(k.x, { io = show_io })
+                            local new_mode = process_sort_mode_at_x(
+                                k.x, { io = show_io }
+                            )
 
                             if new_mode then
                                 if sort_mode == new_mode then
@@ -4206,28 +5156,46 @@ local function main(args)
                                     sort_mode = new_mode
                                     sort_reverse = false
                                 end
-                                status_flash_msg = string.format("Sort: %s (%s)", sort_mode:upper(), sort_reverse and "ASC" or "DESC")
+                                status_flash_msg = string.format(
+                                    "Sort: %s (%s)",
+                                    sort_mode:upper(),
+                                    sort_reverse and "ASC" or "DESC"
+                                )
                                 status_flash_expiry = monotonic_now() + 2.0
                             end
-                        elseif k.y > table_header_y and k.y <= table_header_y + visible_rows then
+                        elseif k.y > table_header_y
+                            and k.y <= table_header_y + visible_rows then
                             -- Clicked a process row
                             local page_offset = 1
                             if sel_proc > visible_rows then
                                 page_offset = sel_proc - visible_rows + 1
                             end
-                            local target_idx = page_offset + (k.y - table_header_y - 1)
+                            local target_idx = page_offset + (
+                                k.y - table_header_y - 1
+                            )
                             if target_idx >= 1 and target_idx <= #procs then
                                 if target_idx == sel_proc then
-                                    if in_tree_mode and procs[sel_proc] and procs[sel_proc].has_children then
+                                    if in_tree_mode
+                                        and procs[sel_proc]
+                                        and procs[sel_proc].has_children then
                                         local p = procs[sel_proc]
                                         if collapsed_pids[p.pid] then
                                             collapsed_pids[p.pid] = nil
-                                            status_flash_msg = string.format("Expanded %s (PID %d)", p.comm, p.pid)
+                                            status_flash_msg = string.format(
+                                                "Expanded %s (PID %d)",
+                                                p.comm,
+                                                p.pid
+                                            )
                                         else
                                             collapsed_pids[p.pid] = true
-                                            status_flash_msg = string.format("Folded %s (%d sub-processes)", p.comm, p.child_count or 0)
+                                            status_flash_msg = string.format(
+                                                "Folded %s (%d sub-processes)",
+                                                p.comm,
+                                                p.child_count or 0
+                                            )
                                         end
-                                        status_flash_expiry = monotonic_now() + 2.0
+                                        status_flash_expiry = monotonic_now()
+                                            + 2.0
                                     else
                                         show_inspector = true
                                     end
@@ -4239,7 +5207,11 @@ local function main(args)
                     end
                 end
             elseif show_help then
-                if k == "ESC" or k == "ENTER" or k == "q" or k == "?" or k == "h" then
+                if k == "ESC"
+                    or k == "ENTER"
+                    or k == "q"
+                    or k == "?"
+                    or k == "h" then
                     show_help = false
                 end
             elseif show_inspector then
@@ -4284,7 +5256,9 @@ local function main(args)
                     -- Will be executed during frame logic with pinned process
                     show_signal_modal = false
                     local sig_info = SIGNALS[sel_signal_idx]
-                    status_flash_msg = string.format("Dispatching %s (%d)...", sig_info.name, sig_info.sig)
+                    status_flash_msg = string.format(
+                        "Dispatching %s (%d)...", sig_info.name, sig_info.sig
+                    )
                     status_flash_expiry = monotonic_now() + 3.0
                     -- Flag to execute kill
                     k = "__SEND_SIGNAL__"
@@ -4294,21 +5268,40 @@ local function main(args)
                     show_renice_modal = false
                     target_renice_pid = nil
                     target_renice_comm = nil
-                elseif k == "LEFT" or k == "DOWN" or k == "h" or k == "j" or k == "-" then
+                elseif k == "LEFT"
+                    or k == "DOWN"
+                    or k == "h"
+                    or k == "j"
+                    or k == "-" then
                     renice_val = math.max(-20, renice_val - 1)
-                elseif k == "RIGHT" or k == "UP" or k == "l" or k == "k" or k == "+" or k == "=" then
+                elseif k == "RIGHT"
+                    or k == "UP"
+                    or k == "l"
+                    or k == "k"
+                    or k == "+"
+                    or k == "=" then
                     renice_val = math.min(19, renice_val + 1)
                 elseif k == "ENTER" then
                     show_renice_modal = false
-                    local r_pid = target_renice_pid or (procs[sel_proc] and procs[sel_proc].pid)
-                    local r_comm = target_renice_comm or (procs[sel_proc] and procs[sel_proc].comm)
+                    local r_pid = target_renice_pid
+                        or (procs[sel_proc] and procs[sel_proc].pid)
+                    local r_comm = target_renice_comm
+                        or (procs[sel_proc] and procs[sel_proc].comm)
                     if r_pid then
                         local ok = renice_process(r_pid, renice_val)
                         if ok then
-                            status_flash_msg = string.format("Reniced PID %d (%s) to %d", r_pid, r_comm or "process", renice_val)
+                            status_flash_msg = string.format(
+                                "Reniced PID %d (%s) to %d",
+                                r_pid,
+                                r_comm or "process",
+                                renice_val
+                            )
                             next_refresh_time = 0
                         else
-                            status_flash_msg = string.format("Failed to renice PID %d (Permission denied? Root required)", r_pid)
+                            status_flash_msg = string.format(
+                                "Failed to renice PID %d (Permission denied? Root required)",
+                                r_pid
+                            )
                         end
                         status_flash_expiry = monotonic_now() + 3.0
                     end
@@ -4322,31 +5315,44 @@ local function main(args)
                     diagnostic_custom_cmd = ""
                     diagnostic_is_editing = false
                 elseif k == "ENTER" then
-                    local pr = procs[sel_proc] or { pid = 0, comm = "process", username = "user" }
-                    local cmd_to_run = (diagnostic_custom_cmd and #diagnostic_custom_cmd > 0)
+                    local pr = procs[sel_proc]
+                        or { pid = 0, comm = "process", username = "user" }
+                    local cmd_to_run = (
+                        diagnostic_custom_cmd and #diagnostic_custom_cmd > 0
+                    )
                         and diagnostic_custom_cmd
                         or presets[sel_diagnostic_preset].cmd
                     show_diagnostic_modal = false
                     execute_diagnostic_command(cmd_to_run, pr)
                     io.write("\27[H\27[2J")
                     next_refresh_time = 0
-                elseif (k == "1" or k == "2" or k == "3" or k == "4" or k == "5") and not diagnostic_is_editing then
+                elseif (
+                    k == "1" or k == "2" or k == "3" or k == "4" or k == "5"
+                )
+                    and not diagnostic_is_editing then
                     local p_num = tonumber(k)
                     if p_num and p_num <= #presets then
                         sel_diagnostic_preset = p_num
                         diagnostic_custom_cmd = presets[p_num].cmd
-                        local pr = procs[sel_proc] or { pid = 0, comm = "process", username = "user" }
+                        local pr = procs[sel_proc]
+                            or { pid = 0, comm = "process", username = "user" }
                         show_diagnostic_modal = false
                         execute_diagnostic_command(diagnostic_custom_cmd, pr)
                         io.write("\27[H\27[2J")
                         next_refresh_time = 0
                     end
-                elseif k == "UP" or (k == "k" and not diagnostic_is_editing) then
-                    sel_diagnostic_preset = (sel_diagnostic_preset == 1) and #presets or (sel_diagnostic_preset - 1)
+                elseif k == "UP"
+                    or (k == "k" and not diagnostic_is_editing) then
+                    sel_diagnostic_preset = (sel_diagnostic_preset == 1)
+                        and #presets
+                        or (sel_diagnostic_preset - 1)
                     diagnostic_custom_cmd = presets[sel_diagnostic_preset].cmd
                     diagnostic_is_editing = false
-                elseif k == "DOWN" or (k == "j" and not diagnostic_is_editing) then
-                    sel_diagnostic_preset = (sel_diagnostic_preset % #presets) + 1
+                elseif k == "DOWN"
+                    or (k == "j" and not diagnostic_is_editing) then
+                    sel_diagnostic_preset = (
+                        sel_diagnostic_preset % #presets
+                    ) + 1
                     diagnostic_custom_cmd = presets[sel_diagnostic_preset].cmd
                     diagnostic_is_editing = false
                 elseif k == "BACKSPACE" then
@@ -4381,10 +5387,15 @@ local function main(args)
                 elseif #k == 1 and k:byte() >= 32 and k:byte() <= 126 then
                     filter_query = filter_query .. k
                     sel_proc = 1
-                elseif k == "UP" or k == "DOWN" or k == "PAGE_UP" or k == "PAGE_DOWN" then
+                elseif k == "UP"
+                    or k == "DOWN"
+                    or k == "PAGE_UP"
+                    or k == "PAGE_DOWN" then
                     if k == "UP" then sel_proc = math.max(1, sel_proc - 1) end
                     if k == "DOWN" then sel_proc = sel_proc + 1 end
-                    if k == "PAGE_UP" then sel_proc = math.max(1, sel_proc - 15) end
+                    if k == "PAGE_UP" then
+                        sel_proc = math.max(1, sel_proc - 15)
+                    end
                     if k == "PAGE_DOWN" then sel_proc = sel_proc + 15 end
                 end
             else
@@ -4408,16 +5419,29 @@ local function main(args)
                     if zoomed_pane then
                         zoomed_pane = focused_pane
                     end
-                    local pane_names = { "CPU", "Memory & Storage", "Network", "Processes" }
-                    status_flash_msg = string.format("Focused [%d] %s", focused_pane, pane_names[focused_pane] or "")
+                    local pane_names = {
+                        "CPU", "Memory & Storage", "Network", "Processes"
+                    }
+                    status_flash_msg = string.format(
+                        "Focused [%d] %s",
+                        focused_pane,
+                        pane_names[focused_pane] or ""
+                    )
                     status_flash_expiry = monotonic_now() + 1.5
                 elseif k == "SHIFT_TAB" then
-                    focused_pane = (focused_pane == 1) and 4 or (focused_pane - 1)
+                    focused_pane = (focused_pane == 1) and 4
+                        or (focused_pane - 1)
                     if zoomed_pane then
                         zoomed_pane = focused_pane
                     end
-                    local pane_names = { "CPU", "Memory & Storage", "Network", "Processes" }
-                    status_flash_msg = string.format("Focused [%d] %s", focused_pane, pane_names[focused_pane] or "")
+                    local pane_names = {
+                        "CPU", "Memory & Storage", "Network", "Processes"
+                    }
+                    status_flash_msg = string.format(
+                        "Focused [%d] %s",
+                        focused_pane,
+                        pane_names[focused_pane] or ""
+                    )
                     status_flash_expiry = monotonic_now() + 1.5
                 elseif k == "1" or k == "2" or k == "3" or k == "4" then
                     local p_num = tonumber(k)
@@ -4425,8 +5449,14 @@ local function main(args)
                     if zoomed_pane then
                         zoomed_pane = p_num
                     end
-                    local pane_names = { "CPU", "Memory & Storage", "Network", "Processes" }
-                    status_flash_msg = string.format("Focused [%d] %s", focused_pane, pane_names[focused_pane] or "")
+                    local pane_names = {
+                        "CPU", "Memory & Storage", "Network", "Processes"
+                    }
+                    status_flash_msg = string.format(
+                        "Focused [%d] %s",
+                        focused_pane,
+                        pane_names[focused_pane] or ""
+                    )
                     status_flash_expiry = monotonic_now() + 1.5
                 elseif k == "z" or k == "f" then
                     if zoomed_pane then
@@ -4434,21 +5464,39 @@ local function main(args)
                         status_flash_msg = "Restored 4-Pane Grid"
                     else
                         zoomed_pane = focused_pane
-                        local pane_names = { "CPU", "Memory & Storage", "Network", "Processes" }
-                        status_flash_msg = string.format("Maximized [%d] %s (Press [z] or [Esc] to Restore)", zoomed_pane, pane_names[zoomed_pane] or "")
+                        local pane_names = {
+                            "CPU", "Memory & Storage", "Network", "Processes"
+                        }
+                        status_flash_msg = string.format(
+                            "Maximized [%d] %s (Press [z] or [Esc] to Restore)",
+                            zoomed_pane,
+                            pane_names[zoomed_pane] or ""
+                        )
                     end
                     status_flash_expiry = monotonic_now() + 2.0
                 elseif k == "[" then
-                    selected_category_idx = (selected_category_idx == 1) and #PROCESS_CATEGORIES or (selected_category_idx - 1)
+                    selected_category_idx = (selected_category_idx == 1)
+                        and #PROCESS_CATEGORIES
+                        or (selected_category_idx - 1)
                     sel_proc = 1
                     local cat = PROCESS_CATEGORIES[selected_category_idx]
-                    status_flash_msg = string.format("Category: [%s] (%d processes)", cat.label, category_counts[cat.id] or 0)
+                    status_flash_msg = string.format(
+                        "Category: [%s] (%d processes)",
+                        cat.label,
+                        category_counts[cat.id] or 0
+                    )
                     status_flash_expiry = monotonic_now() + 1.5
                 elseif k == "]" then
-                    selected_category_idx = (selected_category_idx % #PROCESS_CATEGORIES) + 1
+                    selected_category_idx = (
+                        selected_category_idx % #PROCESS_CATEGORIES
+                    ) + 1
                     sel_proc = 1
                     local cat = PROCESS_CATEGORIES[selected_category_idx]
-                    status_flash_msg = string.format("Category: [%s] (%d processes)", cat.label, category_counts[cat.id] or 0)
+                    status_flash_msg = string.format(
+                        "Category: [%s] (%d processes)",
+                        cat.label,
+                        category_counts[cat.id] or 0
+                    )
                     status_flash_expiry = monotonic_now() + 1.5
                 elseif k == "DOWN" or k == "j" then
                     sel_proc = sel_proc + 1
@@ -4463,14 +5511,22 @@ local function main(args)
                 elseif k == "END" or k == "G" then
                     sel_proc = 999999
                 elseif k == "SPACE" then
-                    if in_tree_mode and procs[sel_proc] and procs[sel_proc].has_children then
+                    if in_tree_mode
+                        and procs[sel_proc]
+                        and procs[sel_proc].has_children then
                         local p = procs[sel_proc]
                         if collapsed_pids[p.pid] then
                             collapsed_pids[p.pid] = nil
-                            status_flash_msg = string.format("Expanded %s (PID %d)", p.comm, p.pid)
+                            status_flash_msg = string.format(
+                                "Expanded %s (PID %d)", p.comm, p.pid
+                            )
                         else
                             collapsed_pids[p.pid] = true
-                            status_flash_msg = string.format("Folded %s (%d sub-processes)", p.comm, p.child_count or 0)
+                            status_flash_msg = string.format(
+                                "Folded %s (%d sub-processes)",
+                                p.comm,
+                                p.child_count or 0
+                            )
                         end
                         status_flash_expiry = monotonic_now() + 2.0
                     else
@@ -4490,35 +5546,51 @@ local function main(args)
                     else
                         cpu_view_mode = "auto"
                     end
-                    status_flash_msg = string.format("CPU view: %s", cpu_view_mode:upper())
+                    status_flash_msg = string.format(
+                        "CPU view: %s", cpu_view_mode:upper()
+                    )
                     status_flash_expiry = monotonic_now() + 2.0
                 elseif k == "c" then
                     sort_mode = "cpu"
-                    status_flash_msg = string.format("Sort: CPU (%s)", sort_reverse and "ASC" or "DESC")
+                    status_flash_msg = string.format(
+                        "Sort: CPU (%s)", sort_reverse and "ASC" or "DESC"
+                    )
                     status_flash_expiry = monotonic_now() + 2.0
                 elseif k == "m" then
                     sort_mode = "mem"
-                    status_flash_msg = string.format("Sort: MEM (%s)", sort_reverse and "ASC" or "DESC")
+                    status_flash_msg = string.format(
+                        "Sort: MEM (%s)", sort_reverse and "ASC" or "DESC"
+                    )
                     status_flash_expiry = monotonic_now() + 2.0
                 elseif k == "p" then
                     sort_mode = "pid"
-                    status_flash_msg = string.format("Sort: PID (%s)", sort_reverse and "ASC" or "DESC")
+                    status_flash_msg = string.format(
+                        "Sort: PID (%s)", sort_reverse and "ASC" or "DESC"
+                    )
                     status_flash_expiry = monotonic_now() + 2.0
                 elseif k == "n" then
                     sort_mode = "name"
-                    status_flash_msg = string.format("Sort: NAME (%s)", sort_reverse and "ASC" or "DESC")
+                    status_flash_msg = string.format(
+                        "Sort: NAME (%s)", sort_reverse and "ASC" or "DESC"
+                    )
                     status_flash_expiry = monotonic_now() + 2.0
                 elseif k == "u" then
                     sort_mode = "user"
-                    status_flash_msg = string.format("Sort: USER (%s)", sort_reverse and "ASC" or "DESC")
+                    status_flash_msg = string.format(
+                        "Sort: USER (%s)", sort_reverse and "ASC" or "DESC"
+                    )
                     status_flash_expiry = monotonic_now() + 2.0
                 elseif k == "s" then
                     sort_mode = "threads"
-                    status_flash_msg = string.format("Sort: THREADS (%s)", sort_reverse and "ASC" or "DESC")
+                    status_flash_msg = string.format(
+                        "Sort: THREADS (%s)", sort_reverse and "ASC" or "DESC"
+                    )
                     status_flash_expiry = monotonic_now() + 2.0
                 elseif k == "d" then
                     sort_mode = "io"
-                    status_flash_msg = string.format("Sort: DISK I/O (%s)", sort_reverse and "ASC" or "DESC")
+                    status_flash_msg = string.format(
+                        "Sort: DISK I/O (%s)", sort_reverse and "ASC" or "DESC"
+                    )
                     status_flash_expiry = monotonic_now() + 2.0
                 elseif k == "e" then
                     if sort_mode == "time" then
@@ -4527,12 +5599,27 @@ local function main(args)
                         sort_mode = "time"
                         sort_reverse = false
                     end
-                    status_flash_msg = string.format("Sort: TIME+ (%s)", sort_reverse and "ASC" or "DESC")
+                    status_flash_msg = string.format(
+                        "Sort: TIME+ (%s)", sort_reverse and "ASC" or "DESC"
+                    )
                     status_flash_expiry = monotonic_now() + 2.0
                 elseif k == "r" then
                     sort_reverse = not sort_reverse
-                    local mode_labels = { cpu = "CPU", mem = "MEM", pid = "PID", name = "NAME", user = "USER", threads = "THREADS", io = "DISK I/O", time = "TIME+" }
-                    status_flash_msg = string.format("Sort: %s (%s)", mode_labels[sort_mode] or sort_mode:upper(), sort_reverse and "ASC" or "DESC")
+                    local mode_labels = {
+                        cpu = "CPU",
+                        mem = "MEM",
+                        pid = "PID",
+                        name = "NAME",
+                        user = "USER",
+                        threads = "THREADS",
+                        io = "DISK I/O",
+                        time = "TIME+"
+                    }
+                    status_flash_msg = string.format(
+                        "Sort: %s (%s)",
+                        mode_labels[sort_mode] or sort_mode:upper(),
+                        sort_reverse and "ASC" or "DESC"
+                    )
                     status_flash_expiry = monotonic_now() + 2.0
                 elseif k == "T" then
                     cycle_theme()
@@ -4562,16 +5649,21 @@ local function main(args)
                     diagnostic_custom_cmd = get_diagnostic_presets()[1].cmd
                     diagnostic_is_editing = false
                 elseif k == "+" or k == "=" then
-                    refresh_interval_ms = math.max(MIN_INTERVAL_MS, refresh_interval_ms - 250)
+                    refresh_interval_ms = math.max(
+                        MIN_INTERVAL_MS, refresh_interval_ms - 250
+                    )
                 elseif k == "-" then
-                    refresh_interval_ms = math.min(MAX_INTERVAL_MS, refresh_interval_ms + 250)
+                    refresh_interval_ms = math.min(
+                        MAX_INTERVAL_MS, refresh_interval_ms + 250
+                    )
                 end
             end
         end
 
         local curr_clock = monotonic_now()
         -- next_refresh_time == 0 asks for a refresh right now (first frame, or
-        -- after a signal, renice or diagnostic run) and applies even when paused.
+        -- after a signal, renice or diagnostic run) and applies even when
+        -- paused.
         local refresh_forced = (snapshot == nil) or (next_refresh_time == 0)
         local refresh_due = not is_paused and curr_clock >= next_refresh_time
         local gather_now = refresh_forced or refresh_due
@@ -4588,7 +5680,9 @@ local function main(args)
                 push_history(tx_history, snapshot.net.tx_rate, max_history)
                 local first_gpu = snapshot.gpus[1]
                 if first_gpu and first_gpu.mem_used_pct then
-                    push_history(gpu_history, first_gpu.mem_used_pct, max_history)
+                    push_history(
+                        gpu_history, first_gpu.mem_used_pct, max_history
+                    )
                 end
             end
 
@@ -4605,7 +5699,8 @@ local function main(args)
             local zombie_count = category_counts.zombies
 
             -- Filter processes by active category tab
-            local active_cat = PROCESS_CATEGORIES[selected_category_idx] or PROCESS_CATEGORIES[1]
+            local active_cat = PROCESS_CATEGORIES[selected_category_idx]
+                or PROCESS_CATEGORIES[1]
             if active_cat.id ~= "all" then
                 local cat_procs = {}
                 for _, pr in ipairs(procs) do
@@ -4629,26 +5724,35 @@ local function main(args)
 
             -- Process Tree or Flat sort
             if in_tree_mode then
-                procs = build_process_tree(procs, sort_mode, sort_reverse, collapsed_pids)
+                procs = build_process_tree(
+                    procs, sort_mode, sort_reverse, collapsed_pids
+                )
             else
-                table.sort(procs, make_process_comparator(sort_mode, sort_reverse))
+                table.sort(
+                    procs, make_process_comparator(sort_mode, sort_reverse)
+                )
             end
 
             sel_proc = math.max(1, math.min(sel_proc, math.max(1, #procs)))
 
             -- Execute signal if requested
-            if k == "__SEND_SIGNAL__" and (target_signal_pid or procs[sel_proc]) then
+            if k == "__SEND_SIGNAL__"
+                and (target_signal_pid or procs[sel_proc]) then
                 local t_pid = target_signal_pid or procs[sel_proc].pid
-                local t_comm = target_signal_comm or procs[sel_proc].comm or "process"
+                local t_comm = target_signal_comm
+                    or procs[sel_proc].comm
+                    or "process"
                 local sig_info = SIGNALS[sel_signal_idx] or SIGNALS[1]
                 local sig = sig_info.sig
                 local ok, err = send_signal_to_process(t_pid, sig)
                 if ok then
-                    status_flash_msg = string.format("Sent %s (%d) to PID %d (%s)",
+                    status_flash_msg = string.format(
+                        "Sent %s (%d) to PID %d (%s)",
                         sig_info.name, sig, t_pid, t_comm)
                     next_refresh_time = 0
                 else
-                    status_flash_msg = string.format("Failed to send %s to PID %d: %s",
+                    status_flash_msg = string.format(
+                        "Failed to send %s to PID %d: %s",
                         sig_info.name, t_pid, err or "Access denied")
                 end
                 status_flash_expiry = monotonic_now() + 3.0
@@ -4662,43 +5766,86 @@ local function main(args)
             local out = {}
 
             -- Responsive Top Banner
-            local pause_ind = is_paused and "\27[1;38;2;239;68;68m [PAUSED]\27[0m" or ""
-            local theme_ind = string.format(" │ Theme: \27[38;2;125;207;255m%s\27[0m", C.name)
-            local zombie_str = zombie_count > 0 and string.format(" │ \27[1;38;2;247;118;142m⚠ %d ZOMBIE%s\27[0m", zombie_count, zombie_count > 1 and "S" or "") or ""
-            local rate_str = string.format(" │ \27[1;93m%.1fs\27[0m%s", refresh_interval_ms / 1000.0, pause_ind)
-            local os_badge = string.format(" │ \27[1;38;2;167;139;250m%s\27[0m", os_name)
+            local pause_ind = is_paused
+                and "\27[1;38;2;239;68;68m [PAUSED]\27[0m"
+                or ""
+            local theme_ind = string.format(
+                " │ Theme: \27[38;2;125;207;255m%s\27[0m", C.name
+            )
+            local zombie_str = zombie_count > 0
+                and string.format(
+                    " │ \27[1;38;2;247;118;142m⚠ %d ZOMBIE%s\27[0m",
+                    zombie_count,
+                    zombie_count > 1 and "S" or ""
+                )
+                or ""
+            local rate_str = string.format(
+                " │ \27[1;93m%.1fs\27[0m%s",
+                refresh_interval_ms / 1000.0,
+                pause_ind
+            )
+            local os_badge = string.format(
+                " │ \27[1;38;2;167;139;250m%s\27[0m", os_name
+            )
 
             local header_content
             if term_w >= 120 then
-                local freq_ghz_str = freq_ghz and string.format(" │ CPU: \27[1;97m%.2f GHz\27[0m", freq_ghz) or ""
-                local temp_str = temp_c and string.format(" (\27[1;38;2;251;191;36m%.0f°C\27[0m)", temp_c) or ""
+                local freq_ghz_str = freq_ghz
+                    and string.format(
+                        " │ CPU: \27[1;97m%.2f GHz\27[0m", freq_ghz
+                    )
+                    or ""
+                local temp_str = temp_c
+                    and string.format(
+                        " (\27[1;38;2;251;191;36m%.0f°C\27[0m)", temp_c
+                    )
+                    or ""
                 local gpu_hdr = ""
                 if #gpus > 0 then
                     local g0 = gpus[1]
-                    local g0_short = g0.name:gsub("^NVIDIA%s+", ""):gsub("^AMD%s+", "")
+                    local g0_short = g0.name:gsub("^NVIDIA%s+", "")
+                        :gsub("^AMD%s+", "")
                     g0_short = truncate(g0_short, 16)
-                    local g0_temp = g0.temp_c and string.format(" (\27[1;38;2;251;191;36m%d°C\27[0m)", g0.temp_c) or ""
-                    gpu_hdr = string.format(" │ GPU: \27[1;97m%s\27[0m%s", g0_short, g0_temp)
+                    local g0_temp = g0.temp_c
+                        and string.format(
+                            " (\27[1;38;2;251;191;36m%d°C\27[0m)", g0.temp_c
+                        )
+                        or ""
+                    gpu_hdr = string.format(
+                        " │ GPU: \27[1;97m%s\27[0m%s", g0_short, g0_temp
+                    )
                 end
-                header_content = string.format("  \27[1;38;2;56;189;248m⚡ LUATOP v2.2\27[0m%s │ Load: \27[1;97m%s\27[0m │ Tasks: \27[1;97m%s\27[0m%s%s%s%s%s%s",
-                    os_badge, load_str, task_str, zombie_str, freq_ghz_str, temp_str, gpu_hdr, theme_ind, rate_str)
+                header_content = string.format(
+                    "  \27[1;38;2;56;189;248m⚡ LUATOP v2.2\27[0m%s │ Load: \27[1;97m%s\27[0m │ Tasks: \27[1;97m%s\27[0m%s%s%s%s%s%s",
+                    os_badge, load_str, task_str, zombie_str, freq_ghz_str,
+                    temp_str, gpu_hdr, theme_ind, rate_str)
             elseif term_w >= 90 then
                 local short_tasks = task_str:match("^[^,]+") or task_str
-                header_content = string.format("  \27[1;38;2;56;189;248m⚡ LUATOP v2.2\27[0m%s │ Load: \27[1;97m%s\27[0m │ Tasks: \27[1;97m%s\27[0m%s%s",
+                header_content = string.format(
+                    "  \27[1;38;2;56;189;248m⚡ LUATOP v2.2\27[0m%s │ Load: \27[1;97m%s\27[0m │ Tasks: \27[1;97m%s\27[0m%s%s",
                     os_badge, load_str, short_tasks, theme_ind, rate_str)
             else
                 local short_load = load_str:match("^[^,]+") or load_str
-                local proc_cnt = task_str:match("^(%d+) procs") or tostring(#procs)
-                header_content = string.format("  \27[1;38;2;56;189;248m⚡ LUATOP\27[0m │ Load: \27[1;97m%s\27[0m │ %sp%s%s",
+                local proc_cnt = task_str:match("^(%d+) procs")
+                    or tostring(#procs)
+                header_content = string.format(
+                    "  \27[1;38;2;56;189;248m⚡ LUATOP\27[0m │ Load: \27[1;97m%s\27[0m │ %sp%s%s",
                     short_load, proc_cnt, theme_ind, rate_str)
             end
-            table.insert(out, string.format("\27[1;1H%s\27[K", truncate(header_content, term_w)))
+            table.insert(
+                out,
+                string.format(
+                    "\27[1;1H%s\27[K", truncate(header_content, term_w)
+                )
+            )
 
             if zoomed_pane then
                 last_top_h = 0
                 last_left_w = term_w
                 last_proc_y = 2
-                last_visible_rows = (zoomed_pane == 4) and math.max(1, term_h - 6) or 1
+                last_visible_rows = (zoomed_pane == 4)
+                    and math.max(1, term_h - 6)
+                    or 1
                 local state = {
                     cores = cores,
                     overall_cpu = overall_cpu,
@@ -4734,11 +5881,14 @@ local function main(args)
 
                 local num_mounts = #storage.mounts
                 local use_dual_col = (num_mounts >= 4 and right_w >= 56)
-                local storage_rows = use_dual_col and math.ceil(num_mounts / 2) or num_mounts
+                local storage_rows = use_dual_col and math.ceil(num_mounts / 2)
+                    or num_mounts
                 local gpu_rows = 0
                 for _, g in ipairs(gpus) do
                     gpu_rows = gpu_rows + 1
-                    if not g.is_integrated and g.mem_total_kb and g.mem_total_kb > 0 then
+                    if not g.is_integrated
+                        and g.mem_total_kb
+                        and g.mem_total_kb > 0 then
                         gpu_rows = gpu_rows + 1
                     end
                 end
@@ -4746,9 +5896,11 @@ local function main(args)
                 local core_rows = math.max(1, math.ceil(#cores / 2))
                 if left_w < 36 then
                     core_rows = #cores
-                elseif left_w >= 90 and #cores > 3 * (right_content_bottom - 2) then
+                elseif left_w >= 90
+                    and #cores > 3 * (right_content_bottom - 2) then
                     core_rows = math.ceil(#cores / 4)
-                elseif left_w >= 60 and #cores > 2 * (right_content_bottom - 2) then
+                elseif left_w >= 60
+                    and #cores > 2 * (right_content_bottom - 2) then
                     core_rows = math.ceil(#cores / 3)
                 end
                 local min_process_h = 8
@@ -4758,7 +5910,8 @@ local function main(args)
                     or (cpu_view_mode == "auto" and not detail_fits)
                 local cpu_summary_rows = 4
                 local required_top_h = math.max(6, right_content_bottom,
-                    show_cpu_summary and (2 + cpu_summary_rows) or (2 + core_rows))
+                    show_cpu_summary and (2 + cpu_summary_rows)
+                        or (2 + core_rows))
                 local top_h = math.min(required_top_h, max_top_h)
                 local net_h = 3
                 local bot_h = term_h - top_h - net_h - 2
@@ -4766,32 +5919,69 @@ local function main(args)
                 last_proc_y = top_h + 2 + net_h
                 last_has_pills = (bot_h >= 7)
                 last_pills_y = last_proc_y + 1
-                last_visible_rows = last_has_pills and math.max(1, bot_h - 4) or math.max(1, bot_h - 3)
+                last_visible_rows = last_has_pills and math.max(1, bot_h - 4)
+                    or math.max(1, bot_h - 3)
 
                 -- 1. CPU Pane (Top Left)
                 local act1 = (focused_pane == 1) and " (Active)" or ""
-                local cpu_spark_w = math.min(14, math.max(6, math.floor(left_w * 0.18)))
-                local cpu_spark = make_sparkline(cpu_history, cpu_spark_w, C.cpu_low)
+                local cpu_spark_w = math.min(
+                    14, math.max(6, math.floor(left_w * 0.18))
+                )
+                local cpu_spark = make_sparkline(
+                    cpu_history, cpu_spark_w, C.cpu_low
+                )
                 local cpu_title
                 local c_temp, c_freq = temp_c, freq_ghz
                 local sensor_str = ""
                 if c_temp or c_freq then
                     local parts = {}
-                    if c_temp then table.insert(parts, string.format("%.0f°C", c_temp)) end
-                    if c_freq then table.insert(parts, string.format("%.2fGHz", c_freq)) end
+                    if c_temp then
+                        table.insert(parts, string.format("%.0f°C", c_temp))
+                    end
+                    if c_freq then
+                        table.insert(parts, string.format("%.2fGHz", c_freq))
+                    end
                     sensor_str = " [" .. table.concat(parts, " ") .. "]"
                 end
                 if show_cpu_summary then
-                    cpu_title = string.format("[1] CPU Summary%s: %.1f%%%s", act1, overall_cpu, sensor_str)
+                    cpu_title = string.format(
+                        "[1] CPU Summary%s: %.1f%%%s",
+                        act1,
+                        overall_cpu,
+                        sensor_str
+                    )
                 elseif left_w >= 54 and #cpu_model_clean > 0 then
-                    cpu_title = string.format("[1] CPU%s: %.1f%%%s [%s]", act1, overall_cpu, sensor_str, truncate(cpu_model_clean, left_w - 36))
+                    cpu_title = string.format(
+                        "[1] CPU%s: %.1f%%%s [%s]",
+                        act1,
+                        overall_cpu,
+                        sensor_str,
+                        truncate(cpu_model_clean, left_w - 36)
+                    )
                 elseif left_w >= 40 and #cpu_model_short > 0 then
-                    cpu_title = string.format("[1] CPU%s: %.1f%%%s [%s]", act1, overall_cpu, sensor_str, truncate(cpu_model_short, left_w - 30))
+                    cpu_title = string.format(
+                        "[1] CPU%s: %.1f%%%s [%s]",
+                        act1,
+                        overall_cpu,
+                        sensor_str,
+                        truncate(cpu_model_short, left_w - 30)
+                    )
                 else
-                    cpu_title = string.format("[1] CPU%s: %.1f%%%s", act1, overall_cpu, sensor_str)
+                    cpu_title = string.format(
+                        "[1] CPU%s: %.1f%%%s", act1, overall_cpu, sensor_str
+                    )
                 end
                 local cpu_header_right = "Usage: " .. cpu_spark
-                draw_pane(out, 1, 2, left_w, top_h, cpu_title, (focused_pane == 1), cpu_header_right)
+                draw_pane(
+                    out,
+                    1,
+                    2,
+                    left_w,
+                    top_h,
+                    cpu_title,
+                    (focused_pane == 1),
+                    cpu_header_right
+                )
 
             if show_cpu_summary then
                 local min_pct, max_pct = 100, 0
@@ -4805,10 +5995,26 @@ local function main(args)
                 end
                 local avg_pct = #cores > 0 and total_pct / #cores or 0
                 local summary_lines = {
-                    string.format("  Overall: %5.1f%%   Avg/core: %5.1f%%", overall_cpu, avg_pct),
-                    string.format("  Min/core: %5.1f%%   Max/core: %5.1f%%", min_pct, max_pct),
-                    string.format("  Busy cores: %d/%d   View: %s", busy_cores, #cores, cpu_view_mode:upper()),
-                    string.format("  Per-core details hidden (%d cores); press C to cycle view", #cores)
+                    string.format(
+                        "  Overall: %5.1f%%   Avg/core: %5.1f%%",
+                        overall_cpu,
+                        avg_pct
+                    ),
+                    string.format(
+                        "  Min/core: %5.1f%%   Max/core: %5.1f%%",
+                        min_pct,
+                        max_pct
+                    ),
+                    string.format(
+                        "  Busy cores: %d/%d   View: %s",
+                        busy_cores,
+                        #cores,
+                        cpu_view_mode:upper()
+                    ),
+                    string.format(
+                        "  Per-core details hidden (%d cores); press C to cycle view",
+                        #cores
+                    )
                 }
                 for i, line in ipairs(summary_lines) do
                     table.insert(out, draw_box_row(1, 2 + i, left_w, line))
@@ -4827,29 +6033,60 @@ local function main(args)
                         local c_idx = (i - 1) * num_cols + col
                         local c = cores[c_idx]
                         if c then
-                            local lbl = (col_sub_w >= 14) and string.format("C%-2d", c_idx - 1) or string.format("%2d", c_idx - 1)
+                            local lbl = (col_sub_w >= 14)
+                                and string.format("C%-2d", c_idx - 1)
+                                or string.format("%2d", c_idx - 1)
                             local fixed_w = visual_len(lbl) + 1 + 5
                             local bar_w = math.max(3, col_sub_w - fixed_w)
                             local mbar = make_meter_bar(c.pct, bar_w)
                             local sep = (col > 1) and " " or ""
-                            table.insert(line_parts, string.format("%s%s%s%s %s%4.0f%%%s", sep, C.dim, lbl, C.reset, mbar, c.pct, C.reset))
+                            table.insert(
+                                line_parts,
+                                string.format(
+                                    "%s%s%s%s %s%4.0f%%%s",
+                                    sep,
+                                    C.dim,
+                                    lbl,
+                                    C.reset,
+                                    mbar,
+                                    c.pct,
+                                    C.reset
+                                )
+                            )
                         end
                     end
-                    table.insert(out, draw_box_row(1, 2 + i, left_w, table.concat(line_parts)))
+                    table.insert(
+                        out,
+                        draw_box_row(1, 2 + i, left_w, table.concat(line_parts))
+                    )
                 end
             end
 
             -- 2. Memory, GPU & Storage Pane (Top Right)
             local act2 = (focused_pane == 2) and " (Active)" or ""
-            local pane_title = (#gpus > 0) and ("Memory, GPU & Storage" .. act2) or ("Memory & Storage" .. act2)
-            if #gpus > 0 and right_w < 50 then pane_title = "Memory & GPU" .. act2 end
+            local pane_title = (#gpus > 0) and ("Memory, GPU & Storage" .. act2)
+                or ("Memory & Storage" .. act2)
+            if #gpus > 0 and right_w < 50 then
+                pane_title = "Memory & GPU" .. act2
+            end
             local spark_w = math.max(4, right_w - (visual_len(pane_title) + 18))
             local mem_spark = make_sparkline(mem_history, spark_w, C.mem_used)
-            draw_pane(out, left_w + 1, 2, right_w, top_h, "[2] " .. pane_title, (focused_pane == 2), "Trend: " .. mem_spark)
+            draw_pane(
+                out,
+                left_w + 1,
+                2,
+                right_w,
+                top_h,
+                "[2] " .. pane_title,
+                (focused_pane == 2),
+                "Trend: " .. mem_spark
+            )
 
-            local mem_cap_str = format_bytes(mem.used_kb) .. "/" .. format_bytes(mem.total_kb)
+            local mem_cap_str = format_bytes(mem.used_kb) .. "/"
+                .. format_bytes(mem.total_kb)
             local mem_pct_str = string.format("%5.1f%%", mem.used_pct)
-            local mem_fixed_w = 4 + 1 + visual_len(mem_pct_str) + 1 + visual_len(mem_cap_str)
+            local mem_fixed_w = 4 + 1 + visual_len(mem_pct_str) + 1
+                + visual_len(mem_cap_str)
             local mem_bar_w = math.max(4, (right_w - 2) - mem_fixed_w)
             local mem_bar = make_meter_bar(mem.used_pct, mem_bar_w, C.mem_used)
 
@@ -4864,9 +6101,11 @@ local function main(args)
                     C.dim, format_bytes(mem.cached_kb), C.reset,
                     C.dim, format_bytes(mem.avail_kb), C.reset)))
 
-            local swp_cap_str = format_bytes(mem.swap_used_kb) .. "/" .. format_bytes(mem.swap_total_kb)
+            local swp_cap_str = format_bytes(mem.swap_used_kb) .. "/"
+                .. format_bytes(mem.swap_total_kb)
             local swp_pct_str = string.format("%5.1f%%", mem.swap_pct)
-            local swp_fixed_w = 4 + 1 + visual_len(swp_pct_str) + 1 + visual_len(swp_cap_str)
+            local swp_fixed_w = 4 + 1 + visual_len(swp_pct_str) + 1
+                + visual_len(swp_cap_str)
             local swp_bar_w = math.max(4, (right_w - 2) - swp_fixed_w)
             local swap_bar = make_meter_bar(mem.swap_pct, swp_bar_w, C.mem_swap)
 
@@ -4879,26 +6118,57 @@ local function main(args)
             local row_y = 6
             for _, g in ipairs(gpus) do
                 if row_y >= top_h then break end
-                local g_temp = g.temp_c and string.format("  \27[1;38;2;251;191;36m%d°C\27[0m", g.temp_c) or ""
-                local g_core = g.util_pct and string.format(" │ Core: \27[1;97m%d%%\27[0m", g.util_pct) or ""
-                local g_freq = g.freq_ghz and string.format(" │ Freq: \27[1;97m%.2f GHz\27[0m", g.freq_ghz) or ""
+                local g_temp = g.temp_c
+                    and string.format(
+                        "  \27[1;38;2;251;191;36m%d°C\27[0m", g.temp_c
+                    )
+                    or ""
+                local g_core = g.util_pct
+                    and string.format(
+                        " │ Core: \27[1;97m%d%%\27[0m", g.util_pct
+                    )
+                    or ""
+                local g_freq = g.freq_ghz
+                    and string.format(
+                        " │ Freq: \27[1;97m%.2f GHz\27[0m", g.freq_ghz
+                    )
+                    or ""
                 local g_name = g.name:gsub("^NVIDIA%s+", ""):gsub("^AMD%s+", "")
                 local avail_name_w = math.max(10, right_w - 24)
                 g_name = truncate(g_name, avail_name_w)
                 table.insert(out, draw_box_row(left_w + 1, row_y, right_w,
-                    string.format("%sGPU %s%s%s%s%s%s", C.bold, C.reset, C.title_col, g_name, C.reset, g_temp, g_core, g_freq)))
+                    string.format(
+                        "%sGPU %s%s%s%s%s%s",
+                        C.bold,
+                        C.reset,
+                        C.title_col,
+                        g_name,
+                        C.reset,
+                        g_temp,
+                        g_core,
+                        g_freq
+                    )))
                 row_y = row_y + 1
 
-                if not g.is_integrated and g.mem_total_kb and g.mem_total_kb > 0 then
+                if not g.is_integrated
+                    and g.mem_total_kb
+                    and g.mem_total_kb > 0 then
                     if row_y >= top_h then break end
-                    local vram_cap_str = format_bytes(g.mem_used_kb) .. "/" .. format_bytes(g.mem_total_kb)
-                    local vram_pct_str = string.format("%5.1f%%", g.mem_used_pct or 0)
-                    local vram_fixed_w = 5 + 1 + visual_len(vram_pct_str) + 1 + visual_len(vram_cap_str)
+                    local vram_cap_str = format_bytes(g.mem_used_kb) .. "/"
+                        .. format_bytes(g.mem_total_kb)
+                    local vram_pct_str = string.format(
+                        "%5.1f%%", g.mem_used_pct or 0
+                    )
+                    local vram_fixed_w = 5 + 1 + visual_len(vram_pct_str) + 1
+                        + visual_len(vram_cap_str)
                     local vram_bar_w = math.max(4, (right_w - 2) - vram_fixed_w)
-                    local vram_bar = make_meter_bar(g.mem_used_pct, vram_bar_w, C.mem_used)
+                    local vram_bar = make_meter_bar(
+                        g.mem_used_pct, vram_bar_w, C.mem_used
+                    )
                     table.insert(out, draw_box_row(left_w + 1, row_y, right_w,
                         string.format("%sVRAM%s %s %5.1f%%%s %s%s%s",
-                            C.bold, C.reset, vram_bar, g.mem_used_pct or 0, C.reset,
+                            C.bold, C.reset, vram_bar, g.mem_used_pct or 0,
+                            C.reset,
                             C.dim, vram_cap_str, C.reset)))
                     row_y = row_y + 1
                 end
@@ -4917,19 +6187,32 @@ local function main(args)
                     if not m then return string.rep(" ", col_w) end
                     local u_kb = math.floor(m.used_bytes / 1024)
                     local t_kb = math.floor(m.total_bytes / 1024)
-                    local u_str = (u_kb >= 1024 * 1024 * 1024) and string.format("%.1fT", u_kb / (1024 * 1024 * 1024))
-                        or (u_kb >= 1024 * 1024 and string.format("%.0fG", u_kb / (1024 * 1024)) or format_bytes(u_kb):gsub("%s+", ""))
-                    local t_str = (t_kb >= 1024 * 1024 * 1024) and string.format("%.1fT", t_kb / (1024 * 1024 * 1024))
-                        or (t_kb >= 1024 * 1024 and string.format("%.0fG", t_kb / (1024 * 1024)) or format_bytes(t_kb):gsub("%s+", ""))
+                    local u_str = (u_kb >= 1024 * 1024 * 1024)
+                        and string.format("%.1fT", u_kb / (1024 * 1024 * 1024))
+                        or (
+                            u_kb >= 1024 * 1024
+                                and string.format("%.0fG", u_kb / (1024 * 1024))
+                                or format_bytes(u_kb):gsub("%s+", "")
+                        )
+                    local t_str = (t_kb >= 1024 * 1024 * 1024)
+                        and string.format("%.1fT", t_kb / (1024 * 1024 * 1024))
+                        or (
+                            t_kb >= 1024 * 1024
+                                and string.format("%.0fG", t_kb / (1024 * 1024))
+                                or format_bytes(t_kb):gsub("%s+", "")
+                        )
                     local cap_str = u_str .. "/" .. t_str
                     local pct_str = string.format("%3.0f%%", m.used_pct or 0)
                     local mnt = truncate(m.mount, mnt_w)
-                    local mnt_pad = mnt .. string.rep(" ", math.max(0, mnt_w - visual_len(mnt)))
-                    local fixed_w = mnt_w + 1 + 1 + visual_len(pct_str) + 1 + visual_len(cap_str)
+                    local mnt_pad = mnt
+                        .. string.rep(" ", math.max(0, mnt_w - visual_len(mnt)))
+                    local fixed_w = mnt_w + 1 + 1 + visual_len(pct_str) + 1
+                        + visual_len(cap_str)
                     local bar_w = math.max(2, col_w - fixed_w)
                     local bar = make_meter_bar(m.used_pct, bar_w)
                     local col_txt = string.format("%s%s%s %s %s%s%s %s%s%s",
-                        C.bold, mnt_pad, C.reset, bar, C.title_col, pct_str, C.reset, C.dim, cap_str, C.reset)
+                        C.bold, mnt_pad, C.reset, bar, C.title_col, pct_str,
+                        C.reset, C.dim, cap_str, C.reset)
                     local vlen = visual_len(col_txt)
                     if vlen < col_w then
                         col_txt = col_txt .. string.rep(" ", col_w - vlen)
@@ -4945,8 +6228,12 @@ local function main(args)
                     local m1 = storage.mounts[m_idx]
                     local m2 = storage.mounts[m_idx + 1]
                     m_idx = m_idx + 2
-                    local row_content = format_col(m1) .. " " .. C.dim .. "│" .. C.reset .. " " .. format_col(m2)
-                    table.insert(out, draw_box_row(left_w + 1, row_y, right_w, row_content))
+                    local row_content = format_col(m1) .. " " .. C.dim .. "│"
+                        .. C.reset .. " " .. format_col(m2)
+                    table.insert(
+                        out,
+                        draw_box_row(left_w + 1, row_y, right_w, row_content)
+                    )
                     row_y = row_y + 1
                 end
             else
@@ -4958,86 +6245,137 @@ local function main(args)
 
                 for _, m in ipairs(storage.mounts) do
                     if row_y >= top_h then break end
-                    local bar_col = (m.used_pct > 90.0) and C.cpu_high or ((m.used_pct > 80.0) and C.cpu_mid or C.cpu_low)
+                    local bar_col = (m.used_pct > 90.0) and C.cpu_high
+                        or ((m.used_pct > 80.0) and C.cpu_mid or C.cpu_low)
                     local mnt = truncate(m.mount, mnt_w)
-                    local mnt_str = mnt .. string.rep(" ", math.max(0, mnt_w - visual_len(mnt)))
+                    local mnt_str = mnt
+                        .. string.rep(" ", math.max(0, mnt_w - visual_len(mnt)))
                     local u_kb = math.floor(m.used_bytes / 1024)
                     local t_kb = math.floor(m.total_bytes / 1024)
-                    local u_str = (u_kb >= 1024 * 1024 * 1024) and string.format("%.1fT", u_kb / (1024 * 1024 * 1024))
-                        or (u_kb >= 1024 * 1024 and string.format("%.0fG", u_kb / (1024 * 1024)) or format_bytes(u_kb):gsub("%s+", ""))
-                    local t_str = (t_kb >= 1024 * 1024 * 1024) and string.format("%.1fT", t_kb / (1024 * 1024 * 1024))
-                        or (t_kb >= 1024 * 1024 and string.format("%.0fG", t_kb / (1024 * 1024)) or format_bytes(t_kb):gsub("%s+", ""))
+                    local u_str = (u_kb >= 1024 * 1024 * 1024)
+                        and string.format("%.1fT", u_kb / (1024 * 1024 * 1024))
+                        or (
+                            u_kb >= 1024 * 1024
+                                and string.format("%.0fG", u_kb / (1024 * 1024))
+                                or format_bytes(u_kb):gsub("%s+", "")
+                        )
+                    local t_str = (t_kb >= 1024 * 1024 * 1024)
+                        and string.format("%.1fT", t_kb / (1024 * 1024 * 1024))
+                        or (
+                            t_kb >= 1024 * 1024
+                                and string.format("%.0fG", t_kb / (1024 * 1024))
+                                or format_bytes(t_kb):gsub("%s+", "")
+                        )
                     local cap_str = u_str .. "/" .. t_str
                     local pct_str = string.format("%5.1f%%", m.used_pct)
-                    local fixed_w = mnt_w + 1 + 1 + visual_len(pct_str) + 1 + visual_len(cap_str)
+                    local fixed_w = mnt_w + 1 + 1 + visual_len(pct_str) + 1
+                        + visual_len(cap_str)
                     local bar_w = math.max(3, (right_w - 2) - fixed_w)
                     local disk_bar = make_meter_bar(m.used_pct, bar_w, bar_col)
 
                     table.insert(out, draw_box_row(left_w + 1, row_y, right_w,
                         string.format("%s%s%s %s %s%s%s %s%s%s",
-                            C.bold, mnt_str, C.reset, disk_bar, C.title_col, pct_str, C.reset, C.dim, cap_str, C.reset)))
+                            C.bold, mnt_str, C.reset, disk_bar, C.title_col,
+                            pct_str, C.reset, C.dim, cap_str, C.reset)))
                     row_y = row_y + 1
                 end
             end
 
             if row_y <= top_h then
-                local io_str = string.format("  %sDisk I/O: %sRead %s%s │ %sWrite %s%s",
-                    C.dim, C.disk_read, format_rate(storage.read_speed), C.reset,
+                local io_str = string.format(
+                    "  %sDisk I/O: %sRead %s%s │ %sWrite %s%s",
+                    C.dim, C.disk_read, format_rate(storage.read_speed),
+                    C.reset,
                     C.disk_write, format_rate(storage.write_speed), C.reset)
-                table.insert(out, draw_box_row(left_w + 1, row_y, right_w, io_str))
+                table.insert(
+                    out, draw_box_row(left_w + 1, row_y, right_w, io_str)
+                )
                 row_y = row_y + 1
             end
 
             -- 3. Network I/O Pane (Middle)
             local act3 = (focused_pane == 3) and " (Active)" or ""
             local net_y = top_h + 2
-            local net_title = string.format("[3] Network%s (%s)", act3, net.active_iface)
-            draw_pane(out, 1, net_y, term_w, net_h, net_title, (focused_pane == 3))
+            local net_title = string.format(
+                "[3] Network%s (%s)", act3, net.active_iface
+            )
+            draw_pane(
+                out, 1, net_y, term_w, net_h, net_title, (focused_pane == 3)
+            )
 
             local rx_spark = make_sparkline(rx_history, 15, C.net_rx)
             local tx_spark = make_sparkline(tx_history, 15, C.net_tx)
-            local net_line = string.format("  %sRX:%s %s %s %sTotal: %s%s   │   %sTX:%s %s %s %sTotal: %s%s",
-                C.bold, C.reset, format_rate(net.rx_rate), rx_spark, C.dim, format_bytes(math.floor(net.rx_total / 1024)), C.reset,
-                C.bold, C.reset, format_rate(net.tx_rate), tx_spark, C.dim, format_bytes(math.floor(net.tx_total / 1024)), C.reset)
+            local net_line = string.format(
+                "  %sRX:%s %s %s %sTotal: %s%s   │   %sTX:%s %s %s %sTotal: %s%s",
+                C.bold, C.reset, format_rate(net.rx_rate), rx_spark, C.dim,
+                format_bytes(math.floor(net.rx_total / 1024)), C.reset,
+                C.bold, C.reset, format_rate(net.tx_rate), tx_spark, C.dim,
+                format_bytes(math.floor(net.tx_total / 1024)), C.reset)
             table.insert(out, draw_box_row(1, net_y + 1, term_w, net_line))
 
             -- 4. Processes Table / Tree Pane (Bottom)
             local act4 = (focused_pane == 4) and " (Active)" or ""
             local proc_y = net_y + net_h
             local dir_sym = sort_reverse and "▲" or "▼"
-            local sort_tag = string.format("[Sort: %s%s]", sort_mode:upper(), dir_sym)
+            local sort_tag = string.format(
+                "[Sort: %s%s]", sort_mode:upper(), dir_sym
+            )
             local tree_tag = in_tree_mode and "[Tree: ON]" or "[Tree: OFF]"
-            local filter_tag = #filter_query > 0 and string.format("[Filter: /%s]", filter_query) or ""
-            local active_cat = PROCESS_CATEGORIES[selected_category_idx] or PROCESS_CATEGORIES[1]
+            local filter_tag = #filter_query > 0
+                and string.format("[Filter: /%s]", filter_query)
+                or ""
+            local active_cat = PROCESS_CATEGORIES[selected_category_idx]
+                or PROCESS_CATEGORIES[1]
             local count_tag = (active_cat.id ~= "all" or #filter_query > 0)
                 and string.format("%d/%d", #procs, raw_total_procs)
                 or string.format("%d", raw_total_procs)
-            local cat_pill_tag = (not last_has_pills and active_cat.id ~= "all") and string.format("[Cat: %s] ", active_cat.label) or ""
-            local proc_title = string.format("[4] Processes%s: %s %s%s %s %s", act4, count_tag, cat_pill_tag, sort_tag, tree_tag, filter_tag)
+            local cat_pill_tag = (not last_has_pills and active_cat.id ~= "all")
+                and string.format("[Cat: %s] ", active_cat.label)
+                or ""
+            local proc_title = string.format(
+                "[4] Processes%s: %s %s%s %s %s", act4, count_tag, cat_pill_tag,
+                sort_tag, tree_tag, filter_tag
+            )
 
-            draw_pane(out, 1, proc_y, term_w, bot_h, proc_title, (focused_pane == 4))
+            draw_pane(
+                out, 1, proc_y, term_w, bot_h, proc_title, (focused_pane == 4)
+            )
 
             local table_header_y = proc_y + 1
             if last_has_pills then
-                local pills_str = render_category_pills(PROCESS_CATEGORIES, selected_category_idx, category_counts, term_w, C)
-                table.insert(out, draw_box_row(1, proc_y + 1, term_w, pills_str))
+                local pills_str = render_category_pills(
+                    PROCESS_CATEGORIES,
+                    selected_category_idx,
+                    category_counts,
+                    term_w,
+                    C
+                )
+                table.insert(
+                    out, draw_box_row(1, proc_y + 1, term_w, pills_str)
+                )
                 table_header_y = proc_y + 2
             end
 
-            -- Columns: PID (7), USER (8), %CPU (7), %MEM (7), RES (9), TH (4), STAT (5), COMMAND (rest)
+            -- Columns: PID (7), USER (8), %CPU (7), %MEM (7), RES (9), TH (4),
+            -- STAT (5), COMMAND (rest)
             local function col_hdr(name, mode_key, width)
-                return format_sort_header(name, mode_key, width, sort_mode, sort_reverse)
+                return format_sort_header(
+                    name, mode_key, width, sort_mode, sort_reverse
+                )
             end
 
             local h_pid     = col_hdr("PID", "pid", 7)
             local h_user    = col_hdr("USER", "user", 8)
             local h_cpu     = col_hdr("%CPU", "cpu", 7)
             local h_mem     = col_hdr("%MEM", "mem", 7)
-            local h_res     = (sort_mode == "mem") and col_hdr("RES", "mem", 9) or string.format("%-9s", "RES")
+            local h_res     = (sort_mode == "mem") and col_hdr("RES", "mem", 9)
+                or string.format("%-9s", "RES")
             local h_th      = col_hdr("TH", "threads", 4)
             local h_stat    = string.format("%-5s", "STAT")
             local h_time    = col_hdr("TIME+", "time", 9)
-            local h_cmd     = in_tree_mode and (C.title_col .. "PROCESS TREE [Space: Fold]" .. C.table_hdr) or col_hdr("COMMAND", "name", 15)
+            local h_cmd     = in_tree_mode
+                and (C.title_col .. "PROCESS TREE [Space: Fold]" .. C.table_hdr)
+                or col_hdr("COMMAND", "name", 15)
 
             local show_io_cols = (term_w >= 115)
             local io_hdr_str = ""
@@ -5048,7 +6386,8 @@ local function main(args)
             end
 
             local th_str = string.format("  %s%s %s %s %s %s %s %s %s%s %s%s",
-                C.table_hdr, h_pid, h_user, h_cpu, h_mem, h_res, h_th, h_stat, h_time, io_hdr_str, h_cmd, C.reset)
+                C.table_hdr, h_pid, h_user, h_cpu, h_mem, h_res, h_th, h_stat,
+                h_time, io_hdr_str, h_cmd, C.reset)
             table.insert(out, draw_box_row(1, table_header_y, term_w, th_str))
 
             local visible_rows = last_visible_rows
@@ -5062,44 +6401,95 @@ local function main(args)
                 local pr = procs[p_idx]
                 if pr then
                     local is_sel = (p_idx == sel_proc)
-                    local cpu_val = (in_tree_mode and pr.is_collapsed and pr.total_sub_cpu > pr.cpu_pct) and pr.total_sub_cpu or pr.cpu_pct
-                    local res_val = (in_tree_mode and pr.is_collapsed and pr.total_sub_res > pr.res_kb) and pr.total_sub_res or pr.res_kb
-                    local cpu_col = cpu_val > 50 and C.cpu_high or (cpu_val > 15 and C.cpu_mid or C.reset)
+                    local cpu_val = (
+                        in_tree_mode
+                            and pr.is_collapsed
+                            and pr.total_sub_cpu > pr.cpu_pct
+                    )
+                        and pr.total_sub_cpu
+                        or pr.cpu_pct
+                    local res_val = (
+                        in_tree_mode
+                            and pr.is_collapsed
+                            and pr.total_sub_res > pr.res_kb
+                    )
+                        and pr.total_sub_res
+                        or pr.res_kb
+                    local cpu_col = cpu_val > 50 and C.cpu_high
+                        or (cpu_val > 15 and C.cpu_mid or C.reset)
                     local user_str = truncate(pr.username or "user", 8)
 
                     local cmd_display
                     if in_tree_mode then
                         local fold_badge = ""
                         if pr.has_children then
-                            fold_badge = pr.is_collapsed and string.format("\27[1;33m[+%d]\27[0m ", pr.child_count) or "\27[36m[-]\27[0m "
+                            fold_badge = pr.is_collapsed
+                                and string.format(
+                                    "\27[1;33m[+%d]\27[0m ", pr.child_count
+                                )
+                                or "\27[36m[-]\27[0m "
                         end
-                        cmd_display = C.tree_branch .. pr.tree_prefix .. C.reset .. fold_badge .. pr.comm
+                        cmd_display = C.tree_branch .. pr.tree_prefix .. C.reset
+                            .. fold_badge .. pr.comm
                     else
                         cmd_display = pr.cmdline
                     end
 
                     local io_val_str = ""
                     if show_io_cols then
-                        io_val_str = string.format(" %-9s %-9s", format_rate(pr.io_read_rate or 0), format_rate(pr.io_write_rate or 0))
+                        io_val_str = string.format(
+                            " %-9s %-9s",
+                            format_rate(pr.io_read_rate or 0),
+                            format_rate(pr.io_write_rate or 0)
+                        )
                     end
 
                     local time_str = format_time_plus(pr.cpu_time_sec or 0)
                     local badge_str = get_state_badge(pr.state, is_sel, C)
-                    local row_content = string.format("%-7d %-8s %s%5.1f%%%s %5.1f%% %-9s %-4d %s %s%s %s",
-                        pr.pid, user_str, cpu_col, cpu_val, (is_sel and C.sel_bg or C.reset), pr.mem_pct, format_bytes(res_val), pr.threads or 1, badge_str, time_str, io_val_str, cmd_display)
+                    local row_content = string.format(
+                        "%-7d %-8s %s%5.1f%%%s %5.1f%% %-9s %-4d %s %s%s %s",
+                        pr.pid, user_str, cpu_col, cpu_val,
+                        (is_sel and C.sel_bg or C.reset), pr.mem_pct,
+                        format_bytes(res_val), pr.threads or 1, badge_str,
+                        time_str, io_val_str, cmd_display)
 
                     if is_sel then
-                        table.insert(out, draw_box_row(1, table_header_y + i, term_w, C.sel_bg .. "▶ " .. row_content .. C.reset))
+                        table.insert(
+                            out,
+                            draw_box_row(
+                                1,
+                                table_header_y + i,
+                                term_w,
+                                C.sel_bg .. "▶ " .. row_content .. C.reset
+                            )
+                        )
                     else
-                        table.insert(out, draw_box_row(1, table_header_y + i, term_w, "  " .. row_content))
+                        table.insert(
+                            out,
+                            draw_box_row(
+                                1,
+                                table_header_y + i,
+                                term_w,
+                                "  " .. row_content
+                            )
+                        )
                     end
                 else
                     if i == 2 and #procs == 0 and #filter_query > 0 then
-                        local empty_msg = string.format("  %sNo processes matching filter '/%s'%s  %s[Esc: Clear]%s",
-                            C.dim, truncate(filter_query, 24), C.reset, C.title_col, C.reset)
-                        table.insert(out, draw_box_row(1, table_header_y + i, term_w, empty_msg))
+                        local empty_msg = string.format(
+                            "  %sNo processes matching filter '/%s'%s  %s[Esc: Clear]%s",
+                            C.dim, truncate(filter_query, 24), C.reset,
+                            C.title_col, C.reset)
+                        table.insert(
+                            out,
+                            draw_box_row(
+                                1, table_header_y + i, term_w, empty_msg
+                            )
+                        )
                     else
-                        table.insert(out, draw_box_row(1, table_header_y + i, term_w, ""))
+                        table.insert(
+                            out, draw_box_row(1, table_header_y + i, term_w, "")
+                        )
                     end
                 end
             end
@@ -5110,12 +6500,14 @@ local function main(args)
             local modal = nil
             if show_inspector and selected_process then
                 modal = build_inspector_modal(selected_process)
-            elseif show_signal_modal and (target_signal_pid or selected_process) then
+            elseif show_signal_modal
+                and (target_signal_pid or selected_process) then
                 modal = build_signal_modal(
                     target_signal_pid or selected_process.pid,
                     target_signal_comm or selected_process.comm or "unknown",
                     sel_signal_idx)
-            elseif show_renice_modal and (target_renice_pid or selected_process) then
+            elseif show_renice_modal
+                and (target_renice_pid or selected_process) then
                 local shown = selected_process or {}
                 modal = build_renice_modal({
                     pid = target_renice_pid or shown.pid or 0,
@@ -5140,27 +6532,70 @@ local function main(args)
             local footer_line = ""
 
             if in_search_mode then
-                local raw_footer = string.format("  \27[1;38;2;254;231;21mSearch: \27[0m\27[4m%s\27[0m\27[5m_\27[0m  \27[90m(Enter confirm, Esc cancel)\27[0m", filter_query)
-                footer_line = string.format("\27[%d;1H\27[2K%s", footer_y, truncate(raw_footer, term_w - 1))
-            elseif monotonic_now() < status_flash_expiry and #status_flash_msg > 0 then
-                local raw_footer = string.format("  \27[1;38;2;34;197;94m✔ %s\27[0m", status_flash_msg)
-                footer_line = string.format("\27[%d;1H\27[2K%s", footer_y, truncate(raw_footer, term_w - 1))
+                local raw_footer = string.format(
+                    "  \27[1;38;2;254;231;21mSearch: \27[0m\27[4m%s\27[0m\27[5m_\27[0m  \27[90m(Enter confirm, Esc cancel)\27[0m",
+                    filter_query
+                )
+                footer_line = string.format(
+                    "\27[%d;1H\27[2K%s",
+                    footer_y,
+                    truncate(raw_footer, term_w - 1)
+                )
+            elseif monotonic_now() < status_flash_expiry
+                and #status_flash_msg > 0 then
+                local raw_footer = string.format(
+                    "  \27[1;38;2;34;197;94m✔ %s\27[0m", status_flash_msg
+                )
+                footer_line = string.format(
+                    "\27[%d;1H\27[2K%s",
+                    footer_y,
+                    truncate(raw_footer, term_w - 1)
+                )
             else
-                local f_status = #filter_query > 0 and string.format("\27[1;38;2;251;191;36mFilter: /%s\27[0m  ", filter_query) or ""
-                local zoom_hint = zoomed_pane and "[z/Esc] Restore Grid" or "[z] Zoom"
-                local focus_hint = zoomed_pane and "[Tab] Cycle Pane" or string.format("[Tab] Pane %d", focused_pane)
+                local f_status = #filter_query > 0
+                    and string.format(
+                        "\27[1;38;2;251;191;36mFilter: /%s\27[0m  ",
+                        filter_query
+                    )
+                    or ""
+                local zoom_hint = zoomed_pane and "[z/Esc] Restore Grid"
+                    or "[z] Zoom"
+                local focus_hint = zoomed_pane and "[Tab] Cycle Pane"
+                    or string.format("[Tab] Pane %d", focused_pane)
                 local help_str
                 if term_w >= 115 then
                     help_str = in_tree_mode
-                        and string.format("%s  %s  [/] Filter  [[]/[]] Category  [Space] Fold  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag  [c/m/p/n/u/s/d] Sort  [C] CPU  [T] Theme  [?] Help  [q] Quit", focus_hint, zoom_hint)
-                        or string.format("%s  %s  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag  [c/m/p/n/u/s/d] Sort  [C] CPU  [T] Theme  [?] Help  [q] Quit", focus_hint, zoom_hint)
+                        and string.format(
+                            "%s  %s  [/] Filter  [[]/[]] Category  [Space] Fold  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag  [c/m/p/n/u/s/d] Sort  [C] CPU  [T] Theme  [?] Help  [q] Quit",
+                            focus_hint,
+                            zoom_hint
+                        )
+                        or string.format(
+                            "%s  %s  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag  [c/m/p/n/u/s/d] Sort  [C] CPU  [T] Theme  [?] Help  [q] Quit",
+                            focus_hint,
+                            zoom_hint
+                        )
                 elseif term_w >= 85 then
-                    help_str = string.format("%s  %s  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [o/:] Diag  [c/m/p] Sort  [C] CPU  [T] Theme  [?] Help  [q] Quit", focus_hint, zoom_hint)
+                    help_str = string.format(
+                        "%s  %s  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [o/:] Diag  [c/m/p] Sort  [C] CPU  [T] Theme  [?] Help  [q] Quit",
+                        focus_hint,
+                        zoom_hint
+                    )
                 else
-                    help_str = string.format("%s  %s  [/] Filter  [?] Help  [q] Quit", focus_hint, zoom_hint)
+                    help_str = string.format(
+                        "%s  %s  [/] Filter  [?] Help  [q] Quit",
+                        focus_hint,
+                        zoom_hint
+                    )
                 end
-                local raw_footer = string.format("  %s%s%s", f_status, C.dim, help_str)
-                footer_line = string.format("\27[%d;1H\27[2K%s", footer_y, truncate(raw_footer, term_w - 1))
+                local raw_footer = string.format(
+                    "  %s%s%s", f_status, C.dim, help_str
+                )
+                footer_line = string.format(
+                    "\27[%d;1H\27[2K%s",
+                    footer_y,
+                    truncate(raw_footer, term_w - 1)
+                )
             end
             table.insert(out, footer_line)
 
@@ -5224,15 +6659,26 @@ end
 local function test_disk_performance(target_dir, test_size_mb)
     target_dir = target_dir or "."
     test_size_mb = test_size_mb or 1
-    local tmp_file = string.format("%s/_luatop_disk_test_%d_%d.tmp", target_dir, os.time(), math.random(1000, 9999))
+    local tmp_file = string.format(
+        "%s/_luatop_disk_test_%d_%d.tmp",
+        target_dir,
+        os.time(),
+        math.random(1000, 9999)
+    )
     local block_size = 64 * 1024
-    local num_blocks = math.max(1, math.floor((test_size_mb * 1024 * 1024) / block_size))
+    local num_blocks = math.max(
+        1, math.floor((test_size_mb * 1024 * 1024) / block_size)
+    )
     local dummy_data = string.rep("X", block_size)
 
     local w_start = monotonic_now()
     local f = io.open(tmp_file, "wb")
     if not f then
-        return { error = "Failed to open temporary file for disk test", write_mbs = 0, read_mbs = 0 }
+        return {
+            error = "Failed to open temporary file for disk test",
+            write_mbs = 0,
+            read_mbs = 0
+        }
     end
     for _ = 1, num_blocks do
         f:write(dummy_data)
@@ -5275,67 +6721,155 @@ local function run_self_test()
 
     local os_str = read_os_info and read_os_info() or "Unknown OS"
     local cpu_str = read_cpu_model and read_cpu_model() or "Unknown CPU"
-    assert(type(os_str) == "string" and #os_str > 0, "OS name must be a non-empty string")
-    assert(type(cpu_str) == "string" and #cpu_str > 0, "CPU model must be a non-empty string")
-    print(string.format("  ✔ System Telemetry: OS='%s', CPU='%s'", os_str, cpu_str))
+    assert(
+        type(os_str) == "string" and #os_str > 0,
+        "OS name must be a non-empty string"
+    )
+    assert(
+        type(cpu_str) == "string" and #cpu_str > 0,
+        "CPU model must be a non-empty string"
+    )
+    print(
+        string.format(
+            "  ✔ System Telemetry: OS='%s', CPU='%s'", os_str, cpu_str
+        )
+    )
 
     local cores, cpu_pct = read_cpu_stats()
     assert(type(cores) == "table", "CPU cores should be a table")
     assert(cpu_pct >= 0 and cpu_pct <= 100, "CPU percent must be in [0, 100]")
-    print(string.format("  ✔ CPU Telemetry: %d cores detected, usage: %.1f%%", #cores, cpu_pct))
+    print(
+        string.format(
+            "  ✔ CPU Telemetry: %d cores detected, usage: %.1f%%",
+            #cores,
+            cpu_pct
+        )
+    )
 
     local cpu_bench = test_cpu_performance(0.05)
-    assert(type(cpu_bench) == "table" and cpu_bench.mflops > 0, "CPU diagnostic test should return positive MFLOPS")
-    print(string.format("  ✔ CPU Diagnostic Test: %.2f MFLOPS (tested over %.3fs)", cpu_bench.mflops, cpu_bench.duration_sec))
+    assert(
+        type(cpu_bench) == "table" and cpu_bench.mflops > 0,
+        "CPU diagnostic test should return positive MFLOPS"
+    )
+    print(
+        string.format(
+            "  ✔ CPU Diagnostic Test: %.2f MFLOPS (tested over %.3fs)",
+            cpu_bench.mflops,
+            cpu_bench.duration_sec
+        )
+    )
 
     local mem = read_memory_stats()
     assert(mem.total_kb > 0, "Memory total should be > 0")
-    assert(mem.used_pct >= 0 and mem.used_pct <= 100, "Memory percent in [0, 100]")
+    assert(
+        mem.used_pct >= 0 and mem.used_pct <= 100, "Memory percent in [0, 100]"
+    )
     print(string.format("  ✔ Memory Telemetry: Total=%s, Used=%s (%.1f%%)",
         format_bytes(mem.total_kb), format_bytes(mem.used_kb), mem.used_pct))
 
     local net = read_network_stats(monotonic_now())
     assert(type(net) == "table", "Network stats should be a table")
-    assert(type(net.active_iface) == "string", "Active interface should be a string")
-    print(string.format("  ✔ Network Telemetry: Active=%s, RX Total=%s", net.active_iface, format_bytes(math.floor(net.rx_total / 1024))))
+    assert(
+        type(net.active_iface) == "string",
+        "Active interface should be a string"
+    )
+    print(
+        string.format(
+            "  ✔ Network Telemetry: Active=%s, RX Total=%s",
+            net.active_iface,
+            format_bytes(math.floor(net.rx_total / 1024))
+        )
+    )
 
     local storage = read_storage_stats(monotonic_now())
     assert(type(storage.mounts) == "table", "Mounts should be a table")
-    assert(#storage.mounts > 0, "At least 1 filesystem mount must be discovered")
-    print(string.format("  ✔ Storage Telemetry: %d mounted filesystems inspected", #storage.mounts))
+    assert(
+        #storage.mounts > 0, "At least 1 filesystem mount must be discovered"
+    )
+    print(
+        string.format(
+            "  ✔ Storage Telemetry: %d mounted filesystems inspected",
+            #storage.mounts
+        )
+    )
 
     local disk_bench = test_disk_performance(".", 1)
-    assert(type(disk_bench) == "table" and disk_bench.write_mbs > 0 and disk_bench.read_mbs > 0, "Disk diagnostic test should measure read/write throughput")
-    print(string.format("  ✔ Disk Diagnostic Test: Write=%.1f MB/s, Read=%.1f MB/s", disk_bench.write_mbs, disk_bench.read_mbs))
+    assert(
+        type(disk_bench) == "table"
+            and disk_bench.write_mbs > 0
+            and disk_bench.read_mbs > 0,
+        "Disk diagnostic test should measure read/write throughput"
+    )
+    print(
+        string.format(
+            "  ✔ Disk Diagnostic Test: Write=%.1f MB/s, Read=%.1f MB/s",
+            disk_bench.write_mbs,
+            disk_bench.read_mbs
+        )
+    )
 
     local gpus = read_gpu_stats()
     assert(type(gpus) == "table", "GPUs should be a table")
     if #gpus > 0 then
         local g0 = gpus[1]
-        local vram_str = g0.is_integrated and "Integrated (UMA)" or string.format("%s/%s", format_bytes(g0.mem_used_kb), format_bytes(g0.mem_total_kb))
-        local temp_str = g0.temp_c and string.format(", Temp: %d°C", g0.temp_c) or ""
-        print(string.format("  ✔ GPU Telemetry: %d GPU(s) detected: %s (VRAM: %s, Core: %s%%%s)",
+        local vram_str = g0.is_integrated and "Integrated (UMA)"
+            or string.format(
+                "%s/%s",
+                format_bytes(g0.mem_used_kb),
+                format_bytes(g0.mem_total_kb)
+            )
+        local temp_str = g0.temp_c and string.format(", Temp: %d°C", g0.temp_c)
+            or ""
+        print(
+            string.format(
+                "  ✔ GPU Telemetry: %d GPU(s) detected: %s (VRAM: %s, Core: %s%%%s)",
             #gpus, g0.name, vram_str, tostring(g0.util_pct or "N/A"), temp_str))
     else
-        print("  ✔ GPU Telemetry: Headless/Integrated system (Zero-fork fallback active)")
+        print(
+            "  ✔ GPU Telemetry: Headless/Integrated system (Zero-fork fallback active)"
+        )
     end
 
     local procs = read_process_table(mem.total_kb or 1, monotonic_now())
     assert(#procs > 0, "Process table must contain at least 1 process")
     assert(procs[1].pid >= 0, "Process PID must be >= 0")
     assert(#procs[1].comm > 0, "Process comm must not be empty")
-    assert(type(procs[1].username) == "string" and #procs[1].username > 0, "Username must be resolved")
-    assert(type(procs[1].io_read_bytes) == "number", "Process IO read bytes should be a number")
-    assert(type(procs[1].io_write_bytes) == "number", "Process IO write bytes should be a number")
-    assert(type(procs[1].elapsed_sec) == "number" and procs[1].elapsed_sec >= 0, "Process elapsed_sec must be non-negative number")
-    assert(type(procs[1].cpu_time_sec) == "number" and procs[1].cpu_time_sec >= 0, "Process cpu_time_sec must be non-negative number")
-    print(string.format("  ✔ Process Engine: %d processes parsed. Sample: PID %d (%s), User: %s, Elapsed: %s, Disk I/O: R=%s W=%s",
-        #procs, procs[1].pid, procs[1].comm, procs[1].username, format_elapsed(procs[1].elapsed_sec),
-        format_bytes(math.floor(procs[1].io_read_bytes / 1024)), format_bytes(math.floor(procs[1].io_write_bytes / 1024))))
+    assert(
+        type(procs[1].username) == "string" and #procs[1].username > 0,
+        "Username must be resolved"
+    )
+    assert(
+        type(procs[1].io_read_bytes) == "number",
+        "Process IO read bytes should be a number"
+    )
+    assert(
+        type(procs[1].io_write_bytes) == "number",
+        "Process IO write bytes should be a number"
+    )
+    assert(
+        type(procs[1].elapsed_sec) == "number" and procs[1].elapsed_sec >= 0,
+        "Process elapsed_sec must be non-negative number"
+    )
+    assert(
+        type(procs[1].cpu_time_sec) == "number" and procs[1].cpu_time_sec >= 0,
+        "Process cpu_time_sec must be non-negative number"
+    )
+    print(
+        string.format(
+            "  ✔ Process Engine: %d processes parsed. Sample: PID %d (%s), User: %s, Elapsed: %s, Disk I/O: R=%s W=%s",
+        #procs, procs[1].pid, procs[1].comm, procs[1].username,
+        format_elapsed(procs[1].elapsed_sec),
+        format_bytes(math.floor(procs[1].io_read_bytes / 1024)),
+        format_bytes(math.floor(procs[1].io_write_bytes / 1024))))
 
     local tree = build_process_tree(procs, "cpu", false)
     assert(#tree == #procs, "Tree must contain all processes")
-    print(string.format("  ✔ Process Tree Engine: Hierarchical tree built successfully with %d nodes", #tree))
+    print(
+        string.format(
+            "  ✔ Process Tree Engine: Hierarchical tree built successfully with %d nodes",
+            #tree
+        )
+    )
 
     -- Test tree folding on first process with children
     local parent_with_kids = nil
@@ -5347,40 +6881,77 @@ local function run_self_test()
     end
     if parent_with_kids then
         local collapsed_tbl = { [parent_with_kids.pid] = true }
-        local folded_tree = build_process_tree(procs, "cpu", false, collapsed_tbl)
-        assert(#folded_tree < #tree, "Folded tree must have fewer visible nodes than expanded tree")
+        local folded_tree = build_process_tree(
+            procs, "cpu", false, collapsed_tbl
+        )
+        assert(
+            #folded_tree < #tree,
+            "Folded tree must have fewer visible nodes than expanded tree"
+        )
         local found_folded_node = false
         for _, p in ipairs(folded_tree) do
             if p.pid == parent_with_kids.pid then
-                assert(p.is_collapsed == true, "Parent node must be marked is_collapsed")
-                assert(p.total_sub_res >= p.res_kb, "Subtree memory rollup must be >= own memory")
+                assert(
+                    p.is_collapsed == true,
+                    "Parent node must be marked is_collapsed"
+                )
+                assert(
+                    p.total_sub_res >= p.res_kb,
+                    "Subtree memory rollup must be >= own memory"
+                )
                 found_folded_node = true
                 break
             end
         end
-        assert(found_folded_node, "Folded parent node must be present in folded tree")
-        print(string.format("  ✔ Tree Folding & Rollups: Folded PID %d (%s) reduced tree from %d to %d nodes",
+        assert(
+            found_folded_node,
+            "Folded parent node must be present in folded tree"
+        )
+        print(
+            string.format(
+                "  ✔ Tree Folding & Rollups: Folded PID %d (%s) reduced tree from %d to %d nodes",
             parent_with_kids.pid, parent_with_kids.comm, #tree, #folded_tree))
     end
 
     -- Sensors test
     local temp_c, freq_ghz = read_cpu_sensors()
     if temp_c then
-        print(string.format("  ✔ CPU Sensors: Package temp detected: %.1f°C", temp_c))
+        print(
+            string.format(
+                "  ✔ CPU Sensors: Package temp detected: %.1f°C", temp_c
+            )
+        )
     end
     if freq_ghz then
-        print(string.format("  ✔ CPU Scaling: Current frequency detected: %.2f GHz", freq_ghz))
+        print(
+            string.format(
+                "  ✔ CPU Scaling: Current frequency detected: %.2f GHz",
+                freq_ghz
+            )
+        )
     end
 
     -- Theme test
     for _, tname in ipairs(theme_order) do
-        assert(set_theme(tname) == true, "Setting theme " .. tname .. " should succeed")
+        assert(
+            set_theme(tname) == true,
+            "Setting theme " .. tname .. " should succeed"
+        )
     end
-    print(string.format("  ✔ Theme Engine: Verified all %d theme presets", #theme_order))
+    print(
+        string.format(
+            "  ✔ Theme Engine: Verified all %d theme presets", #theme_order
+        )
+    )
 
     -- Formatters test
-    assert(visual_len("\27[31mhello\27[0m") == 5, "visual_len should strip ANSI")
-    assert(truncate("hello world", 8) == "hello...", "truncate should truncate to max_w")
+    assert(
+        visual_len("\27[31mhello\27[0m") == 5, "visual_len should strip ANSI"
+    )
+    assert(
+        truncate("hello world", 8) == "hello...",
+        "truncate should truncate to max_w"
+    )
     assert(format_elapsed(0) == "00:00:00", "format_elapsed(0)")
     assert(format_elapsed(125) == "00:02:05", "format_elapsed(125)")
     assert(format_elapsed(3665) == "01:01:05", "format_elapsed(3665)")
@@ -5391,112 +6962,297 @@ local function run_self_test()
     assert(format_time_plus(8.83) == "  0:08.83", "format_time_plus(8.83)")
     assert(format_time_plus(544.66) == "  9:04.66", "format_time_plus(544.66)")
     assert(format_time_plus(3665) == "  1:01:05", "format_time_plus(3665)")
-    print("  ✔ Visual Utilities: visual_len, truncate, format_time_plus (TIME+), format_elapsed, and format_cpu_time verified")
+    print(
+        "  ✔ Visual Utilities: visual_len, truncate, format_time_plus (TIME+), format_elapsed, and format_cpu_time verified"
+    )
 
     -- Smart filter test
-    local test_proc = { pid = 9999, comm = "testworker", cmdline = "/usr/bin/testworker -d", username = "daemon", state = "S", cpu_pct = 12.5, res_kb = 64000, io_total_rate = 1024, elapsed_sec = 3600 }
-    assert(match_smart_filter(test_proc, "u:daemon") == true, "Smart filter user match")
-    assert(match_smart_filter(test_proc, "u:root") == false, "Smart filter user mismatch")
-    assert(match_smart_filter(test_proc, "s:S") == true, "Smart filter state match")
-    assert(match_smart_filter(test_proc, "cpu>10") == true, "Smart filter cpu> match")
-    assert(match_smart_filter(test_proc, "cpu>20") == false, "Smart filter cpu> mismatch")
-    assert(match_smart_filter(test_proc, "m>50M") == true, "Smart filter mem> match")
-    assert(match_smart_filter(test_proc, "m>50MB") == true, "Smart filter mem> 2-letter unit match")
-    assert(match_smart_filter(test_proc, "m<100mb") == true, "Smart filter mem< 2-letter unit match")
-    assert(match_smart_filter(test_proc, "io>=1k") == true, "Smart filter io>= match")
-    assert(match_smart_filter(test_proc, "io<0.5k") == false, "Smart filter io< mismatch")
-    assert(match_smart_filter(test_proc, "io<2k") == true, "Smart filter io< match")
-    assert(match_smart_filter(test_proc, "pid:9999") == true, "Smart filter exact pid match")
-    assert(match_smart_filter(test_proc, "pid:999") == false, "Smart filter non-exact pid mismatch")
-    assert(match_smart_filter({ pid = 1, comm = nil, cmdline = nil }, "test") == false, "Smart filter safe on nil comm/cmdline")
-    assert(match_smart_filter(test_proc, "time>10m") == true, "Smart filter time> match")
-    assert(match_smart_filter(test_proc, "time>2h") == false, "Smart filter time> mismatch")
-    assert(match_smart_filter(test_proc, "elapsed<2h") == true, "Smart filter elapsed< match")
-    assert(match_smart_filter(test_proc, "testworker") == true, "Smart filter text match")
-    print("  ✔ Smart Filter Engine: Verified u:<user>, s:<state>, pid:<pid>, cpu>X, m>XM, io<>X, time>X, nil-safety, text queries")
+    local test_proc = {
+        pid = 9999,
+        comm = "testworker",
+        cmdline = "/usr/bin/testworker -d",
+        username = "daemon",
+        state = "S",
+        cpu_pct = 12.5,
+        res_kb = 64000,
+        io_total_rate = 1024,
+        elapsed_sec = 3600
+    }
+    assert(
+        match_smart_filter(test_proc, "u:daemon") == true,
+        "Smart filter user match"
+    )
+    assert(
+        match_smart_filter(test_proc, "u:root") == false,
+        "Smart filter user mismatch"
+    )
+    assert(
+        match_smart_filter(test_proc, "s:S") == true, "Smart filter state match"
+    )
+    assert(
+        match_smart_filter(test_proc, "cpu>10") == true,
+        "Smart filter cpu> match"
+    )
+    assert(
+        match_smart_filter(test_proc, "cpu>20") == false,
+        "Smart filter cpu> mismatch"
+    )
+    assert(
+        match_smart_filter(test_proc, "m>50M") == true,
+        "Smart filter mem> match"
+    )
+    assert(
+        match_smart_filter(test_proc, "m>50MB") == true,
+        "Smart filter mem> 2-letter unit match"
+    )
+    assert(
+        match_smart_filter(test_proc, "m<100mb") == true,
+        "Smart filter mem< 2-letter unit match"
+    )
+    assert(
+        match_smart_filter(test_proc, "io>=1k") == true,
+        "Smart filter io>= match"
+    )
+    assert(
+        match_smart_filter(test_proc, "io<0.5k") == false,
+        "Smart filter io< mismatch"
+    )
+    assert(
+        match_smart_filter(test_proc, "io<2k") == true, "Smart filter io< match"
+    )
+    assert(
+        match_smart_filter(test_proc, "pid:9999") == true,
+        "Smart filter exact pid match"
+    )
+    assert(
+        match_smart_filter(test_proc, "pid:999") == false,
+        "Smart filter non-exact pid mismatch"
+    )
+    assert(
+        match_smart_filter({ pid = 1, comm = nil, cmdline = nil }, "test")
+            == false,
+        "Smart filter safe on nil comm/cmdline"
+    )
+    assert(
+        match_smart_filter(test_proc, "time>10m") == true,
+        "Smart filter time> match"
+    )
+    assert(
+        match_smart_filter(test_proc, "time>2h") == false,
+        "Smart filter time> mismatch"
+    )
+    assert(
+        match_smart_filter(test_proc, "elapsed<2h") == true,
+        "Smart filter elapsed< match"
+    )
+    assert(
+        match_smart_filter(test_proc, "testworker") == true,
+        "Smart filter text match"
+    )
+    print(
+        "  ✔ Smart Filter Engine: Verified u:<user>, s:<state>, pid:<pid>, cpu>X, m>XM, io<>X, time>X, nil-safety, text queries"
+    )
 
     -- Renice test
-    assert(type(renice_process) == "function", "renice_process must be a function")
+    assert(
+        type(renice_process) == "function", "renice_process must be a function"
+    )
     if not is_windows then
         local cur_prio = ffi.C.getpriority(0, 0)
         assert(type(cur_prio) == "number", "getpriority must return a number")
-        print(string.format("  ✔ Process Renice Engine: Priority subsystem verified (Current PID nice: %d)", cur_prio))
+        print(
+            string.format(
+                "  ✔ Process Renice Engine: Priority subsystem verified (Current PID nice: %d)",
+                cur_prio
+            )
+        )
     end
 
     -- Signal Dispatcher & Process Termination test
-    assert(type(send_signal_to_process) == "function", "send_signal_to_process must be a function")
+    assert(
+        type(send_signal_to_process) == "function",
+        "send_signal_to_process must be a function"
+    )
     assert(type(kill_process) == "function", "kill_process must be a function")
-    assert(type(terminate_process) == "function", "terminate_process must be a function")
+    assert(
+        type(terminate_process) == "function",
+        "terminate_process must be a function"
+    )
     assert(#SIGNALS == 6, "Must define 6 signals in SIGNALS table")
     local sig_ok, sig_err = send_signal_to_process(-9999, 9)
     assert(sig_ok == false, "Sending signal to invalid PID must fail safely")
-    assert(type(sig_err) == "string" and #sig_err > 0, "Error description must be returned on failure")
+    assert(
+        type(sig_err) == "string" and #sig_err > 0,
+        "Error description must be returned on failure"
+    )
     if is_windows then
         local posix_ok, posix_err = send_signal_to_process(procs[1].pid, 19)
         assert(posix_ok == false, "SIGSTOP must return false on Windows")
-        assert(posix_err:find("not supported", 1, true) ~= nil, "Unsupported signal must be reported on Windows")
+        assert(
+            posix_err:find("not supported", 1, true) ~= nil,
+            "Unsupported signal must be reported on Windows"
+        )
     end
-    print("  ✔ Signal Dispatcher Engine: Verified safe termination dispatch, error returns, and signal constraints")
+    print(
+        "  ✔ Signal Dispatcher Engine: Verified safe termination dispatch, error returns, and signal constraints"
+    )
 
     -- Maximized Zoomed Panes test (Proposal 1)
     for p_idx = 1, 4 do
         local frame_80 = render_zoomed_pane_frame(p_idx, nil, 80, 24)
-        assert(type(frame_80) == "string" and #frame_80 > 0, "Zoomed frame must render for pane " .. p_idx)
-        assert(frame_80:find("MAXIMIZED", 1, true) ~= nil, "Zoomed frame must include MAXIMIZED banner for pane " .. p_idx)
+        assert(
+            type(frame_80) == "string" and #frame_80 > 0,
+            "Zoomed frame must render for pane " .. p_idx
+        )
+        assert(
+            frame_80:find("MAXIMIZED", 1, true) ~= nil,
+            "Zoomed frame must include MAXIMIZED banner for pane " .. p_idx
+        )
     end
-    print("  ✔ Proposal 1: Verified maximized zoomed pane frame generation for Panes 1-4")
+    print(
+        "  ✔ Proposal 1: Verified maximized zoomed pane frame generation for Panes 1-4"
+    )
 
     -- State Badges & Category Engine test (Proposal 4)
     local test_states = { "R", "S", "D", "Z", "T", "t", "I", "?" }
     for _, st in ipairs(test_states) do
         local b_unsel, sym, ch = get_state_badge(st, false)
         local b_sel = get_state_badge(st, true)
-        assert(visual_len(b_unsel) == 5, "Unselected state badge must be 5 visual columns for " .. st)
-        assert(visual_len(b_sel) == 5, "Selected state badge must be 5 visual columns for " .. st)
-        assert(#sym > 0 and #ch > 0, "State badge must have symbol and character for " .. st)
+        assert(
+            visual_len(b_unsel) == 5,
+            "Unselected state badge must be 5 visual columns for " .. st
+        )
+        assert(
+            visual_len(b_sel) == 5,
+            "Selected state badge must be 5 visual columns for " .. st
+        )
+        assert(
+            #sym > 0 and #ch > 0,
+            "State badge must have symbol and character for " .. st
+        )
     end
 
     local mock_procs = {
-        { pid = 1, comm = "systemd", username = "root", uid = 0, state = "S", cpu_pct = 0.0, io_total_rate = 0 },
-        { pid = 2, comm = "kthreadd", username = "root", uid = 0, ppid = 2, state = "S", cpu_pct = 0.0, io_total_rate = 0 },
-        { pid = 500, comm = "my_app", username = "alice", uid = 1000, state = "R", cpu_pct = 15.0, io_total_rate = 0 },
-        { pid = 501, comm = "my_io", username = "alice", uid = 1000, state = "S", cpu_pct = 0.0, io_total_rate = 5000 },
-        { pid = 999, comm = "defunct", username = "alice", uid = 1000, state = "Z", cpu_pct = 0.0, io_total_rate = 0 },
+        {
+            pid = 1,
+            comm = "systemd",
+            username = "root",
+            uid = 0,
+            state = "S",
+            cpu_pct = 0.0,
+            io_total_rate = 0
+        },
+        {
+            pid = 2,
+            comm = "kthreadd",
+            username = "root",
+            uid = 0,
+            ppid = 2,
+            state = "S",
+            cpu_pct = 0.0,
+            io_total_rate = 0
+        },
+        {
+            pid = 500,
+            comm = "my_app",
+            username = "alice",
+            uid = 1000,
+            state = "R",
+            cpu_pct = 15.0,
+            io_total_rate = 0
+        },
+        {
+            pid = 501,
+            comm = "my_io",
+            username = "alice",
+            uid = 1000,
+            state = "S",
+            cpu_pct = 0.0,
+            io_total_rate = 5000
+        },
+        {
+            pid = 999,
+            comm = "defunct",
+            username = "alice",
+            uid = 1000,
+            state = "Z",
+            cpu_pct = 0.0,
+            io_total_rate = 0
+        },
     }
     local cat_counts = count_process_categories(mock_procs, "alice")
     assert(cat_counts.all == 5, "Category all count")
     assert(cat_counts.user == 3, "Category user count (alice procs)")
     assert(cat_counts.system == 2, "Category system count (root procs)")
-    assert(cat_counts.active == 2, "Category active count (my_app running + my_io I/O)")
+    assert(
+        cat_counts.active == 2,
+        "Category active count (my_app running + my_io I/O)"
+    )
     assert(cat_counts.zombies == 1, "Category zombies count")
 
-    local pills_rendered = render_category_pills(PROCESS_CATEGORIES, 2, cat_counts, 80)
-    assert(pills_rendered:find("▶%[User: 3%]◀") ~= nil, "Active user pill highlighted")
-    assert(pills_rendered:find("%[Zombies: 1%]") ~= nil, "Zombies count present")
+    local pills_rendered = render_category_pills(
+        PROCESS_CATEGORIES, 2, cat_counts, 80
+    )
+    assert(
+        pills_rendered:find("▶%[User: 3%]◀") ~= nil,
+        "Active user pill highlighted"
+    )
+    assert(
+        pills_rendered:find("%[Zombies: 1%]") ~= nil, "Zombies count present"
+    )
 
-    local tab_hit_1 = get_category_tab_at_x(5, PROCESS_CATEGORIES, cat_counts, 1)
+    local tab_hit_1 = get_category_tab_at_x(
+        5, PROCESS_CATEGORIES, cat_counts, 1
+    )
     assert(tab_hit_1 == 1, "Hit test category 1 (All)")
-    print("  ✔ Proposal 4: Verified state badges, category filters, counts, and pill hit-testing")
+    print(
+        "  ✔ Proposal 4: Verified state badges, category filters, counts, and pill hit-testing"
+    )
 
     -- Process Diagnostic Runner test (Proposal 3)
     local test_pr = { pid = 12345, comm = "my_daemon", username = "alice" }
-    local expanded_p = expand_diagnostic_cmd("lsof -p %p | grep %c --user=%u 100%%", test_pr)
-    assert(expanded_p == "lsof -p 12345 | grep my_daemon --user=alice 100%", "Macro replacement failed: " .. tostring(expanded_p))
+    local expanded_p = expand_diagnostic_cmd(
+        "lsof -p %p | grep %c --user=%u 100%%", test_pr
+    )
+    assert(
+        expanded_p == "lsof -p 12345 | grep my_daemon --user=alice 100%",
+        "Macro replacement failed: " .. tostring(expanded_p)
+    )
 
     local diag_presets = get_diagnostic_presets()
     assert(#diag_presets == 5, "Must have exactly 5 diagnostic presets")
     for _, dp in ipairs(diag_presets) do
-        assert(dp.key and dp.name and dp.cmd and dp.desc, "Preset metadata missing")
+        assert(
+            dp.key and dp.name and dp.cmd and dp.desc, "Preset metadata missing"
+        )
     end
 
-    for _, geom in ipairs({ { w = 80, h = 24 }, { w = 120, h = 40 }, { w = 60, h = 14 } }) do
-        local d_frame = render_diagnostic_modal_frame(test_pr, nil, 1, geom.w, geom.h)
-        assert(type(d_frame) == "string" and #d_frame > 0, "Diagnostic modal frame must render for " .. geom.w .. "x" .. geom.h)
-        assert(d_frame:find("Diagnostic Runner", 1, true) ~= nil, "Modal must contain title banner")
-        assert(d_frame:find("Command:", 1, true) ~= nil, "Modal must contain Command field")
-        assert(d_frame:find("Preview:", 1, true) ~= nil, "Modal must contain Preview field")
+    for _, geom in ipairs(
+        { { w = 80, h = 24 }, { w = 120, h = 40 }, { w = 60, h = 14 } }
+    ) do
+        local d_frame = render_diagnostic_modal_frame(
+            test_pr, nil, 1, geom.w, geom.h
+        )
+        assert(
+            type(d_frame) == "string" and #d_frame > 0,
+            "Diagnostic modal frame must render for " .. geom.w .. "x" .. geom.h
+        )
+        assert(
+            d_frame:find("Diagnostic Runner", 1, true) ~= nil,
+            "Modal must contain title banner"
+        )
+        assert(
+            d_frame:find("Command:", 1, true) ~= nil,
+            "Modal must contain Command field"
+        )
+        assert(
+            d_frame:find("Preview:", 1, true) ~= nil,
+            "Modal must contain Preview field"
+        )
     end
-    print("  ✔ Proposal 3: Verified diagnostic macro expansion, presets, and decoupled modal rendering")
+    print(
+        "  ✔ Proposal 3: Verified diagnostic macro expansion, presets, and decoupled modal rendering"
+    )
 
     print("\n\27[1;32mALL SELF-TEST CHECKS PASSED SUCCESSFULLY!\27[0m")
     return true
@@ -5572,7 +7328,13 @@ local M = {
 local is_entry_point = false
 if arg and arg[0] then
     local script_name = arg[0]:match("([^/\\]+)$")
-    if script_name and (script_name == "luatop.lua" or script_name == "luatop" or script_name == "btop_lite.lua" or script_name == "btop_lite") then
+    if script_name
+        and (
+            script_name == "luatop.lua"
+                or script_name == "luatop"
+                or script_name == "btop_lite.lua"
+                or script_name == "btop_lite"
+        ) then
         is_entry_point = true
     end
 end
