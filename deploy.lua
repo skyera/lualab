@@ -35,9 +35,11 @@ local bit = require("bit")
 -- Registry fields: id, name, script, desc, env_var, aliases (extra launcher names) and
 -- deps (extra files the script loads WITHOUT a literal require, e.g. via dofile or a
 -- computed name) and system_modules (required modules installed system-wide, so no file
--- is expected). A Luvit app sets runtime = "luvit" and folder: its files keep their
--- relative paths inside <target>/<folder>, because its modules load each other with
--- require("./name") and require("../folder/name"). Modules loaded with require("name") or pcall(require, "name") are
+-- is expected).
+-- A Luvit app sets runtime = "luvit" and folder: its files keep their relative
+-- paths inside <target>/<folder>, because its modules load each other with
+-- require("./name") and require("../folder/name").
+-- Modules loaded with require("name") or pcall(require, "name") are
 -- discovered automatically from the script's source (see discover_dependencies).
 local APPS = {
     pix = {
