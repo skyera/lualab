@@ -110,9 +110,13 @@ if is_windows then
         kernel32.SetConsoleCP(65001)
         kernel32.SetConsoleOutputCP(65001)
         local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-        kernel32.SetConsoleMode(hOut, bit.bor(orig_out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+        kernel32.SetConsoleMode(
+            hOut, bit.bor(orig_out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+        )
 
-        local raw_mode = bit.band(orig_in_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004))
+        local raw_mode = bit.band(
+            orig_in_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004)
+        )
         kernel32.SetConsoleMode(hIn, raw_mode)
 
         in_raw_mode = true
@@ -123,7 +127,8 @@ if is_windows then
 
     disable_raw_mode = function()
         if in_raw_mode then
-            io.write("\27[?1049l\27[?25h\27[0m") -- restore main buffer, show cursor, reset color
+            -- restore main buffer, show cursor, reset color
+            io.write("\27[?1049l\27[?25h\27[0m")
             io.flush()
             local hIn = kernel32.GetStdHandle(STD_INPUT_HANDLE)
             local hOut = kernel32.GetStdHandle(STD_OUTPUT_HANDLE)
@@ -174,7 +179,8 @@ if is_windows then
                         seq = seq .. string.char(c_next)
                     end
                     if #seq > 0 then
-                        if seq == "[Z" or seq:find("%[.*Z$") then return "SHIFT_TAB"
+                        if seq == "[Z" or seq:find("%[.*Z$") then
+                            return "SHIFT_TAB"
                         elseif seq == "[A" then return "UP"
                         elseif seq == "[B" then return "DOWN"
                         elseif seq == "[C" then return "RIGHT"
@@ -230,7 +236,8 @@ if is_windows then
     end
 else
     pcall(function()
-        -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+        -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20,
+        -- while Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -291,8 +298,13 @@ ffi.cdef(posix_termios_cdef[[
         local raw = ffi.new("struct termios")
         ffi.copy(raw, orig_termios, ffi.sizeof("struct termios"))
 
-        raw.c_lflag = bit.band(raw.c_lflag, bit.bnot(bit.bor(0x0008, 0x0002, 0x0001, 0x0010)))
-        raw.c_iflag = bit.band(raw.c_iflag, bit.bnot(bit.bor(0x0001, 0x0002, 0x0004, 0x0010, 0x0400)))
+        raw.c_lflag = bit.band(
+            raw.c_lflag, bit.bnot(bit.bor(0x0008, 0x0002, 0x0001, 0x0010))
+        )
+        raw.c_iflag = bit.band(
+            raw.c_iflag,
+            bit.bnot(bit.bor(0x0001, 0x0002, 0x0004, 0x0010, 0x0400))
+        )
         raw.c_cc[5] = 0 -- VMIN
         raw.c_cc[6] = 0 -- VTIME
 
@@ -314,7 +326,9 @@ ffi.cdef(posix_termios_cdef[[
 
     get_terminal_size = function()
         local ws = ffi.new("struct winsize")
-        if ffi.C.ioctl(1, TIOCGWINSZ, ws) == 0 and ws.ws_col > 0 and ws.ws_row > 0 then
+        if ffi.C.ioctl(1, TIOCGWINSZ, ws) == 0
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
         return 100, 30
@@ -528,9 +542,16 @@ local function decode_entities(text)
         if code and code > 0 and code < 65536 then
             if code < 128 then return string.char(code)
             elseif code < 2048 then
-                return string.char(bit.bor(0xC0, bit.rshift(code, 6)), bit.bor(0x80, bit.band(code, 0x3F)))
+                return string.char(
+                    bit.bor(0xC0, bit.rshift(code, 6)),
+                    bit.bor(0x80, bit.band(code, 0x3F))
+                )
             else
-                return string.char(bit.bor(0xE0, bit.rshift(code, 12)), bit.bor(0x80, bit.band(bit.rshift(code, 6), 0x3F)), bit.bor(0x80, bit.band(code, 0x3F)))
+                return string.char(
+                    bit.bor(0xE0, bit.rshift(code, 12)),
+                    bit.bor(0x80, bit.band(bit.rshift(code, 6), 0x3F)),
+                    bit.bor(0x80, bit.band(code, 0x3F))
+                )
             end
         end
         return ""
@@ -540,9 +561,16 @@ local function decode_entities(text)
         if code and code > 0 and code < 65536 then
             if code < 128 then return string.char(code)
             elseif code < 2048 then
-                return string.char(bit.bor(0xC0, bit.rshift(code, 6)), bit.bor(0x80, bit.band(code, 0x3F)))
+                return string.char(
+                    bit.bor(0xC0, bit.rshift(code, 6)),
+                    bit.bor(0x80, bit.band(code, 0x3F))
+                )
             else
-                return string.char(bit.bor(0xE0, bit.rshift(code, 12)), bit.bor(0x80, bit.band(bit.rshift(code, 6), 0x3F)), bit.bor(0x80, bit.band(code, 0x3F)))
+                return string.char(
+                    bit.bor(0xE0, bit.rshift(code, 12)),
+                    bit.bor(0x80, bit.band(bit.rshift(code, 6), 0x3F)),
+                    bit.bor(0x80, bit.band(code, 0x3F))
+                )
             end
         end
         return ""
@@ -553,9 +581,14 @@ end
 local function strip_scripts_and_styles(html)
     if not html then return "" end
     html = html:gsub("<!%-%-.-%-%->", "")
-    html = html:gsub("<[sS][cC][rR][iI][pP][tT][^>]*>.-</[sS][cC][rR][iI][pP][tT]>", "")
+    html = html:gsub(
+        "<[sS][cC][rR][iI][pP][tT][^>]*>.-</[sS][cC][rR][iI][pP][tT]>", ""
+    )
     html = html:gsub("<[sS][tT][yY][lL][eE][^>]*>.-</[sS][tT][yY][lL][eE]>", "")
-    html = html:gsub("<[nN][oO][sS][cC][rR][iI][pP][tT][^>]*>.-</[nN][oO][sS][cC][rR][iI][pP][tT]>", "")
+    html = html:gsub(
+        "<[nN][oO][sS][cC][rR][iI][pP][tT][^>]*>.-</[nN][oO][sS][cC][rR][iI][pP][tT]>",
+        ""
+    )
     html = html:gsub("<[sS][vV][gG][^>]*>.-</[sS][vV][gG]>", "")
     html = html:gsub('class="[^"]*"', ''):gsub("class='[^']*'", '')
     html = html:gsub('style="[^"]*"', ''):gsub("style='[^']*'", '')
@@ -583,7 +616,8 @@ local function resolve_relative_url(base_url, href)
             return (no_hash or base_url) .. href
         end
         local file_prefix, file_path = base_url:match("^(file:///?)(.*)$")
-        if href:sub(1, 1) == "/" or (is_windows and href:match("^[A-Za-z]:")) then
+        if href:sub(1, 1) == "/"
+            or (is_windows and href:match("^[A-Za-z]:")) then
             return "file:///" .. href:gsub("^[/\\]+", "")
         end
         local dir = file_path:match("^(.-[/\\])[^/\\]*$") or ""
@@ -596,7 +630,9 @@ local function resolve_relative_url(base_url, href)
             return (no_hash or base_url) .. href
         end
         local sep = base_url:find("\\") and "\\" or "/"
-        if href:sub(1, 1) == "/" or href:sub(1, 1) == "\\" or (is_windows and href:match("^[A-Za-z]:")) then
+        if href:sub(1, 1) == "/"
+            or href:sub(1, 1) == "\\"
+            or (is_windows and href:match("^[A-Za-z]:")) then
             return href
         end
         local dir = base_url:match("^(.-[/\\])[^/\\]*$") or ("." .. sep)
@@ -631,16 +667,34 @@ local function smart_resolve_input(input)
     input = input:match("^%s*(.-)%s*$")
     input = input:gsub("^(https):/+://", "%1://")
     input = input:gsub("^(http):/+://", "%1://")
-    if input == "about:home" or input == "about:blank" or input == "about:help" or input == "about:bookmarks" or input == "about:history" or input == "about:links" or input == "home" or input == "help" or input == "bookmarks" or input == "b" or input == "history" or input == "hist" or input == "links" then
+    if input == "about:home"
+        or input == "about:blank"
+        or input == "about:help"
+        or input == "about:bookmarks"
+        or input == "about:history"
+        or input == "about:links"
+        or input == "home"
+        or input == "help"
+        or input == "bookmarks"
+        or input == "b"
+        or input == "history"
+        or input == "hist"
+        or input == "links" then
         if input == "home" then return "about:home", "about" end
         if input == "help" then return "about:help", "about" end
-        if input == "bookmarks" or input == "b" then return "about:bookmarks", "about" end
-        if input == "history" or input == "hist" then return "about:history", "about" end
+        if input == "bookmarks" or input == "b" then
+            return "about:bookmarks", "about"
+        end
+        if input == "history" or input == "hist" then
+            return "about:history", "about"
+        end
         if input == "links" then return "about:links", "about" end
         return input, "about"
     end
 
-    if input:match("^file://") or input:match("^[A-Za-z]:[\\/]") or input:match("^/[^/]")
+    if input:match("^file://")
+        or input:match("^[A-Za-z]:[\\/]")
+        or input:match("^/[^/]")
         or input:match("^%.[\\/]") or input:match("^%.%.[\\/]") then
         return input, "file"
     end
@@ -659,7 +713,8 @@ local function smart_resolve_input(input)
         return "https://www.reddit.com/" .. input, "url"
     end
 
-    if input:match("^[%w%-]+%.[%w%.%-%/]+$") or (input:match("%.") and not input:match("%s")) then
+    if input:match("^[%w%-]+%.[%w%.%-%/]+$")
+        or (input:match("%.") and not input:match("%s")) then
         return "https://" .. input, "url"
     end
 
@@ -677,21 +732,27 @@ local function parse_ddg_lite_results(html)
     -- Remove script/style/comment blocks only — preserve class= attributes
     local src = html
         :gsub("<!%-%-.-%-%->" , "")
-        :gsub("<[sS][cC][rR][iI][pP][tT][^>]*>.-</[sS][cC][rR][iI][pP][tT]>", "")
+        :gsub(
+            "<[sS][cC][rR][iI][pP][tT][^>]*>.-</[sS][cC][rR][iI][pP][tT]>", ""
+        )
         :gsub("<[sS][tT][yY][lL][eE][^>]*>.-</[sS][tT][yY][lL][eE]>", "")
     local max_results = 15
     local pos = 1
     while #results < max_results do
         -- Find an <a tag opening
-        local a_open_s = src:find('<a ', pos, true) or src:find('<a\t', pos, true) or src:find('<a\n', pos, true)
+        local a_open_s = src:find('<a ', pos, true)
+            or src:find('<a\t', pos, true)
+            or src:find('<a\n', pos, true)
         if not a_open_s then break end
         -- Find where this <a tag ends (its closing >)
         local a_open_e = src:find('>', a_open_s)
         if not a_open_e then pos = a_open_s + 1; goto continue end
         local tag_str = src:sub(a_open_s, a_open_e)
         -- Only process if this <a> has class="result-link"
-        if tag_str:find('class="result%-link"') or tag_str:find("class='result%-link'") then
-            local href = tag_str:match('href="([^"]+)"') or tag_str:match("href='([^']+)'")
+        if tag_str:find('class="result%-link"')
+            or tag_str:find("class='result%-link'") then
+            local href = tag_str:match('href="([^"]+)"')
+                or tag_str:match("href='([^']+)'")
             -- Grab the link text: between end of <a...> and </a>
             local title_e = src:find('</a>', a_open_e, true)
             local title = ""
@@ -699,16 +760,25 @@ local function parse_ddg_lite_results(html)
                 title = src:sub(a_open_e + 1, title_e - 1):gsub('<[^>]+>', ' ')
                 title = decode_entities(title):match("^%s*(.-)%s*$") or ""
             end
-            -- Find snippet in class="result-snippet" before next result-link <a>
-            local next_a_result = src:find('class="result-link"', a_open_e, true)
-            local snip_start    = src:find('class="result-snippet"', a_open_e, true)
+            -- Find snippet in class="result-snippet" before next result-link
+            -- <a>
+            local next_a_result = src:find(
+                'class="result-link"', a_open_e, true
+            )
+            local snip_start    = src:find(
+                'class="result-snippet"', a_open_e, true
+            )
             local snippet = ""
-            if snip_start and (not next_a_result or snip_start < next_a_result) then
+            if snip_start
+                and (not next_a_result or snip_start < next_a_result) then
                 local snip_open  = src:find('>', snip_start, true)
-                local snip_close = snip_open and src:find('</td>', snip_open, true)
+                local snip_close = snip_open
+                    and src:find('</td>', snip_open, true)
                 if snip_open and snip_close then
-                    snippet = src:sub(snip_open + 1, snip_close - 1):gsub('<[^>]+>', ' ')
-                    snippet = decode_entities(snippet):match("^%s*(.-)%s*$") or ""
+                    snippet = src:sub(snip_open + 1, snip_close - 1)
+                        :gsub('<[^>]+>', ' ')
+                    snippet = decode_entities(snippet):match("^%s*(.-)%s*$")
+                        or ""
                 end
             end
             -- Decode DDG redirect (uddg= param) to real URL
@@ -716,7 +786,9 @@ local function parse_ddg_lite_results(html)
             if href then
                 local uddg = href:match('[?&]uddg=([^&]+)')
                 if uddg then
-                    real_url = uddg:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)
+                    real_url = uddg:gsub('%%(%x%x)', function(h)
+                        return string.char(tonumber(h, 16))
+                    end)
                 elseif href:match('^/l/') and not href:find('uddg=') then
                     real_url = nil  -- DDG internal nav with no target
                 end
@@ -727,7 +799,10 @@ local function parse_ddg_lite_results(html)
                     if r.url == real_url then seen = true; break end
                 end
                 if not seen then
-                    table.insert(results, { title = title, url = real_url, snippet = snippet })
+                    table.insert(
+                        results,
+                        { title = title, url = real_url, snippet = snippet }
+                    )
                 end
             end
             pos = (title_e and title_e + 4) or (a_open_e + 1)
@@ -755,9 +830,12 @@ local function is_reddit_block(headers, body, url)
     headers = headers or ""
     body = body or ""
     return url and url:match("^https?://[^/]*reddit%.com")
-        and (headers:match("^HTTP/%d+%.?%d*%s+403") or headers:match("[\r\n]HTTP/%d+%.?%d*%s+403")
+        and (
+            headers:match("^HTTP/%d+%.?%d*%s+403")
+                or headers:match("[\r\n]HTTP/%d+%.?%d*%s+403")
             or body:lower():find("<title>%s*blocked%s*</title>", 1, false)
-            or body:lower():find("you[%s%-]+have[%s%-]+been[%s%-]+blocked", 1, false))
+            or body:lower()
+                :find("you[%s%-]+have[%s%-]+been[%s%-]+blocked", 1, false))
 end
 
 local function get_http_status(headers)
@@ -765,7 +843,9 @@ local function get_http_status(headers)
     for code in headers:gmatch("[\r\n]HTTP/%d+%.?%d*%s+(%d%d%d)") do
         status = tonumber(code)
     end
-    return status or tonumber(headers:match("^HTTP/%d+%.?%d*%s+(%d%d%d)") or "") or 200
+    return status
+        or tonumber(headers:match("^HTTP/%d+%.?%d*%s+(%d%d%d)") or "")
+        or 200
 end
 
 local function parse_json_value_after(json, key, start_pos)
@@ -792,9 +872,24 @@ local function parse_json_value_after(json, key, start_pos)
                 if code then
                     if code < 128 then table.insert(buf, string.char(code))
                     elseif code < 2048 then
-                        table.insert(buf, string.char(bit.bor(0xC0, bit.rshift(code, 6)), bit.bor(0x80, bit.band(code, 0x3F))))
+                        table.insert(
+                            buf,
+                            string.char(
+                                bit.bor(0xC0, bit.rshift(code, 6)),
+                                bit.bor(0x80, bit.band(code, 0x3F))
+                            )
+                        )
                     else
-                        table.insert(buf, string.char(bit.bor(0xE0, bit.rshift(code, 12)), bit.bor(0x80, bit.band(bit.rshift(code, 6), 0x3F)), bit.bor(0x80, bit.band(code, 0x3F))))
+                        table.insert(
+                            buf,
+                            string.char(
+                                bit.bor(0xE0, bit.rshift(code, 12)),
+                                bit.bor(
+                                    0x80, bit.band(bit.rshift(code, 6), 0x3F)
+                                ),
+                                bit.bor(0x80, bit.band(code, 0x3F))
+                            )
+                        )
                     end
                 end
                 i = i + 4
@@ -829,16 +924,30 @@ local function fetch_stackexchange_question(url)
         q_id = url:match("serverfault%.com/questions/(%d+)")
     end
     if not q_id then
-        local sub, id = url:match("([%w%-]+)%.stackexchange%.com/questions/(%d+)")
+        local sub, id = url:match(
+            "([%w%-]+)%.stackexchange%.com/questions/(%d+)"
+        )
         if sub and id then site = sub; q_id = id end
     end
     if not q_id then return nil end
 
     local curl_cmd = is_windows and "curl.exe" or "curl"
-    local q_api = string.format("https://api.stackexchange.com/2.3/questions/%s?order=desc&sort=votes&site=%s&filter=withbody", q_id, site)
-    local a_api = string.format("https://api.stackexchange.com/2.3/questions/%s/answers?order=desc&sort=votes&site=%s&filter=withbody&pagesize=10", q_id, site)
+    local q_api = string.format(
+        "https://api.stackexchange.com/2.3/questions/%s?order=desc&sort=votes&site=%s&filter=withbody",
+        q_id, site
+    )
+    local a_api = string.format(
+        "https://api.stackexchange.com/2.3/questions/%s/answers?order=desc&sort=votes&site=%s&filter=withbody&pagesize=10",
+        q_id, site
+    )
 
-    local pq = io.popen(string.format("%s -sSL --compressed --max-time 10 %s", curl_cmd, shell_quote(q_api)), "r")
+    local pq = io.popen(
+        string.format(
+            "%s -sSL --compressed --max-time 10 %s",
+            curl_cmd, shell_quote(q_api)
+        ),
+        "r"
+    )
     if not pq then return nil end
     local jq = pq:read("*a")
     pq:close()
@@ -850,14 +959,34 @@ local function fetch_stackexchange_question(url)
     local q_score = jq:match("\"score\":%s*(%-?%d+)") or "0"
     local q_author = parse_json_value_after(jq, "display_name") or "Anonymous"
 
-    local pa = io.popen(string.format("%s -sSL --compressed --max-time 10 %s", curl_cmd, shell_quote(a_api)), "r")
+    local pa = io.popen(
+        string.format(
+            "%s -sSL --compressed --max-time 10 %s",
+            curl_cmd, shell_quote(a_api)
+        ),
+        "r"
+    )
     local ja = pa and pa:read("*a") or ""
     if pa then pa:close() end
 
     local buf = {}
-    table.insert(buf, "<!DOCTYPE html><html><head><title>" .. q_title:gsub("<", "&lt;"):gsub(">", "&gt;") .. " - Stack Overflow</title></head><body>")
-    table.insert(buf, "<h1>" .. q_title:gsub("<", "&lt;"):gsub(">", "&gt;") .. "</h1>")
-    table.insert(buf, string.format("<p><b>Asked by %s</b> | <b>Score: +%s</b> | <i>(Retrieved via Stack Exchange API)</i></p><hr>", q_author:gsub("<", "&lt;"):gsub(">", "&gt;"), q_score))
+    table.insert(
+        buf,
+        "<!DOCTYPE html><html><head><title>"
+            .. q_title:gsub("<", "&lt;"):gsub(">", "&gt;")
+            .. " - Stack Overflow</title></head><body>"
+    )
+    table.insert(
+        buf, "<h1>" .. q_title:gsub("<", "&lt;"):gsub(">", "&gt;") .. "</h1>"
+    )
+    table.insert(
+        buf,
+        string.format(
+            "<p><b>Asked by %s</b> | <b>Score: +%s</b> | <i>(Retrieved via Stack Exchange API)</i></p><hr>",
+            q_author:gsub("<", "&lt;"):gsub(">", "&gt;"),
+            q_score
+        )
+    )
     table.insert(buf, q_body)
     table.insert(buf, "<hr><h2>Answers</h2>")
 
@@ -870,10 +999,19 @@ local function fetch_stackexchange_question(url)
             local a_chunk = ja:sub(pos, next_pos or #ja)
             local a_score = a_chunk:match("\"score\":%s*(%-?%d+)") or "0"
             local is_accepted = a_chunk:find("\"is_accepted\":%s*true") ~= nil
-            local a_author = parse_json_value_after(a_chunk, "display_name") or "User"
+            local a_author = parse_json_value_after(a_chunk, "display_name")
+                or "User"
             ans_count = ans_count + 1
             local accepted_badge = is_accepted and " <b>[✔ ACCEPTED]</b>" or ""
-            table.insert(buf, string.format("<hr><h3>Answer %d (Score: +%s by %s)%s</h3>", ans_count, a_score, a_author:gsub("<", "&lt;"):gsub(">", "&gt;"), accepted_badge))
+            table.insert(
+                buf,
+                string.format(
+                    "<hr><h3>Answer %d (Score: +%s by %s)%s</h3>",
+                    ans_count, a_score,
+                    a_author:gsub("<", "&lt;"):gsub(">", "&gt;"),
+                    accepted_badge
+                )
+            )
             table.insert(buf, a_body)
             pos = next_pos + 1
         end
@@ -881,7 +1019,11 @@ local function fetch_stackexchange_question(url)
             table.insert(buf, "<p><i>No answers recorded.</i></p>")
         end
     end
-    table.insert(buf, "<hr><p><a href=\"about:home\">Home</a> | <a href=\"" .. url .. "\">Open Original URL (gx)</a></p></body></html>")
+    table.insert(
+        buf,
+        "<hr><p><a href=\"about:home\">Home</a> | <a href=\"" .. url
+            .. "\">Open Original URL (gx)</a></p></body></html>"
+    )
     return table.concat(buf, "\n")
 end
 
@@ -903,15 +1045,22 @@ local function fetch_url(url, insecure)
         return M.get_home_page_html(), 200, "text/html"
     end
 
-    if url:match("^file://") or url:match("^[A-Za-z]:[\\/]") or (is_windows and url:match("^[A-Za-z]:"))
-        or url:match("^/[^/]") or url:match("^%.[\\/]") or url:match("^%.%.[\\/]") then
+    if url:match("^file://")
+        or url:match("^[A-Za-z]:[\\/]")
+        or (is_windows and url:match("^[A-Za-z]:"))
+        or url:match("^/[^/]")
+            or url:match("^%.[\\/]")
+            or url:match("^%.%.[\\/]") then
         local filepath = url:gsub("^file:///?", "")
         if is_windows and filepath:match("^/[A-Za-z]:") then
             filepath = filepath:sub(2)
         end
         local f = io.open(filepath, "rb")
         if not f then
-            return string.format("<html><body><h1>404 Not Found</h1><p>Cannot open local file: %s</p></body></html>", filepath), 404, "text/html"
+            return string.format(
+                "<html><body><h1>404 Not Found</h1><p>Cannot open local file: %s</p></body></html>",
+                filepath
+            ), 404, "text/html"
         end
         local content = f:read("*a")
         f:close()
@@ -926,14 +1075,17 @@ local function fetch_url(url, insecure)
     end
 
     local curl_cmd = is_windows and "curl.exe" or "curl"
-    local user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+    local user_agent =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
     local tmp_dir = os.getenv("TEMP") or os.getenv("TMP") or "/tmp"
     local cookie_file = tmp_dir:gsub("\\", "/") .. "/weblite_cookies.txt"
     local error_file = tmp_dir:gsub("\\", "/") .. "/weblite_curl_error.txt"
     local header_file = tmp_dir:gsub("\\", "/") .. "/weblite_curl_headers.txt"
     local insecure_opt = insecure and " -k" or ""
-    local cmd = string.format("%s -sSL%s --compressed --connect-timeout 10 --max-time 15 -D %s -b %s -c %s -H %s -H %s -H %s -H %s -H %s -H %s -H %s -A %s %s 2>%s",
-        curl_cmd, insecure_opt, shell_quote(header_file), shell_quote(cookie_file), shell_quote(cookie_file),
+    local cmd = string.format(
+        "%s -sSL%s --compressed --connect-timeout 10 --max-time 15 -D %s -b %s -c %s -H %s -H %s -H %s -H %s -H %s -H %s -H %s -A %s %s 2>%s",
+        curl_cmd, insecure_opt, shell_quote(header_file),
+        shell_quote(cookie_file), shell_quote(cookie_file),
         shell_quote("Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8"),
         shell_quote("Accept-Language: en-US,en;q=0.9,zh-CN;q=0.8,zh;q=0.7"),
         shell_quote("Sec-Fetch-Dest: document"),
@@ -945,12 +1097,14 @@ local function fetch_url(url, insecure)
 
     local pipe = io.popen(cmd, is_windows and "rb" or "r")
     if not pipe then
-        return "<html><body><h1>Network Error</h1><p>Failed to execute network request.</p></body></html>", 500, "text/html"
+        return "<html><body><h1>Network Error</h1><p>Failed to execute network request.</p></body></html>",
+            500, "text/html"
     end
 
     local body = pipe:read("*a")
     local close_ok, close_reason, close_code = pipe:close()
-    local request_failed = close_ok ~= true or (close_reason == "exit" and close_code ~= 0)
+    local request_failed = close_ok ~= true
+        or (close_reason == "exit" and close_code ~= 0)
     local error_handle = io.open(error_file, "rb")
     local error_text = error_handle and error_handle:read("*a") or ""
     if error_handle then error_handle:close() end
@@ -959,12 +1113,21 @@ local function fetch_url(url, insecure)
     if header_handle then header_handle:close() end
     os.remove(error_file)
     os.remove(header_file)
-    local content_type = headers:match("[Cc]ontent%-[Tt]ype:%s*([^;\r\n]+)") or "text/html"
+    local content_type = headers:match("[Cc]ontent%-[Tt]ype:%s*([^;\r\n]+)")
+        or "text/html"
     local final_url = headers:match("[Ll]ocation:%s*([^\r\n]+)") or url
     local http_status = get_http_status(headers)
     if M.debug then
-        io.stderr:write(string.format("[weblite] %s -> %s (%d, %s)%s\n", url, final_url, http_status, content_type, insecure and " [insecure]" or ""))
-        if error_text ~= "" then io.stderr:write("[weblite] curl: " .. error_text) end
+        io.stderr:write(
+            string.format(
+                "[weblite] %s -> %s (%d, %s)%s\n",
+                url, final_url, http_status, content_type,
+                insecure and " [insecure]" or ""
+            )
+        )
+        if error_text ~= "" then
+            io.stderr:write("[weblite] curl: " .. error_text)
+        end
     end
 
     if is_cloudflare_challenge(headers, body) then
@@ -986,8 +1149,10 @@ local function fetch_url(url, insecure)
     end
 
     if is_reddit_block(headers, body, url) and not insecure then
-        local retry_body, retry_code, retry_type, _, retry_url = fetch_url(url, true)
-        if not is_reddit_block("", retry_body, retry_url or url) and retry_code ~= 502 then
+        local retry_body, retry_code, retry_type, _,
+            retry_url = fetch_url(url, true)
+        if not is_reddit_block("", retry_body, retry_url or url)
+            and retry_code ~= 502 then
             return retry_body, retry_code, retry_type, true, retry_url or url
         end
     end
@@ -998,8 +1163,15 @@ local function fetch_url(url, insecure)
         local seed = body:match('%("([0-9a-fA-F]+)"%)')
         if token and seed then
             local delim = url:find("%?") and "&" or "?"
-            local solve_url = string.format("%s%ssolution=%s&js_challenge=1&jsc_token=%s", url, delim, seed .. seed, token)
-            local solve_cmd = string.format("%s -sSL --max-time 15 -b %s -c %s -A %s %s", curl_cmd, shell_quote(cookie_file), shell_quote(cookie_file), shell_quote(user_agent), shell_quote(solve_url))
+            local solve_url = string.format(
+                "%s%ssolution=%s&js_challenge=1&jsc_token=%s",
+                url, delim, seed .. seed, token
+            )
+            local solve_cmd = string.format(
+                "%s -sSL --max-time 15 -b %s -c %s -A %s %s",
+                curl_cmd, shell_quote(cookie_file), shell_quote(cookie_file),
+                shell_quote(user_agent), shell_quote(solve_url)
+            )
             local p2 = io.popen(solve_cmd, is_windows and "rb" or "r")
             if p2 then
                 local solved_body = p2:read("*a")
@@ -1011,7 +1183,9 @@ local function fetch_url(url, insecure)
         end
     end
 
-    if (request_failed or not body or #body == 0) and url:match("^https://") and not insecure then
+    if (request_failed or not body or #body == 0)
+        and url:match("^https://")
+        and not insecure then
         local fallback_body, fallback_code, fallback_type = fetch_url(url, true)
         if fallback_code ~= 502 then
             return fallback_body, fallback_code, fallback_type, true
@@ -1019,8 +1193,15 @@ local function fetch_url(url, insecure)
     end
 
     if request_failed or not body or #body == 0 then
-        local detail = error_text ~= "" and string.format("<p>%s</p>", error_text:gsub("<", "&lt;"):gsub(">", "&gt;")) or ""
-        return string.format("<html><body><h1>Connection Failed</h1><p>Could not connect to: %s</p>%s<p>Please check your internet connection or URL.</p></body></html>", url, detail), 502, "text/html"
+        local detail = error_text ~= ""
+            and string.format(
+                "<p>%s</p>", error_text:gsub("<", "&lt;"):gsub(">", "&gt;")
+            )
+            or ""
+        return string.format(
+            "<html><body><h1>Connection Failed</h1><p>Could not connect to: %s</p>%s<p>Please check your internet connection or URL.</p></body></html>",
+            url, detail
+        ), 502, "text/html"
     end
 
     if is_reddit_block(headers, body, url) then
@@ -1054,15 +1235,25 @@ local function open_in_external_browser(url)
         return true
     else
         local quoted = shell_quote(url)
-        os.execute(string.format('xdg-open %s 2>/dev/null || open %s 2>/dev/null &', quoted, quoted))
+        os.execute(
+            string.format(
+                'xdg-open %s 2>/dev/null || open %s 2>/dev/null &',
+                quoted, quoted
+            )
+        )
         return true
     end
 end
 
 local function image_cache_dir()
-    local dir = (os.getenv("TEMP") or os.getenv("TMP") or "/tmp"):gsub("\\", "/") .. "/weblite_images"
+    local dir = (
+        os.getenv("TEMP") or os.getenv("TMP") or "/tmp"
+    ):gsub("\\", "/")
+        .. "/weblite_images"
     if is_windows then
-        os.execute(string.format('if not exist "%s" mkdir "%s" >NUL 2>NUL', dir, dir))
+        os.execute(
+            string.format('if not exist "%s" mkdir "%s" >NUL 2>NUL', dir, dir)
+        )
     else
         os.execute(string.format('mkdir -p "%s" 2>/dev/null', dir))
     end
@@ -1081,7 +1272,9 @@ local function is_image_url(url)
     if not url or url == "" then return false end
     local path = url:lower():match("^[^?#]+") or ""
     return path:match("%.avif$") or path:match("%.bmp$") or path:match("%.gif$")
-        or path:match("%.jpe?g$") or path:match("%.png$") or path:match("%.svg$")
+        or path:match("%.jpe?g$")
+            or path:match("%.png$")
+            or path:match("%.svg$")
         or path:match("%.webp$") or path:match("%.ppm$") or path:match("%.ico$")
         or path:match("%.tiff?$") ~= nil
 end
@@ -1090,7 +1283,8 @@ local function reddit_original_image_url(url)
     if not url then return nil end
     local path = url:match("^https://preview%.redd%.it/([^?]+)")
     if not path then return nil end
-    -- If path has slug like "post-title-v0-x8ftn8rtp7qh1.jpeg", strip slug to "x8ftn8rtp7qh1.jpeg"
+    -- If path has slug like "post-title-v0-x8ftn8rtp7qh1.jpeg", strip slug to
+    -- "x8ftn8rtp7qh1.jpeg"
     local slug_id, slug_ext = path:match("%-v0%-([%w]+)%.([%w]+)$")
     if slug_id and slug_ext then
         return "https://i.redd.it/" .. slug_id .. "." .. slug_ext
@@ -1119,7 +1313,9 @@ end
 local function detect_graphics_format()
     local term = (os.getenv("TERM") or ""):lower()
     local prog = (os.getenv("TERM_PROGRAM") or ""):lower()
-    if os.getenv("KITTY_WINDOW_ID") or term:find("kitty") or prog:find("ghostty") then
+    if os.getenv("KITTY_WINDOW_ID")
+        or term:find("kitty")
+        or prog:find("ghostty") then
         return "kitty"
     elseif prog:find("wezterm") or term:find("foot") or term:find("mlterm") then
         return "sixels"
@@ -1133,9 +1329,16 @@ M.detect_graphics_format = detect_graphics_format
 
 local function image_download_message(status, url)
     if status == 403 then
-        return string.format("Image server returned HTTP 403 Forbidden for %s. It may require a page referrer, block this network, or deny hotlinking; try gx or open the image URL directly.", url)
+        return string.format(
+            "Image server returned HTTP 403 Forbidden for %s. It may require a page referrer, block this network, or deny hotlinking; try gx or open the image URL directly.",
+            url
+        )
     end
-    return string.format("Could not download image (HTTP %s): %s", status and tostring(status) or "request failed", url)
+    return string.format(
+        "Could not download image (HTTP %s): %s",
+        status and tostring(status) or "request failed",
+        url
+    )
 end
 
 local function image_error_html(url, message)
@@ -1184,20 +1387,26 @@ end
 local function download_image(url, path, referer, insecure)
     local tmp_dir = os.getenv("TEMP") or os.getenv("TMP") or "/tmp"
     local suffix = image_cache_key(url)
-    local error_file = tmp_dir:gsub("\\", "/") .. "/weblite_image_error_" .. suffix .. ".txt"
+    local error_file = tmp_dir:gsub("\\", "/") .. "/weblite_image_error_"
+        .. suffix .. ".txt"
     local curl_cmd = is_windows and "curl.exe" or "curl"
-    local user_agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+    local user_agent =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
     local insecure_opt = insecure and " -k" or ""
     local ref = referer
     if (not ref or ref == "") and url:find("redd%.it") then
         ref = "https://www.reddit.com/"
     end
-    local referer_opt = ref and ref ~= "" and string.format(" -e %s", shell_quote(ref)) or ""
+    local referer_opt = ref
+        and ref ~= ""
+        and string.format(" -e %s", shell_quote(ref))
+        or ""
     local command = string.format(
         "%s -sSL%s --connect-timeout 10 --max-time 20 -A %s -H %s%s -o %s -w %%{http_code} %s 2>%s",
         curl_cmd, insecure_opt, shell_quote(user_agent),
         shell_quote("Accept: image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"),
-        referer_opt, shell_quote(path), shell_quote(url), shell_quote(error_file))
+        referer_opt, shell_quote(path), shell_quote(url),
+        shell_quote(error_file))
     local pipe = io.popen(command, "r")
     if not pipe then
         return false, nil
@@ -1205,7 +1414,8 @@ local function download_image(url, path, referer, insecure)
     local status_text = pipe:read("*a") or ""
     local close_ok, close_reason, close_code = pipe:close()
     local status = tonumber(status_text:match("(%d%d%d)"))
-    local failed = close_ok ~= true or (close_reason == "exit" and close_code ~= 0)
+    local failed = close_ok ~= true
+        or (close_reason == "exit" and close_code ~= 0)
     if failed or not status or status >= 400 then
         os.remove(path)
         os.remove(error_file)
@@ -1232,14 +1442,17 @@ local function show_image_preview(url, max_width, max_height, referer, insecure)
     end
     local renderer = find_image_renderer()
     if not renderer then
-        return false, "Install chafa or viu to preview images; use gx to open externally."
+        return false,
+            "Install chafa or viu to preview images; use gx to open externally."
     end
 
     local path = nil
     local local_file = nil
     if url:match("^file://") then
         local_file = url:gsub("^file:///?", "")
-        if is_windows and local_file:match("^/[A-Za-z]:") then local_file = local_file:sub(2) end
+        if is_windows and local_file:match("^/[A-Za-z]:") then
+            local_file = local_file:sub(2)
+        end
         local_file = local_file:gsub("/", is_windows and "\\" or "/")
     elseif not url:match("^https?://") then
         local_file = url
@@ -1262,7 +1475,8 @@ local function show_image_preview(url, max_width, max_height, referer, insecure)
             image_urls = { original_url, url }
         end
         local ext = url:match("%.([%w]+)%?") or url:match("%.([%w]+)$") or "img"
-        path = image_cache_dir() .. (is_windows and "\\" or "/") .. image_cache_key(url) .. "." .. ext:lower()
+        path = image_cache_dir() .. (is_windows and "\\" or "/")
+            .. image_cache_key(url) .. "." .. ext:lower()
         local file = io.open(path, "rb")
         if file then
             file:close()
@@ -1271,9 +1485,13 @@ local function show_image_preview(url, max_width, max_height, referer, insecure)
             os.remove(partial_path)
             local ok, status
             for _, image_url in ipairs(image_urls) do
-                ok, status = download_image(image_url, partial_path, referer, insecure)
+                ok, status = download_image(
+                    image_url, partial_path, referer, insecure
+                )
                 if not ok and not insecure and image_url:match("^https://") then
-                    ok, status = download_image(image_url, partial_path, referer, true)
+                    ok, status = download_image(
+                        image_url, partial_path, referer, true
+                    )
                 end
                 if ok then
                     os.remove(path)
@@ -1289,17 +1507,27 @@ local function show_image_preview(url, max_width, max_height, referer, insecure)
             end
         end
     end
-    local size = string.format("%dx%d", math.max(20, max_width - 4), math.max(8, max_height - 8))
+    local size = string.format(
+        "%dx%d", math.max(20, max_width - 4), math.max(8, max_height - 8)
+    )
     local gfx_fmt = detect_graphics_format()
     local render_cmd
     if renderer == "chafa" then
         if gfx_fmt == "symbols" then
-            render_cmd = string.format("chafa --format symbols --colors 256 --size %s %s", size, shell_quote(path))
+            render_cmd = string.format(
+                "chafa --format symbols --colors 256 --size %s %s",
+                size, shell_quote(path)
+            )
         else
-            render_cmd = string.format("chafa --format %s --size %s %s", gfx_fmt, size, shell_quote(path))
+            render_cmd = string.format(
+                "chafa --format %s --size %s %s",
+                gfx_fmt, size, shell_quote(path)
+            )
         end
     else
-        render_cmd = string.format("viu -w %d %s", math.max(20, max_width - 4), shell_quote(path))
+        render_cmd = string.format(
+            "viu -w %d %s", math.max(20, max_width - 4), shell_quote(path)
+        )
     end
     local pipe = io.popen(render_cmd, "r")
     if not pipe then return false, "Failed to start image renderer." end
@@ -1310,7 +1538,11 @@ local function show_image_preview(url, max_width, max_height, referer, insecure)
     end
     if renderer == "chafa" and gfx_fmt ~= "symbols" then
         io.write("\27[2J\27[H\27[?25l")
-        io.write("\27[1;36m[Image Preview (" .. gfx_fmt:upper() .. " High-Res)]\27[0m " .. truncate(url, max_width - 35) .. "\n\n")
+        io.write(
+            "\27[1;36m[Image Preview (" .. gfx_fmt:upper()
+                .. " High-Res)]\27[0m " .. truncate(url, max_width - 35)
+                .. "\n\n"
+        )
         io.write(output)
         io.write("\n\n\27[1;33mPress any key to close...\27[0m")
         io.flush()
@@ -1319,13 +1551,17 @@ local function show_image_preview(url, max_width, max_height, referer, insecure)
         io.flush()
         return true
     end
-    local rows, top, left, box_width, box_height = build_image_overlay(output, url, max_width, max_height)
+    local rows, top, left, box_width, box_height = build_image_overlay(
+        output, url, max_width, max_height
+    )
     local border = "+" .. string.rep("-", box_width - 2) .. "+"
     io.write("\27[?25l")
     for row = 0, box_height - 1 do
         local content = rows[row] or ""
         content = truncate(content, box_width - 4)
-        local padding = string.rep(" ", math.max(0, box_width - 4 - visual_len(content)))
+        local padding = string.rep(
+            " ", math.max(0, box_width - 4 - visual_len(content))
+        )
         local line = row == 0 and border or (row == box_height - 1 and border
             or "| " .. content .. padding .. " |")
         io.write(string.format("\27[%d;%dH", top + row, left) .. line)
@@ -1349,7 +1585,10 @@ M.reddit_original_image_url = reddit_original_image_url
 M.build_image_overlay = build_image_overlay
 
 local function get_bookmarks_file_path()
-    local home = os.getenv("USERPROFILE") or os.getenv("HOME") or os.getenv("TEMP") or "."
+    local home = os.getenv("USERPROFILE")
+        or os.getenv("HOME")
+        or os.getenv("TEMP")
+        or "."
     return home:gsub("\\", "/") .. "/.weblite_bookmarks.txt"
 end
 
@@ -1366,7 +1605,9 @@ local function load_bookmarks()
                 u, t = line:match("^(%S+)%s+(.*)$")
             end
             if u then
-                table.insert(bookmarks, { url = u, title = (t and #t > 0) and t or u })
+                table.insert(
+                    bookmarks, { url = u, title = (t and #t > 0) and t or u }
+                )
             else
                 table.insert(bookmarks, { url = line, title = line })
             end
@@ -1425,28 +1666,49 @@ end
 local function get_bookmarks_page_html()
     local bms = load_bookmarks()
     local buf = {}
-    table.insert(buf, "<!DOCTYPE html><html><head><title>weblite: Bookmarks</title></head><body>")
+    table.insert(
+        buf,
+        "<!DOCTYPE html><html><head><title>weblite: Bookmarks</title></head><body>"
+    )
     table.insert(buf, "<h1>Bookmarks / 我的书签</h1>")
-    table.insert(buf, "<p>Saved pages from your browsing sessions. Press <b>m</b> on any page to bookmark it!</p><hr>")
+    table.insert(
+        buf,
+        "<p>Saved pages from your browsing sessions. Press <b>m</b> on any page to bookmark it!</p><hr>"
+    )
     if #bms == 0 then
-        table.insert(buf, "<p><i>No bookmarks saved yet. Press <b>m</b> while viewing any page to bookmark it, or type <b>:mark</b>!</i></p>")
+        table.insert(
+            buf,
+            "<p><i>No bookmarks saved yet. Press <b>m</b> while viewing any page to bookmark it, or type <b>:mark</b>!</i></p>"
+        )
     else
         table.insert(buf, "<table>")
         table.insert(buf, "<tr><th>#</th><th>Title</th><th>URL</th></tr>")
         for i, b in ipairs(bms) do
             local safe_title = b.title:gsub("<", "&lt;"):gsub(">", "&gt;")
             local safe_url = b.url:gsub("<", "&lt;"):gsub(">", "&gt;")
-            table.insert(buf, string.format("<tr><td>%d</td><td><a href=\"%s\"><b>%s</b></a></td><td>%s</td></tr>", i, b.url, safe_title, safe_url))
+            table.insert(
+                buf,
+                string.format(
+                    "<tr><td>%d</td><td><a href=\"%s\"><b>%s</b></a></td><td>%s</td></tr>",
+                    i, b.url, safe_title, safe_url
+                )
+            )
         end
         table.insert(buf, "</table>")
     end
-    table.insert(buf, "<hr><p><a href=\"about:home\">Back to Home</a> | <a href=\"about:help\">Help & Keybindings</a></p>")
+    table.insert(
+        buf,
+        "<hr><p><a href=\"about:home\">Back to Home</a> | <a href=\"about:help\">Help & Keybindings</a></p>"
+    )
     table.insert(buf, "</body></html>")
     return table.concat(buf, "\n")
 end
 
 local function get_history_file_path()
-    local home = os.getenv("USERPROFILE") or os.getenv("HOME") or os.getenv("TEMP") or "."
+    local home = os.getenv("USERPROFILE")
+        or os.getenv("HOME")
+        or os.getenv("TEMP")
+        or "."
     return home:gsub("\\", "/") .. "/.weblite_history.txt"
 end
 
@@ -1465,7 +1727,14 @@ local function load_history(limit, custom_path)
                 u, t = line:match("^(%S+)\t+(.*)$")
             end
             if u then
-                table.insert(all, { url = u, title = (t and #t > 0) and t or u, time = ts or "" })
+                table.insert(
+                    all,
+                    {
+                        url = u,
+                        title = (t and #t > 0) and t or u,
+                        time = ts or ""
+                    }
+                )
             end
         end
     end
@@ -1495,23 +1764,43 @@ end
 local function get_history_page_html(custom_path)
     local hist = load_history(50, custom_path)
     local buf = {}
-    table.insert(buf, "<!DOCTYPE html><html><head><title>weblite: Browsing History</title></head><body>")
+    table.insert(
+        buf,
+        "<!DOCTYPE html><html><head><title>weblite: Browsing History</title></head><body>"
+    )
     table.insert(buf, "<h1>Browsing History / 浏览历史</h1>")
-    table.insert(buf, "<p>Recent sites and pages visited in weblite. Press link numbers or <b>f</b> to open any past page!</p><hr>")
+    table.insert(
+        buf,
+        "<p>Recent sites and pages visited in weblite. Press link numbers or <b>f</b> to open any past page!</p><hr>"
+    )
     if #hist == 0 then
-        table.insert(buf, "<p><i>No browsing history recorded yet. As you visit websites, they will appear here!</i></p>")
+        table.insert(
+            buf,
+            "<p><i>No browsing history recorded yet. As you visit websites, they will appear here!</i></p>"
+        )
     else
         table.insert(buf, "<table>")
-        table.insert(buf, "<tr><th>#</th><th>Visited</th><th>Title</th><th>URL</th></tr>")
+        table.insert(
+            buf, "<tr><th>#</th><th>Visited</th><th>Title</th><th>URL</th></tr>"
+        )
         for i, h in ipairs(hist) do
             local safe_title = h.title:gsub("<", "&lt;"):gsub(">", "&gt;")
             local safe_url = h.url:gsub("<", "&lt;"):gsub(">", "&gt;")
             local safe_time = (h.time and #h.time > 0) and h.time or "recently"
-            table.insert(buf, string.format("<tr><td>%d</td><td>%s</td><td><a href=\"%s\"><b>%s</b></a></td><td>%s</td></tr>", i, safe_time, h.url, safe_title, safe_url))
+            table.insert(
+                buf,
+                string.format(
+                    "<tr><td>%d</td><td>%s</td><td><a href=\"%s\"><b>%s</b></a></td><td>%s</td></tr>",
+                    i, safe_time, h.url, safe_title, safe_url
+                )
+            )
         end
         table.insert(buf, "</table>")
     end
-    table.insert(buf, "<hr><p><a href=\"about:home\">Back to Home</a> | <a href=\"about:bookmarks\">Bookmarks</a> | <a href=\"about:help\">Help</a></p>")
+    table.insert(
+        buf,
+        "<hr><p><a href=\"about:home\">Back to Home</a> | <a href=\"about:bookmarks\">Bookmarks</a> | <a href=\"about:help\">Help</a></p>"
+    )
     table.insert(buf, "</body></html>")
     return table.concat(buf, "\n")
 end
@@ -1694,7 +1983,20 @@ end
 -- 7. HTML Reflow & Layout Engine
 -- =============================================================================
 local function is_cjk_closing_punct(s)
-    return s == "，" or s == "。" or s == "！" or s == "？" or s == "；" or s == "：" or s == "、" or s == "）" or s == "》" or s == "”" or s == "’" or s == "】" or s == "』" or s == "・"
+    return s == "，"
+        or s == "。"
+        or s == "！"
+        or s == "？"
+        or s == "；"
+        or s == "："
+        or s == "、"
+        or s == "）"
+        or s == "》"
+        or s == "”"
+        or s == "’"
+        or s == "】"
+        or s == "』"
+        or s == "・"
 end
 
 local function word_wrap(text, max_width, first_prefix, rest_prefix)
@@ -1714,11 +2016,21 @@ local function word_wrap(text, max_width, first_prefix, rest_prefix)
             i = i + 1
         elseif b < 128 then
             local j = i
-            while j <= n and string.byte(text, j) > 32 and string.byte(text, j) < 128 do
+            while j <= n
+                and string.byte(text, j) > 32
+                and string.byte(text, j) < 128 do
                 j = j + 1
             end
             local tok_text = text:sub(i, j - 1)
-            table.insert(tokens, { text = tok_text, width = j - i, is_cjk = false, pre_space = had_space })
+            table.insert(
+                tokens,
+                {
+                    text = tok_text,
+                    width = j - i,
+                    is_cjk = false,
+                    pre_space = had_space
+                }
+            )
             had_space = false
             i = j
         else
@@ -1729,7 +2041,15 @@ local function word_wrap(text, max_width, first_prefix, rest_prefix)
                 tokens[#tokens].text = tokens[#tokens].text .. ch
                 tokens[#tokens].width = tokens[#tokens].width + w
             else
-                table.insert(tokens, { text = ch, width = w, is_cjk = true, pre_space = had_space })
+                table.insert(
+                    tokens,
+                    {
+                        text = ch,
+                        width = w,
+                        is_cjk = true,
+                        pre_space = had_space
+                    }
+                )
             end
             had_space = false
             i = i + step
@@ -1746,7 +2066,8 @@ local function word_wrap(text, max_width, first_prefix, rest_prefix)
 
     for idx = 2, #tokens do
         local tok = tokens[idx]
-        local need_space = tok.pre_space or ((not prev_is_cjk) and (not tok.is_cjk))
+        local need_space = tok.pre_space
+            or ((not prev_is_cjk) and (not tok.is_cjk))
         local sep = need_space and " " or ""
         local sep_w = need_space and 1 or 0
 
@@ -1770,16 +2091,35 @@ local function format_html_table(table_html, max_width, links, base_url)
         local row = {}
         for cell in tr:gmatch("<[tT][hHdD][^>]*>(.-)</[tT][hHdD]>") do
             if links then
-                cell = cell:gsub("<[aA][^>]*href=[\"'](.-)[\"'][^>]*>(.-)</[aA]>", function(href, txt)
-                    local clean_txt = decode_entities(txt:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "")
+                cell = cell:gsub(
+                    "<[aA][^>]*href=[\"'](.-)[\"'][^>]*>(.-)</[aA]>",
+                    function(href, txt)
+                    local clean_txt = decode_entities(
+                        txt:gsub("<[^>]+>", " "):gsub("%s+", " ")
+                            :match("^%s*(.-)%s*$")
+                            or ""
+                    )
                     if #clean_txt == 0 then clean_txt = "link" end
                     local l_id = #links + 1
-                    local full_href = base_url and resolve_relative_url(base_url, href) or href
-                    table.insert(links, { id = l_id, href = full_href, text = clean_txt, line_idx = 0 })
+                    local full_href = base_url
+                        and resolve_relative_url(base_url, href)
+                        or href
+                    table.insert(
+                        links,
+                        {
+                            id = l_id,
+                            href = full_href,
+                            text = clean_txt,
+                            line_idx = 0
+                        }
+                    )
                     return string.format("%s [%d]", clean_txt, l_id)
                 end)
             end
-            local clean_cell = decode_entities(cell:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "")
+            local clean_cell = decode_entities(
+                cell:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$")
+                    or ""
+            )
             table.insert(row, clean_cell)
         end
         if #row > 0 then
@@ -1814,7 +2154,9 @@ local function format_html_table(table_html, max_width, links, base_url)
     end
 
     if total_w > max_width then
-        local scale = (max_width - 1 - (num_cols * 3)) / (total_w - 1 - (num_cols * 3))
+        local scale = (
+            max_width - 1 - (num_cols * 3)
+        ) / (total_w - 1 - (num_cols * 3))
         if scale < 0.3 then scale = 0.3 end
         for c = 1, num_cols do
             col_widths[c] = math.max(6, math.floor(col_widths[c] * scale))
@@ -1865,23 +2207,34 @@ local function extract_spa_hydration_content(raw_html, max_width)
     local title, desc, body_text
 
     for ld_json in raw_html:gmatch("<[sS][cC][rR][iI][pP][tT][^>]*type=['\"]application/ld%+json['\"][^>]*>(.-)</[sS][cC][rR][iI][pP][tT]>") do
-        title = title or parse_json_value_after(ld_json, "headline") or parse_json_value_after(ld_json, "name")
+        title = title
+            or parse_json_value_after(ld_json, "headline")
+            or parse_json_value_after(ld_json, "name")
         desc = desc or parse_json_value_after(ld_json, "description")
-        body_text = body_text or parse_json_value_after(ld_json, "articleBody") or parse_json_value_after(ld_json, "text")
+        body_text = body_text
+            or parse_json_value_after(ld_json, "articleBody")
+            or parse_json_value_after(ld_json, "text")
         if body_text and #body_text > 50 then break end
     end
 
     if not body_text then
-        local next_data = raw_html:match("<[sS][cC][rR][iI][pP][tT][^>]*id=['\"]__NEXT_DATA__['\"][^>]*>(.-)</[sS][cC][rR][iI][pP][tT]>")
+        local next_data =
+            raw_html:match("<[sS][cC][rR][iI][pP][tT][^>]*id=['\"]__NEXT_DATA__['\"][^>]*>(.-)</[sS][cC][rR][iI][pP][tT]>")
         if next_data then
-            title = title or parse_json_value_after(next_data, "title") or parse_json_value_after(next_data, "headline")
+            title = title
+                or parse_json_value_after(next_data, "title")
+                or parse_json_value_after(next_data, "headline")
             desc = desc or parse_json_value_after(next_data, "description")
-            body_text = parse_json_value_after(next_data, "articleBody") or parse_json_value_after(next_data, "content") or parse_json_value_after(next_data, "body") or parse_json_value_after(next_data, "text")
+            body_text = parse_json_value_after(next_data, "articleBody")
+                or parse_json_value_after(next_data, "content")
+                or parse_json_value_after(next_data, "body")
+                or parse_json_value_after(next_data, "text")
         end
     end
 
     if not body_text or #body_text < 30 then
-        local og_desc = raw_html:match("<meta[^>]*property=['\"]og:description['\"][^>]*content=['\"](.-)['\"]")
+        local og_desc =
+            raw_html:match("<meta[^>]*property=['\"]og:description['\"][^>]*content=['\"](.-)['\"]")
             or raw_html:match("<meta[^>]*content=['\"](.-)['\"][^>]*property=['\"]og:description['\"]")
             or raw_html:match("<meta[^>]*name=['\"]description['\"][^>]*content=['\"](.-)['\"]")
         if og_desc and #og_desc > 30 then
@@ -1894,7 +2247,9 @@ local function extract_spa_hydration_content(raw_html, max_width)
     local lines = {}
     if title and #title > 0 then
         table.insert(lines, title)
-        table.insert(lines, string.rep("═", math.min(visual_len(title), max_width)))
+        table.insert(
+            lines, string.rep("═", math.min(visual_len(title), max_width))
+        )
         table.insert(lines, "")
     end
     if desc and #desc > 0 then
@@ -1922,8 +2277,12 @@ M.extract_spa_hydration_content = extract_spa_hydration_content
 local function detect_article_candidate(url, html)
     if not url or url:match("^about:") then return false end
     local path = url:lower():match("^https?://[^/]+(/.*)$") or ""
-    local is_article_url = path:match("/article/") or path:match("/post/") or path:match("/p/")
-        or path:match("/blog/") or path:match("/wiki/") or path:match("/%d%d%d%d/%d%d/")
+    local is_article_url = path:match("/article/")
+        or path:match("/post/")
+        or path:match("/p/")
+        or path:match("/blog/")
+            or path:match("/wiki/")
+            or path:match("/%d%d%d%d/%d%d/")
         or path:match("%.html?$")
     if not html then return is_article_url ~= nil end
     local has_article_markup = html:find("<[aA][rR][tT][iI][cC][lL][eE]") ~= nil
@@ -1944,18 +2303,33 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
     local clean_html = strip_scripts_and_styles(html_text)
 
     if reader_mode then
-        local article_content = clean_html:match("<[aA][rR][tT][iI][cC][lL][eE][^>]*>(.-)</[aA][rR][tT][iI][cC][lL][eE]>")
-            or clean_html:match("<[mM][aA][iI][nN][^>]*>(.-)</[mM][aA][iI][nN]>")
+        local article_content =
+            clean_html:match("<[aA][rR][tT][iI][cC][lL][eE][^>]*>(.-)</[aA][rR][tT][iI][cC][lL][eE]>")
+            or clean_html:match(
+                "<[mM][aA][iI][nN][^>]*>(.-)</[mM][aA][iI][nN]>"
+            )
             or clean_html:match("<div[^>]*class=[\"'][^\"']*(?:post%-content|entry%-content|article%-body|article%-content|mw%-parser%-output)[^\"']*[\"'][^>]*>(.-)</div>")
             or clean_html:match("<div[^>]*id=[\"'](?:content|main%-content|article)[^\"']*[\"'][^>]*>(.-)</div>")
         if article_content and #article_content > 200 then
             clean_html = article_content
         else
-            clean_html = clean_html:gsub("<[nN][aA][vV][^>]*>.-</[nN][aA][vV]>", "")
-            clean_html = clean_html:gsub("<[fF][oO][oO][tT][eE][rR][^>]*>.-</[fF][oO][oO][tT][eE][rR]>", "")
-            clean_html = clean_html:gsub("<[aA][sS][iI][dD][eE][^>]*>.-</[aA][sS][iI][dD][eE]>", "")
-            clean_html = clean_html:gsub("<[hH][eE][aA][dD][eE][rR][^>]*>.-</[hH][eE][aA][dD][eE][rR]>", "")
-            clean_html = clean_html:gsub("<[fF][oO][rR][mM][^>]*>.-</[fF][oO][rR][mM]>", "")
+            clean_html = clean_html:gsub(
+                "<[nN][aA][vV][^>]*>.-</[nN][aA][vV]>", ""
+            )
+            clean_html = clean_html:gsub(
+                "<[fF][oO][oO][tT][eE][rR][^>]*>.-</[fF][oO][oO][tT][eE][rR]>",
+                ""
+            )
+            clean_html = clean_html:gsub(
+                "<[aA][sS][iI][dD][eE][^>]*>.-</[aA][sS][iI][dD][eE]>", ""
+            )
+            clean_html = clean_html:gsub(
+                "<[hH][eE][aA][dD][eE][rR][^>]*>.-</[hH][eE][aA][dD][eE][rR]>",
+                ""
+            )
+            clean_html = clean_html:gsub(
+                "<[fF][oO][rR][mM][^>]*>.-</[fF][oO][rR][mM]>", ""
+            )
         end
     end
 
@@ -1967,12 +2341,19 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
         url = base_url
     }
 
-    local title_match = clean_html:match("<[tT][iI][tT][lL][eE][^>]*>(.-)</[tT][iI][tT][lL][eE]>")
+    local title_match = clean_html:match(
+        "<[tT][iI][tT][lL][eE][^>]*>(.-)</[tT][iI][tT][lL][eE]>"
+    )
     if title_match then
-        doc.title = decode_entities(title_match:gsub("%s+", " "):match("^%s*(.-)%s*$") or "Untitled")
+        doc.title = decode_entities(
+            title_match:gsub("%s+", " "):match("^%s*(.-)%s*$") or "Untitled"
+        )
     end
 
-    local body = clean_html:match("<[bB][oO][dD][yY][^>]*>(.-)</[bB][oO][dD][yY]>") or clean_html
+    local body = clean_html:match(
+        "<[bB][oO][dD][yY][^>]*>(.-)</[bB][oO][dD][yY]>"
+    )
+        or clean_html
 
     local current_lines = {}
     local links = {}
@@ -1995,9 +2376,15 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
 
     local function flush_inline()
         if #inline_buf > 0 then
-            local text = table.concat(inline_buf, " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or ""
+            local text = table.concat(inline_buf, " "):gsub("%s+", " ")
+                :match("^%s*(.-)%s*$")
+                or ""
             if #text > 0 then
-                for _, wl in ipairs(word_wrap(text, max_width, cur_first_prefix, cur_rest_prefix)) do
+                for _, wl in ipairs(
+                    word_wrap(
+                        text, max_width, cur_first_prefix, cur_rest_prefix
+                    )
+                ) do
                     add_line(wl)
                 end
             end
@@ -2010,7 +2397,9 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
     local table_blocks = {}
     local table_idx = 0
     -- Only treat standalone tables with <th> headers as boxed data tables
-    body = body:gsub("(<[tT][aA][bB][lL][eE][^>]*>(.-)</[tT][aA][bB][lL][eE]>)", function(full_tbl, tbl_inner)
+    body = body:gsub(
+        "(<[tT][aA][bB][lL][eE][^>]*>(.-)</[tT][aA][bB][lL][eE]>)",
+        function(full_tbl, tbl_inner)
         local lower_inner = tbl_inner:lower()
         if lower_inner:find("<th") and not lower_inner:find("<table") then
             table_idx = table_idx + 1
@@ -2022,7 +2411,8 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
 
     local pre_blocks = {}
     local pre_idx = 0
-    body = body:gsub("(<[pP][rR][eE][^>]*>.-</[pP][rR][eE]>)", function(pre_content)
+    body = body:gsub(
+        "(<[pP][rR][eE][^>]*>.-</[pP][rR][eE]>)", function(pre_content)
         pre_idx = pre_idx + 1
         pre_blocks[pre_idx] = pre_content
         return string.format("___PRE_BLOCK_%d___", pre_idx)
@@ -2032,10 +2422,16 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
     local len = #body
 
     while pos <= len do
-        local tag_start, tag_end, slash, tag_name = body:find("<%s*(/?)([%w:]+)[^>]*>", pos)
+        local tag_start, tag_end, slash, tag_name = body:find(
+            "<%s*(/?)([%w:]+)[^>]*>", pos
+        )
         if not tag_start then
             local chunk = body:sub(pos)
-            local clean_text = decode_entities(chunk:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "")
+            local clean_text = decode_entities(
+                chunk:gsub("<[^>]+>", " "):gsub("%s+", " ")
+                    :match("^%s*(.-)%s*$")
+                    or ""
+            )
             if #clean_text > 0 then
                 table.insert(inline_buf, clean_text)
             end
@@ -2050,7 +2446,9 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
                 local tbl_content = table_blocks[tonumber(tbl_id)]
                 if tbl_content then
                     add_blank_line()
-                    local t_lines = format_html_table(tbl_content, max_width, links, base_url)
+                    local t_lines = format_html_table(
+                        tbl_content, max_width, links, base_url
+                    )
                     link_counter = #links
                     for _, tl in ipairs(t_lines) do add_line(tl) end
                     add_blank_line()
@@ -2061,19 +2459,30 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
                 flush_inline()
                 local p_content = pre_blocks[tonumber(p_id)]
                 if p_content then
-                    local raw_code = p_content:match("<[pP][rR][eE][^>]*>(.-)</[pP][rR][eE]>") or ""
+                    local raw_code = p_content:match(
+                        "<[pP][rR][eE][^>]*>(.-)</[pP][rR][eE]>"
+                    )
+                        or ""
                     raw_code = decode_entities(raw_code:gsub("<[^>]+>", ""))
                     add_blank_line()
-                    add_line("┌─ Code ───────────────────────────────────────────")
+                    add_line(
+                        "┌─ Code ───────────────────────────────────────────"
+                    )
                     for cl in raw_code:gmatch("([^\r\n]+)") do
                         add_line("│ " .. truncate(cl, max_width - 4))
                     end
-                    add_line("└──────────────────────────────────────────────────")
+                    add_line(
+                        "└──────────────────────────────────────────────────"
+                    )
                     add_blank_line()
                 end
             end
 
-            local clean_chunk = decode_entities(text_chunk:gsub("___[A-Z0-9_]+___", ""):gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "")
+            local clean_chunk = decode_entities(
+                text_chunk:gsub("___[A-Z0-9_]+___", ""):gsub("<[^>]+>", " ")
+                    :gsub("%s+", " "):match("^%s*(.-)%s*$")
+                    or ""
+            )
             if #clean_chunk > 0 then
                 table.insert(inline_buf, clean_chunk)
             end
@@ -2084,9 +2493,39 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
         local is_closing = (slash == "/")
 
         if is_closing then
-            if lower_tag == "p" or lower_tag == "div" or lower_tag == "li" or lower_tag == "ul" or lower_tag == "ol" or lower_tag == "table" or lower_tag == "blockquote" or lower_tag:match("^h[1-6]$") or lower_tag == "pre" or lower_tag == "section" or lower_tag == "article" or lower_tag == "tr" or lower_tag == "main" or lower_tag == "details" or lower_tag == "dl" or lower_tag == "dt" or lower_tag == "dd" or lower_tag == "figure" or lower_tag == "figcaption" or lower_tag == "header" or lower_tag == "footer" or lower_tag == "aside" then
+            if lower_tag == "p"
+                or lower_tag == "div"
+                or lower_tag == "li"
+                or lower_tag == "ul"
+                or lower_tag == "ol"
+                or lower_tag == "table"
+                or lower_tag == "blockquote"
+                or lower_tag:match("^h[1-6]$")
+                or lower_tag == "pre"
+                or lower_tag == "section"
+                or lower_tag == "article"
+                or lower_tag == "tr"
+                or lower_tag == "main"
+                or lower_tag == "details"
+                or lower_tag == "dl"
+                or lower_tag == "dt"
+                or lower_tag == "dd"
+                or lower_tag == "figure"
+                or lower_tag == "figcaption"
+                or lower_tag == "header"
+                or lower_tag == "footer"
+                or lower_tag == "aside" then
                 flush_inline()
-                if lower_tag == "p" or lower_tag == "div" or lower_tag == "ul" or lower_tag == "ol" or lower_tag == "table" or lower_tag == "blockquote" or lower_tag == "main" or lower_tag == "details" or lower_tag == "dl" or lower_tag == "figure" then
+                if lower_tag == "p"
+                    or lower_tag == "div"
+                    or lower_tag == "ul"
+                    or lower_tag == "ol"
+                    or lower_tag == "table"
+                    or lower_tag == "blockquote"
+                    or lower_tag == "main"
+                    or lower_tag == "details"
+                    or lower_tag == "dl"
+                    or lower_tag == "figure" then
                     add_blank_line()
                 end
             elseif lower_tag == "td" or lower_tag == "th" then
@@ -2105,10 +2544,16 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
             else
                 pos = tag_end + 1
             end
-            heading_text = heading_text:gsub("<[aA][^>]*href=[\"'](.-)[\"'][^>]*>(.-)</[aA]>", function(a_href, a_txt)
+            heading_text = heading_text:gsub(
+                "<[aA][^>]*href=[\"'](.-)[\"'][^>]*>(.-)</[aA]>",
+                function(a_href, a_txt)
                 link_counter = link_counter + 1
                 local full_href = resolve_relative_url(base_url, a_href)
-                local clean_txt = decode_entities(a_txt:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "")
+                local clean_txt = decode_entities(
+                    a_txt:gsub("<[^>]+>", " "):gsub("%s+", " ")
+                        :match("^%s*(.-)%s*$")
+                        or ""
+                )
                 if #clean_txt == 0 then clean_txt = full_href end
                 table.insert(links, {
                     id = link_counter,
@@ -2118,16 +2563,35 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
                 })
                 return string.format("%s [%d]", clean_txt, link_counter)
             end)
-            heading_text = decode_entities(heading_text:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "")
+            heading_text = decode_entities(
+                heading_text:gsub("<[^>]+>", " "):gsub("%s+", " ")
+                    :match("^%s*(.-)%s*$")
+                    or ""
+            )
             if #heading_text > 0 then
                 add_blank_line()
                 local h_level = tonumber(lower_tag:sub(2, 2)) or 1
-                table.insert(headings, { level = h_level, text = heading_text, line_idx = #current_lines + 1 })
+                table.insert(
+                    headings,
+                    {
+                        level = h_level,
+                        text = heading_text,
+                        line_idx = #current_lines + 1
+                    }
+                )
                 add_line(heading_text)
                 if lower_tag == "h1" then
-                    add_line(string.rep("═", math.min(visual_len(heading_text), max_width)))
+                    add_line(
+                        string.rep(
+                            "═", math.min(visual_len(heading_text), max_width)
+                        )
+                    )
                 elseif lower_tag == "h2" then
-                    add_line(string.rep("─", math.min(visual_len(heading_text), max_width)))
+                    add_line(
+                        string.rep(
+                            "─", math.min(visual_len(heading_text), max_width)
+                        )
+                    )
                 end
                 add_blank_line()
             end
@@ -2144,8 +2608,11 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
             table.insert(inline_buf, " ")
             pos = tag_end + 1
         elseif lower_tag == "a" then
-            local href = full_tag:match("[hH][rR][eE][fF]=[\"'](.-)[\"']") or full_tag:match("[hH][rR][eE][fF]=([^%s>]+)")
-            local close_start, close_end = body:find("</%s*[aA]%s*>", tag_end + 1)
+            local href = full_tag:match("[hH][rR][eE][fF]=[\"'](.-)[\"']")
+                or full_tag:match("[hH][rR][eE][fF]=([^%s>]+)")
+            local close_start, close_end = body:find(
+                "</%s*[aA]%s*>", tag_end + 1
+            )
             local a_inner = ""
             if close_start then
                 a_inner = body:sub(tag_end + 1, close_start - 1)
@@ -2154,14 +2621,28 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
                 pos = tag_end + 1
             end
             local is_img_link = false
-            local link_text = decode_entities(a_inner:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "")
+            local link_text = decode_entities(
+                a_inner:gsub("<[^>]+>", " "):gsub("%s+", " ")
+                    :match("^%s*(.-)%s*$")
+                    or ""
+            )
             if a_inner:find("<[iI][mM][gG]") then
-                local img_alt = a_inner:match("[aA][lL][tT]=[\"'](.-)[\"']") or a_inner:match("[tT][iI][tT][lL][eE]=[\"'](.-)[\"']")
-                local clean_alt = img_alt and decode_entities(img_alt:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "") or ""
-                link_text = (#clean_alt > 0) and ("[IMG: " .. clean_alt .. "]") or "[IMG: Image]"
+                local img_alt = a_inner:match("[aA][lL][tT]=[\"'](.-)[\"']")
+                    or a_inner:match("[tT][iI][tT][lL][eE]=[\"'](.-)[\"']")
+                local clean_alt = img_alt
+                    and decode_entities(
+                        img_alt:gsub("<[^>]+>", " "):gsub("%s+", " ")
+                            :match("^%s*(.-)%s*$")
+                            or ""
+                    )
+                    or ""
+                link_text = (#clean_alt > 0) and ("[IMG: " .. clean_alt .. "]")
+                    or "[IMG: Image]"
                 is_img_link = true
             elseif #link_text == 0 then
-                if full_tag:find("vote") or a_inner:find("vote") or a_inner:find("votearrow") then
+                if full_tag:find("vote")
+                    or a_inner:find("vote")
+                    or a_inner:find("votearrow") then
                     link_text = "▲"
                 else
                     link_text = href or "link"
@@ -2171,7 +2652,9 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
             if href and not href:match("^javascript:") then
                 link_counter = link_counter + 1
                 local full_href = resolve_relative_url(base_url, href)
-                local display_link = string.format("%s [%d]", link_text, link_counter)
+                local display_link = string.format(
+                    "%s [%d]", link_text, link_counter
+                )
                 table.insert(inline_buf, display_link)
                 table.insert(links, {
                     id = link_counter,
@@ -2183,7 +2666,9 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
             end
         elseif lower_tag == "li" then
             flush_inline()
-            local close_start, close_end = body:find("</%s*[lL][iI]%s*>", tag_end + 1)
+            local close_start, close_end = body:find(
+                "</%s*[lL][iI]%s*>", tag_end + 1
+            )
             local li_text = ""
             if close_start then
                 li_text = body:sub(tag_end + 1, close_start - 1)
@@ -2191,15 +2676,30 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
             else
                 pos = tag_end + 1
             end
-            li_text = li_text:gsub("<[aA][^>]*href=[\"'](.-)[\"'][^>]*>(.-)</[aA]>", function(a_href, a_txt)
+            li_text = li_text:gsub(
+                "<[aA][^>]*href=[\"'](.-)[\"'][^>]*>(.-)</[aA]>",
+                function(a_href, a_txt)
                 link_counter = link_counter + 1
                 local full_href = resolve_relative_url(base_url, a_href)
-                local clean_txt = decode_entities(a_txt:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "")
+                local clean_txt = decode_entities(
+                    a_txt:gsub("<[^>]+>", " "):gsub("%s+", " ")
+                        :match("^%s*(.-)%s*$")
+                        or ""
+                )
                 local is_img = false
                 if a_txt:find("<[iI][mM][gG]") then
-                    local img_alt = a_txt:match("[aA][lL][tT]=[\"'](.-)[\"']") or a_txt:match("[tT][iI][tT][lL][eE]=[\"'](.-)[\"']")
-                    local clean_alt = img_alt and decode_entities(img_alt:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "") or ""
-                    clean_txt = (#clean_alt > 0) and ("[IMG: " .. clean_alt .. "]") or "[IMG: Image]"
+                    local img_alt = a_txt:match("[aA][lL][tT]=[\"'](.-)[\"']")
+                        or a_txt:match("[tT][iI][tT][lL][eE]=[\"'](.-)[\"']")
+                    local clean_alt = img_alt
+                        and decode_entities(
+                            img_alt:gsub("<[^>]+>", " "):gsub("%s+", " ")
+                                :match("^%s*(.-)%s*$")
+                                or ""
+                        )
+                        or ""
+                    clean_txt = (#clean_alt > 0)
+                        and ("[IMG: " .. clean_alt .. "]")
+                        or "[IMG: Image]"
                     is_img = true
                 end
                 table.insert(links, {
@@ -2212,13 +2712,23 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
                 return string.format("%s [%d]", clean_txt, link_counter)
             end)
             li_text = li_text:gsub("<[iI][mM][gG][^>]*>", function(img_tag)
-                local src = img_tag:match("[sS][rR][cC]=[\"'](.-)[\"']") or img_tag:match("[sS][rR][cC]=([^%s>]+)")
-                local alt = img_tag:match("[aA][lL][tT]=[\"'](.-)[\"']") or img_tag:match("[tT][iI][tT][lL][eE]=[\"'](.-)[\"']")
+                local src = img_tag:match("[sS][rR][cC]=[\"'](.-)[\"']")
+                    or img_tag:match("[sS][rR][cC]=([^%s>]+)")
+                local alt = img_tag:match("[aA][lL][tT]=[\"'](.-)[\"']")
+                    or img_tag:match("[tT][iI][tT][lL][eE]=[\"'](.-)[\"']")
                 if src and not src:match("^data:") then
                     link_counter = link_counter + 1
                     local full_src = resolve_relative_url(base_url, src)
-                    local clean_alt = alt and decode_entities(alt:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "") or ""
-                    local img_label = (#clean_alt > 0) and ("[IMG: " .. clean_alt .. "]") or string.format("[IMG: Image %d]", link_counter)
+                    local clean_alt = alt
+                        and decode_entities(
+                            alt:gsub("<[^>]+>", " "):gsub("%s+", " ")
+                                :match("^%s*(.-)%s*$")
+                                or ""
+                        )
+                        or ""
+                    local img_label = (#clean_alt > 0)
+                        and ("[IMG: " .. clean_alt .. "]")
+                        or string.format("[IMG: Image %d]", link_counter)
                     table.insert(links, {
                         id = link_counter,
                         href = full_src,
@@ -2230,7 +2740,11 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
                 end
                 return ""
             end)
-            li_text = decode_entities(li_text:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "")
+            li_text = decode_entities(
+                li_text:gsub("<[^>]+>", " "):gsub("%s+", " ")
+                    :match("^%s*(.-)%s*$")
+                    or ""
+            )
             if #li_text > 0 then
                 local wrapped = word_wrap(li_text, max_width, "  • ", "    ")
                 for _, wl in ipairs(wrapped) do
@@ -2239,7 +2753,9 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
             end
         elseif lower_tag == "blockquote" then
             flush_inline()
-            local close_start, close_end = body:find("</%s*[bB][lL][oO][cC][kK][qQ][uU][oO][tT][eE]%s*>", tag_end + 1)
+            local close_start, close_end = body:find(
+                "</%s*[bB][lL][oO][cC][kK][qQ][uU][oO][tT][eE]%s*>", tag_end + 1
+            )
             local bq_text = ""
             if close_start then
                 bq_text = body:sub(tag_end + 1, close_start - 1)
@@ -2247,23 +2763,41 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
             else
                 pos = tag_end + 1
             end
-            bq_text = decode_entities(bq_text:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "")
+            bq_text = decode_entities(
+                bq_text:gsub("<[^>]+>", " "):gsub("%s+", " ")
+                    :match("^%s*(.-)%s*$")
+                    or ""
+            )
             if #bq_text > 0 then
                 add_blank_line()
-                for _, wl in ipairs(word_wrap(bq_text, max_width, "  │ ", "  │ ")) do
+                for _, wl in ipairs(
+                    word_wrap(bq_text, max_width, "  │ ", "  │ ")
+                ) do
                     add_line(wl)
                 end
                 add_blank_line()
             end
         elseif lower_tag == "img" then
-            local src = full_tag:match("[sS][rR][cC]=[\"'](.-)[\"']") or full_tag:match("[sS][rR][cC]=([^%s>]+)")
-            local alt = full_tag:match("[aA][lL][tT]=[\"'](.-)[\"']") or full_tag:match("[tT][iI][tT][lL][eE]=[\"'](.-)[\"']")
+            local src = full_tag:match("[sS][rR][cC]=[\"'](.-)[\"']")
+                or full_tag:match("[sS][rR][cC]=([^%s>]+)")
+            local alt = full_tag:match("[aA][lL][tT]=[\"'](.-)[\"']")
+                or full_tag:match("[tT][iI][tT][lL][eE]=[\"'](.-)[\"']")
             if src and not src:match("^data:") then
                 link_counter = link_counter + 1
                 local full_src = resolve_relative_url(base_url, src)
-                local clean_alt = alt and decode_entities(alt:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "") or ""
-                local img_label = (#clean_alt > 0) and ("[IMG: " .. clean_alt .. "]") or string.format("[IMG: Image %d]", link_counter)
-                local display_link = string.format("%s [%d]", img_label, link_counter)
+                local clean_alt = alt
+                    and decode_entities(
+                        alt:gsub("<[^>]+>", " "):gsub("%s+", " ")
+                            :match("^%s*(.-)%s*$")
+                            or ""
+                    )
+                    or ""
+                local img_label = (#clean_alt > 0)
+                    and ("[IMG: " .. clean_alt .. "]")
+                    or string.format("[IMG: Image %d]", link_counter)
+                local display_link = string.format(
+                    "%s [%d]", img_label, link_counter
+                )
                 table.insert(inline_buf, display_link)
                 table.insert(links, {
                     id = link_counter,
@@ -2276,7 +2810,9 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
             pos = tag_end + 1
         elseif lower_tag == "summary" then
             flush_inline()
-            local close_start, close_end = body:find("</%s*[sS][uU][mM][mM][aA][rR][yY]%s*>", tag_end + 1)
+            local close_start, close_end = body:find(
+                "</%s*[sS][uU][mM][mM][aA][rR][yY]%s*>", tag_end + 1
+            )
             local s_text = ""
             if close_start then
                 s_text = body:sub(tag_end + 1, close_start - 1)
@@ -2284,7 +2820,11 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
             else
                 pos = tag_end + 1
             end
-            s_text = decode_entities(s_text:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "")
+            s_text = decode_entities(
+                s_text:gsub("<[^>]+>", " "):gsub("%s+", " ")
+                    :match("^%s*(.-)%s*$")
+                    or ""
+            )
             if #s_text > 0 then
                 add_blank_line()
                 add_line("▶ " .. s_text)
@@ -2292,7 +2832,9 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
             end
         elseif lower_tag == "dt" then
             flush_inline()
-            local close_start, close_end = body:find("</%s*[dD][tT]%s*>", tag_end + 1)
+            local close_start, close_end = body:find(
+                "</%s*[dD][tT]%s*>", tag_end + 1
+            )
             local dt_text = ""
             if close_start then
                 dt_text = body:sub(tag_end + 1, close_start - 1)
@@ -2300,13 +2842,19 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
             else
                 pos = tag_end + 1
             end
-            dt_text = decode_entities(dt_text:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "")
+            dt_text = decode_entities(
+                dt_text:gsub("<[^>]+>", " "):gsub("%s+", " ")
+                    :match("^%s*(.-)%s*$")
+                    or ""
+            )
             if #dt_text > 0 then
                 add_line("• " .. dt_text .. ":")
             end
         elseif lower_tag == "dd" then
             flush_inline()
-            local close_start, close_end = body:find("</%s*[dD][dD]%s*>", tag_end + 1)
+            local close_start, close_end = body:find(
+                "</%s*[dD][dD]%s*>", tag_end + 1
+            )
             local dd_text = ""
             if close_start then
                 dd_text = body:sub(tag_end + 1, close_start - 1)
@@ -2314,13 +2862,26 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
             else
                 pos = tag_end + 1
             end
-            dd_text = decode_entities(dd_text:gsub("<[^>]+>", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or "")
+            dd_text = decode_entities(
+                dd_text:gsub("<[^>]+>", " "):gsub("%s+", " ")
+                    :match("^%s*(.-)%s*$")
+                    or ""
+            )
             if #dd_text > 0 then
-                for _, wl in ipairs(word_wrap(dd_text, max_width, "    ", "    ")) do
+                for _, wl in ipairs(
+                    word_wrap(dd_text, max_width, "    ", "    ")
+                ) do
                     add_line(wl)
                 end
             end
-        elseif lower_tag == "p" or lower_tag == "div" or lower_tag == "br" or lower_tag == "main" or lower_tag == "section" or lower_tag == "article" or lower_tag == "figure" or lower_tag == "details" then
+        elseif lower_tag == "p"
+            or lower_tag == "div"
+            or lower_tag == "br"
+            or lower_tag == "main"
+            or lower_tag == "section"
+            or lower_tag == "article"
+            or lower_tag == "figure"
+            or lower_tag == "details" then
             flush_inline()
             if lower_tag ~= "br" then add_blank_line() end
             pos = tag_end + 1
@@ -2338,7 +2899,8 @@ function M.render_html_to_document(html_text, base_url, max_width, reader_mode)
     local is_empty_or_js_warning = (#current_lines == 0)
     if #current_lines == 1 then
         local single = current_lines[1]:lower()
-        if single:find("enable javascript") or single:find("requires javascript") then
+        if single:find("enable javascript")
+            or single:find("requires javascript") then
             is_empty_or_js_warning = true
         end
     end
@@ -2420,7 +2982,9 @@ function Browser.new(initial_url, insecure)
     self.mode_sub = nil
     self.status_msg = "Ready. Press '?' or 'h' for help."
     self.needs_render = true
-    self.sync_updates = not is_windows or os.getenv("WT_SESSION") ~= nil or os.getenv("TERM_PROGRAM") == "vscode"
+    self.sync_updates = not is_windows
+        or os.getenv("WT_SESSION") ~= nil
+        or os.getenv("TERM_PROGRAM") == "vscode"
     self.running = true
     return self
 end
@@ -2428,13 +2992,21 @@ end
 function Browser:reflow(new_w)
     if not self.raw_html or #self.raw_html == 0 then return end
     local total_lines = (self.doc and #self.doc.lines) or 1
-    local scroll_pct = math.min(1.0, math.max(0.0, (self.scroll_y - 1) / math.max(1, total_lines - 1)))
+    local scroll_pct = math.min(
+        1.0, math.max(0.0, (self.scroll_y - 1) / math.max(1, total_lines - 1))
+    )
 
-    self.doc = M.render_html_to_document(self.raw_html, self.url, new_w - 4, self.reader_mode)
+    self.doc = M.render_html_to_document(
+        self.raw_html, self.url, new_w - 4, self.reader_mode
+    )
     local new_total = #self.doc.lines
-    self.scroll_y = math.max(1, math.min(new_total, math.floor(scroll_pct * (new_total - 1)) + 1))
+    self.scroll_y = math.max(
+        1, math.min(new_total, math.floor(scroll_pct * (new_total - 1)) + 1)
+    )
     self.last_term_w = new_w
-    self.status_msg = string.format("Reflowed (%d cols, %d lines)", new_w, new_total)
+    self.status_msg = string.format(
+        "Reflowed (%d cols, %d lines)", new_w, new_total
+    )
     self.needs_render = true
 end
 
@@ -2449,7 +3021,9 @@ function Browser:preview_image(url, term_w, term_h)
         reader_mode = self.reader_mode,
         last_term_w = self.last_term_w
     }
-    local ok, err = show_image_preview(url, term_w, term_h, self.url, self.insecure)
+    local ok, err = show_image_preview(
+        url, term_w, term_h, self.url, self.insecure
+    )
     if ok then
         self.url = state.url
         self.raw_html = state.raw_html
@@ -2479,21 +3053,29 @@ function Browser:load_url(target_url, from_history)
     local term_w, _ = get_terminal_size()
     self.last_term_w = term_w
 
-    -- If navigating via history back/forward and cached, restore instantly without network hit!
+    -- If navigating via history back/forward and cached, restore instantly
+    -- without network hit!
     if from_history and self.page_cache[target_url] then
         local cached = self.page_cache[target_url]
         self.url = target_url
         self.raw_html = cached.raw_html or ""
         self.reader_mode = cached.reader_mode or false
-        if cached.last_term_w and cached.last_term_w ~= term_w and #self.raw_html > 0 then
-            self.doc = M.render_html_to_document(self.raw_html, target_url, term_w - 4, self.reader_mode)
+        if cached.last_term_w
+            and cached.last_term_w ~= term_w
+            and #self.raw_html > 0 then
+            self.doc = M.render_html_to_document(
+                self.raw_html, target_url, term_w - 4, self.reader_mode
+            )
         else
             self.doc = cached.doc
         end
         self.scroll_y = cached.scroll_y or 1
         self.selected_link_idx = cached.selected_link_idx or 1
         self.search_matches = {}
-        self.status_msg = string.format("Restored from cache (%d lines, %d links)", #self.doc.lines, #self.doc.links)
+        self.status_msg = string.format(
+            "Restored from cache (%d lines, %d links)",
+            #self.doc.lines, #self.doc.links
+        )
         self.needs_render = true
         return
     end
@@ -2507,37 +3089,54 @@ function Browser:load_url(target_url, from_history)
 <p><img src="%s" alt="%s"></p><hr>
 <p><i>Commands: Press <b>Enter</b>, <b>gi</b>, or <b>i</b> to inspect image in high-resolution viewer. Press <b>gx</b> to open externally. Press <b>H</b> to go back.</i></p>
 </body></html>]], image_name, image_name, target_url, image_name)
-        self.doc = M.render_html_to_document(self.raw_html, target_url, term_w - 4, false)
+        self.doc = M.render_html_to_document(
+            self.raw_html, target_url, term_w - 4, false
+        )
         self.url = target_url
         self.scroll_y = 1
         self.selected_link_idx = 1
         local ok, err = self:preview_image(target_url, term_w, term_h)
-        self.status_msg = ok and "Image preview closed. Press Enter or 'i' to re-inspect." or (err or "Image preview failed.")
+        self.status_msg = ok
+            and "Image preview closed. Press Enter or 'i' to re-inspect."
+            or (err or "Image preview failed.")
         self.needs_render = true
         M.add_history_entry(target_url, image_name)
         return
     end
 
     self.status_msg = "Fetching " .. target_url .. "..."
-    local html, status_code, content_type, used_fallback, final_url = fetch_url(target_url, self.insecure)
+    local html, status_code, content_type, used_fallback, final_url = fetch_url(
+        target_url, self.insecure
+    )
 
     self.raw_html = html
     local use_reader = self.reader_mode
-    if self.auto_reader and not use_reader and detect_article_candidate(target_url, html) then
+    if self.auto_reader
+        and not use_reader
+        and detect_article_candidate(target_url, html) then
         use_reader = true
         self.reader_mode = true
     end
-    self.doc = M.render_html_to_document(html, final_url or target_url, term_w - 4, use_reader)
+    self.doc = M.render_html_to_document(
+        html, final_url or target_url, term_w - 4, use_reader
+    )
     self.url = final_url or target_url
     self.scroll_y = 1
     self.selected_link_idx = 1
     self.search_matches = {}
-    local security_status = (self.insecure or used_fallback) and " [INSECURE TLS]" or ""
+    local security_status = (self.insecure or used_fallback)
+        and " [INSECURE TLS]"
+        or ""
     local type_label = M.get_content_type(content_type)
-    local type_suffix = type_label ~= "text/html" and " [" .. type_label .. "]" or ""
-    local status_suffix = status_code and status_code >= 400 and string.format(" [HTTP %d]", status_code) or ""
+    local type_suffix = type_label ~= "text/html" and " [" .. type_label .. "]"
+        or ""
+    local status_suffix = status_code
+        and status_code >= 400
+        and string.format(" [HTTP %d]", status_code)
+        or ""
     self.status_msg = string.format("Loaded (%d lines, %d links)%s%s%s",
-        #self.doc.lines, #self.doc.links, type_suffix, security_status, status_suffix)
+        #self.doc.lines, #self.doc.links, type_suffix, security_status,
+        status_suffix)
     self.needs_render = true
 
     M.add_history_entry(target_url, self.doc and self.doc.title or target_url)
@@ -2545,7 +3144,8 @@ end
 
 function Browser:navigate_to(new_url)
     local resolved, mode = smart_resolve_input(new_url)
-    if not is_image_url(resolved) and self.history[self.history_idx] ~= resolved then
+    if not is_image_url(resolved)
+        and self.history[self.history_idx] ~= resolved then
         while #self.history > self.history_idx do
             table.remove(self.history)
         end
@@ -2588,7 +3188,9 @@ function Browser:yank_url()
             p:close()
         end
     else
-        local p = io.popen("xclip -selection clipboard 2>/dev/null || pbcopy 2>/dev/null", "w")
+        local p = io.popen(
+            "xclip -selection clipboard 2>/dev/null || pbcopy 2>/dev/null", "w"
+        )
         if p then
             p:write(text)
             p:close()
@@ -2600,7 +3202,11 @@ end
 function Browser:yank_link(target_url)
     local text = target_url
     if not text then
-        local l = (self.doc and self.doc.links and self.doc.links[self.selected_link_idx])
+        local l = (
+            self.doc
+                and self.doc.links
+                and self.doc.links[self.selected_link_idx]
+        )
         text = (l and l.href) and l.href or self.url
     end
     if is_windows then
@@ -2610,7 +3216,9 @@ function Browser:yank_link(target_url)
             p:close()
         end
     else
-        local p = io.popen("xclip -selection clipboard 2>/dev/null || pbcopy 2>/dev/null", "w")
+        local p = io.popen(
+            "xclip -selection clipboard 2>/dev/null || pbcopy 2>/dev/null", "w"
+        )
         if p then
             p:write(text)
             p:close()
@@ -2631,7 +3239,9 @@ function Browser:jump_heading_next()
     for _, h in ipairs(self.doc.headings) do
         if h.line_idx > self.scroll_y then
             self.scroll_y = math.min(max_scroll, h.line_idx)
-            self.status_msg = string.format("Heading [H%d]: %s", h.level, truncate(h.text, 40))
+            self.status_msg = string.format(
+                "Heading [H%d]: %s", h.level, truncate(h.text, 40)
+            )
             return
         end
     end
@@ -2651,7 +3261,9 @@ function Browser:jump_heading_prev()
         local h = self.doc.headings[i]
         if h.line_idx < self.scroll_y then
             self.scroll_y = math.max(1, math.min(max_scroll, h.line_idx))
-            self.status_msg = string.format("Heading [H%d]: %s", h.level, truncate(h.text, 40))
+            self.status_msg = string.format(
+                "Heading [H%d]: %s", h.level, truncate(h.text, 40)
+            )
             return
         end
     end
@@ -2666,16 +3278,36 @@ function Browser:show_toc()
 
     local prev_url = self.url
     local buf = {}
-    table.insert(buf, "<!DOCTYPE html><html><head><title>Table of Contents</title></head><body>")
+    table.insert(
+        buf,
+        "<!DOCTYPE html><html><head><title>Table of Contents</title></head><body>"
+    )
     table.insert(buf, "<h1>Table of Contents</h1>")
-    table.insert(buf, "<p>Headings in: <b>" .. (self.doc.title or self.url) .. "</b></p><hr>")
+    table.insert(
+        buf,
+        "<p>Headings in: <b>" .. (self.doc.title or self.url) .. "</b></p><hr>"
+    )
     table.insert(buf, "<ul>")
     for _, h in ipairs(self.doc.headings) do
         local indent = string.rep("&nbsp;&nbsp;", (h.level - 1) * 2)
-        table.insert(buf, string.format("<li>%s<b>[H%d]</b> %s (Line %d)</li>", indent, h.level, h.text:gsub("<", "&lt;"):gsub(">", "&gt;"), h.line_idx))
+        table.insert(
+            buf,
+            string.format(
+                "<li>%s<b>[H%d]</b> %s (Line %d)</li>",
+                indent, h.level,
+                h.text:gsub("<", "&lt;"):gsub(">", "&gt;"),
+                h.line_idx
+            )
+        )
     end
     table.insert(buf, "</ul><hr>")
-    table.insert(buf, string.format("<p><a href=\"%s\">Back to Document</a> | <a href=\"about:home\">Home</a></p>", prev_url))
+    table.insert(
+        buf,
+        string.format(
+            "<p><a href=\"%s\">Back to Document</a> | <a href=\"about:home\">Home</a></p>",
+            prev_url
+        )
+    )
     table.insert(buf, "</body></html>")
 
     -- Cache current page state
@@ -2698,7 +3330,10 @@ function Browser:show_toc()
     self.doc = M.render_html_to_document(self.raw_html, "about:toc", term_w - 4)
     self.scroll_y = 1
     self.selected_link_idx = 1
-    self.status_msg = string.format("Table of Contents (%d headings). Press 'H' to return.", #self.doc.headings)
+    self.status_msg = string.format(
+        "Table of Contents (%d headings). Press 'H' to return.",
+        #self.doc.headings
+    )
 end
 
 function Browser:show_links()
@@ -2709,19 +3344,30 @@ function Browser:show_links()
     local buf = {
         "<!DOCTYPE html><html><head><title>Links</title></head><body>",
         "<h1>Links</h1>",
-        string.format("<p>Links from: <b>%s</b></p><hr><ol>", (self.doc.title or self.url):gsub("<", "&lt;"):gsub(">", "&gt;"))
+        string.format(
+            "<p>Links from: <b>%s</b></p><hr><ol>",
+            (self.doc.title or self.url):gsub("<", "&lt;"):gsub(">", "&gt;")
+        )
     }
     for _, link in ipairs(self.doc.links) do
-        local text = (link.text or link.href):gsub("<", "&lt;"):gsub(">", "&gt;")
+        local text = (link.text or link.href):gsub("<", "&lt;")
+            :gsub(">", "&gt;")
         local href = (link.href or ""):gsub("&", "&amp;"):gsub('"', "&quot;")
-        table.insert(buf, string.format("<li><a href=\"%s\"><b>[%d]</b> %s</a><br><code>%s</code></li>",
+        table.insert(
+            buf,
+            string.format(
+                "<li><a href=\"%s\"><b>[%d]</b> %s</a><br><code>%s</code></li>",
             href, link.id, text, href))
     end
-    table.insert(buf, "</ol><hr><p><a href=\"about:home\">Home</a> | <a href=\"about:help\">Help</a></p></body></html>")
+    table.insert(
+        buf,
+        "</ol><hr><p><a href=\"about:home\">Home</a> | <a href=\"about:help\">Help</a></p></body></html>"
+    )
 
     self.page_cache[self.url] = {
         doc = self.doc, raw_html = self.raw_html, scroll_y = self.scroll_y,
-        selected_link_idx = self.selected_link_idx, last_term_w = self.last_term_w,
+        selected_link_idx = self.selected_link_idx,
+        last_term_w = self.last_term_w,
         reader_mode = self.reader_mode
     }
     table.insert(self.history, self.url)
@@ -2732,16 +3378,24 @@ function Browser:show_links()
     self.doc = M.render_html_to_document(self.raw_html, self.url, term_w - 4)
     self.scroll_y = 1
     self.selected_link_idx = 1
-    self.status_msg = string.format("Links (%d). Press 'H' to return.", #self.doc.links)
+    self.status_msg = string.format(
+        "Links (%d). Press 'H' to return.", #self.doc.links
+    )
 end
 
 function Browser:toggle_reader_mode()
     self.reader_mode = not self.reader_mode
     local term_w, _ = get_terminal_size()
-    self.doc = M.render_html_to_document(self.raw_html, self.url, term_w - 4, self.reader_mode)
+    self.doc = M.render_html_to_document(
+        self.raw_html, self.url, term_w - 4, self.reader_mode
+    )
     self.scroll_y = 1
     self.selected_link_idx = 1
-    self.status_msg = string.format("Reader mode: %s (%d lines)", self.reader_mode and "ON" or "OFF", #self.doc.lines)
+    self.status_msg = string.format(
+        "Reader mode: %s (%d lines)",
+        self.reader_mode and "ON" or "OFF",
+        #self.doc.lines
+    )
 end
 
 function Browser:update_search_matches(query)
@@ -2764,14 +3418,17 @@ function Browser:build_hints(view_height)
 
     local visible_links = {}
     for idx, l in ipairs(self.doc.links) do
-        if l.line_idx >= self.scroll_y and l.line_idx < self.scroll_y + view_height then
+        if l.line_idx >= self.scroll_y
+            and l.line_idx < self.scroll_y + view_height then
             table.insert(visible_links, { idx = idx, link = l })
         end
     end
 
     if #visible_links == 0 then
         for idx = 1, math.min(#self.doc.links, 25) do
-            table.insert(visible_links, { idx = idx, link = self.doc.links[idx] })
+            table.insert(
+                visible_links, { idx = idx, link = self.doc.links[idx] }
+            )
         end
     end
 
@@ -2849,7 +3506,9 @@ function Browser:fetch_search_preview(url)
     self.sp_loading = false
     if html and status == 200 then
         -- Use reader mode for clean distraction-free preview
-        self.sp_preview_doc = M.render_html_to_document(html, url, right_w - 4, true)
+        self.sp_preview_doc = M.render_html_to_document(
+            html, url, right_w - 4, true
+        )
     else
         self.sp_preview_doc = nil
     end
@@ -2885,7 +3544,9 @@ function Browser:handle_search_panel_key(k)
         elseif k == "SPACE" then
             self.input_buf = self.input_buf .. " "
             self.sp_query = self.input_buf
-        elseif #k >= 1 and not k:match("^CTRL_") and not (k:match("^[A-Z_]+$") and #k > 1) then
+        elseif #k >= 1
+            and not k:match("^CTRL_")
+            and not (k:match("^[A-Z_]+$") and #k > 1) then
             self.input_buf = self.input_buf .. k
             self.sp_query = self.input_buf
         end
@@ -2919,17 +3580,27 @@ function Browser:handle_search_panel_key(k)
     elseif k == "d" then
         -- Scroll preview pane down
         if self.sp_preview_doc then
-            local max_scroll = math.max(1, #self.sp_preview_doc.lines - view_h + 1)
-            self.sp_preview_scroll = math.min(max_scroll, self.sp_preview_scroll + math.floor(view_h / 2))
+            local max_scroll = math.max(
+                1, #self.sp_preview_doc.lines - view_h + 1
+            )
+            self.sp_preview_scroll = math.min(
+                max_scroll, self.sp_preview_scroll + math.floor(view_h / 2)
+            )
         end
     elseif k == "u" then
         -- Scroll preview pane up
-        self.sp_preview_scroll = math.max(1, self.sp_preview_scroll - math.floor(view_h / 2))
+        self.sp_preview_scroll = math.max(
+            1, self.sp_preview_scroll - math.floor(view_h / 2)
+        )
     elseif k == "D" then
         -- Scroll preview pane down full page
         if self.sp_preview_doc then
-            local max_scroll = math.max(1, #self.sp_preview_doc.lines - view_h + 1)
-            self.sp_preview_scroll = math.min(max_scroll, self.sp_preview_scroll + view_h)
+            local max_scroll = math.max(
+                1, #self.sp_preview_doc.lines - view_h + 1
+            )
+            self.sp_preview_scroll = math.min(
+                max_scroll, self.sp_preview_scroll + view_h
+            )
         end
     elseif k == "U" then
         -- Scroll preview pane up full page
@@ -2942,7 +3613,9 @@ function Browser:handle_search_panel_key(k)
         self.sp_preview_scroll = 1
     elseif k == "G" then
         if self.sp_preview_doc then
-            local max_scroll = math.max(1, #self.sp_preview_doc.lines - view_h + 1)
+            local max_scroll = math.max(
+                1, #self.sp_preview_doc.lines - view_h + 1
+            )
             self.sp_preview_scroll = max_scroll
         end
     end
@@ -2974,19 +3647,27 @@ function Browser:render_search_panel(term_w, term_h)
         -- Show cursor after the typed text
         query_disp = "🔍 " .. self.sp_query .. "\27[7m \27[0m"
     else
-        query_disp = "🔍 " .. (self.sp_query ~= "" and self.sp_query or "(no query)")
+        query_disp = "🔍 "
+            .. (self.sp_query ~= "" and self.sp_query or "(no query)")
     end
-    local header_text = mode_tag .. "  \27[1;37m" .. truncate(query_disp, term_w - 14) .. "\27[0m"
+    local header_text = mode_tag .. "  \27[1;37m"
+        .. truncate(query_disp, term_w - 14) .. "\27[0m"
     local result_badge = #self.sp_results > 0
         and string.format("\27[90m%d results\27[0m", #self.sp_results)
         or ""
-    local hpad = math.max(0, term_w - visual_len(header_text) - visual_len(result_badge) - 1)
+    local hpad = math.max(
+        0, term_w - visual_len(header_text) - visual_len(result_badge) - 1
+    )
     emit(header_text .. string.rep(" ", hpad) .. result_badge .. "\n")
     -- Divider aligned with content rows: 2-char indent + left_w + "─┬─" + right_w
-    emit("  \27[90m" .. string.rep("─", left_w) .. "─┬─" .. string.rep("─", right_w) .. "\27[0m\n")
+    emit(
+        "  \27[90m" .. string.rep("─", left_w) .. "─┬─"
+            .. string.rep("─", right_w) .. "\27[0m\n"
+    )
 
     -- ── Content rows ──────────────────────────────────────────────────────────
-    local preview_lines = self.sp_preview_doc and self.sp_preview_doc.lines or {}
+    local preview_lines = self.sp_preview_doc and self.sp_preview_doc.lines
+        or {}
     local preview_total = #preview_lines
     -- Keep focused result visible (scroll results list)
     if self.sp_idx < self.sp_results_scroll then
@@ -3004,19 +3685,24 @@ function Browser:render_search_panel(term_w, term_h)
         if r then
             local is_focused = (result_idx == self.sp_idx)
             local num_str   = string.format("%2d. ", result_idx)
-            local title_max = left_w - #num_str - 2  -- 2 for "▶ " or "  " prefix
+            -- 2 for "▶ " or " " prefix
+            local title_max = left_w - #num_str - 2
             if is_focused then
-                left_cell = "\27[1;33m▶ " .. num_str .. truncate(r.title, title_max) .. "\27[0m"
+                left_cell = "\27[1;33m▶ " .. num_str
+                    .. truncate(r.title, title_max) .. "\27[0m"
             else
-                left_cell = "  \27[90m" .. num_str .. "\27[0m" .. truncate(r.title, title_max)
+                left_cell = "  \27[90m" .. num_str .. "\27[0m"
+                    .. truncate(r.title, title_max)
             end
         elseif self.sp_loading and #self.sp_results == 0 and row == mid_row then
             left_cell = "⏳ Searching…"
         elseif #self.sp_results == 0 and row == mid_row then
-            -- Only show "No results" in RESULTS mode (after a search was submitted)
+            -- Only show "No results" in RESULTS mode (after a search was
+            -- submitted)
             -- In TYPING mode, show a helpful prompt instead
             if self.mode_sub == "RESULTS" and self.sp_query ~= "" then
-                left_cell = "\27[90mNo results for: " .. truncate(self.sp_query, left_w - 17) .. "\27[0m"
+                left_cell = "\27[90mNo results for: "
+                    .. truncate(self.sp_query, left_w - 17) .. "\27[0m"
             elseif self.mode_sub == "TYPING" or self.sp_query == "" then
                 left_cell = "\27[90mType query below & press Enter\27[0m"
             end
@@ -3030,7 +3716,9 @@ function Browser:render_search_panel(term_w, term_h)
             right_cell = truncate(pl, right_w)
         elseif self.sp_loading and row == mid_row then
             right_cell = "\27[90m⏳ Loading preview…\27[0m"
-        elseif preview_total == 0 and #self.sp_results > 0 and row == mid_row then
+        elseif preview_total == 0
+            and #self.sp_results > 0
+            and row == mid_row then
             right_cell = "\27[90m(no preview available)\27[0m"
         end
 
@@ -3039,25 +3727,37 @@ function Browser:render_search_panel(term_w, term_h)
         local lpad = string.rep(" ", math.max(0, left_w - lv))
         local rv   = visual_len(right_cell)
         local rpad = string.rep(" ", math.max(0, right_w - rv))
-        emit("  " .. left_cell .. lpad .. " \27[90m│\27[0m " .. right_cell .. rpad .. "\n")
+        emit(
+            "  " .. left_cell .. lpad .. " \27[90m│\27[0m " .. right_cell
+                .. rpad .. "\n"
+        )
     end
 
     -- ── Status / input bar ────────────────────────────────────────────────────
-    emit("  \27[90m" .. string.rep("─", left_w) .. "─┴─" .. string.rep("─", right_w) .. "\27[0m\n")
+    emit(
+        "  \27[90m" .. string.rep("─", left_w) .. "─┴─"
+            .. string.rep("─", right_w) .. "\27[0m\n"
+    )
     local status_line
     if self.mode_sub == "TYPING" then
         -- Show an explicit input prompt at the bottom (like the omnibox)
         local prompt_str = "🔍 " .. self.sp_query .. "\27[7m \27[0m"
-        local tip = "  \27[90m[Enter] search  [Ctrl-U] clear  [Esc] cancel\27[0m"
+        local tip =
+            "  \27[90m[Enter] search  [Ctrl-U] clear  [Esc] cancel\27[0m"
         local prompt_vlen = visual_len(prompt_str)
         local tip_vlen    = visual_len(tip)
         local gap = math.max(1, term_w - prompt_vlen - tip_vlen - 1)
-        status_line = "\27[1;37m" .. prompt_str .. "\27[0m" .. string.rep(" ", gap) .. tip
+        status_line = "\27[1;37m" .. prompt_str .. "\27[0m"
+            .. string.rep(" ", gap) .. tip
     else
         local scroll_info = preview_total > 0
-            and string.format("  \27[90mpreview %d/%d\27[0m", self.sp_preview_scroll, math.max(1, preview_total))
+            and string.format(
+                "  \27[90mpreview %d/%d\27[0m",
+                self.sp_preview_scroll, math.max(1, preview_total)
+            )
             or ""
-        local hint = "\27[90m[j/k] select  [Enter] open  [d/u] scroll  [s] new  [Esc] close\27[0m"
+        local hint =
+            "\27[90m[j/k] select  [Enter] open  [d/u] scroll  [s] new  [Esc] close\27[0m"
             .. scroll_info
         local hpad2 = math.max(0, term_w - visual_len(hint) - 1)
         status_line = hint .. string.rep(" ", hpad2)
@@ -3081,7 +3781,11 @@ function Browser:render()
         self:render_search_panel(term_w, term_h)
         return
     end
-    if self.last_term_w and self.last_term_w > 0 and term_w ~= self.last_term_w and self.raw_html and #self.raw_html > 0 then
+    if self.last_term_w
+        and self.last_term_w > 0
+        and term_w ~= self.last_term_w
+        and self.raw_html
+        and #self.raw_html > 0 then
         self:reflow(term_w)
     end
     local view_h = term_h - 4
@@ -3093,16 +3797,27 @@ function Browser:render()
     emit("\27[H")
 
     local is_https = self.url:match("^https://")
-    local security_badge = is_https and "\27[32m[🔒 HTTPS]\27[0m" or "\27[33m[🌐 HTTP]\27[0m"
-    if self.url:match("^about:") then security_badge = "\27[36m[⚙ LOCAL]\27[0m" end
+    local security_badge = is_https and "\27[32m[🔒 HTTPS]\27[0m"
+        or "\27[33m[🌐 HTTP]\27[0m"
+    if self.url:match("^about:") then
+        security_badge = "\27[36m[⚙ LOCAL]\27[0m"
+    end
 
-    local nav_icons = string.format("\27[1;36m[◄ %d/%d ►]\27[0m \27[1;32m[⟳]\27[0m", self.history_idx, #self.history)
+    local nav_icons = string.format(
+        "\27[1;36m[◄ %d/%d ►]\27[0m \27[1;32m[⟳]\27[0m",
+        self.history_idx, #self.history
+    )
     local title_disp = truncate(self.doc and self.doc.title or "weblite", 25)
     local url_disp = truncate(self.url, term_w - 45)
 
-    local header_text = string.format(" %s  \27[1;37m%s\27[0m \27[90m─\27[0m \27[34;4m%s\27[0m", nav_icons, title_disp, url_disp)
+    local header_text = string.format(
+        " %s  \27[1;37m%s\27[0m \27[90m─\27[0m \27[34;4m%s\27[0m",
+        nav_icons, title_disp, url_disp
+    )
     local header_vlen = visual_len(header_text)
-    local padding = math.max(0, term_w - header_vlen - visual_len(security_badge) - 1)
+    local padding = math.max(
+        0, term_w - header_vlen - visual_len(security_badge) - 1
+    )
     emit(header_text .. string.rep(" ", padding) .. security_badge .. "\n")
     emit("\27[90m" .. string.rep("─", term_w) .. "\27[0m\n")
 
@@ -3117,12 +3832,22 @@ function Browser:render()
             local raw_line = self.doc.lines[line_idx] or ""
             local display_line = raw_line
 
-            local active_query = (self.mode == "SEARCH") and self.input_buf or self.search_query
+            local active_query = (self.mode == "SEARCH") and self.input_buf
+                or self.search_query
             if #active_query > 0 then
-                local is_active_line = (#self.search_matches > 0 and self.search_matches[self.search_match_idx] == line_idx)
-                local esc_pat = active_query:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1")
-                local hl_color = is_active_line and "\27[7;1;32m%1\27[0m" or "\27[7;33m%1\27[0m"
-                display_line = display_line:gsub("(" .. esc_pat .. ")", hl_color)
+                local is_active_line = (
+                    #self.search_matches > 0
+                        and self.search_matches[self.search_match_idx]
+                            == line_idx
+                )
+                local esc_pat = active_query:gsub(
+                    "[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%1"
+                )
+                local hl_color = is_active_line and "\27[7;1;32m%1\27[0m"
+                    or "\27[7;33m%1\27[0m"
+                display_line = display_line:gsub(
+                    "(" .. esc_pat .. ")", hl_color
+                )
             end
 
             if self.mode == "HINT" then
@@ -3130,7 +3855,12 @@ function Browser:render()
                     if #hint_key == 1 then
                         local l = self.doc.links[link_idx]
                         if l and l.line_idx == line_idx then
-                            display_line = display_line:gsub("%[" .. l.id .. "%]", string.format("\27[1;30;43m[%s]\27[0m", hint_key))
+                            display_line = display_line:gsub(
+                                "%[" .. l.id .. "%]",
+                                string.format(
+                                    "\27[1;30;43m[%s]\27[0m", hint_key
+                                )
+                            )
                         end
                     end
                 end
@@ -3147,7 +3877,10 @@ function Browser:render()
 
             local clean_len = visual_len(display_line)
             if clean_len < term_w then
-                emit("  " .. display_line .. string.rep(" ", term_w - clean_len - 2) .. "\n")
+                emit(
+                    "  " .. display_line
+                        .. string.rep(" ", term_w - clean_len - 2) .. "\n"
+                )
             else
                 emit("  " .. truncate(display_line, term_w - 2) .. "\n")
             end
@@ -3158,14 +3891,21 @@ function Browser:render()
 
     emit("\27[90m" .. string.rep("─", term_w) .. "\27[0m\n")
 
-    local pct = total_lines > 0 and math.floor((self.scroll_y / math.max(1, total_lines - view_h + 1)) * 100) or 0
+    local pct = total_lines > 0
+        and math.floor(
+            (self.scroll_y / math.max(1, total_lines - view_h + 1)) * 100
+        )
+        or 0
     if pct > 100 then pct = 100 end
-    local pos_info = string.format("Line %d/%d (%d%%)", self.scroll_y, total_lines, pct)
+    local pos_info = string.format(
+        "Line %d/%d (%d%%)", self.scroll_y, total_lines, pct
+    )
 
     if self.mode == "COMMAND" or self.mode == "INPUT" then
         local prompt_disp = self.input_prompt .. self.input_buf
         local badge = ""
-        if self.input_buf:match("^https?://") or self.input_buf:match("%.[%w]+") then
+        if self.input_buf:match("^https?://")
+            or self.input_buf:match("%.[%w]+") then
             badge = " \27[32m[🌐 Direct URL]\27[0m"
         elseif #self.input_buf > 0 then
             badge = " \27[33m[🔍 DuckDuckGo]\27[0m"
@@ -3173,32 +3913,48 @@ function Browser:render()
 
         local prompt_vlen = visual_len(prompt_disp) + visual_len(badge)
         local pad = math.max(0, term_w - prompt_vlen - 1)
-        emit("\27[1;37m" .. prompt_disp .. "\27[7m \27[0m" .. badge .. string.rep(" ", pad))
+        emit(
+            "\27[1;37m" .. prompt_disp .. "\27[7m \27[0m" .. badge
+                .. string.rep(" ", pad)
+        )
     elseif self.mode == "SEARCH" then
         local prompt_disp = "/" .. self.input_buf
         local badge = ""
         if #self.input_buf > 0 then
             if #self.search_matches > 0 then
-                badge = string.format(" \27[1;32m[%d/%d matches]\27[0m", self.search_match_idx, #self.search_matches)
+                badge = string.format(
+                    " \27[1;32m[%d/%d matches]\27[0m",
+                    self.search_match_idx, #self.search_matches
+                )
             else
                 badge = " \27[1;31m[Pattern not found]\27[0m"
             end
         end
         local prompt_vlen = visual_len(prompt_disp) + visual_len(badge)
         local pad = math.max(0, term_w - prompt_vlen - 1)
-        emit("\27[1;33m" .. prompt_disp .. "\27[7m \27[0m" .. badge .. string.rep(" ", pad))
+        emit(
+            "\27[1;33m" .. prompt_disp .. "\27[7m \27[0m" .. badge
+                .. string.rep(" ", pad)
+        )
     elseif self.mode == "HINT" then
         local hint_prompt = (self.hint_action == "YANK")
             and "-- YANK HINT MODE -- Type letter [A-Z] to copy link URL to clipboard, or <Esc> to cancel."
             or "-- HINT MODE -- Type letter [A-Z] to follow link, or <Esc> to cancel."
         local pad = math.max(0, term_w - visual_len(hint_prompt) - 1)
-        emit("\27[1;30;43m " .. hint_prompt .. " \27[0m" .. string.rep(" ", pad))
+        emit(
+            "\27[1;30;43m " .. hint_prompt .. " \27[0m" .. string.rep(" ", pad)
+        )
     else
         local mode_tag = "\27[1;30;46m NORMAL \27[0m"
-        local shortcuts = "\27[90m[j/k] Move [Tab] Link [f] Hint [m] Mark [yl] Yank [gx] GUI [/] Find [:] Cmd\27[0m"
-        local status_left = string.format("%s  \27[1;37m%s\27[0m", mode_tag, truncate(self.status_msg, 40))
+        local shortcuts =
+            "\27[90m[j/k] Move [Tab] Link [f] Hint [m] Mark [yl] Yank [gx] GUI [/] Find [:] Cmd\27[0m"
+        local status_left = string.format(
+            "%s  \27[1;37m%s\27[0m", mode_tag, truncate(self.status_msg, 40)
+        )
         local right_info = string.format("%s  %s", shortcuts, pos_info)
-        local pad = math.max(1, term_w - visual_len(status_left) - visual_len(right_info) - 1)
+        local pad = math.max(
+            1, term_w - visual_len(status_left) - visual_len(right_info) - 1
+        )
         emit(status_left .. string.rep(" ", pad) .. right_info)
     end
 
@@ -3258,42 +4014,78 @@ function Browser:handle_key(k)
             elseif cmd == "stop" then
                 self.status_msg = "No active request."
             elseif cmd == "images" or cmd == "image" then
-                local target = self.doc and self.doc.links and self.doc.links[self.selected_link_idx]
+                local target = self.doc
+                    and self.doc.links
+                    and self.doc.links[self.selected_link_idx]
                 if target and target.is_image then
                     local term_w, term_h = get_terminal_size()
-                    local ok, err = self:preview_image(target.href, term_w, term_h)
+                    local ok, err = self:preview_image(
+                        target.href, term_w, term_h
+                    )
                     self.status_msg = ok and "Image preview closed." or err
                 else
                     self.status_msg = "Focus an image link first."
                 end
             elseif cmd == "toc" then
                 self:show_toc()
-            elseif cmd == "reader auto" or cmd == "autoreader" or cmd == "set autoreader" then
+            elseif cmd == "reader auto"
+                or cmd == "autoreader"
+                or cmd == "set autoreader" then
                 self.auto_reader = not self.auto_reader
-                self.status_msg = string.format("Auto-reader mode: %s", self.auto_reader and "ON" or "OFF")
+                self.status_msg = string.format(
+                    "Auto-reader mode: %s", self.auto_reader and "ON" or "OFF"
+                )
             elseif cmd == "reader" or cmd == "rdr" then
                 self:toggle_reader_mode()
             elseif cmd == "yl" or cmd == "yanklink" then
                 self:yank_link()
-            elseif cmd == "mark" or cmd:match("^mark%s*(.*)") or cmd == "bookmark" or cmd:match("^bookmark%s*(.*)") then
-                local custom_title = cmd:match("^mark%s+(.+)") or cmd:match("^bookmark%s+(.+)")
-                local title = custom_title or (self.doc and self.doc.title and self.doc.title ~= "" and self.doc.title or self.url)
+            elseif cmd == "mark"
+                or cmd:match("^mark%s*(.*)")
+                or cmd == "bookmark"
+                or cmd:match("^bookmark%s*(.*)") then
+                local custom_title = cmd:match("^mark%s+(.+)")
+                    or cmd:match("^bookmark%s+(.+)")
+                local title = custom_title
+                    or (
+                        self.doc
+                            and self.doc.title
+                            and self.doc.title ~= ""
+                            and self.doc.title
+                            or self.url
+                    )
                 M.add_bookmark(self.url, title)
                 self.status_msg = "Bookmarked: " .. truncate(title, 40)
-            elseif cmd == "gx" or cmd == "gui" or cmd == "browse" or cmd:match("^gx%s+(.+)") then
+            elseif cmd == "gx"
+                or cmd == "gui"
+                or cmd == "browse"
+                or cmd:match("^gx%s+(.+)") then
                 local url_override = cmd:match("^gx%s+(.+)")
-                local target_link = (self.doc and self.doc.links and self.doc.links[self.selected_link_idx])
-                local target_url = url_override or ((target_link and target_link.href) and target_link.href or self.url)
+                local target_link = (
+                    self.doc
+                        and self.doc.links
+                        and self.doc.links[self.selected_link_idx]
+                )
+                local target_url = url_override
+                    or (
+                        (target_link and target_link.href) and target_link.href
+                            or self.url
+                    )
                 M.open_in_external_browser(target_url)
-                self.status_msg = "Opened in external browser: " .. truncate(target_url, 40)
+                self.status_msg = "Opened in external browser: "
+                    .. truncate(target_url, 40)
             elseif cmd:match("^w%s+(.+)") or cmd:match("^write%s+(.+)") then
-                local filepath = cmd:match("^w%s+(.+)") or cmd:match("^write%s+(.+)")
+                local filepath = cmd:match("^w%s+(.+)")
+                    or cmd:match("^write%s+(.+)")
                 filepath = filepath:match("^%s*(.-)%s*$")
                 local f, err = io.open(filepath, "w")
                 if not f then
-                    self.status_msg = string.format("Error saving file: %s", tostring(err))
+                    self.status_msg = string.format(
+                        "Error saving file: %s", tostring(err)
+                    )
                 else
-                    if filepath:match("%.html?$") and self.raw_html and #self.raw_html > 0 then
+                    if filepath:match("%.html?$")
+                        and self.raw_html
+                        and #self.raw_html > 0 then
                         f:write(self.raw_html)
                     elseif self.doc and self.doc.lines then
                         for _, line in ipairs(self.doc.lines) do
@@ -3301,7 +4093,9 @@ function Browser:handle_key(k)
                         end
                     end
                     f:close()
-                    self.status_msg = string.format("Saved document to: %s", filepath)
+                    self.status_msg = string.format(
+                        "Saved document to: %s", filepath
+                    )
                 end
             elseif cmd:match("^%d+$") then
                 local lid = tonumber(cmd)
@@ -3323,7 +4117,8 @@ function Browser:handle_key(k)
             elseif cmd == "r" or cmd == "reload" then
                 self:reload()
             elseif cmd:match("^open%s+(.+)") or cmd:match("^o%s+(.+)") then
-                local url_target = cmd:match("^open%s+(.+)") or cmd:match("^o%s+(.+)")
+                local url_target = cmd:match("^open%s+(.+)")
+                    or cmd:match("^o%s+(.+)")
                 self:navigate_to(url_target)
             elseif #cmd > 0 then
                 self:navigate_to(cmd)
@@ -3336,7 +4131,9 @@ function Browser:handle_key(k)
             self.input_buf = self.input_buf:gsub("%s*%S+$", "")
         elseif k == "SPACE" or k == " " then
             self.input_buf = self.input_buf .. " "
-        elseif #k >= 1 and not k:match("^CTRL_") and not (k:match("^[A-Z_]+$") and #k > 1) then
+        elseif #k >= 1
+            and not k:match("^CTRL_")
+            and not (k:match("^[A-Z_]+$") and #k > 1) then
             self.input_buf = self.input_buf .. k
         end
         return
@@ -3356,24 +4153,37 @@ function Browser:handle_key(k)
             if #self.search_matches > 0 then
                 self.search_match_idx = 1
                 local target_line = self.search_matches[1]
-                self.scroll_y = math.max(1, math.min(max_scroll, target_line - math.floor(view_h / 3)))
-                self.status_msg = string.format("Match 1/%d for '%s'", #self.search_matches, self.search_query)
+                self.scroll_y = math.max(
+                    1,
+                    math.min(max_scroll, target_line - math.floor(view_h / 3))
+                )
+                self.status_msg = string.format(
+                    "Match 1/%d for '%s'", #self.search_matches,
+                    self.search_query
+                )
             else
-                self.status_msg = string.format("Pattern not found: '%s'", self.search_query)
+                self.status_msg = string.format(
+                    "Pattern not found: '%s'", self.search_query
+                )
             end
         else
             if k == "BACKSPACE" then
                 self.input_buf = utf8_pop_char(self.input_buf)
             elseif k == "SPACE" or k == " " then
                 self.input_buf = self.input_buf .. " "
-            elseif #k >= 1 and not k:match("^CTRL_") and not (k:match("^[A-Z_]+$") and #k > 1) then
+            elseif #k >= 1
+                and not k:match("^CTRL_")
+                and not (k:match("^[A-Z_]+$") and #k > 1) then
                 self.input_buf = self.input_buf .. k
             end
             -- Live incsearch match updating
             self:update_search_matches(self.input_buf)
             if #self.search_matches > 0 then
                 local target_line = self.search_matches[1]
-                self.scroll_y = math.max(1, math.min(max_scroll, target_line - math.floor(view_h / 3)))
+                self.scroll_y = math.max(
+                    1,
+                    math.min(max_scroll, target_line - math.floor(view_h / 3))
+                )
             else
                 self.scroll_y = self.search_pre_scroll or self.scroll_y
             end
@@ -3392,7 +4202,9 @@ function Browser:handle_key(k)
 
         local upper_k = k:upper()
         local matched_link_idx = self.hint_map[upper_k] or self.hint_map[k]
-        if matched_link_idx and self.doc and self.doc.links[matched_link_idx] then
+        if matched_link_idx
+            and self.doc
+            and self.doc.links[matched_link_idx] then
             local target = self.doc.links[matched_link_idx].href
             self.mode = "NORMAL"
             if self.hint_action == "YANK" then
@@ -3451,7 +4263,9 @@ function Browser:handle_key(k)
             self:show_links()
             return
         elseif k == "i" or k == "I" then
-            local target = self.doc and self.doc.links and self.doc.links[self.selected_link_idx]
+            local target = self.doc
+                and self.doc.links
+                and self.doc.links[self.selected_link_idx]
             if target and (target.is_image or is_image_url(target.href)) then
                 local term_w, term_h = get_terminal_size()
                 local ok, err = self:preview_image(target.href, term_w, term_h)
@@ -3467,10 +4281,17 @@ function Browser:handle_key(k)
             self:jump_heading_prev()
             return
         elseif k == "x" then
-            local target_link = (self.doc and self.doc.links and self.doc.links[self.selected_link_idx])
-            local target_url = (target_link and target_link.href) and target_link.href or self.url
+            local target_link = (
+                self.doc
+                    and self.doc.links
+                    and self.doc.links[self.selected_link_idx]
+            )
+            local target_url = (target_link and target_link.href)
+                and target_link.href
+                or self.url
             M.open_in_external_browser(target_url)
-            self.status_msg = "Opened in external browser: " .. truncate(target_url, 40)
+            self.status_msg = "Opened in external browser: "
+                .. truncate(target_url, 40)
             return
         end
     end
@@ -3487,7 +4308,8 @@ function Browser:handle_key(k)
             if self.doc and #self.doc.links > 0 then
                 self.mode = "HINT"
                 self.hint_action = "YANK"
-                self.status_msg = "Yank Hint mode: Press letter to copy link URL."
+                self.status_msg =
+                    "Yank Hint mode: Press letter to copy link URL."
             else
                 self.status_msg = "No links on current page."
             end
@@ -3502,12 +4324,18 @@ function Browser:handle_key(k)
         self.pending_key = nil
         if k == "z" then
             local target_line = self.scroll_y
-            local l = self.doc and self.doc.links and self.doc.links[self.selected_link_idx]
+            local l = self.doc
+                and self.doc.links
+                and self.doc.links[self.selected_link_idx]
             if l and l.line_idx and l.line_idx > 0 then
                 target_line = l.line_idx
             end
-            self.scroll_y = math.max(1, math.min(max_scroll, target_line - math.floor(view_h / 2)))
-            self.status_msg = string.format("Centered at line %d.", self.scroll_y)
+            self.scroll_y = math.max(
+                1, math.min(max_scroll, target_line - math.floor(view_h / 2))
+            )
+            self.status_msg = string.format(
+                "Centered at line %d.", self.scroll_y
+            )
             return
         end
     end
@@ -3517,7 +4345,9 @@ function Browser:handle_key(k)
     elseif k == "k" or k == "UP" then
         self.scroll_y = math.max(1, self.scroll_y - count)
     elseif k == "d" or k == "CTRL_D" then
-        self.scroll_y = math.min(max_scroll, self.scroll_y + math.floor(view_h / 2))
+        self.scroll_y = math.min(
+            max_scroll, self.scroll_y + math.floor(view_h / 2)
+        )
     elseif k == "u" or k == "CTRL_U" then
         self.scroll_y = math.max(1, self.scroll_y - math.floor(view_h / 2))
     elseif k == "CTRL_F" or k == "PAGE_DOWN" or k == "SPACE" then
@@ -3538,14 +4368,23 @@ function Browser:handle_key(k)
     elseif k == "r" or k == "R" then
         self:reload()
     elseif k == "m" then
-        local title = (self.doc and self.doc.title and self.doc.title ~= "") and self.doc.title or self.url
+        local title = (self.doc and self.doc.title and self.doc.title ~= "")
+            and self.doc.title
+            or self.url
         M.add_bookmark(self.url, title)
         self.status_msg = "Bookmarked: " .. truncate(title, 40)
     elseif k == "x" then
-        local target_link = (self.doc and self.doc.links and self.doc.links[self.selected_link_idx])
-        local target_url = (target_link and target_link.href) and target_link.href or self.url
+        local target_link = (
+            self.doc
+                and self.doc.links
+                and self.doc.links[self.selected_link_idx]
+        )
+        local target_url = (target_link and target_link.href)
+            and target_link.href
+            or self.url
         M.open_in_external_browser(target_url)
-        self.status_msg = "Opened in external browser: " .. truncate(target_url, 40)
+        self.status_msg = "Opened in external browser: "
+            .. truncate(target_url, 40)
     elseif k == "y" then
         self.pending_key = "y"
     elseif k == "}" or k == "]]" then
@@ -3562,38 +4401,53 @@ function Browser:handle_key(k)
     elseif k == "TAB" or k == "]" then
         if self.doc and #self.doc.links > 0 then
             local cur = self.doc.links[self.selected_link_idx]
-            if not cur or cur.line_idx < self.scroll_y or cur.line_idx >= self.scroll_y + view_h then
+            if not cur
+                or cur.line_idx < self.scroll_y
+                or cur.line_idx >= self.scroll_y + view_h then
                 local found = false
                 for idx, l in ipairs(self.doc.links) do
-                    if l.line_idx >= self.scroll_y and l.line_idx < self.scroll_y + view_h then
+                    if l.line_idx >= self.scroll_y
+                        and l.line_idx < self.scroll_y + view_h then
                         self.selected_link_idx = idx
                         found = true
                         break
                     end
                 end
                 if not found then
-                    self.selected_link_idx = (self.selected_link_idx % #self.doc.links) + 1
+                    self.selected_link_idx = (
+                        self.selected_link_idx % #self.doc.links
+                    ) + 1
                 end
             else
-                self.selected_link_idx = (self.selected_link_idx % #self.doc.links) + 1
+                self.selected_link_idx = (
+                    self.selected_link_idx % #self.doc.links
+                ) + 1
             end
 
             local l = self.doc.links[self.selected_link_idx]
             if l and l.line_idx > 0 then
-                if l.line_idx < self.scroll_y or l.line_idx >= self.scroll_y + view_h then
-                    self.scroll_y = math.max(1, l.line_idx - math.floor(view_h / 3))
+                if l.line_idx < self.scroll_y
+                    or l.line_idx >= self.scroll_y + view_h then
+                    self.scroll_y = math.max(
+                        1, l.line_idx - math.floor(view_h / 3)
+                    )
                 end
             end
-            self.status_msg = string.format("Focused link [%d]: %s", l.id, truncate(l.href, 50))
+            self.status_msg = string.format(
+                "Focused link [%d]: %s", l.id, truncate(l.href, 50)
+            )
         end
     elseif k == "SHIFT_TAB" or k == "[" then
         if self.doc and #self.doc.links > 0 then
             local cur = self.doc.links[self.selected_link_idx]
-            if not cur or cur.line_idx < self.scroll_y or cur.line_idx >= self.scroll_y + view_h then
+            if not cur
+                or cur.line_idx < self.scroll_y
+                or cur.line_idx >= self.scroll_y + view_h then
                 local found = false
                 for idx = #self.doc.links, 1, -1 do
                     local l = self.doc.links[idx]
-                    if l.line_idx >= self.scroll_y and l.line_idx < self.scroll_y + view_h then
+                    if l.line_idx >= self.scroll_y
+                        and l.line_idx < self.scroll_y + view_h then
                         self.selected_link_idx = idx
                         found = true
                         break
@@ -3601,20 +4455,29 @@ function Browser:handle_key(k)
                 end
                 if not found then
                     self.selected_link_idx = self.selected_link_idx - 1
-                    if self.selected_link_idx < 1 then self.selected_link_idx = #self.doc.links end
+                    if self.selected_link_idx < 1 then
+                        self.selected_link_idx = #self.doc.links
+                    end
                 end
             else
                 self.selected_link_idx = self.selected_link_idx - 1
-                if self.selected_link_idx < 1 then self.selected_link_idx = #self.doc.links end
+                if self.selected_link_idx < 1 then
+                    self.selected_link_idx = #self.doc.links
+                end
             end
 
             local l = self.doc.links[self.selected_link_idx]
             if l and l.line_idx > 0 then
-                if l.line_idx < self.scroll_y or l.line_idx >= self.scroll_y + view_h then
-                    self.scroll_y = math.max(1, l.line_idx - math.floor(view_h / 3))
+                if l.line_idx < self.scroll_y
+                    or l.line_idx >= self.scroll_y + view_h then
+                    self.scroll_y = math.max(
+                        1, l.line_idx - math.floor(view_h / 3)
+                    )
                 end
             end
-            self.status_msg = string.format("Focused link [%d]: %s", l.id, truncate(l.href, 50))
+            self.status_msg = string.format(
+                "Focused link [%d]: %s", l.id, truncate(l.href, 50)
+            )
         end
     elseif k == "ENTER" then
         if has_count and self.doc and #self.doc.links > 0 then
@@ -3629,7 +4492,9 @@ function Browser:handle_key(k)
             if target_link and target_link.href then
                 if target_link.is_image or is_image_url(target_link.href) then
                     local term_w, term_h = get_terminal_size()
-                    local ok, err = self:preview_image(target_link.href, term_w, term_h)
+                    local ok, err = self:preview_image(
+                        target_link.href, term_w, term_h
+                    )
                     self.status_msg = ok and "Image preview closed." or err
                 else
                     self:navigate_to(target_link.href)
@@ -3650,7 +4515,9 @@ function Browser:handle_key(k)
             end
         end
     elseif k == "i" or k == "I" then
-        local target = self.doc and self.doc.links and self.doc.links[self.selected_link_idx]
+        local target = self.doc
+            and self.doc.links
+            and self.doc.links[self.selected_link_idx]
         if target and (target.is_image or is_image_url(target.href)) then
             local term_w, term_h = get_terminal_size()
             local ok, err = self:preview_image(target.href, term_w, term_h)
@@ -3678,18 +4545,32 @@ function Browser:handle_key(k)
         self:open_search_panel()
     elseif k == "n" then
         if #self.search_matches > 0 then
-            self.search_match_idx = (self.search_match_idx % #self.search_matches) + 1
+            self.search_match_idx = (
+                self.search_match_idx % #self.search_matches
+            ) + 1
             local target_line = self.search_matches[self.search_match_idx]
-            self.scroll_y = math.max(1, math.min(max_scroll, target_line - math.floor(view_h / 3)))
-            self.status_msg = string.format("Match %d/%d for '%s'", self.search_match_idx, #self.search_matches, self.search_query)
+            self.scroll_y = math.max(
+                1, math.min(max_scroll, target_line - math.floor(view_h / 3))
+            )
+            self.status_msg = string.format(
+                "Match %d/%d for '%s'", self.search_match_idx,
+                #self.search_matches, self.search_query
+            )
         end
     elseif k == "N" then
         if #self.search_matches > 0 then
             self.search_match_idx = self.search_match_idx - 1
-            if self.search_match_idx < 1 then self.search_match_idx = #self.search_matches end
+            if self.search_match_idx < 1 then
+                self.search_match_idx = #self.search_matches
+            end
             local target_line = self.search_matches[self.search_match_idx]
-            self.scroll_y = math.max(1, math.min(max_scroll, target_line - math.floor(view_h / 3)))
-            self.status_msg = string.format("Match %d/%d for '%s'", self.search_match_idx, #self.search_matches, self.search_query)
+            self.scroll_y = math.max(
+                1, math.min(max_scroll, target_line - math.floor(view_h / 3))
+            )
+            self.status_msg = string.format(
+                "Match %d/%d for '%s'", self.search_match_idx,
+                #self.search_matches, self.search_query
+            )
         end
     elseif k == "ESC" then
         self.search_query = ""
@@ -3748,11 +4629,16 @@ local function dump_page(url, max_width, insecure)
         local path = resolved
         if resolved:match("^file://") then
             path = resolved:gsub("^file:///?", "")
-            if is_windows and path:match("^/[A-Za-z]:") then path = path:sub(2) end
+            if is_windows and path:match("^/[A-Za-z]:") then
+                path = path:sub(2)
+            end
             path = path:gsub("/", is_windows and "\\" or "/")
         elseif resolved:match("^https?://") then
-            local ext = resolved:match("%.([%w]+)%?") or resolved:match("%.([%w]+)$") or "img"
-            path = image_cache_dir() .. (is_windows and "\\" or "/") .. image_cache_key(resolved) .. "." .. ext:lower()
+            local ext = resolved:match("%.([%w]+)%?")
+                or resolved:match("%.([%w]+)$")
+                or "img"
+            path = image_cache_dir() .. (is_windows and "\\" or "/")
+                .. image_cache_key(resolved) .. "." .. ext:lower()
             local f = io.open(path, "rb")
             if f then
                 f:close()
@@ -3765,8 +4651,14 @@ local function dump_page(url, max_width, insecure)
             end
         end
         local render_cmd = (renderer == "chafa")
-            and string.format("chafa --format symbols --colors 256 --size %dx24 %s", math.max(20, max_width - 4), shell_quote(path))
-            or string.format("viu -w %d %s", math.max(20, max_width - 4), shell_quote(path))
+            and string.format(
+                "chafa --format symbols --colors 256 --size %dx24 %s",
+                math.max(20, max_width - 4),
+                shell_quote(path)
+            )
+            or string.format(
+                "viu -w %d %s", math.max(20, max_width - 4), shell_quote(path)
+            )
         local pipe = io.popen(render_cmd, "r")
         if pipe then
             local out = pipe:read("*a")
@@ -3811,7 +4703,9 @@ local function main(args)
         elseif a == "--debug" then
             M.debug = true
         elseif a == "--help" or a == "-h" then
-            print("weblite: Modern Vim-Driven Terminal Web Browser for LuaJIT FFI")
+            print(
+                "weblite: Modern Vim-Driven Terminal Web Browser for LuaJIT FFI"
+            )
             print("Usage:")
             print("  weblite [URL or Search Query]")
             print("  weblite --dump <URL>    (print rendered text to stdout)")
@@ -3843,7 +4737,12 @@ M.main = main
 local is_entry_point = false
 if arg and arg[0] then
     local script_name = arg[0]:match("([^/\\]+)$")
-    if script_name and (script_name == "weblite.lua" or script_name == "weblite" or script_name == "wl") then
+    if script_name
+        and (
+            script_name == "weblite.lua"
+                or script_name == "weblite"
+                or script_name == "wl"
+        ) then
         is_entry_point = true
     end
 end
