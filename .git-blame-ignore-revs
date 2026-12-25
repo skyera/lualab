@@ -1,0 +1,82 @@
+# Commits that only change layout (line wrapping, dividers, formatting).
+# GitHub reads this file automatically. For local git, run once per clone:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# Add full 40-character hashes, and only commits that do not change behavior.
+
+# Wrap long registry comments in deploy.lua
+d091d5bffb59c89393169e04f0589dd6217b04bc
+
+# Make Lua comment dividers 80 columns wide
+b7adafc3ca592bcdb6617dbabdddec46356e8925
+
+# Wrap lines over 80 columns in deploy.lua
+db9ffcd4e2fc752c210070e433ffab5d128487e2
+
+# Wrap lines over 80 columns in yt.lua
+331576cc26b9582434ed115edb5bc28f551d7509
+
+# Wrap lines over 80 columns in luatop.lua
+cd807927073750d0df2e87061fc4beab5b7d2fcd
+
+# Re-wrap yt.lua and luatop.lua with the improved layout
+0c13b535b4bc9cc1d9db0cac99061b93efe02550
+
+# Wrap lines over 80 columns in small Lua files
+3e189d3eda0b8075b99b4f16e9675a4b3c1313aa
+
+# Re-wrap yt.lua and luatop.lua with the latest layout fixes
+e3f2a120b26943213dbf0bd4ad31c2b23a63352c
+
+# Wrap lines over 80 columns in codefind.lua
+c6fbfe7b04b617bc4bf37f69178b8b0884dbcc67
+
+# Wrap lines over 80 columns in pix.lua
+9020bb05e1a8f947820252cf22c41ff738fec15e
+
+# Wrap lines over 80 columns in lumina
+df248bb1db503bdd1361a5162835c86c82941c32
+
+# Wrap lines over 80 columns in the LAN tools
+903d8be9f5fe4e17d8fc339adc44c1ff7a511da0
+
+# Wrap lines over 80 columns in weblite
+b25d01ca632a0fe104e24097a26972e45cc47b95
+
+# Wrap lines over 80 columns in mdview
+20c7a84ea2fe1830f389c1312290a16cb697affa
+
+# Wrap lines over 80 columns in codefind
+525621489b79ddee60c14accf7300088fa39b0cd
+
+# Wrap lines over 80 columns in yt
+7af891b2452cead92471b373b41d880193f11dfc
+
+# Wrap lines over 80 columns in pix
+7fbd0a13a54158290b3a6b838eb5bdc010cbc3e4
+
+# Wrap lines over 80 columns in wiki_web
+7c0330b959c7b362400b394b41d823f89983b026
+
+# Wrap lines over 80 columns in dictionary_web
+e7781f521399ea800eb1b9c707ade654d1136ff8
+
+# Wrap lines over 80 columns in the FFI apps
+020e872ff733b64fdc0b7c3bd891f36acc9b159e
+
+# Wrap lines over 80 columns in the terminal tools
+67c60feff53b250bd5dfec180b8310707328e6be
+
+# Wrap lines over 80 columns in the remaining Lua files
+da0ae0baf5baddf74b75ee4e4674005983ec1695
+
+# Wrap the last long Lua code lines by hand
+c6ddb6ea53b95340a69224cacd17198649c50979
+
+# Wrap long comments and C declarations in Lua files
+7c6a732685f282bcf7b71cd2626602acf3626bb1
+
+# Wrap long lines in Python, shell, C++ and Makefile
+7ba9fbec4811c933112cb1e539198bb5617d51dc
+
+# Format JavaScript files with Prettier
+63a9f417e66e773542b2fd49572923762b97f9c3
