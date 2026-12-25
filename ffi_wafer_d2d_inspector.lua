@@ -172,7 +172,8 @@ if is_windows then
     sleep_ms = function(ms) ffi.C.Sleep(ms) end
     get_time_ms = function() return os.clock() * 1000.0 end
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -233,7 +234,8 @@ ffi.cdef(posix_termios_cdef[[
     local ECHO          = 8
     local ISIG          = 1
     local POLLIN        = 1
-    local TIOCGWINSZ    = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+    local TIOCGWINSZ    = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+        or 0x5413
     local CLOCK_MONOTONIC = 1
 
     local orig_termios = ffi.new("struct termios")
@@ -246,7 +248,9 @@ ffi.cdef(posix_termios_cdef[[
 
     get_terminal_size = function()
         local ws = ffi.new("struct winsize")
-        if ffi.C.ioctl(STDIN_FILENO, TIOCGWINSZ, ws) == 0 and ws.ws_col > 0 and ws.ws_row > 0 then
+        if ffi.C.ioctl(STDIN_FILENO, TIOCGWINSZ, ws) == 0
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
         return 100, 32
@@ -255,10 +259,14 @@ ffi.cdef(posix_termios_cdef[[
     enable_raw_mode = function()
         if in_raw_mode then return true end
         if ffi.C.isatty(STDIN_FILENO) ~= 1 then return false end
-        if ffi.C.tcgetattr(STDIN_FILENO, orig_termios) ~= 0 then return false end
+        if ffi.C.tcgetattr(STDIN_FILENO, orig_termios) ~= 0 then
+            return false
+        end
         ffi.C.tcgetattr(STDIN_FILENO, raw_termios)
 
-        raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO, ISIG)))
+        raw_termios.c_lflag = bit.band(
+            raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO, ISIG))
+        )
         raw_termios.c_cc[5] = 0
         raw_termios.c_cc[6] = 0
 
@@ -336,7 +344,9 @@ end
 
 function Image:clone()
     local c = Image.new(self.width, self.height)
-    ffi.copy(c.data, self.data, self.width * self.height * ffi.sizeof("PixelRGB"))
+    ffi.copy(
+        c.data, self.data, self.width * self.height * ffi.sizeof("PixelRGB")
+    )
     return c
 end
 
@@ -431,7 +441,8 @@ end
 -- =============================================================================
 local WaferFabricator = {}
 
--- Generates a realistic microchip die layout (SRAM array, logic standard cells, power rails)
+-- Generates a realistic microchip die layout (SRAM array, logic standard cells,
+-- power rails)
 function WaferFabricator.render_die_pattern(w, h)
     local img = Image.new(w, h)
 
@@ -506,7 +517,10 @@ function Wafer.new(grid_size)
     self.defects = {}
     self.golden_pattern = WaferFabricator.render_die_pattern(DIE_W, DIE_H)
     self.die_images = {}
-    self.selected_die = { x = math.floor(grid_size / 2) + 1, y = math.floor(grid_size / 2) + 1 }
+    self.selected_die = {
+        x = math.floor(grid_size / 2) + 1,
+        y = math.floor(grid_size / 2) + 1
+    }
 
     self:build_wafer_map()
     return self
@@ -548,7 +562,8 @@ function Wafer:inject_fab_defects()
     local r_wafer = (self.grid_size - 1) / 2.0
 
     -- 1. RETICLE REPEATER DEFECT (Mask/Photolitho pellicle particle)
-    -- Appears at identical (intra_x, intra_y) across multiple dies in the exposure field
+    -- Appears at identical (intra_x, intra_y) across multiple dies in the
+    -- exposure field
     local rep_x, rep_y = 28, 18
     for dy = 2, self.grid_size - 1 do
         for dx = 2, self.grid_size - 1 do
@@ -603,7 +618,9 @@ function Wafer:inject_fab_defects()
                     local img = self.die_images[dy][dx]
                     local px = math.random(6, DIE_W - 8)
                     local py = math.random(6, DIE_H - 8)
-                    img:draw_circle(px, py, math.random(2, 3), 220, 240, 255, true)
+                    img:draw_circle(
+                        px, py, math.random(2, 3), 220, 240, 255, true
+                    )
                     local defect = {
                         die_x = dx, die_y = dy,
                         intra_x = px, intra_y = py,
@@ -622,7 +639,8 @@ function Wafer:inject_fab_defects()
     for i = 1, 6 do
         local rx = math.random(2, self.grid_size - 1)
         local ry = math.random(2, self.grid_size - 1)
-        if self.dies[ry][rx].is_valid == 1 and #self.dies[ry][rx].defects == 0 then
+        if self.dies[ry][rx].is_valid == 1
+            and #self.dies[ry][rx].defects == 0 then
             local img = self.die_images[ry][rx]
             local px = math.random(10, DIE_W - 10)
             local py = math.random(10, DIE_H - 10)
@@ -674,9 +692,15 @@ function D2DInspector:align_dies(test_die, ref_die, max_shift)
                         if rx >= 0 and rx < w then
                             local t_idx = y * w + x
                             local r_idx = ry * w + rx
-                            local dr = math.abs(test_die.data[t_idx].r - ref_die.data[r_idx].r)
-                            local dg = math.abs(test_die.data[t_idx].g - ref_die.data[r_idx].g)
-                            local db = math.abs(test_die.data[t_idx].b - ref_die.data[r_idx].b)
+                            local dr = math.abs(
+                                test_die.data[t_idx].r - ref_die.data[r_idx].r
+                            )
+                            local dg = math.abs(
+                                test_die.data[t_idx].g - ref_die.data[r_idx].g
+                            )
+                            local db = math.abs(
+                                test_die.data[t_idx].b - ref_die.data[r_idx].b
+                            )
                             error_sum = error_sum + (dr + dg + db)
                             count = count + 1
                         end
@@ -769,8 +793,12 @@ function WaferUI.render_die_to_lines(img, target_w, target_h)
 
     for term_y = 0, target_h - 1 do
         local parts = {}
-        local src_y_top = math.min(img.height - 1, math.floor(term_y * 2 * y_scale))
-        local src_y_bot = math.min(img.height - 1, math.floor((term_y * 2 + 1) * y_scale))
+        local src_y_top = math.min(
+            img.height - 1, math.floor(term_y * 2 * y_scale)
+        )
+        local src_y_bot = math.min(
+            img.height - 1, math.floor((term_y * 2 + 1) * y_scale)
+        )
 
         for term_x = 0, target_w - 1 do
             local src_x = math.min(img.width - 1, math.floor(term_x * x_scale))
@@ -784,10 +812,13 @@ function WaferUI.render_die_to_lines(img, target_w, target_h)
     return lines
 end
 
--- Renders the full 300mm circular silicon wafer map and side-by-side D2D comparison
+-- Renders the full 300mm circular silicon wafer map and side-by-side D2D
+-- comparison
 function WaferUI.render_dashboard(wafer, inspector, sel_x, sel_y, use_ascii)
     local lines = {}
-    local function emit(fmt, ...) table.insert(lines, string.format(fmt, ...)) end
+    local function emit(fmt, ...)
+        table.insert(lines, string.format(fmt, ...))
+    end
 
     local c_reset  = use_ascii and "" or "\27[0m"
     local c_title  = use_ascii and "" or "\27[1;38;2;237;194;46m"
@@ -798,9 +829,18 @@ function WaferUI.render_dashboard(wafer, inspector, sel_x, sel_y, use_ascii)
     local c_gray   = use_ascii and "" or "\27[90m"
 
     -- Header Banner
-    emit("\n  %s╔════════════════════════════════════════════════════════════════════════════════════╗%s", c_title, c_reset)
-    emit("  %s║     SEMICONDUCTOR 300mm WAFER DIE-TO-DIE (D2D) PHOTOLITHOGRAPHY INSPECTOR        ║%s", c_title, c_reset)
-    emit("  %s╚════════════════════════════════════════════════════════════════════════════════════╝%s\n", c_title, c_reset)
+    emit(
+        "\n  %s╔════════════════════════════════════════════════════════════════════════════════════╗%s",
+        c_title, c_reset
+    )
+    emit(
+        "  %s║     SEMICONDUCTOR 300mm WAFER DIE-TO-DIE (D2D) PHOTOLITHOGRAPHY INSPECTOR        ║%s",
+        c_title, c_reset
+    )
+    emit(
+        "  %s╚════════════════════════════════════════════════════════════════════════════════════╝%s\n",
+        c_title, c_reset
+    )
 
     -- Yield Calculation
     local valid_dies = 0
@@ -817,17 +857,21 @@ function WaferUI.render_dashboard(wafer, inspector, sel_x, sel_y, use_ascii)
     end
     local wafer_yield = (good_dies / math.max(1, valid_dies)) * 100.0
 
-    emit("  WAFER: LOT-7782_W14    TOTAL DIES: %d    PASSED: %s%d%s    YIELD: %s%.1f%%%s",
+    emit(
+        "  WAFER: LOT-7782_W14    TOTAL DIES: %d    PASSED: %s%d%s    YIELD: %s%.1f%%%s",
         valid_dies, c_green, good_dies, c_reset,
         (wafer_yield >= 85.0 and c_green or c_yellow), wafer_yield, c_reset)
-    emit("  DEFECTS FOUND: %s%d%s   INSPECTION: D2D Differential (Die vs Neighbor-Left)\n",
+    emit(
+        "  DEFECTS FOUND: %s%d%s   INSPECTION: D2D Differential (Die vs Neighbor-Left)\n",
         (#wafer.defects > 0 and c_red or c_green), #wafer.defects, c_reset)
 
     -- Retrieve Current Die & Reference Die (Neighbor Left or Right)
     sel_x = sel_x or wafer.selected_die.x
     sel_y = sel_y or wafer.selected_die.y
 
-    local ref_x = (sel_x > 1 and wafer.dies[sel_y][sel_x - 1].is_valid == 1) and (sel_x - 1) or (sel_x + 1)
+    local ref_x = (sel_x > 1 and wafer.dies[sel_y][sel_x - 1].is_valid == 1)
+        and (sel_x - 1)
+        or (sel_x + 1)
     if ref_x > wafer.grid_size or wafer.dies[sel_y][ref_x].is_valid == 0 then
         ref_x = sel_x
     end
@@ -842,9 +886,12 @@ function WaferUI.render_dashboard(wafer, inspector, sel_x, sel_y, use_ascii)
     local pane_h = 10
     local p_test_lines = WaferUI.render_die_to_lines(test_img, pane_w, pane_h)
     local p_ref_lines  = WaferUI.render_die_to_lines(ref_img, pane_w, pane_h)
-    local p_diff_lines = WaferUI.render_die_to_lines(d2d_res.diff_img, pane_w, pane_h)
+    local p_diff_lines = WaferUI.render_die_to_lines(
+        d2d_res.diff_img, pane_w, pane_h
+    )
 
-    emit("  %s[300mm CIRCULAR WAFER MAP]%s            %s[DIE (X=%d, Y=%d) VS NEIGHBOR (X=%d)]%s",
+    emit(
+        "  %s[300mm CIRCULAR WAFER MAP]%s            %s[DIE (X=%d, Y=%d) VS NEIGHBOR (X=%d)]%s",
         c_accent, c_reset, c_accent, sel_x, sel_y, ref_x, c_reset)
 
     -- Render side by side rows
@@ -874,40 +921,55 @@ function WaferUI.render_dashboard(wafer, inspector, sel_x, sel_y, use_ascii)
         -- Detail Zoom pane row
         local zoom_str = ""
         if row == 1 then
-            zoom_str = string.format("   ┌─ DIE [%d,%d] (TEST) ────┐ ┌─ DIE [%d,%d] (REF) ─────┐ ┌─ D2D DIFFERENTIAL ───┐",
+            zoom_str = string.format(
+                "   ┌─ DIE [%d,%d] (TEST) ────┐ ┌─ DIE [%d,%d] (REF) ─────┐ ┌─ D2D DIFFERENTIAL ───┐",
                 sel_x, sel_y, ref_x, sel_y)
         elseif row >= 2 and row <= pane_h + 1 then
             local r_idx = row - 1
             zoom_str = string.format("   │%s│ │%s│ │%s│",
                 p_test_lines[r_idx], p_ref_lines[r_idx], p_diff_lines[r_idx])
         elseif row == pane_h + 2 then
-            zoom_str = "   └" .. string.rep("─", pane_w) .. "┘ └" .. string.rep("─", pane_w) .. "┘ └" .. string.rep("─", pane_w) .. "┘"
+            zoom_str = "   └" .. string.rep("─", pane_w) .. "┘ └"
+                .. string.rep("─", pane_w) .. "┘ └" .. string.rep("─", pane_w)
+                .. "┘"
         end
 
         emit("%-34s%s", wafer_row_str, zoom_str)
     end
 
     -- Legend
-    emit("\n  Map Legend: %s■%s Pass Die  %s✖%s Defect Die  %s▲%s Reticle Repeater  %s▣%s Selected Die",
+    emit(
+        "\n  Map Legend: %s■%s Pass Die  %s✖%s Defect Die  %s▲%s Reticle Repeater  %s▣%s Selected Die",
         c_green, c_reset, c_red, c_reset, c_yellow, c_reset, c_accent, c_reset)
 
     -- Defect Log for Current Selected Die
     local curr_defects = wafer.dies[sel_y][sel_x].defects
-    emit("\n  %s════════════════════════ DEFECTS IN SELECTED DIE [%d, %d] ════════════════════════%s",
+    emit(
+        "\n  %s════════════════════════ DEFECTS IN SELECTED DIE [%d, %d] ════════════════════════%s",
         c_title, sel_x, sel_y, c_reset)
-    emit("   %sID   TYPE                SEVERITY   INTRA-DIE (X, Y)   AREA    PEAK ΔE%s", c_accent, c_reset)
+    emit(
+        "   %sID   TYPE                SEVERITY   INTRA-DIE (X, Y)   AREA    PEAK ΔE%s",
+        c_accent, c_reset
+    )
     emit("  ─────────────────────────────────────────────────────────────────────────────")
     if #curr_defects == 0 then
-        emit("   %s✔ No defects detected in this die. Verified defect-free.%s", c_green, c_reset)
+        emit(
+            "   %s✔ No defects detected in this die. Verified defect-free.%s",
+            c_green, c_reset
+        )
     else
         for i, d in ipairs(curr_defects) do
-            local sev_col = (d.severity == "FATAL") and c_red or (d.severity == "CRITICAL" and c_yellow or c_gray)
-            emit("   #%-2d %-19s %s%-8s%s   (%2d, %2d)           %3d px   %6.1f",
-                i, d.defect_type, sev_col, d.severity, c_reset, d.intra_x, d.intra_y, d.area, d.delta_e)
+            local sev_col = (d.severity == "FATAL") and c_red
+                or (d.severity == "CRITICAL" and c_yellow or c_gray)
+            emit(
+                "   #%-2d %-19s %s%-8s%s   (%2d, %2d)           %3d px   %6.1f",
+                i, d.defect_type, sev_col, d.severity, c_reset, d.intra_x,
+                d.intra_y, d.area, d.delta_e)
         end
     end
     emit("  ─────────────────────────────────────────────────────────────────────────────")
-    emit("  %s[Controls]%s  Arrow Keys / WASD: Select Die  |  %sG%s: Fabricate New Dynamic Wafer",
+    emit(
+        "  %s[Controls]%s  Arrow Keys / WASD: Select Die  |  %sG%s: Fabricate New Dynamic Wafer",
         c_gray, c_reset, c_accent, c_reset)
     emit("              %sK%s: Export KLARF File        |  %sQ / ESC%s: Quit\n",
         c_accent, c_reset, c_accent, c_reset)
@@ -928,7 +990,11 @@ function Wafer:export_klarf(filepath)
     f:write("SampleType WAFER;\n")
     f:write("SampleSize 300;\n")
     f:write(string.format("DiePitch %d %d;\n", DIE_W, DIE_H))
-    f:write(string.format("DefectRecordSpec 6 DEFECTID XREL YREL XINDEX YINDEX DEFECTAREA;\n"))
+    f:write(
+        string.format(
+            "DefectRecordSpec 6 DEFECTID XREL YREL XINDEX YINDEX DEFECTAREA;\n"
+        )
+    )
     f:write("DefectList\n")
 
     for i, d in ipairs(self.defects) do
@@ -983,32 +1049,52 @@ local function run_self_tests()
 
     -- 1. Struct Layouts
     assert_true(ffi.sizeof("PixelRGB") == 3, "PixelRGB sizeof == 3")
-    assert_true(ffi.sizeof("WaferDefect") > 0, "WaferDefect struct definition valid")
-    assert_true(ffi.sizeof("WaferDieInfo") > 0, "WaferDieInfo struct definition valid")
+    assert_true(
+        ffi.sizeof("WaferDefect") > 0, "WaferDefect struct definition valid"
+    )
+    assert_true(
+        ffi.sizeof("WaferDieInfo") > 0, "WaferDieInfo struct definition valid"
+    )
 
     -- 2. Wafer Map & Die Fabricator
     local wafer = Wafer.new(9)
     assert_true(wafer.grid_size == 9, "Wafer grid initialized to 9x9")
-    assert_true(wafer.dies[5][5].is_valid == 1, "Center die (5,5) is valid inside 300mm circle")
-    assert_true(wafer.dies[1][1].is_valid == 0, "Corner die (1,1) is correctly excluded outside wafer bevel")
+    assert_true(
+        wafer.dies[5][5].is_valid == 1,
+        "Center die (5,5) is valid inside 300mm circle"
+    )
+    assert_true(
+        wafer.dies[1][1].is_valid == 0,
+        "Corner die (1,1) is correctly excluded outside wafer bevel"
+    )
 
     -- 3. Defect Injection
     wafer:inject_fab_defects()
-    assert_true(#wafer.defects >= 10, "Synthesized authentic fab defect population (>10)")
+    assert_true(
+        #wafer.defects >= 10,
+        "Synthesized authentic fab defect population (>10)"
+    )
 
     -- Verify reticle repeater existence
     local has_repeater = false
     for _, d in ipairs(wafer.defects) do
-        if d.defect_type == "Reticle Repeater" then has_repeater = true break end
+        if d.defect_type == "Reticle Repeater" then
+            has_repeater = true break
+        end
     end
-    assert_true(has_repeater, "Reticle repeater defect signature synthesized & identified")
+    assert_true(
+        has_repeater,
+        "Reticle repeater defect signature synthesized & identified"
+    )
 
     -- 4. Sub-pixel Alignment & D2D Differencing
     local insp = D2DInspector.new({ tolerance = 25.0 })
     local die1 = wafer.die_images[5][5]
     local die2 = wafer.die_images[5][5]:clone()
     local res_clean = insp:inspect_pair(die1, die2)
-    assert_true(res_clean.defect_pixels == 0, "Identical dies yield 0 defect pixels")
+    assert_true(
+        res_clean.defect_pixels == 0, "Identical dies yield 0 defect pixels"
+    )
 
     -- Shift die by 1 pixel and verify alignment recovery
     local shifted_die = Image.new(DIE_W, DIE_H)
@@ -1019,7 +1105,9 @@ local function run_self_tests()
         end
     end
     local dx, dy = insp:align_dies(shifted_die, die1, 2)
-    assert_true(dx == -1 and dy == 0, "Stage alignment recovered -1px translation drift")
+    assert_true(
+        dx == -1 and dy == 0, "Stage alignment recovered -1px translation drift"
+    )
 
     -- 5. KLARF File Generation
     local tmp_klarf = "_test_wafer.klarf"
@@ -1028,12 +1116,17 @@ local function run_self_tests()
     local f = io.open(tmp_klarf, "r")
     local content = f and f:read("*a") or ""
     if f then f:close() end
-    assert_true(content:find("DefectRecordSpec", 1, true) ~= nil, "KLARF header verified")
+    assert_true(
+        content:find("DefectRecordSpec", 1, true) ~= nil,
+        "KLARF header verified"
+    )
     os.remove(tmp_klarf)
 
     print(string.format("\nTest Summary: %d / %d tests passed.", passed, total))
     if passed == total then
-        print("\27[1;32mALL WAFER D2D INSPECTOR TESTS PASSED SUCCESSFULLY!\27[0m")
+        print(
+            "\27[1;32mALL WAFER D2D INSPECTOR TESTS PASSED SUCCESSFULLY!\27[0m"
+        )
         return true
     else
         print("\27[1;31mSOME TESTS FAILED!\27[0m")
@@ -1076,7 +1169,12 @@ local function main()
     end
 
     if snapshot or not is_stdin_tty() then
-        print(WaferUI.render_dashboard(wafer, inspector, wafer.selected_die.x, wafer.selected_die.y, false))
+        print(
+            WaferUI.render_dashboard(
+                wafer, inspector, wafer.selected_die.x, wafer.selected_die.y,
+                false
+            )
+        )
         return
     end
 
@@ -1091,7 +1189,10 @@ local function main()
     local ok, err = pcall(function()
         while running do
             if needs_redraw then
-                local dash = WaferUI.render_dashboard(wafer, inspector, wafer.selected_die.x, wafer.selected_die.y, false)
+                local dash = WaferUI.render_dashboard(
+                    wafer, inspector, wafer.selected_die.x,
+                    wafer.selected_die.y, false
+                )
                 io.write("\27[H" .. dash)
                 io.flush()
                 needs_redraw = false
@@ -1105,13 +1206,17 @@ local function main()
                     wafer.selected_die.y = math.max(1, wafer.selected_die.y - 1)
                     needs_redraw = true
                 elseif key == "DOWN" or key == "s" then
-                    wafer.selected_die.y = math.min(wafer.grid_size, wafer.selected_die.y + 1)
+                    wafer.selected_die.y = math.min(
+                        wafer.grid_size, wafer.selected_die.y + 1
+                    )
                     needs_redraw = true
                 elseif key == "LEFT" or key == "a" then
                     wafer.selected_die.x = math.max(1, wafer.selected_die.x - 1)
                     needs_redraw = true
                 elseif key == "RIGHT" or key == "d" then
-                    wafer.selected_die.x = math.min(wafer.grid_size, wafer.selected_die.x + 1)
+                    wafer.selected_die.x = math.min(
+                        wafer.grid_size, wafer.selected_die.x + 1
+                    )
                     needs_redraw = true
                 elseif key == "g" or key == "SPACE" then
                     wafer:build_wafer_map()

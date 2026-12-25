@@ -111,7 +111,9 @@ if is_windows then
         local out_mode = ffi.new("uint32_t[1]")
         if ffi.C.GetConsoleMode(hOut, out_mode) ~= 0 then
             local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-            ffi.C.SetConsoleMode(hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            ffi.C.SetConsoleMode(
+                hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            )
         end
     end)
 
@@ -141,7 +143,10 @@ if is_windows then
 
         local ENABLE_LINE_INPUT = 0x0002
         local ENABLE_ECHO_INPUT = 0x0004
-        local new_mode = bit.band(orig_in_mode[0], bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT)))
+        local new_mode = bit.band(
+            orig_in_mode[0],
+            bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT))
+        )
         ffi.C.SetConsoleMode(hIn, new_mode)
         raw_mode_enabled = true
 
@@ -200,7 +205,8 @@ if is_windows then
         if ms > 0 then ffi.C.Sleep(ms) end
     end
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -255,7 +261,8 @@ ffi.cdef(posix_termios_cdef[[
 ]])
 
 
-    local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+    local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+        or 0x5413
     local STDIN_FILENO = 0
     local TCSANOW = 0
     local ICANON = 2
@@ -275,7 +282,9 @@ ffi.cdef(posix_termios_cdef[[
 
     get_terminal_size = function()
         local ws = ffi.new("struct winsize")
-        if ffi.C.ioctl(1, TIOCGWINSZ, ws) == 0 and ws.ws_col > 0 and ws.ws_row > 0 then
+        if ffi.C.ioctl(1, TIOCGWINSZ, ws) == 0
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
         return 80, 24
@@ -290,7 +299,9 @@ ffi.cdef(posix_termios_cdef[[
         ffi.C.tcgetattr(STDIN_FILENO, orig_termios)
         ffi.C.tcgetattr(STDIN_FILENO, raw_termios)
 
-        raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO)))
+        raw_termios.c_lflag = bit.band(
+            raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO))
+        )
         ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios)
         raw_mode_enabled = true
 
@@ -308,7 +319,9 @@ ffi.cdef(posix_termios_cdef[[
         end
     end
 
-    local pfd = ffi.new("struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 })
+    local pfd = ffi.new(
+        "struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 }
+    )
     local key_buf = ffi.new("char[16]")
 
     read_key = function(timeout_ms)
@@ -325,8 +338,12 @@ ffi.cdef(posix_termios_cdef[[
                         if c2 == 66 then return "DOWN" end
                         if c2 == 67 then return "RIGHT" end
                         if c2 == 68 then return "LEFT" end
-                        if c2 == 53 and n >= 4 and key_buf[3] == 126 then return "PAGE_UP" end
-                        if c2 == 54 and n >= 4 and key_buf[3] == 126 then return "PAGE_DOWN" end
+                        if c2 == 53 and n >= 4 and key_buf[3] == 126 then
+                            return "PAGE_UP"
+                        end
+                        if c2 == 54 and n >= 4 and key_buf[3] == 126 then
+                            return "PAGE_DOWN"
+                        end
                     end
                     return "ESC"
                 elseif c0 == 10 or c0 == 13 then
@@ -455,7 +472,9 @@ local function compute_mandelbrot(cr, ci, max_iter)
     -- Continuous potential formula for smooth banding-free coloring:
     -- nu = iter + 1 - log(log(|z|)) / log(2)
     local mod2 = zr2 + zi2
-    local smooth_iter = iter + 1.0 - (math.log(math.max(1e-12, math.log(mod2) * 0.5)) / 0.69314718)
+    local smooth_iter = iter + 1.0 - (
+        math.log(math.max(1e-12, math.log(mod2) * 0.5)) / 0.69314718
+    )
     return math.max(0.0, smooth_iter)
 end
 
@@ -477,7 +496,9 @@ local function compute_julia(zr, zi, max_iter, kr, ki)
     end
 
     local mod2 = zr2 + zi2
-    local smooth_iter = iter + 1.0 - (math.log(math.max(1e-12, math.log(mod2) * 0.5)) / 0.69314718)
+    local smooth_iter = iter + 1.0 - (
+        math.log(math.max(1e-12, math.log(mod2) * 0.5)) / 0.69314718
+    )
     return math.max(0.0, smooth_iter)
 end
 
@@ -502,7 +523,9 @@ local function compute_burning_ship(cr, ci, max_iter)
     end
 
     local mod2 = zr2 + zi2
-    local smooth_iter = iter + 1.0 - (math.log(math.max(1e-12, math.log(mod2) * 0.5)) / 0.69314718)
+    local smooth_iter = iter + 1.0 - (
+        math.log(math.max(1e-12, math.log(mod2) * 0.5)) / 0.69314718
+    )
     return math.max(0.0, smooth_iter)
 end
 
@@ -525,7 +548,9 @@ local function compute_tricorn(cr, ci, max_iter)
     end
 
     local mod2 = zr2 + zi2
-    local smooth_iter = iter + 1.0 - (math.log(math.max(1e-12, math.log(mod2) * 0.5)) / 0.69314718)
+    local smooth_iter = iter + 1.0 - (
+        math.log(math.max(1e-12, math.log(mod2) * 0.5)) / 0.69314718
+    )
     return math.max(0.0, smooth_iter)
 end
 
@@ -594,7 +619,9 @@ local FRACTAL_TYPES = {
         default_zoom = 1.1,
         max_iter = 120,
         eval = function(zr, zi, max_iter, state)
-            return compute_julia(zr, zi, max_iter, state.julia_kr, state.julia_ki)
+            return compute_julia(
+                zr, zi, max_iter, state.julia_kr, state.julia_ki
+            )
         end
     },
     {
@@ -648,7 +675,8 @@ function Framebuffer:render_fractal(fractal, state, palette_idx)
     local max_iter = fractal.max_iter
 
     -- Viewport coordinate mapping
-    -- Screen aspect ratio correction: terminal characters are ~2:1 vertical height
+    -- Screen aspect ratio correction: terminal characters are ~2:1 vertical
+    -- height
     local aspect = (w / (h * 0.5)) * 0.55
     local span_y = 2.4 / state.zoom
     local span_x = span_y * aspect
@@ -703,7 +731,8 @@ function Framebuffer:render_ansi_screen(title_str, stat_str, term_w)
             local top = px[y * w + x]
             local bot = (y + 1 < h) and px[(y + 1) * w + x] or top
 
-            table.insert(line, string.format("\27[48;2;%d;%d;%dm\27[38;2;%d;%d;%dm▄",
+            table.insert(
+                line, string.format("\27[48;2;%d;%d;%dm\27[38;2;%d;%d;%dm▄",
                 top.r, top.g, top.b,
                 bot.r, bot.g, bot.b
             ))
@@ -737,8 +766,10 @@ function Framebuffer:save_png(filename)
         cmd = string.format("magick %q %q 2>%s || ffmpeg -y -i %q %q 2>%s",
             ppm_tmp, filename, devnull, ppm_tmp, filename, devnull)
     else
-        cmd = string.format("magick %q %q 2>%s || convert %q %q 2>%s || ffmpeg -y -i %q %q 2>%s",
-            ppm_tmp, filename, devnull, ppm_tmp, filename, devnull, ppm_tmp, filename, devnull)
+        cmd = string.format(
+            "magick %q %q 2>%s || convert %q %q 2>%s || ffmpeg -y -i %q %q 2>%s",
+            ppm_tmp, filename, devnull, ppm_tmp, filename, devnull, ppm_tmp,
+            filename, devnull)
     end
     local code = os.execute(cmd)
     os.remove(ppm_tmp)
@@ -760,11 +791,15 @@ local function main()
     local i = 1
     while i <= #(arg or {}) do
         local a = arg[i]
-        if tonumber(a) and tonumber(a) >= 1 and tonumber(a) <= #FRACTAL_TYPES then
+        if tonumber(a)
+            and tonumber(a) >= 1
+            and tonumber(a) <= #FRACTAL_TYPES then
             fractal_idx = tonumber(a)
         elseif a == "--palette" or a == "-p" then
             i = i + 1
-            palette_idx = math.max(1, math.min(#PALETTES, tonumber(arg[i]) or 1))
+            palette_idx = math.max(
+                1, math.min(#PALETTES, tonumber(arg[i]) or 1)
+            )
         elseif a == "--save" or a == "-s" then
             i = i + 1
             save_screenshot_path = arg[i]
@@ -858,22 +893,33 @@ local function main()
                 state.msg = "Reset view coordinates & zoom"
             elseif k == "SPACE" then
                 state.animate_julia = not state.animate_julia
-                state.msg = state.animate_julia and "Julia auto-morphing enabled" or "Julia morph paused"
+                state.msg = state.animate_julia
+                    and "Julia auto-morphing enabled"
+                    or "Julia morph paused"
             elseif k == "j" then
                 state.julia_theta = state.julia_theta + 0.15
                 state.julia_kr = -0.8 * math.cos(state.julia_theta)
                 state.julia_ki = 0.156 + 0.3 * math.sin(state.julia_theta)
-                state.msg = string.format("Julia constant: %.3f + %.3fi", state.julia_kr, state.julia_ki)
+                state.msg = string.format(
+                    "Julia constant: %.3f + %.3fi",
+                    state.julia_kr, state.julia_ki
+                )
             elseif k == "s" then
                 local term_w, term_h = get_terminal_size()
-                local fb_snap = Framebuffer.new(math.min(term_w, 80), math.max(12, (term_h - 7) * 2))
+                local fb_snap = Framebuffer.new(
+                    math.min(term_w, 80), math.max(12, (term_h - 7) * 2)
+                )
                 fb_snap:render_fractal(current_fractal, state, palette_idx)
                 local snap_ppm = string.format("fractal_%d.ppm", fractal_idx)
                 local snap_png = string.format("fractal_%d.png", fractal_idx)
                 fb_snap:save_ppm(snap_ppm)
                 fb_snap:save_png(snap_png)
-                state.msg = string.format("Saved screenshot: %s & %s", snap_ppm, snap_png)
-            elseif tonumber(k) and tonumber(k) >= 1 and tonumber(k) <= #FRACTAL_TYPES then
+                state.msg = string.format(
+                    "Saved screenshot: %s & %s", snap_ppm, snap_png
+                )
+            elseif tonumber(k)
+                and tonumber(k) >= 1
+                and tonumber(k) <= #FRACTAL_TYPES then
                 reset_view(tonumber(k))
             end
         end
@@ -905,7 +951,11 @@ local function main()
             else
                 fb:save_ppm(save_screenshot_path)
             end
-            print(string.format("[+] Saved fractal screenshot to %s", save_screenshot_path))
+            print(
+                string.format(
+                    "[+] Saved fractal screenshot to %s", save_screenshot_path
+                )
+            )
         end
 
         -- Calculate FPS
@@ -920,11 +970,16 @@ local function main()
         local bar = string.rep("═", math.min(term_w - 2, 78))
         local title_str = string.format(
             "\27[1;35m%s\27[0m\n  \27[1;37mTERMINAL FRACTAL EXPLORER\27[0m \27[90m| Fractal: \27[1;93m[%d] %s\27[0m \27[90m| Palette: \27[96m%s\27[0m\n  \27[90m[1-5] Switch Fractal  [←/→/↑/↓] Pan  [+/-] Zoom  [C] Palette  [Space] Morph  [Q] Quit\27[0m\n\27[90m%s\27[0m",
-            bar, fractal_idx, current_fractal.name, PALETTES[palette_idx].name, bar
+            bar, fractal_idx, current_fractal.name, PALETTES[palette_idx].name,
+            bar
         )
 
         -- Footer Stat Line
-        local stat_info = state.msg or string.format("Center: (%.5f, %.5fi) | Zoom: %.2fx", state.center_r, state.center_i, state.zoom)
+        local stat_info = state.msg
+            or string.format(
+                "Center: (%.5f, %.5fi) | Zoom: %.2fx",
+                state.center_r, state.center_i, state.zoom
+            )
         state.msg = nil
         local stat_str = string.format(
             "  \27[90mResolution: \27[37m%dx%d px\27[0m | \27[90mInfo: \27[32m%s\27[0m | \27[90mSpeed: \27[1;33m%.1f FPS\27[0m\n",

@@ -12,7 +12,8 @@
 
 local ffi = require("ffi")
 
--- 1. C Declarations for Windows / POSIX Terminal, Polling, and High-Resolution Clock
+-- 1. C Declarations for Windows / POSIX Terminal, Polling, and High-Resolution
+-- Clock
 local is_windows = (ffi.os == "Windows")
 
 local enable_raw_mode
@@ -55,7 +56,9 @@ if is_windows then
         local out_mode = ffi.new("uint32_t[1]")
         if ffi.C.GetConsoleMode(hOut, out_mode) ~= 0 then
             local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-            ffi.C.SetConsoleMode(hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            ffi.C.SetConsoleMode(
+                hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            )
         end
     end)
 
@@ -65,7 +68,10 @@ if is_windows then
 
         local ENABLE_LINE_INPUT = 0x0002
         local ENABLE_ECHO_INPUT = 0x0004
-        local new_mode = bit.band(orig_in_mode[0], bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT)))
+        local new_mode = bit.band(
+            orig_in_mode[0],
+            bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT))
+        )
         ffi.C.SetConsoleMode(hIn, new_mode)
         has_raw_mode = true
 
@@ -118,7 +124,8 @@ if is_windows then
         ffi.C.Sleep(ms)
     end
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -180,7 +187,9 @@ ffi.cdef(posix_termios_cdef[[
         ffi.C.tcgetattr(STDIN_FILENO, orig_termios)
         ffi.C.tcgetattr(STDIN_FILENO, raw_termios)
 
-        raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO)))
+        raw_termios.c_lflag = bit.band(
+            raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO))
+        )
         ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios)
         has_raw_mode = true
 
@@ -197,7 +206,9 @@ ffi.cdef(posix_termios_cdef[[
         end
     end
 
-    local pfd = ffi.new("struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 })
+    local pfd = ffi.new(
+        "struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 }
+    )
     local input_buf = ffi.new("char[16]")
 
     read_key = function()
@@ -254,21 +265,34 @@ end
 local function render_screen(score, high_score)
     local out = { "\27[H" } -- Home cursor
 
-    table.insert(out, string.format(" \27[1;36m=== LUAJIT FFI TERMINAL SNAKE ===\27[0m\n"))
-    table.insert(out, string.format(" Score: \27[1;32m%-4d\27[0m  High Score: \27[1;33m%-4d\27[0m  Controls: \27[1mWASD / Arrows, Q: Quit\27[0m\n", score, high_score))
+    table.insert(
+        out,
+        string.format(" \27[1;36m=== LUAJIT FFI TERMINAL SNAKE ===\27[0m\n")
+    )
+    table.insert(
+        out,
+        string.format(
+            " Score: \27[1;32m%-4d\27[0m  High Score: \27[1;33m%-4d\27[0m  Controls: \27[1mWASD / Arrows, Q: Quit\27[0m\n",
+            score, high_score
+        )
+    )
 
     for y = 1, HEIGHT do
         for x = 1, WIDTH do
             local cell = screen[(y - 1) * WIDTH + (x - 1)]
             local ch = string.char(cell.ch)
             if cell.color == 1 then
-                table.insert(out, "\27[1;34m" .. ch .. "\27[0m")       -- Cyan borders
+                -- Cyan borders
+                table.insert(out, "\27[1;34m" .. ch .. "\27[0m")
             elseif cell.color == 2 then
-                table.insert(out, "\27[1;32m" .. ch .. "\27[0m")       -- Bright green head
+                -- Bright green head
+                table.insert(out, "\27[1;32m" .. ch .. "\27[0m")
             elseif cell.color == 3 then
-                table.insert(out, "\27[32m" .. ch .. "\27[0m")         -- Green body
+                -- Green body
+                table.insert(out, "\27[32m" .. ch .. "\27[0m")
             elseif cell.color == 4 then
-                table.insert(out, "\27[1;31m" .. ch .. "\27[0m")       -- Bright red food
+                -- Bright red food
+                table.insert(out, "\27[1;31m" .. ch .. "\27[0m")
             else
                 table.insert(out, " ")
             end
@@ -342,7 +366,10 @@ local function run_game()
             local head = {x = snake[1].x + dx, y = snake[1].y + dy}
 
             -- Check wall collision
-            if head.x <= 1 or head.x >= WIDTH or head.y <= 1 or head.y >= HEIGHT then
+            if head.x <= 1
+                or head.x >= WIDTH
+                or head.y <= 1
+                or head.y >= HEIGHT then
                 game_over = true
             end
 
@@ -396,7 +423,12 @@ local function run_game()
     disable_raw_mode()
 
     if game_over then
-        print(string.format("\n\27[1;31mGAME OVER!\27[0m Final Score: \27[1;32m%d\27[0m\n", score))
+        print(
+            string.format(
+                "\n\27[1;31mGAME OVER!\27[0m Final Score: \27[1;32m%d\27[0m\n",
+                score
+            )
+        )
     else
         print("\nGame exited.")
     end

@@ -64,8 +64,11 @@ local function struct_fields(struct_id, base_offset, fields)
     while sibling do
         local entry = ffi.typeinfo(sibling)
         local kind = type_kind(entry.info)
-        -- An anonymous inner struct/union is listed as a nameless attribute entry.
-        local is_member = kind == CT_FIELD or kind == CT_BITFIELD or kind == CT_ATTRIB
+        -- An anonymous inner struct/union is listed as a nameless attribute
+        -- entry.
+        local is_member = kind == CT_FIELD
+            or kind == CT_BITFIELD
+            or kind == CT_ATTRIB
         if is_member and entry.name then
             table.insert(fields, {
                 name = entry.name,
@@ -73,7 +76,10 @@ local function struct_fields(struct_id, base_offset, fields)
                 type_id = (kind == CT_FIELD) and child_type(entry.info) or nil,
             })
         elseif is_member then
-            struct_fields(resolve_type(child_type(entry.info)), base_offset + entry.size, fields)
+            struct_fields(
+                resolve_type(child_type(entry.info)),
+                base_offset + entry.size, fields
+            )
         end
         sibling = entry.sib
     end
@@ -116,9 +122,13 @@ local function format_byte_array(value, count)
     end
     local parts = {}
     for i = 0, math.min(count, MAX_ARRAY_VALUES * 2) - 1 do
-        parts[#parts + 1] = string.format("%02x", ffi.cast("const uint8_t *", value)[i])
+        parts[#parts + 1] = string.format(
+            "%02x", ffi.cast("const uint8_t *", value)[i]
+        )
     end
-    local suffix = (count > MAX_ARRAY_VALUES * 2) and string.format(" ... (%d bytes)", count) or ""
+    local suffix = (count > MAX_ARRAY_VALUES * 2)
+        and string.format(" ... (%d bytes)", count)
+        or ""
     return table.concat(parts, " ") .. suffix
 end
 
@@ -130,7 +140,14 @@ local function describe_member(value, field, path, offset, rows)
     local _, entry, kind = resolve_type(field.type_id)
     if kind == CT_NUM and is_float_type(entry) then
         local address = ffi.cast("const uint8_t *", value) + field.offset
-        table.insert(rows, { name = path, offset = offset, value = format_float_at(address, entry.size) })
+        table.insert(
+            rows,
+            {
+                name = path,
+                offset = offset,
+                value = format_float_at(address, entry.size)
+            }
+        )
         return
     end
     describe_value(value[field.name], field.type_id, path, offset, rows)
@@ -151,9 +168,18 @@ local function describe_struct(value, type_id, name, offset, rows)
     end
 end
 
-local function describe_scalar_array(value, count, element_entry, name, offset, rows)
+local function describe_scalar_array(
+    value, count, element_entry, name, offset, rows
+)
     if element_entry.size == 1 then
-        table.insert(rows, { name = name, offset = offset, value = format_byte_array(value, count) })
+        table.insert(
+            rows,
+            {
+                name = name,
+                offset = offset,
+                value = format_byte_array(value, count)
+            }
+        )
         return
     end
     local parts = {}
@@ -164,12 +190,23 @@ local function describe_scalar_array(value, count, element_entry, name, offset, 
             parts[#parts + 1] = format_number(value[i], element_entry)
         end
     end
-    local suffix = (count > MAX_ARRAY_VALUES) and string.format(" ... (%d total)", count) or ""
-    table.insert(rows, { name = name, offset = offset, value = table.concat(parts, ", ") .. suffix })
+    local suffix = (count > MAX_ARRAY_VALUES)
+        and string.format(" ... (%d total)", count)
+        or ""
+    table.insert(
+        rows,
+        {
+            name = name,
+            offset = offset,
+            value = table.concat(parts, ", ") .. suffix
+        }
+    )
 end
 
 local function describe_array(value, entry, name, offset, rows)
-    local element_id, element_entry, element_kind = resolve_type(child_type(entry.info))
+    local element_id, element_entry, element_kind = resolve_type(
+        child_type(entry.info)
+    )
     local count = math.floor(entry.size / element_entry.size)
     if element_kind == CT_NUM then
         describe_scalar_array(value, count, element_entry, name, offset, rows)
@@ -177,10 +214,16 @@ local function describe_array(value, entry, name, offset, rows)
     end
     for i = 0, math.min(count, MAX_STRUCT_ELEMENTS) - 1 do
         local element_name = string.format("%s[%d]", name, i)
-        describe_value(value[i], element_id, element_name, offset + i * element_entry.size, rows)
+        describe_value(
+            value[i], element_id, element_name,
+            offset + i * element_entry.size,
+            rows
+        )
     end
     if count > MAX_STRUCT_ELEMENTS then
-        local hidden = string.format("... %d more elements", count - MAX_STRUCT_ELEMENTS)
+        local hidden = string.format(
+            "... %d more elements", count - MAX_STRUCT_ELEMENTS
+        )
         table.insert(rows, { name = name, offset = offset, value = hidden })
     end
 end
@@ -199,7 +242,9 @@ describe_value = function(value, type_id, name, offset, rows)
         elseif kind == CT_ENUM then
             text = format_integer(tonumber(value), entry.size) .. " (enum)"
         elseif kind == CT_PTR then
-            text = string.format("pointer 0x%x", tonumber(ffi.cast("uintptr_t", value)))
+            text = string.format(
+                "pointer 0x%x", tonumber(ffi.cast("uintptr_t", value))
+            )
         else
             text = tostring(value)
         end
@@ -237,11 +282,13 @@ function M.load_struct_type(declarations, type_name)
     end
     local resolved, ctype = pcall(ffi.typeof, type_name)
     if not resolved then
-        return nil, string.format("unknown type '%s': %s", type_name, tostring(ctype))
+        return nil,
+            string.format("unknown type '%s': %s", type_name, tostring(ctype))
     end
     local _, _, kind = resolve_type(tonumber(ctype))
     if kind ~= CT_STRUCT then
-        return nil, string.format("type '%s' is not a struct or union", type_name)
+        return nil,
+            string.format("type '%s' is not a struct or union", type_name)
     end
     return ctype, ffi.sizeof(ctype), type_name
 end
@@ -256,8 +303,14 @@ function M.overlay_struct(ctype, data, base_offset, count)
     local instances = {}
     for index = 0, count - 1 do
         local rows = {}
-        describe_value(pointer[index], tonumber(ctype), "", base_offset + index * size, rows)
-        table.insert(instances, { offset = base_offset + index * size, fields = rows })
+        describe_value(
+            pointer[index], tonumber(ctype), "",
+            base_offset + index * size,
+            rows
+        )
+        table.insert(
+            instances, { offset = base_offset + index * size, fields = rows }
+        )
     end
     return instances
 end

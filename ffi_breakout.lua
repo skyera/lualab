@@ -63,7 +63,9 @@ end
 function Game:move_paddle(direction, dt)
     self.paddle_x = self.paddle_x + direction * self.paddle_speed * dt
     local half = self.paddle_width / 2
-    self.paddle_x = math.max(2 + half, math.min(WIDTH - 1 - half, self.paddle_x))
+    self.paddle_x = math.max(
+        2 + half, math.min(WIDTH - 1 - half, self.paddle_x)
+    )
 end
 
 function Game:remaining_bricks()
@@ -97,21 +99,34 @@ function Game:update(dt)
         -- Paddle collision is only valid while the ball is descending.
         if self.ball_vy > 0 and old_y <= PADDLE_Y - BALL_RADIUS and
            self.ball_y + BALL_RADIUS >= PADDLE_Y and
-           math.abs(self.ball_x - self.paddle_x) <= self.paddle_width / 2 + BALL_RADIUS then
+           math.abs(self.ball_x - self.paddle_x)
+               <= self.paddle_width / 2 + BALL_RADIUS then
             self.ball_y = PADDLE_Y - BALL_RADIUS
-            local impact = (self.ball_x - self.paddle_x) / (self.paddle_width / 2)
+            local impact = (
+                self.ball_x - self.paddle_x
+            ) / (self.paddle_width / 2)
             impact = math.max(-1, math.min(1, impact))
-            local speed = math.sqrt(self.ball_vx * self.ball_vx + self.ball_vy * self.ball_vy)
+            local speed = math.sqrt(
+                self.ball_vx * self.ball_vx + self.ball_vy * self.ball_vy
+            )
             self.ball_vx = impact * speed * 0.82
-            self.ball_vy = -math.sqrt(math.max(1, speed * speed - self.ball_vx * self.ball_vx))
+            self.ball_vy = -math.sqrt(
+                math.max(1, speed * speed - self.ball_vx * self.ball_vx)
+            )
         end
 
-        -- Expanded brick bounds approximate a circular ball against rectangular bricks.
+        -- Expanded brick bounds approximate a circular ball against rectangular
+        -- bricks.
         for i = #self.bricks, 1, -1 do
             local brick = self.bricks[i]
-            local left, right = brick.x - BALL_RADIUS, brick.x + brick.w + BALL_RADIUS
-            local top, bottom = brick.y - BALL_RADIUS, brick.y + brick.h + BALL_RADIUS
-            if self.ball_x >= left and self.ball_x <= right and self.ball_y >= top and self.ball_y <= bottom then
+            local left, right = brick.x - BALL_RADIUS,
+                brick.x + brick.w + BALL_RADIUS
+            local top, bottom = brick.y - BALL_RADIUS,
+                brick.y + brick.h + BALL_RADIUS
+            if self.ball_x >= left
+                and self.ball_x <= right
+                and self.ball_y >= top
+                and self.ball_y <= bottom then
                 if old_x < left or old_x > right then
                     self.ball_vx = -self.ball_vx
                 else
@@ -171,8 +186,12 @@ local function make_board(game)
         if x >= 2 and x < WIDTH then board[PADDLE_Y][x] = "=" end
     end
 
-    local ball_x = math.max(2, math.min(WIDTH - 1, math.floor(game.ball_x + 0.5)))
-    local ball_y = math.max(2, math.min(HEIGHT - 1, math.floor(game.ball_y + 0.5)))
+    local ball_x = math.max(
+        2, math.min(WIDTH - 1, math.floor(game.ball_x + 0.5))
+    )
+    local ball_y = math.max(
+        2, math.min(HEIGHT - 1, math.floor(game.ball_y + 0.5))
+    )
     board[ball_y][ball_x] = "o"
 
     local lines = {}
@@ -181,7 +200,10 @@ local function make_board(game)
 end
 
 local function render_frame(game, use_color)
-    local status = string.format(" BREAKOUT   SCORE %05d   LEVEL %02d   LIVES %d ", game.score, game.level, game.lives)
+    local status = string.format(
+        " BREAKOUT   SCORE %05d   LEVEL %02d   LIVES %d ",
+        game.score, game.level, game.lives
+    )
     if game.paused then status = status .. "  [PAUSED]" end
     if game.game_over then status = status .. "  GAME OVER" end
     local lines = { status, " A/D or Arrows: Move   P: Pause   Q: Quit" }
@@ -214,11 +236,20 @@ end    local function run_self_tests()
     end
 
     local g = Game.new()
-    check("initial state has 3 lives and 50 bricks", g.lives == 3 and g:remaining_bricks() == 50)
+    check(
+        "initial state has 3 lives and 50 bricks",
+        g.lives == 3 and g:remaining_bricks() == 50
+    )
     g:move_paddle(-1, 1)
-    check("paddle movement clamps at left boundary", g.paddle_x == 2 + g.paddle_width / 2)
+    check(
+        "paddle movement clamps at left boundary",
+        g.paddle_x == 2 + g.paddle_width / 2
+    )
     g:move_paddle(1, 2)
-    check("paddle movement clamps at right boundary", g.paddle_x == WIDTH - 1 - g.paddle_width / 2)
+    check(
+        "paddle movement clamps at right boundary",
+        g.paddle_x == WIDTH - 1 - g.paddle_width / 2
+    )
 
     g = Game.new()
     g.bricks = {
@@ -227,12 +258,16 @@ end    local function run_self_tests()
     }
     g.ball_x, g.ball_y, g.ball_vx, g.ball_vy = 12, 6.2, 0, -10
     g:update(0.04)
-    check("ball removes a hit brick and scores", #g.bricks == 1 and g.score == 50)
+    check(
+        "ball removes a hit brick and scores", #g.bricks == 1 and g.score == 50
+    )
 
     g.bricks = { { x = 10, y = 5, w = 5, h = 1, row = 1 } }
     g.ball_x, g.ball_y, g.ball_vx, g.ball_vy = 12, 6.2, 0, -10
     g:update(0.04)
-    check("clearing last brick advances level", g.level == 2 and #g.bricks == 50)
+    check(
+        "clearing last brick advances level", g.level == 2 and #g.bricks == 50
+    )
 
     g = Game.new()
     g.ball_x, g.ball_y, g.ball_vx, g.ball_vy = 2.5, 10, -12, 0
@@ -244,14 +279,20 @@ end    local function run_self_tests()
     check("paddle collision sends ball upward", g.ball_vy < 0)
     g.ball_x, g.ball_y, g.ball_vx, g.ball_vy = 32, HEIGHT - 1.1, 0, 10
     g:update(0.05)
-    check("miss costs one life and resets ball", g.lives == 2 and g.ball_y < PADDLE_Y)
+    check(
+        "miss costs one life and resets ball",
+        g.lives == 2 and g.ball_y < PADDLE_Y
+    )
     g.lives = 1
     g.ball_x, g.ball_y, g.ball_vx, g.ball_vy = 32, HEIGHT - 1.1, 0, 10
     g:update(0.05)
     check("last miss ends the game", g.game_over and g.lives == 0)
 
     local frame = render_frame(Game.new(), false)
-    check("snapshot renderer returns a fixed-width board", #frame > 100 and frame:find("BREAKOUT", 1, true) ~= nil)
+    check(
+        "snapshot renderer returns a fixed-width board",
+        #frame > 100 and frame:find("BREAKOUT", 1, true) ~= nil
+    )
     print("ALL BREAKOUT TESTS PASSED")
 end
 
@@ -301,14 +342,20 @@ local function launch_game(use_color)
         kernel32 = ffi.load("kernel32")
         msvcrt = ffi.load("msvcrt")
     else
-        -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+        -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20,
+        -- while Linux
         -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
-        -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
+        -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef
+        -- time.
         -- On Linux the definition below passes through byte-for-byte unchanged.
         local function posix_termios_cdef(def)
             if ffi.os == "OSX" or ffi.os == "BSD" then
-                def = def:gsub("unsigned%s+int(%s+[%w_]*tcflag_t)", "unsigned long%1")
-                def = def:gsub("unsigned%s+int(%s+[%w_]*speed_t)", "unsigned long%1")
+                def = def:gsub(
+                    "unsigned%s+int(%s+[%w_]*tcflag_t)", "unsigned long%1"
+                )
+                def = def:gsub(
+                    "unsigned%s+int(%s+[%w_]*speed_t)", "unsigned long%1"
+                )
                 def = def:gsub("c_cc%[32%]", "c_cc[20]")
             end
             return def
@@ -365,7 +412,9 @@ ffi.cdef(posix_termios_cdef[[
             ffi.C.tcsetattr(0, 0, original_termios)
         end
         raw_enabled = false
-        io.write(esc .. "[?7h" .. esc .. "[?1049l" .. esc .. "[?25h" .. esc .. "[0m")
+        io.write(
+            esc .. "[?7h" .. esc .. "[?1049l" .. esc .. "[?25h" .. esc .. "[0m"
+        )
         io.flush()
     end
 
@@ -373,15 +422,29 @@ ffi.cdef(posix_termios_cdef[[
         if is_windows then
             input_handle = kernel32.GetStdHandle(0xFFFFFFF6)
             output_handle = kernel32.GetStdHandle(0xFFFFFFF5)
-            original_mode, original_output_mode = ffi.new("uint32_t[1]"), ffi.new("uint32_t[1]")
-            assert(kernel32.GetConsoleMode(input_handle, original_mode) ~= 0, "stdin is not a Windows console")
-            assert(kernel32.GetConsoleMode(output_handle, original_output_mode) ~= 0, "stdout is not a Windows console")
+            original_mode, original_output_mode = ffi.new("uint32_t[1]"),
+                ffi.new("uint32_t[1]")
+            assert(
+                kernel32.GetConsoleMode(input_handle, original_mode) ~= 0,
+                "stdin is not a Windows console"
+            )
+            assert(
+                kernel32.GetConsoleMode(output_handle, original_output_mode)
+                    ~= 0,
+                "stdout is not a Windows console"
+            )
             local console_info = ffi.new("BreakoutConsoleInfo")
-            if kernel32.GetConsoleScreenBufferInfo(output_handle, console_info) ~= 0 then
-                local cols = console_info.srWindow.Right - console_info.srWindow.Left + 1
-                local rows = console_info.srWindow.Bottom - console_info.srWindow.Top + 1
+            if kernel32.GetConsoleScreenBufferInfo(output_handle, console_info)
+                ~= 0 then
+                local cols = console_info.srWindow.Right
+                    - console_info.srWindow.Left + 1
+                local rows = console_info.srWindow.Bottom
+                    - console_info.srWindow.Top + 1
                 if cols < WIDTH or rows < HEIGHT + 2 then
-                    error("Breakout needs a terminal at least " .. WIDTH .. " columns by " .. (HEIGHT + 2) .. " rows")
+                    error(
+                        "Breakout needs a terminal at least " .. WIDTH
+                            .. " columns by " .. (HEIGHT + 2) .. " rows"
+                    )
                 end
             end
             old_input_codepage = kernel32.GetConsoleCP()
@@ -391,29 +454,59 @@ ffi.cdef(posix_termios_cdef[[
             raw_enabled = true
             local out_mode = bit.bor(original_output_mode[0], 0x0004)
             kernel32.SetConsoleMode(output_handle, out_mode)
-            local in_mode = bit.band(original_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004))
+            local in_mode = bit.band(
+                original_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004)
+            )
             kernel32.SetConsoleMode(input_handle, in_mode)
         else
             original_termios = ffi.new("struct BreakoutTermios")
-            assert(ffi.C.tcgetattr(0, original_termios) == 0, "Breakout requires an interactive terminal")
-            local winsize = ffi.new("struct { unsigned short rows, cols, xpixel, ypixel; }")
-            if ffi.C.ioctl(1, (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413, winsize) == 0 and winsize.cols > 0 and
+            assert(
+                ffi.C.tcgetattr(0, original_termios) == 0,
+                "Breakout requires an interactive terminal"
+            )
+            local winsize = ffi.new(
+                "struct { unsigned short rows, cols, xpixel, ypixel; }"
+            )
+            if ffi.C.ioctl(
+                1,
+                (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413,
+                winsize
+            ) == 0
+                and winsize.cols > 0
+                and
                (winsize.cols < WIDTH or winsize.rows < HEIGHT + 2) then
-                error("Breakout needs a terminal at least " .. WIDTH .. " columns by " .. (HEIGHT + 2) .. " rows")
+                error(
+                    "Breakout needs a terminal at least " .. WIDTH
+                        .. " columns by " .. (HEIGHT + 2) .. " rows"
+                )
             end
             local raw = ffi.new("struct BreakoutTermios")
-            ffi.copy(raw, original_termios, ffi.sizeof("struct BreakoutTermios"))
-            -- Disable canonical input, echo, signal processing, and software flow control.
-            raw.c_lflag = bit.band(raw.c_lflag, bit.bnot(bit.bor(0x0002, 0x0008, 0x0001)))
-            raw.c_iflag = bit.band(raw.c_iflag, bit.bnot(bit.bor(0x0400, 0x0100)))
+            ffi.copy(
+                raw, original_termios, ffi.sizeof("struct BreakoutTermios")
+            )
+            -- Disable canonical input, echo, signal processing, and software
+            -- flow control.
+            raw.c_lflag = bit.band(
+                raw.c_lflag, bit.bnot(bit.bor(0x0002, 0x0008, 0x0001))
+            )
+            raw.c_iflag = bit.band(
+                raw.c_iflag, bit.bnot(bit.bor(0x0400, 0x0100))
+            )
             raw.c_cc[5], raw.c_cc[6] = 0, 0
-            assert(ffi.C.tcsetattr(0, 0, raw) == 0, "could not enable raw terminal mode")
+            assert(
+                ffi.C.tcsetattr(0, 0, raw) == 0,
+                "could not enable raw terminal mode"
+            )
             raw_enabled = true
-            pollfd = ffi.new("struct BreakoutPollfd", { fd = 0, events = 1, revents = 0 })
+            pollfd = ffi.new(
+                "struct BreakoutPollfd", { fd = 0, events = 1, revents = 0 }
+            )
             input_buf = ffi.new("char[64]")
         end
         raw_enabled = true
-        io.write(esc .. "[?1049h" .. esc .. "[?25l" .. esc .. "[?7l" .. esc .. "[2J")
+        io.write(
+            esc .. "[?1049h" .. esc .. "[?25l" .. esc .. "[?7l" .. esc .. "[2J"
+        )
         io.flush()
     end
 
@@ -433,7 +526,11 @@ ffi.cdef(posix_termios_cdef[[
                     local ch = msvcrt._getch()
                     if ch == 0 or ch == 224 then
                         local code = msvcrt._getch()
-                        if code == 75 then return "left" elseif code == 77 then return "right" end
+                        if code == 75 then
+                            return "left"
+                        elseif code == 77 then
+                            return "right"
+                        end
                     elseif ch == 27 then
                         return "q"
                     elseif ch == 3 then return "q"
@@ -470,14 +567,18 @@ ffi.cdef(posix_termios_cdef[[
 
     local signal_cb
     if not is_windows then
-        signal_cb = ffi.cast("breakout_sighandler_t", function() interrupted = true end)
+        signal_cb = ffi.cast("breakout_sighandler_t", function()
+            interrupted = true
+        end)
         terminal_callbacks[#terminal_callbacks + 1] = signal_cb
         ffi.C.signal(2, signal_cb)  -- SIGINT
         ffi.C.signal(15, signal_cb) -- SIGTERM
     end
 
     local function draw()
-        io.write("\27[?2026h\27[H" .. render_frame(game, use_color) .. "\27[?2026l")
+        io.write(
+            "\27[?2026h\27[H" .. render_frame(game, use_color) .. "\27[?2026l"
+        )
         io.flush()
     end
 
@@ -512,7 +613,11 @@ ffi.cdef(posix_termios_cdef[[
     restore_terminal()
     if not ok then error(err) end
     if game.game_over then
-        print(string.format("Game over — score %d, level %d.", game.score, game.level))
+        print(
+            string.format(
+                "Game over — score %d, level %d.", game.score, game.level
+            )
+        )
     else
         print(string.format("Thanks for playing — score %d.", game.score))
     end

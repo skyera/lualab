@@ -84,7 +84,9 @@ if is_windows then
         local out_mode = ffi.new("uint32_t[1]")
         if ffi.C.GetConsoleMode(hOut, out_mode) ~= 0 then
             local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-            ffi.C.SetConsoleMode(hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            ffi.C.SetConsoleMode(
+                hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            )
         end
     end)
 
@@ -114,7 +116,10 @@ if is_windows then
 
         local ENABLE_LINE_INPUT = 0x0002
         local ENABLE_ECHO_INPUT = 0x0004
-        local new_mode = bit.band(orig_in_mode[0], bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT)))
+        local new_mode = bit.band(
+            orig_in_mode[0],
+            bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT))
+        )
         ffi.C.SetConsoleMode(hIn, new_mode)
         raw_mode_active = true
         return true
@@ -223,14 +228,18 @@ else
 
     enable_raw_mode = function()
         if not is_stdin_tty() then return false end
-        if ffi.C.tcgetattr(STDIN_FILENO, orig_termios) ~= 0 then return false end
+        if ffi.C.tcgetattr(STDIN_FILENO, orig_termios) ~= 0 then
+            return false
+        end
 
         local raw = ffi.new("struct termios")
         ffi.copy(raw, orig_termios, ffi.sizeof("struct termios"))
         local ICANON = 0x0002
         local ECHO   = 0x0008
         raw.c_lflag = bit.band(raw.c_lflag, bit.bnot(bit.bor(ICANON, ECHO)))
-        if ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw) ~= 0 then return false end
+        if ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw) ~= 0 then
+            return false
+        end
 
         raw_mode_active = true
         return true
@@ -319,9 +328,18 @@ end
 -- 3. Viridis (Perceptually Uniform Scientific Colormap)
 LUTS["Viridis"] = function(v)
     local t = v / 255.0
-    local r = math.max(0, math.min(255, math.floor((0.267 + t * (0.005 + t * (2.0 - t * 1.5))) * 255)))
-    local g = math.max(0, math.min(255, math.floor((0.004 + t * (1.4 - t * 0.45)) * 255)))
-    local b = math.max(0, math.min(255, math.floor((0.329 + t * (0.8 - t * 1.1)) * 255)))
+    local r = math.max(
+        0,
+        math.min(
+            255, math.floor((0.267 + t * (0.005 + t * (2.0 - t * 1.5))) * 255)
+        )
+    )
+    local g = math.max(
+        0, math.min(255, math.floor((0.004 + t * (1.4 - t * 0.45)) * 255))
+    )
+    local b = math.max(
+        0, math.min(255, math.floor((0.329 + t * (0.8 - t * 1.1)) * 255))
+    )
     return r, g, b
 end
 
@@ -336,7 +354,8 @@ LUTS["Turbo"] = function(v)
     local r = math.floor(255 * math.sin(t * math.pi * 0.9))
     local g = math.floor(255 * math.sin((t - 0.2) * math.pi * 0.9))
     local b = math.floor(255 * math.cos(t * math.pi * 0.8))
-    return math.max(0, math.min(255, r)), math.max(0, math.min(255, g)), math.max(0, math.min(255, b))
+    return math.max(0, math.min(255, r)), math.max(0, math.min(255, g)),
+        math.max(0, math.min(255, b))
 end
 
 -- 6. Green Fluorescence (Classic GFP channel in microscopy)
@@ -350,31 +369,40 @@ LUTS["Invert"] = function(v)
     return inv, inv, inv
 end
 
-local LUT_NAMES = { "Grayscale", "Fire", "Viridis", "Cool", "Turbo", "Green", "Invert" }
+local LUT_NAMES = {
+    "Grayscale", "Fire", "Viridis", "Cool", "Turbo", "Green", "Invert"
+}
 local FILTER_NAMES = { "none", "median", "blur", "sobel", "sharpen" }
 local MORPH_NAMES = { "none", "erode", "dilate", "open", "close" }
 local CHANNEL_MODES = { "composite", "red", "green", "blue", "gray" }
 
 local FILTER_DESCRIPTIONS = {
     none    = "No spatial filter (raw pixel intensities)",
-    median  = "3x3 non-linear rank filter — removes salt-and-pepper noise while keeping sharp edges",
-    blur    = "3x3 Gaussian smoothing kernel — reduces high-frequency sensor grain",
-    sobel   = "3x3 Sobel gradient operator — highlights horizontal & vertical boundary edges",
+    median  =
+        "3x3 non-linear rank filter — removes salt-and-pepper noise while keeping sharp edges",
+    blur    =
+        "3x3 Gaussian smoothing kernel — reduces high-frequency sensor grain",
+    sobel   =
+        "3x3 Sobel gradient operator — highlights horizontal & vertical boundary edges",
     sharpen = "3x3 Laplacian unsharp kernel — enhances local edge contrast"
 }
 
 local MORPH_DESCRIPTIONS = {
     none   = "No morphological operation",
-    erode  = "3x3 local minimum — shrinks bright spots & removes isolated speckles",
+    erode  =
+        "3x3 local minimum — shrinks bright spots & removes isolated speckles",
     dilate = "3x3 local maximum — expands bright regions & bridges narrow gaps",
-    open   = "Erode then Dilate — removes small bright speckles while preserving object size",
+    open   =
+        "Erode then Dilate — removes small bright speckles while preserving object size",
     close  = "Dilate then Erode — fills small dark holes inside bright objects"
 }
 
 local LUT_DESCRIPTIONS = {
     Grayscale = "1:1 linear luminance mapping (0=Black to 255=White)",
-    Fire      = "NIH ImageJ thermal colormap (Black -> Red -> Orange -> Yellow -> White)",
-    Viridis   = "Perceptually uniform scientific colormap (Dark Purple -> Teal -> Yellow)",
+    Fire      =
+        "NIH ImageJ thermal colormap (Black -> Red -> Orange -> Yellow -> White)",
+    Viridis   =
+        "Perceptually uniform scientific colormap (Dark Purple -> Teal -> Yellow)",
     Cool      = "Dual-tone cyan-to-magenta gradient",
     Turbo     = "Smooth high-contrast rainbow colormap",
     Green     = "GFP fluorescence microscopy channel (0, G, 0)",
@@ -383,9 +411,12 @@ local LUT_DESCRIPTIONS = {
 
 local CHANNEL_DESCRIPTIONS = {
     composite = "Full 24-bit RGB composite color",
-    red       = "Isolated Red channel (R) — all stats & histograms measure Red intensity",
-    green     = "Isolated Green channel (G) — all stats & histograms measure Green intensity",
-    blue      = "Isolated Blue channel (B) — all stats & histograms measure Blue intensity",
+    red       =
+        "Isolated Red channel (R) — all stats & histograms measure Red intensity",
+    green     =
+        "Isolated Green channel (G) — all stats & histograms measure Green intensity",
+    blue      =
+        "Isolated Blue channel (B) — all stats & histograms measure Blue intensity",
     gray      = "Weighted Rec.601 luminance (Y = 0.299R + 0.587G + 0.114B)"
 }
 
@@ -480,7 +511,8 @@ function ImageBuffer:extract_channel(mode)
     return out
 end
 
--- Procedural Generator: Fluorescent Cell Colony Blobs (ideal for ImageJ analysis)
+-- Procedural Generator: Fluorescent Cell Colony Blobs (ideal for ImageJ
+-- analysis)
 function ImageBuffer.generate_cells(width, height)
     local img = ImageBuffer.new(width, height, false)
     local num_cells = 18
@@ -506,7 +538,9 @@ function ImageBuffer.generate_cells(width, height)
                 local dist_sq = dx * dx + dy * dy
                 local r_sq = c.radius * c.radius
                 if dist_sq < r_sq * 4 then
-                    local factor = math.exp(-dist_sq / (2 * (c.radius * 0.6) * (c.radius * 0.6)))
+                    local factor = math.exp(
+                        -dist_sq / (2 * (c.radius * 0.6) * (c.radius * 0.6))
+                    )
                     total_val = total_val + math.floor(c.intensity * factor)
                 end
             end
@@ -533,7 +567,9 @@ function ImageBuffer.generate_target(width, height)
                 -- Concentric rings / spots
                 local cx = width * 0.5
                 local cy = height * 0.85
-                local dist = math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy))
+                local dist = math.sqrt(
+                    (x - cx) * (x - cx) + (y - cy) * (y - cy)
+                )
                 val = math.floor((math.sin(dist * 0.4) + 1.0) * 120)
             end
             img:set_pixel(x, y, math.max(0, math.min(255, val)))
@@ -567,7 +603,9 @@ function ImageBuffer.parse_pnm_handle(f)
 
     local is_rgb = (magic == "P3" or magic == "P6")
     local is_binary = (magic == "P5" or magic == "P6")
-    if not (magic == "P2" or magic == "P3" or magic == "P5" or magic == "P6") then
+    if not (
+        magic == "P2" or magic == "P3" or magic == "P5" or magic == "P6"
+    ) then
         return nil, "Unsupported magic format: " .. tostring(magic)
     end
 
@@ -580,7 +618,8 @@ function ImageBuffer.parse_pnm_handle(f)
     local max_val = tonumber(max_val_str) or 255
 
     if not w or not h or w <= 0 or h <= 0 then
-        return nil, "Invalid dimensions: " .. tostring(width_str) .. "x" .. tostring(height_str)
+        return nil, "Invalid dimensions: " .. tostring(width_str) .. "x"
+            .. tostring(height_str)
     end
 
     local img = ImageBuffer.new(w, h, is_rgb)
@@ -598,12 +637,20 @@ function ImageBuffer.parse_pnm_handle(f)
         for y = 0, h - 1 do
             for x = 0, w - 1 do
                 if is_rgb then
-                    local r = math.floor((tonumber(read_token()) or 0) * 255 / max_val)
-                    local g = math.floor((tonumber(read_token()) or 0) * 255 / max_val)
-                    local b = math.floor((tonumber(read_token()) or 0) * 255 / max_val)
+                    local r = math.floor(
+                        (tonumber(read_token()) or 0) * 255 / max_val
+                    )
+                    local g = math.floor(
+                        (tonumber(read_token()) or 0) * 255 / max_val
+                    )
+                    local b = math.floor(
+                        (tonumber(read_token()) or 0) * 255 / max_val
+                    )
                     img:set_pixel(x, y, r, g, b)
                 else
-                    local v = math.floor((tonumber(read_token()) or 0) * 255 / max_val)
+                    local v = math.floor(
+                        (tonumber(read_token()) or 0) * 255 / max_val
+                    )
                     img:set_pixel(x, y, v)
                 end
             end
@@ -622,7 +669,8 @@ function ImageBuffer.load_pnm(filepath)
     return img, err
 end
 
--- Universal Image Loader: Native PNM with FFmpeg & ImageMagick fallback (PNG, JPG, TIFF, BMP)
+-- Universal Image Loader: Native PNM with FFmpeg & ImageMagick fallback (PNG,
+-- JPG, TIFF, BMP)
 function ImageBuffer.load_image(filepath)
     local test_f = io.open(filepath, "rb")
     if not test_f then
@@ -640,7 +688,8 @@ function ImageBuffer.load_image(filepath)
     -- 2. Pipe fallback via FFmpeg or ImageMagick
     local devnull = is_windows and "nul" or "/dev/null"
     local popen_mode = is_windows and "rb" or "r"
-    local cmd = string.format('ffmpeg -nostdin -loglevel quiet -i %q -f image2pipe -vcodec ppm - 2>%s || magick %q ppm:- 2>%s',
+    local cmd = string.format(
+        'ffmpeg -nostdin -loglevel quiet -i %q -f image2pipe -vcodec ppm - 2>%s || magick %q ppm:- 2>%s',
         filepath, devnull, filepath, devnull)
     local pipe = io.popen(cmd, popen_mode)
     if pipe then
@@ -651,7 +700,8 @@ function ImageBuffer.load_image(filepath)
         end
     end
 
-    return nil, "Unsupported image format or missing decoder (requires PNM, ffmpeg, or magick)"
+    return nil,
+        "Unsupported image format or missing decoder (requires PNM, ffmpeg, or magick)"
 end
 
 -- =============================================================================
@@ -753,7 +803,8 @@ local function compute_line_profile(img, is_horizontal, fixed_coord)
     local sum = 0
 
     for i = 0, max_len - 1 do
-        local v = is_horizontal and img:get_gray(i, fixed_coord) or img:get_gray(fixed_coord, i)
+        local v = is_horizontal and img:get_gray(i, fixed_coord)
+            or img:get_gray(fixed_coord, i)
         profile[i + 1] = v
         sum = sum + v
         if v > peak_val then
@@ -876,12 +927,14 @@ local function compute_otsu_threshold(img)
             local mean_fg = (sum_all - sum_bg) / weight_fg
             local mean_diff = mean_bg - mean_fg
 
-            local between_variance = weight_bg * weight_fg * mean_diff * mean_diff
+            local between_variance = weight_bg * weight_fg * mean_diff
+                * mean_diff
             if between_variance > max_variance then
                 max_variance = between_variance
                 max_t_start = t
                 max_t_end = t
-            elseif max_variance > 0 and math.abs(between_variance - max_variance) < 1e-6 then
+            elseif max_variance > 0
+                and math.abs(between_variance - max_variance) < 1e-6 then
                 max_t_end = t
             end
         end
@@ -942,7 +995,8 @@ local function analyze_particles(img, threshold)
                         local ny = cy + dy[d]
                         if nx >= 0 and nx < w and ny >= 0 and ny < h then
                             local nidx = ny * w + nx
-                            if visited[nidx] == 0 and img:get_gray(nx, ny) >= threshold then
+                            if visited[nidx] == 0
+                                and img:get_gray(nx, ny) >= threshold then
                                 visited[nidx] = 1
                                 queue_x[tail] = nx
                                 queue_y[tail] = ny
@@ -1048,15 +1102,23 @@ local function apply_filter(img, filter_name)
         for y = 0, h - 1 do
             for x = 0, w - 1 do
                 local sum = 0
-                sum = sum + img:get_gray(math.max(0, x - 1), math.max(0, y - 1)) * 1
+                sum = sum + img:get_gray(
+                    math.max(0, x - 1), math.max(0, y - 1)
+                ) * 1
                 sum = sum + img:get_gray(x, math.max(0, y - 1)) * 2
-                sum = sum + img:get_gray(math.min(w - 1, x + 1), math.max(0, y - 1)) * 1
+                sum = sum + img:get_gray(
+                    math.min(w - 1, x + 1), math.max(0, y - 1)
+                ) * 1
                 sum = sum + img:get_gray(math.max(0, x - 1), y) * 2
                 sum = sum + img:get_gray(x, y) * 4
                 sum = sum + img:get_gray(math.min(w - 1, x + 1), y) * 2
-                sum = sum + img:get_gray(math.max(0, x - 1), math.min(h - 1, y + 1)) * 1
+                sum = sum + img:get_gray(
+                    math.max(0, x - 1), math.min(h - 1, y + 1)
+                ) * 1
                 sum = sum + img:get_gray(x, math.min(h - 1, y + 1)) * 2
-                sum = sum + img:get_gray(math.min(w - 1, x + 1), math.min(h - 1, y + 1)) * 1
+                sum = sum + img:get_gray(
+                    math.min(w - 1, x + 1), math.min(h - 1, y + 1)
+                ) * 1
                 out:set_pixel(x, y, math.floor(sum / 16))
             end
         end
@@ -1065,15 +1127,23 @@ local function apply_filter(img, filter_name)
             for x = 0, w - 1 do
                 local p00 = img:get_gray(math.max(0, x - 1), math.max(0, y - 1))
                 local p01 = img:get_gray(x, math.max(0, y - 1))
-                local p02 = img:get_gray(math.min(w - 1, x + 1), math.max(0, y - 1))
+                local p02 = img:get_gray(
+                    math.min(w - 1, x + 1), math.max(0, y - 1)
+                )
                 local p10 = img:get_gray(math.max(0, x - 1), y)
                 local p12 = img:get_gray(math.min(w - 1, x + 1), y)
-                local p20 = img:get_gray(math.max(0, x - 1), math.min(h - 1, y + 1))
+                local p20 = img:get_gray(
+                    math.max(0, x - 1), math.min(h - 1, y + 1)
+                )
                 local p21 = img:get_gray(x, math.min(h - 1, y + 1))
-                local p22 = img:get_gray(math.min(w - 1, x + 1), math.min(h - 1, y + 1))
+                local p22 = img:get_gray(
+                    math.min(w - 1, x + 1), math.min(h - 1, y + 1)
+                )
 
-                local gx = (-1 * p00) + (1 * p02) + (-2 * p10) + (2 * p12) + (-1 * p20) + (1 * p22)
-                local gy = (-1 * p00) + (-2 * p01) + (-1 * p02) + (1 * p20) + (2 * p21) + (1 * p22)
+                local gx = (-1 * p00) + (1 * p02) + (-2 * p10) + (2 * p12)
+                    + (-1 * p20) + (1 * p22)
+                local gy = (-1 * p00) + (-2 * p01) + (-1 * p02) + (1 * p20)
+                    + (2 * p21) + (1 * p22)
                 local mag = math.floor(math.sqrt(gx * gx + gy * gy))
                 out:set_pixel(x, y, math.min(255, mag))
             end
@@ -1087,7 +1157,9 @@ local function apply_filter(img, filter_name)
                 local bot    = img:get_gray(x, math.min(h - 1, y + 1))
                 local left   = img:get_gray(math.max(0, x - 1), y)
                 local right  = img:get_gray(math.min(w - 1, x + 1), y)
-                local val = math.max(0, math.min(255, center - top - bot - left - right))
+                local val = math.max(
+                    0, math.min(255, center - top - bot - left - right)
+                )
                 out:set_pixel(x, y, val)
             end
         end
@@ -1171,7 +1243,8 @@ local function build_tui_app(initial_img, filename)
         measurement_log = {},
         channel_idx = 1, -- 1: composite, 2: red, 3: green, 4: blue, 5: gray
         lut_idx = 1, -- 1: Grayscale, 2: Fire, 3: Viridis, etc.
-        rgb_passthrough = initial_img.is_rgb, -- Truecolor RGB display when lut_idx == 1
+        -- Truecolor RGB display when lut_idx == 1
+        rgb_passthrough = initial_img.is_rgb,
         filter_idx = 1, -- 1: none, 2: median, 3: blur, 4: sobel, 5: sharpen
         morph_idx = 1, -- 1: none, 2: erode, 3: dilate, 4: open, 5: close
         equalized = false,
@@ -1184,12 +1257,14 @@ local function build_tui_app(initial_img, filename)
         zoom = 1.0,
         pan_x = 0,
         pan_y = 0,
-        mode = "normal", -- "normal", "profile", "threshold", "threshold_table", "surface3d"
+        -- "normal", "profile", "threshold", "threshold_table", "surface3d"
+        mode = "normal",
         profile_horizontal = true,
         threshold_val = 128,
         show_help = false,
         help_page = 1,
-        status_msg = "Ready. Arrows: Probe | [+/-] Zoom | [r] ROI | [d] Ruler | [l] LUT | [1] Reset | [?] Help"
+        status_msg =
+            "Ready. Arrows: Probe | [+/-] Zoom | [r] ROI | [d] Ruler | [l] LUT | [1] Reset | [?] Help"
     }
 
     function app:sync_wl()
@@ -1221,9 +1296,13 @@ local function build_tui_app(initial_img, filename)
 
     function app:get_display_rgb(x, y)
         local ch_mode = CHANNEL_MODES[self.channel_idx] or "composite"
-        if self.img.is_rgb and self.rgb_passthrough and self.lut_idx == 1 and ch_mode == "composite" then
+        if self.img.is_rgb
+            and self.rgb_passthrough
+            and self.lut_idx == 1
+            and ch_mode == "composite" then
             local r, g, b = self.img:get_pixel(x, y)
-            return self:stretch_channel(r), self:stretch_channel(g), self:stretch_channel(b)
+            return self:stretch_channel(r), self:stretch_channel(g),
+                self:stretch_channel(b)
         end
         local gray_val = self.img:get_gray(x, y)
         if self.lut_idx == 1 then
@@ -1260,7 +1339,12 @@ local function build_tui_app(initial_img, filename)
     end
 
     function app:record_measurement()
-        local full_roi = { x1 = 0, y1 = 0, x2 = self.img.width - 1, y2 = self.img.height - 1 }
+        local full_roi = {
+            x1 = 0,
+            y1 = 0,
+            x2 = self.img.width - 1,
+            y2 = self.img.height - 1
+        }
         local active_roi = self.roi.active and self.roi or full_roi
         local stats = compute_roi_stats(self.img, active_roi)
         local entry = {
@@ -1287,7 +1371,12 @@ local function build_tui_app(initial_img, filename)
         ppm_path = ppm_path or "imagej_export.ppm"
 
         -- 1. Write CSV Report
-        local full_roi = { x1 = 0, y1 = 0, x2 = self.img.width - 1, y2 = self.img.height - 1 }
+        local full_roi = {
+            x1 = 0,
+            y1 = 0,
+            x2 = self.img.width - 1,
+            y2 = self.img.height - 1
+        }
         local active_roi = self.roi.active and self.roi or full_roi
         local stats = compute_roi_stats(self.img, active_roi)
         local prof = compute_line_profile(self.img, self.profile_horizontal,
@@ -1299,8 +1388,18 @@ local function build_tui_app(initial_img, filename)
             return false, "Cannot open CSV for writing: " .. tostring(csv_path)
         end
         cf:write("Metric,Value,Units_or_Notes\n")
-        cf:write(string.format("Filename,%s,%dx%d\n", self.filename, self.img.width, self.img.height))
-        cf:write(string.format("Channel,%s,active_channel\n", CHANNEL_MODES[self.channel_idx] or "composite"))
+        cf:write(
+            string.format(
+                "Filename,%s,%dx%d\n", self.filename, self.img.width,
+                self.img.height
+            )
+        )
+        cf:write(
+            string.format(
+                "Channel,%s,active_channel\n",
+                CHANNEL_MODES[self.channel_idx] or "composite"
+            )
+        )
         cf:write(string.format("Gamma,%.2f,nonlinear\n", self.gamma))
         cf:write(string.format("Probe_X,%d,px\n", self.probe_x))
         cf:write(string.format("Probe_Y,%d,px\n", self.probe_y))
@@ -1313,18 +1412,29 @@ local function build_tui_app(initial_img, filename)
         cf:write(string.format("Max,%d,intensity\n", stats.max))
         cf:write(string.format("Median,%d,intensity\n", stats.median))
         cf:write(string.format("Integrated_Density,%d,sum\n", stats.int_den))
-        cf:write(string.format("Profile_Peak,%d,at_pos_%d\n", prof.peak_val, prof.peak_pos))
+        cf:write(
+            string.format(
+                "Profile_Peak,%d,at_pos_%d\n", prof.peak_val, prof.peak_pos
+            )
+        )
         cf:write(string.format("Profile_FWHM,%d,px\n", prof.fwhm))
-        cf:write(string.format("Threshold_Cutoff,%d,0-255\n", self.threshold_val))
+        cf:write(
+            string.format("Threshold_Cutoff,%d,0-255\n", self.threshold_val)
+        )
         cf:write(string.format("Particle_Count,%d,blobs\n", parts.count))
-        cf:write(string.format("Particle_Total_Area,%d,px^2\n", parts.total_area))
+        cf:write(
+            string.format("Particle_Total_Area,%d,px^2\n", parts.total_area)
+        )
 
         if #self.measurement_log > 0 then
             cf:write("\nLog_ID,Channel,X1,Y1,X2,Y2,Area,Mean,StdDev,Min,Max,Median,IntDen\n")
             for _, m in ipairs(self.measurement_log) do
-                cf:write(string.format("%d,%s,%d,%d,%d,%d,%d,%.4f,%.4f,%d,%d,%d,%d\n",
+                cf:write(
+                    string.format(
+                        "%d,%s,%d,%d,%d,%d,%d,%.4f,%.4f,%d,%d,%d,%d\n",
                     m.id, m.channel, m.x1, m.y1, m.x2, m.y2,
-                    m.area, m.mean, m.std_dev, m.min, m.max, m.median, m.int_den))
+                    m.area, m.mean, m.std_dev, m.min, m.max, m.median,
+                    m.int_den))
             end
         end
         cf:close()
@@ -1334,7 +1444,9 @@ local function build_tui_app(initial_img, filename)
         if not pf then
             return false, "Cannot open PPM for writing: " .. tostring(ppm_path)
         end
-        pf:write(string.format("P6\n%d %d\n255\n", self.img.width, self.img.height))
+        pf:write(
+            string.format("P6\n%d %d\n255\n", self.img.width, self.img.height)
+        )
         local row_bytes = ffi.new("uint8_t[?]", self.img.width * 3)
         for y = 0, self.img.height - 1 do
             for x = 0, self.img.width - 1 do
@@ -1365,14 +1477,25 @@ local function build_tui_app(initial_img, filename)
             return false, "Verification failed: PPM magic mismatch"
         end
 
-        return true, string.format("Verified export: %s & %s", csv_path, ppm_path)
+        return true,
+            string.format("Verified export: %s & %s", csv_path, ppm_path)
     end
 
     function app:get_viewport_bounds()
         local vis_w = math.max(8, math.floor(self.img.width / self.zoom))
         local vis_h = math.max(8, math.floor(self.img.height / self.zoom))
-        local vx0 = math.max(0, math.min(self.img.width - vis_w, math.floor(self.probe_x - vis_w / 2)))
-        local vy0 = math.max(0, math.min(self.img.height - vis_h, math.floor(self.probe_y - vis_h / 2)))
+        local vx0 = math.max(
+            0,
+            math.min(
+                self.img.width - vis_w, math.floor(self.probe_x - vis_w / 2)
+            )
+        )
+        local vy0 = math.max(
+            0,
+            math.min(
+                self.img.height - vis_h, math.floor(self.probe_y - vis_h / 2)
+            )
+        )
         return vx0, vy0, vis_w, vis_h
     end
 
@@ -1389,7 +1512,12 @@ local function build_tui_app(initial_img, filename)
 
         -- 1. Top Header
         local ch_mode = CHANNEL_MODES[self.channel_idx] or "composite"
-        local lut_label = (self.img.is_rgb and self.rgb_passthrough and self.lut_idx == 1 and ch_mode == "composite")
+        local lut_label = (
+            self.img.is_rgb
+                and self.rgb_passthrough
+                and self.lut_idx == 1
+                and ch_mode == "composite"
+        )
             and "RGB" or LUT_NAMES[self.lut_idx]
         if ch_mode ~= "composite" then
             lut_label = lut_label .. "/" .. ch_mode:upper()
@@ -1397,27 +1525,47 @@ local function build_tui_app(initial_img, filename)
         local filter_name = FILTER_NAMES[self.filter_idx]
         local morph_name = MORPH_NAMES[self.morph_idx]
         local filter_tag = ""
-        if filter_name ~= "none" then filter_tag = filter_tag .. " | Flt:" .. filter_name end
-        if morph_name ~= "none" then filter_tag = filter_tag .. " | Mrp:" .. morph_name end
+        if filter_name ~= "none" then
+            filter_tag = filter_tag .. " | Flt:" .. filter_name
+        end
+        if morph_name ~= "none" then
+            filter_tag = filter_tag .. " | Mrp:" .. morph_name
+        end
         if self.equalized then filter_tag = filter_tag .. " | EQ" end
         if math.abs(self.gamma - 1.0) > 0.001 then
             filter_tag = filter_tag .. string.format(" | y:%.1f", self.gamma)
         end
 
-        local title = string.format(" ffi_imagej: %s [%dx%d] ", self.filename, self.img.width, self.img.height)
+        local title = string.format(
+            " ffi_imagej: %s [%dx%d] ",
+            self.filename, self.img.width, self.img.height
+        )
         local mode_tag = string.format(" [%.1fx | %s | LUT:%s%s | W/L:%d-%d] ",
-            self.zoom, self.mode:upper(), lut_label, filter_tag, self.win_low, self.win_high)
+            self.zoom, self.mode:upper(), lut_label, filter_tag, self.win_low,
+            self.win_high)
         local help_tag = " [?] Help "
         local fill_len = math.max(0, cols - #title - #mode_tag - #help_tag - 4)
 
-        emit("\27[1;37;44m┌─" .. title .. string.rep("─", fill_len) .. mode_tag .. help_tag .. "─┐\27[0m\27[K\n")
+        emit(
+            "\27[1;37;44m┌─" .. title .. string.rep("─", fill_len) .. mode_tag
+                .. help_tag .. "─┐\27[0m\27[K\n"
+        )
 
         -- 2. Gather Inspector Data
         local probe_val = self.img:get_gray(self.probe_x, self.probe_y)
-        local raw_r, raw_g, raw_b = self.raw_img:get_pixel(self.probe_x, self.probe_y)
-        local pr_r, pr_g, pr_b = self:get_display_rgb(self.probe_x, self.probe_y)
+        local raw_r, raw_g, raw_b = self.raw_img:get_pixel(
+            self.probe_x, self.probe_y
+        )
+        local pr_r, pr_g, pr_b = self:get_display_rgb(
+            self.probe_x, self.probe_y
+        )
 
-        local full_roi = { x1 = 0, y1 = 0, x2 = self.img.width - 1, y2 = self.img.height - 1 }
+        local full_roi = {
+            x1 = 0,
+            y1 = 0,
+            x2 = self.img.width - 1,
+            y2 = self.img.height - 1
+        }
         local active_roi = self.roi.active and self.roi or full_roi
         local roi_stats = compute_roi_stats(self.img, active_roi)
 
@@ -1431,24 +1579,42 @@ local function build_tui_app(initial_img, filename)
             table.insert(right_lines, str)
         end
 
-        add_right(string.format("\27[1;36m── 1. Pixel Probe & Ruler ([d] | %.1fx) ─────\27[0m", self.zoom))
-        add_right(string.format(" Pos: (X: \27[1m%3d\27[0m, Y: \27[1m%3d\27[0m)  Norm: %2d%%, %2d%%",
+        add_right(
+            string.format(
+                "\27[1;36m── 1. Pixel Probe & Ruler ([d] | %.1fx) ─────\27[0m",
+                self.zoom
+            )
+        )
+        add_right(
+            string.format(
+                " Pos: (X: \27[1m%3d\27[0m, Y: \27[1m%3d\27[0m)  Norm: %2d%%, %2d%%",
             self.probe_x, self.probe_y,
             math.floor(self.probe_x * 100 / math.max(1, self.img.width)),
             math.floor(self.probe_y * 100 / math.max(1, self.img.height))))
         if self.raw_img.is_rgb then
-            add_right(string.format(" Raw RGB: (%3d, %3d, %3d)  Val: \27[1;33m%3d\27[0m (%2.0f%%)",
+            add_right(
+                string.format(
+                    " Raw RGB: (%3d, %3d, %3d)  Val: \27[1;33m%3d\27[0m (%2.0f%%)",
                 raw_r, raw_g, raw_b, probe_val, (probe_val / 255.0) * 100.0))
         else
-            add_right(string.format(" Value: \27[1;33m%3d / 255\27[0m  Intensity: \27[1m%2.1f%%\27[0m",
+            add_right(
+                string.format(
+                    " Value: \27[1;33m%3d / 255\27[0m  Intensity: \27[1m%2.1f%%\27[0m",
                 probe_val, (probe_val / 255.0) * 100.0))
         end
-        add_right(string.format(" Display: \27[38;2;%d;%d;%dm██\27[0m RGB(%3d, %3d, %3d) #%02X%02X%02X",
+        add_right(
+            string.format(
+                " Display: \27[38;2;%d;%d;%dm██\27[0m RGB(%3d, %3d, %3d) #%02X%02X%02X",
             pr_r, pr_g, pr_b, pr_r, pr_g, pr_b, pr_r, pr_g, pr_b))
 
         if self.ruler.active then
-            local rm = compute_ruler(self.img, self.ruler.x1, self.ruler.y1, self.ruler.x2, self.ruler.y2)
-            add_right(string.format(" \27[1;35mRuler:\27[0m (%d,%d)->(%d,%d) \27[1;33mD=%.1f px\27[0m (%.1f deg, dI=%+d)",
+            local rm = compute_ruler(
+                self.img, self.ruler.x1, self.ruler.y1, self.ruler.x2,
+                self.ruler.y2
+            )
+            add_right(
+                string.format(
+                    " \27[1;35mRuler:\27[0m (%d,%d)->(%d,%d) \27[1;33mD=%.1f px\27[0m (%.1f deg, dI=%+d)",
                 rm.x1, rm.y1, rm.x2, rm.y2, rm.dist, rm.angle_deg, rm.dv))
         else
             add_right("")
@@ -1457,95 +1623,175 @@ local function build_tui_app(initial_img, filename)
         if self.mode == "threshold" then
             -- Live Split-Pane Threshold & Particle Inspector
             local parts = analyze_particles(self.img, self.threshold_val)
-            add_right(string.format("\27[1;36m── 2. Threshold Control (Otsu / Manual) ───\27[0m"))
-            local seg_pct = (parts.total_area / math.max(1, self.img.width * self.img.height)) * 100.0
-            add_right(string.format(" Cutoff: \27[1;33mT = %3d / 255\27[0m  Segmented: \27[1m%4.1f%%\27[0m",
+            add_right(
+                string.format(
+                    "\27[1;36m── 2. Threshold Control (Otsu / Manual) ───\27[0m"
+                )
+            )
+            local seg_pct = (
+                parts.total_area / math.max(1, self.img.width * self.img.height)
+            ) * 100.0
+            add_right(
+                string.format(
+                    " Cutoff: \27[1;33mT = %3d / 255\27[0m  Segmented: \27[1m%4.1f%%\27[0m",
                 self.threshold_val, seg_pct))
             local slider_w = math.max(10, insp_w - 14)
-            local knob_pos = math.max(1, math.min(slider_w, math.floor((self.threshold_val / 255.0) * slider_w)))
-            local slider_bar = string.rep("─", knob_pos - 1) .. "\27[1;31m●\27[0m" .. string.rep("─", slider_w - knob_pos)
+            local knob_pos = math.max(
+                1,
+                math.min(
+                    slider_w,
+                    math.floor((self.threshold_val / 255.0) * slider_w)
+                )
+            )
+            local slider_bar = string.rep("─", knob_pos - 1)
+                .. "\27[1;31m●\27[0m" .. string.rep("─", slider_w - knob_pos)
             add_right(" [0 " .. slider_bar .. " 255]")
             add_right(" Adjust: [</>] Step 1  [a] Otsu Auto  [Tab] Table")
             add_right("")
 
-            add_right(string.format("\27[1;36m── 3. Connected Component Particles ───────\27[0m"))
-            add_right(string.format(" Blobs: \27[1;32m%d\27[0m  Total Area: %d px  Avg: %.1f px",
+            add_right(
+                string.format(
+                    "\27[1;36m── 3. Connected Component Particles ───────\27[0m"
+                )
+            )
+            add_right(
+                string.format(
+                    " Blobs: \27[1;32m%d\27[0m  Total Area: %d px  Avg: %.1f px",
                 parts.count, parts.total_area, parts.avg_area))
             add_right(" \27[1mID   Center(X,Y)   Box(WxH)   Area    %Img\27[0m")
-            local max_rows = math.min(#parts.blobs, math.max(3, view_h - #right_lines - 1))
+            local max_rows = math.min(
+                #parts.blobs, math.max(3, view_h - #right_lines - 1)
+            )
             for i = 1, max_rows do
                 local b = parts.blobs[i]
-                local bpct = (b.area / (self.img.width * self.img.height)) * 100.0
-                add_right(string.format(" #%02d  (%3d,%3d)     %3dx%-3d   %5d   %4.1f%%",
+                local bpct = (
+                    b.area / (self.img.width * self.img.height)
+                ) * 100.0
+                add_right(
+                    string.format(
+                        " #%02d  (%3d,%3d)     %3dx%-3d   %5d   %4.1f%%",
                     i, b.cx, b.cy, b.w, b.h, b.area, bpct))
             end
         else
             -- Standard Inspector: ROI, Line Profile, Histogram
-            add_right(string.format("\27[1;36m── 2. ROI Statistics ([r] ROI | [m] Log:%d) ─\27[0m", #self.measurement_log))
+            add_right(
+                string.format(
+                    "\27[1;36m── 2. ROI Statistics ([r] ROI | [m] Log:%d) ─\27[0m",
+                    #self.measurement_log
+                )
+            )
             if self.roi.active then
-                local r_tag = (self.roi.state == "sizing") and "\27[1;33m[SIZING]\27[0m" or "\27[1;32m[LOCKED]\27[0m"
-                add_right(string.format(" %s [%d,%d to %d,%d] Area: \27[1m%d px\27[0m",
-                    r_tag, roi_stats.x1, roi_stats.y1, roi_stats.x2, roi_stats.y2, roi_stats.area))
+                local r_tag = (self.roi.state == "sizing")
+                    and "\27[1;33m[SIZING]\27[0m"
+                    or "\27[1;32m[LOCKED]\27[0m"
+                add_right(
+                    string.format(
+                        " %s [%d,%d to %d,%d] Area: \27[1m%d px\27[0m",
+                    r_tag, roi_stats.x1, roi_stats.y1, roi_stats.x2,
+                    roi_stats.y2, roi_stats.area))
             else
-                add_right(string.format(" \27[90m[Full Image: %dx%d = %d px | 'r' Set ROI]\27[0m",
+                add_right(
+                    string.format(
+                        " \27[90m[Full Image: %dx%d = %d px | 'r' Set ROI]\27[0m",
                     self.img.width, self.img.height, roi_stats.area))
             end
-            add_right(string.format(" Mean: \27[1;32m%.2f\27[0m  StdDev: \27[1;32m%.2f\27[0m",
+            add_right(
+                string.format(
+                    " Mean: \27[1;32m%.2f\27[0m  StdDev: \27[1;32m%.2f\27[0m",
                 roi_stats.mean, roi_stats.std_dev))
-            add_right(string.format(" Min: \27[1m%d\27[0m  Max: \27[1m%d\27[0m  Median: \27[1m%d\27[0m",
+            add_right(
+                string.format(
+                    " Min: \27[1m%d\27[0m  Max: \27[1m%d\27[0m  Median: \27[1m%d\27[0m",
                 roi_stats.min, roi_stats.max, roi_stats.median))
             if #self.measurement_log > 0 then
                 local last_m = self.measurement_log[#self.measurement_log]
-                add_right(string.format(" IntDen: \27[1;33m%d\27[0m | Last #%d Mean: %.1f",
+                add_right(
+                    string.format(
+                        " IntDen: \27[1;33m%d\27[0m | Last #%d Mean: %.1f",
                     roi_stats.int_den, last_m.id, last_m.mean))
             else
-                add_right(string.format(" Integrated Density: \27[1;33m%d\27[0m", roi_stats.int_den))
+                add_right(
+                    string.format(
+                        " Integrated Density: \27[1;33m%d\27[0m",
+                        roi_stats.int_den
+                    )
+                )
             end
             add_right("")
 
-            add_right(string.format("\27[1;36m── 3. Line Profile (%s @ %d) ───\27[0m",
+            add_right(
+                string.format("\27[1;36m── 3. Line Profile (%s @ %d) ───\27[0m",
                 self.profile_horizontal and "Horiz Y" or "Vert X",
                 self.profile_horizontal and self.probe_y or self.probe_x))
-            add_right(string.format(" Peak: \27[1;33m%d\27[0m @ pos %d  Baseline: %d",
+            add_right(
+                string.format(" Peak: \27[1;33m%d\27[0m @ pos %d  Baseline: %d",
                 prof.peak_val, prof.peak_pos, prof.baseline))
-            add_right(string.format(" Half-Max: %.1f  \27[1;35mFWHM: %d px\27[0m",
+            add_right(
+                string.format(" Half-Max: %.1f  \27[1;35mFWHM: %d px\27[0m",
                 prof.half_max, prof.fwhm))
 
             local spark_chars = { " ", "▂", "▃", "▄", "▅", "▆", "▇", "█" }
             local spark_str = ""
-            local spark_step = math.max(1, math.floor(prof.length / math.max(1, (insp_w - 6))))
+            local spark_step = math.max(
+                1, math.floor(prof.length / math.max(1, (insp_w - 6)))
+            )
             for i = 1, prof.length, spark_step do
                 local val = prof.data[i] or 0
-                local s_idx = math.max(1, math.min(8, math.floor((val / 255.0) * 7) + 1))
+                local s_idx = math.max(
+                    1, math.min(8, math.floor((val / 255.0) * 7) + 1)
+                )
                 spark_str = spark_str .. spark_chars[s_idx]
                 if #spark_str >= (insp_w - 6) then break end
             end
             add_right(" 255│\27[36m" .. spark_str .. "\27[0m")
-            add_right("   0└──" .. string.rep("─", math.min(insp_w - 6, math.floor(#spark_str / 3))))
+            add_right(
+                "   0└──"
+                    .. string.rep(
+                        "─", math.min(insp_w - 6, math.floor(#spark_str / 3))
+                    )
+            )
             add_right("")
 
-            add_right(string.format("\27[1;36m── 4. Histogram & Window / Level ───────────\27[0m"))
+            add_right(
+                string.format("\27[1;36m── 4. Histogram & Window / Level ───────────\27[0m")
+            )
             local max_hist = 1
             for i = 0, 255 do
                 if hist[i] > max_hist then max_hist = hist[i] end
             end
             local hist_str = ""
-            local hist_step = math.max(1, math.floor(256 / math.max(1, (insp_w - 6))))
+            local hist_step = math.max(
+                1, math.floor(256 / math.max(1, (insp_w - 6)))
+            )
             for i = 0, 255, hist_step do
                 local bucket_sum = 0
-                for k = 0, hist_step - 1 do bucket_sum = bucket_sum + (hist[i + k] or 0) end
-                local s_idx = math.max(1, math.min(8, math.floor((bucket_sum / (max_hist * hist_step)) * 7) + 1))
+                for k = 0, hist_step - 1 do
+                    bucket_sum = bucket_sum + (hist[i + k] or 0)
+                end
+                local s_idx = math.max(
+                    1,
+                    math.min(
+                        8,
+                        math.floor(
+                            (bucket_sum / (max_hist * hist_step)) * 7
+                        ) + 1
+                    )
+                )
                 hist_str = hist_str .. spark_chars[s_idx]
                 if #hist_str >= (insp_w - 6) then break end
             end
             add_right(" 100%│\27[33m" .. hist_str .. "\27[0m")
-            add_right(string.format(" Range: [\27[1m%d\27[0m-\27[1m%d\27[0m] Win:%d Lvl:%d y:%.2f",
-                self.win_low, self.win_high, self.win_width, self.win_level, self.gamma))
+            add_right(
+                string.format(
+                    " Range: [\27[1m%d\27[0m-\27[1m%d\27[0m] Win:%d Lvl:%d y:%.2f",
+                self.win_low, self.win_high, self.win_width, self.win_level,
+                self.gamma))
         end
 
         -- 4. Render Dual-Pane Viewport (with Zoom, Pan, Ruler & Scale Bar)
         local img_display_w = pane_w - 2
-        local img_display_h = view_h * 2 -- Half blocks give 2 vertical px per cell
+        -- Half blocks give 2 vertical px per cell
+        local img_display_h = view_h * 2
         local vx0, vy0, vis_w, vis_h = self:get_viewport_bounds()
 
         local cur_col = math.max(0, math.min(img_display_w - 1,
@@ -1614,13 +1860,17 @@ local function build_tui_app(initial_img, filename)
             if len_sq == 0 then
                 return (col == rlx1 and py == rly1)
             end
-            local cross = math.abs((col - rlx1) * ldy - (py - rly1) * ldx) / math.sqrt(len_sq)
+            local cross = math.abs(
+                (col - rlx1) * ldy - (py - rly1) * ldx
+            ) / math.sqrt(len_sq)
             return cross <= 0.75
         end
 
         -- Scale bar parameters (bottom-right of viewport)
         local scale_px = math.max(8, math.floor(vis_w / 5))
-        local scale_cols = math.max(4, math.floor(scale_px * img_display_w / vis_w))
+        local scale_cols = math.max(
+            4, math.floor(scale_px * img_display_w / vis_w)
+        )
         local sb_x2 = img_display_w - 3
         local sb_x1 = math.max(2, sb_x2 - scale_cols)
         local sb_py = img_display_h - 3
@@ -1632,15 +1882,23 @@ local function build_tui_app(initial_img, filename)
 
             for col = 0, img_display_w - 1 do
                 local top_img_x = vx0 + math.floor(col * vis_w / img_display_w)
-                local top_img_y = vy0 + math.floor(top_py * vis_h / img_display_h)
+                local top_img_y = vy0 + math.floor(
+                    top_py * vis_h / img_display_h
+                )
                 local bot_img_x = top_img_x
-                local bot_img_y = vy0 + math.floor(bot_py * vis_h / img_display_h)
+                local bot_img_y = vy0 + math.floor(
+                    bot_py * vis_h / img_display_h
+                )
 
                 local top_val = self.img:get_gray(top_img_x, top_img_y)
                 local bot_val = self.img:get_gray(bot_img_x, bot_img_y)
 
-                local is_top_thresh = (self.mode == "threshold" and top_val >= self.threshold_val)
-                local is_bot_thresh = (self.mode == "threshold" and bot_val >= self.threshold_val)
+                local is_top_thresh = (
+                    self.mode == "threshold" and top_val >= self.threshold_val
+                )
+                local is_bot_thresh = (
+                    self.mode == "threshold" and bot_val >= self.threshold_val
+                )
 
                 local tr, tg, tb
                 local br, bg, bb
@@ -1659,10 +1917,32 @@ local function build_tui_app(initial_img, filename)
 
                 -- Screen-space ROI Box Overlay
                 if self.roi.active then
-                    local in_top_border = (col >= drx1 and col <= drx2 and (top_py == dry1 or top_py == dry2)) or
-                                          (top_py >= dry1 and top_py <= dry2 and (col == drx1 or col == drx2))
-                    local in_bot_border = (col >= drx1 and col <= drx2 and (bot_py == dry1 or bot_py == dry2)) or
-                                          (bot_py >= dry1 and bot_py <= dry2 and (col == drx1 or col == drx2))
+                    local in_top_border = (
+                        col >= drx1
+                            and col <= drx2
+                            and (top_py == dry1 or top_py == dry2)
+                    )
+                        or
+                                          (
+                                              top_py >= dry1
+                                                  and top_py <= dry2
+                                                  and (
+                                                      col == drx1 or col == drx2
+                                                  )
+                                          )
+                    local in_bot_border = (
+                        col >= drx1
+                            and col <= drx2
+                            and (bot_py == dry1 or bot_py == dry2)
+                    )
+                        or
+                                          (
+                                              bot_py >= dry1
+                                                  and bot_py <= dry2
+                                                  and (
+                                                      col == drx1 or col == drx2
+                                                  )
+                                          )
                     if in_top_border then tr, tg, tb = 0, 255, 255 end
                     if in_bot_border then br, bg, bb = 0, 255, 255 end
                 end
@@ -1683,7 +1963,9 @@ local function build_tui_app(initial_img, filename)
                 tr, tg, tb = apply_crosshair(tr, tg, tb, col, top_py)
                 br, bg, bb = apply_crosshair(br, bg, bb, col, bot_py)
 
-                row_str = row_str .. string.format("\27[38;2;%d;%d;%dm\27[48;2;%d;%d;%dm▄\27[0m",
+                row_str = row_str
+                    .. string.format(
+                        "\27[38;2;%d;%d;%dm\27[48;2;%d;%d;%dm▄\27[0m",
                     br, bg, bb, tr, tg, tb)
             end
 
@@ -1704,18 +1986,22 @@ local function build_tui_app(initial_img, filename)
 
         -- 5. Bottom Status Bar & Hotkeys
         emit("\27[1;37;44m├" .. string.rep("─", cols - 2) .. "┤\27[0m\27[K\n")
-        local hotkeys = " [Arrows]Move [+-]Zoom [r]ROI [d]Rule [m]Log [c]Ch [l]LUT [g/e]Gam [f/o]Flt [3]3D [1]Rst [?]Help"
+        local hotkeys =
+            " [Arrows]Move [+-]Zoom [r]ROI [d]Rule [m]Log [c]Ch [l]LUT [g/e]Gam [f/o]Flt [3]3D [1]Rst [?]Help"
         if #hotkeys > cols - 2 then
             hotkeys = hotkeys:sub(1, cols - 2)
         elseif #hotkeys < cols - 2 then
             hotkeys = hotkeys .. string.rep(" ", cols - 2 - #hotkeys)
         end
         emit("\27[1;30;47m" .. hotkeys .. "\27[0m\27[K\n")
-        local status_line = string.format(" [Scalebar: %dpx] %s", scale_px, self.status_msg)
+        local status_line = string.format(
+            " [Scalebar: %dpx] %s", scale_px, self.status_msg
+        )
         if #status_line > cols - 2 then
             status_line = status_line:sub(1, cols - 2)
         elseif #status_line < cols - 2 then
-            status_line = status_line .. string.rep(" ", cols - 2 - #status_line)
+            status_line = status_line
+                .. string.rep(" ", cols - 2 - #status_line)
         end
         emit("\27[1;37;44m└" .. status_line .. "┘\27[0m\27[K")
 
@@ -1725,9 +2011,16 @@ local function build_tui_app(initial_img, filename)
     function app:render_profile_modal(cols, rows)
         local lines = {}
         local emit = function(s) table.insert(lines, s) end
-        local prof = compute_line_profile(self.img, self.profile_horizontal, self.profile_horizontal and self.probe_y or self.probe_x)
+        local prof = compute_line_profile(
+            self.img, self.profile_horizontal,
+            self.profile_horizontal and self.probe_y or self.probe_x
+        )
 
-        emit("\27[1;37;44m┌─ 1D Intensity Cross-Section Profile [" .. (self.profile_horizontal and "Horizontal" or "Vertical") .. "] ─ [Esc] Close ─┐\27[0m\27[K\n")
+        emit(
+            "\27[1;37;44m┌─ 1D Intensity Cross-Section Profile ["
+                .. (self.profile_horizontal and "Horizontal" or "Vertical")
+                .. "] ─ [Esc] Close ─┐\27[0m\27[K\n"
+        )
 
         local plot_h = rows - 8
         local plot_w = cols - 12
@@ -1736,7 +2029,12 @@ local function build_tui_app(initial_img, filename)
             local y_val = math.floor((r / plot_h) * 255)
             local row_str = string.format(" %3d │ ", y_val)
             for c = 1, plot_w do
-                local sample_idx = math.max(1, math.min(prof.length, math.floor((c / plot_w) * prof.length)))
+                local sample_idx = math.max(
+                    1,
+                    math.min(
+                        prof.length, math.floor((c / plot_w) * prof.length)
+                    )
+                )
                 local val = prof.data[sample_idx] or 0
                 if val >= y_val then
                     if math.abs(val - prof.half_max) < 8 then
@@ -1752,8 +2050,11 @@ local function build_tui_app(initial_img, filename)
         end
 
         emit("   0 └──" .. string.rep("─", plot_w) .. "\27[K\n")
-        emit(string.format(" Statistics: Peak: \27[1;33m%d\27[0m @ Pos %d | Baseline: %d | Half-Max: %.1f | \27[1;35mFWHM: %d px\27[0m\27[K\n",
-            prof.peak_val, prof.peak_pos, prof.baseline, prof.half_max, prof.fwhm))
+        emit(
+            string.format(
+                " Statistics: Peak: \27[1;33m%d\27[0m @ Pos %d | Baseline: %d | Half-Max: %.1f | \27[1;35mFWHM: %d px\27[0m\27[K\n",
+            prof.peak_val, prof.peak_pos, prof.baseline, prof.half_max,
+            prof.fwhm))
         emit(" Controls: [v] Toggle Horiz/Vert Scan  [Up/Down] Shift Slice  [Esc] Return to Viewer\27[K")
 
         return table.concat(lines)
@@ -1765,7 +2066,9 @@ local function build_tui_app(initial_img, filename)
         local parts = analyze_particles(self.img, self.threshold_val)
 
         emit("\27[1;37;44m┌─ Threshold & Connected Component Particle Table ────────────────────────── [Esc/Tab] Back ─┐\27[0m\27[K\n")
-        emit(string.format(" Cutoff Threshold: \27[1;33mT = %d\27[0m  Total Particles: \27[1;32m%d blobs\27[0m  Total Area: %d px  Avg: %.1f px\27[K\n",
+        emit(
+            string.format(
+                " Cutoff Threshold: \27[1;33mT = %d\27[0m  Total Particles: \27[1;32m%d blobs\27[0m  Total Area: %d px  Avg: %.1f px\27[K\n",
             self.threshold_val, parts.count, parts.total_area, parts.avg_area))
         emit(" ────────────────────────────────────────────────────────────────────────────────────────\27[K\n")
         emit("  ID    Center (X, Y)       Bounding Box (W x H)    Area (px)    Fraction of Image\27[K\n")
@@ -1775,7 +2078,9 @@ local function build_tui_app(initial_img, filename)
         for i = 1, list_limit do
             local b = parts.blobs[i]
             local pct = (b.area / (self.img.width * self.img.height)) * 100.0
-            emit(string.format("  #%02d   (X: %3d, Y: %3d)    %3d x %3d px             %5d px        %4.2f%%\27[K\n",
+            emit(
+                string.format(
+                    "  #%02d   (X: %3d, Y: %3d)    %3d x %3d px             %5d px        %4.2f%%\27[K\n",
                 i, b.cx, b.cy, b.w, b.h, b.area, pct))
         end
 
@@ -1808,7 +2113,12 @@ local function build_tui_app(initial_img, filename)
             end
         end
 
-        local full_roi = { x1 = 0, y1 = 0, x2 = self.img.width - 1, y2 = self.img.height - 1 }
+        local full_roi = {
+            x1 = 0,
+            y1 = 0,
+            x2 = self.img.width - 1,
+            y2 = self.img.height - 1
+        }
         local active_roi = self.roi.active and self.roi or full_roi
         local rx1 = math.min(active_roi.x1, active_roi.x2)
         local rx2 = math.max(active_roi.x1, active_roi.x2)
@@ -1823,15 +2133,21 @@ local function build_tui_app(initial_img, filename)
 
         -- Back-to-front painter's algorithm for isometric 3D surface plot
         for gy = 0, grid_ny - 1 do
-            local iy = ry1 + math.floor(gy * (rh - 1) / math.max(1, grid_ny - 1))
+            local iy = ry1 + math.floor(
+                gy * (rh - 1) / math.max(1, grid_ny - 1)
+            )
             for gx = 0, grid_nx - 1 do
-                local ix = rx1 + math.floor(gx * (rw - 1) / math.max(1, grid_nx - 1))
+                local ix = rx1 + math.floor(
+                    gx * (rw - 1) / math.max(1, grid_nx - 1)
+                )
                 local val = self.img:get_gray(ix, iy)
                 local cr, cg, cb = self:map_display_color(val)
                 local z_h = math.floor((val / 255.0) * max_z_rows)
 
                 local screen_x = math.floor(4 + gx + (grid_ny - 1 - gy) * 0.45)
-                local base_y = math.floor(plot_h - 2 - (grid_ny - 1 - gy) * 0.45)
+                local base_y = math.floor(
+                    plot_h - 2 - (grid_ny - 1 - gy) * 0.45
+                )
                 local top_y = math.max(1, base_y - z_h)
 
                 if screen_x >= 1 and screen_x <= plot_w then
@@ -1839,11 +2155,16 @@ local function build_tui_app(initial_img, filename)
                         if sy >= 1 and sy <= plot_h then
                             if sy == top_y then
                                 canvas_ch[sy][screen_x] = "▄"
-                                canvas_fg[sy][screen_x] = string.format("\27[38;2;%d;%d;%dm", cr, cg, cb)
+                                canvas_fg[sy][screen_x] = string.format(
+                                    "\27[38;2;%d;%d;%dm", cr, cg, cb
+                                )
                             else
                                 canvas_ch[sy][screen_x] = "│"
-                                canvas_fg[sy][screen_x] = string.format("\27[38;2;%d;%d;%dm",
-                                    math.floor(cr * 0.55), math.floor(cg * 0.55), math.floor(cb * 0.55))
+                                canvas_fg[sy][screen_x] = string.format(
+                                    "\27[38;2;%d;%d;%dm",
+                                    math.floor(cr * 0.55),
+                                    math.floor(cg * 0.55),
+                                    math.floor(cb * 0.55))
                             end
                         end
                     end
@@ -1852,12 +2173,18 @@ local function build_tui_app(initial_img, filename)
         end
 
         local lut_name = LUT_NAMES[self.lut_idx] or "Fire"
-        emit(string.format("\27[1;37;44m┌─ 3D Isometric Surface Plot (Z = Luminance, LUT = %s) ──── [l] LUT  [3/Esc] Return ─┐\27[0m\27[K\n", lut_name))
+        emit(
+            string.format(
+                "\27[1;37;44m┌─ 3D Isometric Surface Plot (Z = Luminance, LUT = %s) ──── [l] LUT  [3/Esc] Return ─┐\27[0m\27[K\n",
+                lut_name
+            )
+        )
         for r = 1, plot_h do
             local row_t = { "  " }
             for c = 1, plot_w do
                 if canvas_fg[r][c] ~= "" then
-                    row_t[#row_t + 1] = canvas_fg[r][c] .. canvas_ch[r][c] .. "\27[0m"
+                    row_t[#row_t + 1] = canvas_fg[r][c] .. canvas_ch[r][c]
+                        .. "\27[0m"
                 else
                     row_t[#row_t + 1] = " "
                 end
@@ -1867,7 +2194,9 @@ local function build_tui_app(initial_img, filename)
 
         local stats = compute_roi_stats(self.img, active_roi)
         emit("\27[1;37;44m├" .. string.rep("─", cols - 2) .. "┤\27[0m\27[K\n")
-        emit(string.format(" Region [%d,%d to %d,%d] | Peak Z: \27[1;33m%d\27[0m | Min Z: %d | Mean Z: \27[1;32m%.2f\27[0m | [l] Cycle LUT  [3/Esc] Back\27[K",
+        emit(
+            string.format(
+                " Region [%d,%d to %d,%d] | Peak Z: \27[1;33m%d\27[0m | Min Z: %d | Mean Z: \27[1;32m%.2f\27[0m | [l] Cycle LUT  [3/Esc] Back\27[K",
             rx1, ry1, rx2, ry2, stats.max, stats.min, stats.mean))
 
         return table.concat(lines)
@@ -1964,8 +2293,12 @@ local function build_tui_app(initial_img, filename)
     end
 
     function app:move_probe(dx, dy)
-        self.probe_x = math.max(0, math.min(self.img.width - 1, self.probe_x + dx))
-        self.probe_y = math.max(0, math.min(self.img.height - 1, self.probe_y + dy))
+        self.probe_x = math.max(
+            0, math.min(self.img.width - 1, self.probe_x + dx)
+        )
+        self.probe_y = math.max(
+            0, math.min(self.img.height - 1, self.probe_y + dy)
+        )
         if self.roi.state == "sizing" then
             self.roi.x2 = self.probe_x
             self.roi.y2 = self.probe_y
@@ -2049,23 +2382,33 @@ local function build_tui_app(initial_img, filename)
             elseif key == "LEFT" then
                 if self.mode == "threshold" then
                     self.threshold_val = math.max(0, self.threshold_val - 4)
-                    self.status_msg = string.format("Threshold T = %d (segments pixels >= T in red)", self.threshold_val)
+                    self.status_msg = string.format(
+                        "Threshold T = %d (segments pixels >= T in red)",
+                        self.threshold_val
+                    )
                 else
                     self:move_probe(-1, 0)
                 end
             elseif key == "RIGHT" then
                 if self.mode == "threshold" then
                     self.threshold_val = math.min(255, self.threshold_val + 4)
-                    self.status_msg = string.format("Threshold T = %d (segments pixels >= T in red)", self.threshold_val)
+                    self.status_msg = string.format(
+                        "Threshold T = %d (segments pixels >= T in red)",
+                        self.threshold_val
+                    )
                 else
                     self:move_probe(1, 0)
                 end
             elseif key == "<" or key == "," then
                 self.threshold_val = math.max(0, self.threshold_val - 1)
-                self.status_msg = string.format("Threshold T = %d (fine step -1)", self.threshold_val)
+                self.status_msg = string.format(
+                    "Threshold T = %d (fine step -1)", self.threshold_val
+                )
             elseif key == ">" or key == "." then
                 self.threshold_val = math.min(255, self.threshold_val + 1)
-                self.status_msg = string.format("Threshold T = %d (fine step +1)", self.threshold_val)
+                self.status_msg = string.format(
+                    "Threshold T = %d (fine step +1)", self.threshold_val
+                )
             elseif key == "TAB" and self.mode == "threshold" then
                 self.mode = "threshold_table"
             elseif key == "K" then
@@ -2076,48 +2419,71 @@ local function build_tui_app(initial_img, filename)
                 self:move_probe(-8, 0)
             elseif key == "+" or key == "=" then
                 self.zoom = math.min(8.0, self.zoom * 2.0)
-                self.status_msg = string.format("Zoom In: %.1fx (centered on probe; press '0' to reset zoom)", self.zoom)
+                self.status_msg = string.format(
+                    "Zoom In: %.1fx (centered on probe; press '0' to reset zoom)",
+                    self.zoom
+                )
             elseif key == "-" or key == "_" then
                 self.zoom = math.max(1.0, self.zoom / 2.0)
                 self.status_msg = string.format("Zoom Out: %.1fx", self.zoom)
             elseif key == "0" then
                 self.zoom = 1.0
-                self.status_msg = "Zoom reset to 1.0x (press '1' or 'R' for full image reset)."
+                self.status_msg =
+                    "Zoom reset to 1.0x (press '1' or 'R' for full image reset)."
             elseif key == "l" then
-                if self.raw_img.is_rgb and self.rgb_passthrough and self.lut_idx == 1 then
+                if self.raw_img.is_rgb
+                    and self.rgb_passthrough
+                    and self.lut_idx == 1 then
                     self.rgb_passthrough = false
                     self.lut_idx = 2
                     local lname = LUT_NAMES[self.lut_idx]
-                    self.status_msg = string.format("LUT: %s — %s", lname, LUT_DESCRIPTIONS[lname] or "")
+                    self.status_msg = string.format(
+                        "LUT: %s — %s", lname, LUT_DESCRIPTIONS[lname] or ""
+                    )
                 elseif self.raw_img.is_rgb and self.lut_idx == #LUT_NAMES then
                     self.lut_idx = 1
                     self.rgb_passthrough = true
-                    self.status_msg = "LUT: Original RGB — Truecolor 24-bit display"
+                    self.status_msg =
+                        "LUT: Original RGB — Truecolor 24-bit display"
                 else
                     self.lut_idx = (self.lut_idx % #LUT_NAMES) + 1
                     local lname = LUT_NAMES[self.lut_idx]
-                    self.status_msg = string.format("LUT: %s — %s", lname, LUT_DESCRIPTIONS[lname] or "")
+                    self.status_msg = string.format(
+                        "LUT: %s — %s", lname, LUT_DESCRIPTIONS[lname] or ""
+                    )
                 end
             elseif key == "L" then
-                if self.raw_img.is_rgb and not self.rgb_passthrough and self.lut_idx == 1 then
+                if self.raw_img.is_rgb
+                    and not self.rgb_passthrough
+                    and self.lut_idx == 1 then
                     self.rgb_passthrough = true
-                    self.status_msg = "LUT: Original RGB — Truecolor 24-bit display"
-                elseif self.raw_img.is_rgb and self.rgb_passthrough and self.lut_idx == 1 then
+                    self.status_msg =
+                        "LUT: Original RGB — Truecolor 24-bit display"
+                elseif self.raw_img.is_rgb
+                    and self.rgb_passthrough
+                    and self.lut_idx == 1 then
                     self.rgb_passthrough = false
                     self.lut_idx = #LUT_NAMES
                     local lname = LUT_NAMES[self.lut_idx]
-                    self.status_msg = string.format("LUT: %s — %s", lname, LUT_DESCRIPTIONS[lname] or "")
+                    self.status_msg = string.format(
+                        "LUT: %s — %s", lname, LUT_DESCRIPTIONS[lname] or ""
+                    )
                 else
                     self.rgb_passthrough = false
                     self.lut_idx = ((self.lut_idx - 2) % #LUT_NAMES) + 1
                     local lname = LUT_NAMES[self.lut_idx]
-                    self.status_msg = string.format("LUT: %s — %s", lname, LUT_DESCRIPTIONS[lname] or "")
+                    self.status_msg = string.format(
+                        "LUT: %s — %s", lname, LUT_DESCRIPTIONS[lname] or ""
+                    )
                 end
             elseif key == "c" or key == "C" then
                 self.channel_idx = (self.channel_idx % #CHANNEL_MODES) + 1
                 self:rebuild_filtered_image()
                 local cname = CHANNEL_MODES[self.channel_idx]
-                self.status_msg = string.format("Channel: %s (%s)", cname:upper(), CHANNEL_DESCRIPTIONS[cname] or "")
+                self.status_msg = string.format(
+                    "Channel: %s (%s)", cname:upper(),
+                    CHANNEL_DESCRIPTIONS[cname] or ""
+                )
             elseif key == "r" then
                 if self.roi.state == "none" then
                     self.roi.state = "sizing"
@@ -2127,18 +2493,21 @@ local function build_tui_app(initial_img, filename)
                     self.roi.y1 = self.probe_y
                     self.roi.x2 = self.probe_x
                     self.roi.y2 = self.probe_y
-                    self.status_msg = "ROI Sizing: Move cursor to resize box, press 'r' to lock, 'm' to log stats."
+                    self.status_msg =
+                        "ROI Sizing: Move cursor to resize box, press 'r' to lock, 'm' to log stats."
                 elseif self.roi.state == "sizing" then
                     self.roi.state = "locked"
                     self.roi_state = "locked"
                     self.roi.active = true
-                    self.status_msg = string.format("ROI Locked [%d,%d to %d,%d]. Press 'm' to log or 'r' to clear.",
+                    self.status_msg = string.format(
+                        "ROI Locked [%d,%d to %d,%d]. Press 'm' to log or 'r' to clear.",
                         self.roi.x1, self.roi.y1, self.roi.x2, self.roi.y2)
                 else
                     self.roi.state = "none"
                     self.roi_state = "none"
                     self.roi.active = false
-                    self.status_msg = "ROI cleared (Section 2 now measures full-image statistics)."
+                    self.status_msg =
+                        "ROI cleared (Section 2 now measures full-image statistics)."
                 end
             elseif key == "d" then
                 if self.ruler.state == "none" then
@@ -2148,12 +2517,17 @@ local function build_tui_app(initial_img, filename)
                     self.ruler.y1 = self.probe_y
                     self.ruler.x2 = self.probe_x
                     self.ruler.y2 = self.probe_y
-                    self.status_msg = "Ruler Measuring: Move cursor to target point, press 'd' to lock distance & angle."
+                    self.status_msg =
+                        "Ruler Measuring: Move cursor to target point, press 'd' to lock distance & angle."
                 elseif self.ruler.state == "measuring" then
                     self.ruler.state = "locked"
                     self.ruler.active = true
-                    local rm = compute_ruler(self.img, self.ruler.x1, self.ruler.y1, self.ruler.x2, self.ruler.y2)
-                    self.status_msg = string.format("Ruler Locked: D = %.2f px, Angle = %.1f deg, dI = %+d",
+                    local rm = compute_ruler(
+                        self.img, self.ruler.x1, self.ruler.y1, self.ruler.x2,
+                        self.ruler.y2
+                    )
+                    self.status_msg = string.format(
+                        "Ruler Locked: D = %.2f px, Angle = %.1f deg, dI = %+d",
                         rm.dist, rm.angle_deg, rm.dv)
                 else
                     self.ruler.state = "none"
@@ -2162,14 +2536,17 @@ local function build_tui_app(initial_img, filename)
                 end
             elseif key == "m" then
                 local entry = self:record_measurement()
-                self.status_msg = string.format("Logged Measurement #%d (Area=%d, Mean=%.2f, IntDen=%d) — press 's' to export CSV",
+                self.status_msg = string.format(
+                    "Logged Measurement #%d (Area=%d, Mean=%.2f, IntDen=%d) — press 's' to export CSV",
                     entry.id, entry.area, entry.mean, entry.int_den)
             elseif key == "p" then
                 self.mode = "profile"
-                self.status_msg = "1D Intensity Profile: Inspects cross-section & Full Width at Half Maximum (FWHM)."
+                self.status_msg =
+                    "1D Intensity Profile: Inspects cross-section & Full Width at Half Maximum (FWHM)."
             elseif key == "3" then
                 self.mode = "surface3d"
-                self.status_msg = "3D Surface Plot: Isometric terrain where height Z = pixel luminance."
+                self.status_msg =
+                    "3D Surface Plot: Isometric terrain where height Z = pixel luminance."
             elseif key == "t" then
                 if self.mode == "threshold" then
                     self.mode = "normal"
@@ -2177,40 +2554,55 @@ local function build_tui_app(initial_img, filename)
                 else
                     self.mode = "threshold"
                     self.threshold_val = compute_otsu_threshold(self.img)
-                    self.status_msg = string.format("Otsu Auto-Threshold (T=%d): Red overlay = segmented blobs >= T.", self.threshold_val)
+                    self.status_msg = string.format(
+                        "Otsu Auto-Threshold (T=%d): Red overlay = segmented blobs >= T.",
+                        self.threshold_val
+                    )
                 end
             elseif key == "w" then
                 self.win_low = math.min(self.win_high - 5, self.win_low + 4)
                 self.win_high = math.max(self.win_low + 5, self.win_high - 4)
                 self:sync_wl()
-                self.status_msg = string.format("Contrast Window narrowed: [%d - %d] (Win:%d — steeper contrast slope)",
+                self.status_msg = string.format(
+                    "Contrast Window narrowed: [%d - %d] (Win:%d — steeper contrast slope)",
                     self.win_low, self.win_high, self.win_width)
             elseif key == "W" then
                 self.win_low = math.max(0, self.win_low - 4)
                 self.win_high = math.min(255, self.win_high + 4)
                 self:sync_wl()
-                self.status_msg = string.format("Contrast Window widened: [%d - %d] (Win:%d — softer dynamic range)",
+                self.status_msg = string.format(
+                    "Contrast Window widened: [%d - %d] (Win:%d — softer dynamic range)",
                     self.win_low, self.win_high, self.win_width)
             elseif key == "b" then
                 local shift = 6
                 self.win_low = math.max(0, self.win_low - shift)
-                self.win_high = math.max(self.win_low + 5, self.win_high - shift)
+                self.win_high = math.max(
+                    self.win_low + 5, self.win_high - shift
+                )
                 self:sync_wl()
-                self.status_msg = string.format("Brightness raised (Window Level shifted down to %d): [%d - %d]",
+                self.status_msg = string.format(
+                    "Brightness raised (Window Level shifted down to %d): [%d - %d]",
                     self.win_level, self.win_low, self.win_high)
             elseif key == "B" then
                 local shift = 6
                 self.win_high = math.min(255, self.win_high + shift)
                 self.win_low = math.min(self.win_high - 5, self.win_low + shift)
                 self:sync_wl()
-                self.status_msg = string.format("Brightness lowered (Window Level shifted up to %d): [%d - %d]",
+                self.status_msg = string.format(
+                    "Brightness lowered (Window Level shifted up to %d): [%d - %d]",
                     self.win_level, self.win_low, self.win_high)
             elseif key == "g" then
                 self.gamma = math.max(0.20, self.gamma - 0.10)
-                self.status_msg = string.format("Gamma y = %.2f (non-linear power curve V^y — brightens dark shadows)", self.gamma)
+                self.status_msg = string.format(
+                    "Gamma y = %.2f (non-linear power curve V^y — brightens dark shadows)",
+                    self.gamma
+                )
             elseif key == "G" then
                 self.gamma = math.min(3.00, self.gamma + 0.10)
-                self.status_msg = string.format("Gamma y = %.2f (non-linear power curve V^y — deepens midtones/shadows)", self.gamma)
+                self.status_msg = string.format(
+                    "Gamma y = %.2f (non-linear power curve V^y — deepens midtones/shadows)",
+                    self.gamma
+                )
             elseif key == "e" then
                 self.equalized = not self.equalized
                 self:rebuild_filtered_image()
@@ -2220,22 +2612,35 @@ local function build_tui_app(initial_img, filename)
             elseif key == "a" then
                 if self.mode == "threshold" then
                     self.threshold_val = compute_otsu_threshold(self.img)
-                    self.status_msg = string.format("Otsu Auto-Threshold recomputed: T = %d (maximizes bimodal variance)", self.threshold_val)
+                    self.status_msg = string.format(
+                        "Otsu Auto-Threshold recomputed: T = %d (maximizes bimodal variance)",
+                        self.threshold_val
+                    )
                 else
-                    self.win_low, self.win_high = compute_auto_window_level(self.img)
+                    self.win_low,
+                        self.win_high = compute_auto_window_level(self.img)
                     self:sync_wl()
-                    self.status_msg = string.format("Auto W/L applied (0.35%% histogram tail clip): [%d - %d]", self.win_low, self.win_high)
+                    self.status_msg = string.format(
+                        "Auto W/L applied (0.35%% histogram tail clip): [%d - %d]",
+                        self.win_low, self.win_high
+                    )
                 end
             elseif key == "f" then
                 self.filter_idx = (self.filter_idx % #FILTER_NAMES) + 1
                 self:rebuild_filtered_image()
                 local fname = FILTER_NAMES[self.filter_idx]
-                self.status_msg = string.format("Filter: %s (%s)", fname:upper(), FILTER_DESCRIPTIONS[fname] or "")
+                self.status_msg = string.format(
+                    "Filter: %s (%s)", fname:upper(),
+                    FILTER_DESCRIPTIONS[fname] or ""
+                )
             elseif key == "o" then
                 self.morph_idx = (self.morph_idx % #MORPH_NAMES) + 1
                 self:rebuild_filtered_image()
                 local mname = MORPH_NAMES[self.morph_idx]
-                self.status_msg = string.format("Morphology: %s (%s)", mname:upper(), MORPH_DESCRIPTIONS[mname] or "")
+                self.status_msg = string.format(
+                    "Morphology: %s (%s)", mname:upper(),
+                    MORPH_DESCRIPTIONS[mname] or ""
+                )
             elseif key == "i" then
                 self.inverted = not self.inverted
                 self:rebuild_filtered_image()
@@ -2265,9 +2670,11 @@ local function build_tui_app(initial_img, filename)
                 self.ruler.active = false
                 self.mode = "normal"
                 self.img = self.raw_img:clone()
-                self.win_low, self.win_high = compute_auto_window_level(self.img)
+                self.win_low,
+                    self.win_high = compute_auto_window_level(self.img)
                 self:sync_wl()
-                self.status_msg = "FULL RESET: Restored raw image, 1.0x zoom, cleared filters/ROI/ruler, Auto W/L."
+                self.status_msg =
+                    "FULL RESET: Restored raw image, 1.0x zoom, cleared filters/ROI/ruler, Auto W/L."
             end
         end
         return true
@@ -2375,7 +2782,12 @@ local function main(args)
         local err
         img, err = ImageBuffer.load_image(filepath)
         if not img then
-            io.stderr:write(string.format("Error loading '%s': %s\nFalling back to procedural target.\n", filepath, tostring(err)))
+            io.stderr:write(
+                string.format(
+                    "Error loading '%s': %s\nFalling back to procedural target.\n",
+                    filepath, tostring(err)
+                )
+            )
             img = ImageBuffer.generate_cells(128, 128)
         else
             filename = filepath:match("[^/\\]+$") or filepath
@@ -2412,7 +2824,8 @@ local function main(args)
     end
 
     enable_raw_mode()
-    io.write("\27[?1049h\27[?25l\27[?7l") -- Alt buffer, hide cursor, disable line wrap
+    -- Alt buffer, hide cursor, disable line wrap
+    io.write("\27[?1049h\27[?25l\27[?7l")
     io.flush()
 
     local running = true

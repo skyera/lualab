@@ -120,7 +120,9 @@ local function init_audio()
                 local rate = ffi.new("unsigned int[1]", SAMPLE_RATE)
                 asound.snd_pcm_hw_params_set_rate_near(pcm[0], hw[0], rate, nil)
                 local period = ffi.new("unsigned long[1]", BUFFER_SIZE)
-                asound.snd_pcm_hw_params_set_period_size_near(pcm[0], hw[0], period, nil)
+                asound.snd_pcm_hw_params_set_period_size_near(
+                    pcm[0], hw[0], period, nil
+                )
                 asound.snd_pcm_hw_params(pcm[0], hw[0])
                 asound.snd_pcm_hw_params_free(hw[0])
                 asound.snd_pcm_prepare(pcm[0])
@@ -134,14 +136,18 @@ local function init_audio()
     end
 
     -- Pipe fallback to aplay or paplay
-    local pipe = io.popen("aplay -q -f S16_LE -c 1 -r 44100 -t raw 2>/dev/null", "w")
+    local pipe = io.popen(
+        "aplay -q -f S16_LE -c 1 -r 44100 -t raw 2>/dev/null", "w"
+    )
     if pipe then
         audio_backend.mode = "pipe"
         audio_backend.handle = pipe
         return audio_backend
     end
 
-    pipe = io.popen("paplay --raw --channels=1 --rate=44100 --format=s16le 2>/dev/null", "w")
+    pipe = io.popen(
+        "paplay --raw --channels=1 --rate=44100 --format=s16le 2>/dev/null", "w"
+    )
     if pipe then
         audio_backend.mode = "pipe"
         audio_backend.handle = pipe
@@ -153,9 +159,13 @@ end
 
 local function write_audio_samples(samples, count)
     if audio_backend.mode == "alsa" then
-        local frames_written = audio_backend.lib.snd_pcm_writei(audio_backend.handle, samples, count)
+        local frames_written = audio_backend.lib.snd_pcm_writei(
+            audio_backend.handle, samples, count
+        )
         if frames_written < 0 then
-            audio_backend.lib.snd_pcm_recover(audio_backend.handle, tonumber(frames_written), 1)
+            audio_backend.lib.snd_pcm_recover(
+                audio_backend.handle, tonumber(frames_written), 1
+            )
         end
     elseif audio_backend.mode == "pipe" and audio_backend.handle then
         local bytes = ffi.string(samples, count * 2)
@@ -182,7 +192,9 @@ local function midi_to_freq(midi_note)
     return 440.0 * (2.0 ^ ((midi_note - 69.0) / 12.0))
 end
 
-local NOTE_NAMES = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }
+local NOTE_NAMES = {
+    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"
+}
 
 local function midi_note_name(midi_note)
     local note_idx = (midi_note % 12) + 1
@@ -191,7 +203,8 @@ local function midi_note_name(midi_note)
 end
 
 -- ADSR Envelope state machine
-local ADSR_ATTACK, ADSR_DECAY, ADSR_SUSTAIN, ADSR_RELEASE, ADSR_OFF = 1, 2, 3, 4, 5
+local ADSR_ATTACK, ADSR_DECAY, ADSR_SUSTAIN, ADSR_RELEASE, ADSR_OFF = 1, 2, 3,
+    4, 5
 
 local Synth = {}
 Synth.__index = Synth
@@ -294,7 +307,11 @@ function Synth:all_notes_off()
 end
 
 function Synth:set_waveform(w)
-    if w == "sine" or w == "saw" or w == "square" or w == "triangle" or w == "noise" then
+    if w == "sine"
+        or w == "saw"
+        or w == "square"
+        or w == "triangle"
+        or w == "noise" then
         self.waveform = w
     end
 end
@@ -302,8 +319,12 @@ end
 function Synth:generate_samples(output_buffer, count)
     local dt = 1.0 / SAMPLE_RATE
     local att_step = 1.0 / math.max(0.001, self.attack_time * SAMPLE_RATE)
-    local dec_step = (1.0 - self.sustain_lvl) / math.max(0.001, self.decay_time * SAMPLE_RATE)
-    local rel_step = self.sustain_lvl / math.max(0.001, self.release_time * SAMPLE_RATE)
+    local dec_step = (1.0 - self.sustain_lvl) / math.max(
+        0.001, self.decay_time * SAMPLE_RATE
+    )
+    local rel_step = self.sustain_lvl / math.max(
+        0.001, self.release_time * SAMPLE_RATE
+    )
     local two_pi = 2.0 * math.pi
 
     local wave = self.waveform
@@ -372,11 +393,15 @@ function Synth:generate_samples(output_buffer, count)
         if self.echo_on then
             local delay_sample = self.echo_buffer[self.echo_pos]
             sample_val = sample_val + delay_sample * 0.4
-            self.echo_buffer[self.echo_pos] = math.max(-32768, math.min(32767, math.floor(sample_val)))
+            self.echo_buffer[self.echo_pos] = math.max(
+                -32768, math.min(32767, math.floor(sample_val))
+            )
             self.echo_pos = (self.echo_pos + 1) % 22050
         end
 
-        local clamped = math.max(-32768, math.min(32767, math.floor(sample_val + 0.5)))
+        local clamped = math.max(
+            -32768, math.min(32767, math.floor(sample_val + 0.5))
+        )
         output_buffer[i] = clamped
 
         -- Feed oscilloscope probe
@@ -399,7 +424,8 @@ local function enable_raw_mode()
     if not (ok and r == 1) then return false end
     ffi.C.tcgetattr(STDIN, orig_termios)
     ffi.C.tcgetattr(STDIN, raw_termios)
-    raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(2, 8))) -- ICANON=2, ECHO=8
+    -- ICANON=2, ECHO=8
+    raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(2, 8)))
     ffi.C.tcsetattr(STDIN, 0, raw_termios) -- TCSANOW = 0
     raw_on = true
     io.write("\27[?1049h\27[?25l"); io.flush()
@@ -414,7 +440,8 @@ local function disable_raw_mode()
     end
 end
 
-local pfd  = ffi.new("struct pollfd", { fd = STDIN, events = 1, revents = 0 }) -- POLLIN = 1
+-- POLLIN = 1
+local pfd  = ffi.new("struct pollfd", { fd = STDIN, events = 1, revents = 0 })
 local kbuf = ffi.new("char[16]")
 
 local function poll_key()
@@ -432,7 +459,9 @@ local function poll_key()
                     if c2 == 68 then return "LEFT"  end
                     if c2 == 53 then return "PAGE_UP" end
                     if c2 == 54 then return "PAGE_DOWN" end
-                    if c2 == 49 and n >= 4 and kbuf[3] == 49 then return "F1" end
+                    if c2 == 49 and n >= 4 and kbuf[3] == 49 then
+                        return "F1"
+                    end
                 end
                 return "ESC"
             elseif c0 == 10 or c0 == 13 then return "ENTER"
@@ -447,7 +476,8 @@ end
 
 local function get_terminal_size()
     local ws = ffi.new("struct winsize")
-    local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+    local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+        or 0x5413
     if pcall(function() return ffi.C.ioctl(1, TIOCGWINSZ, ws) end)
        and ws.ws_col > 0 and ws.ws_row > 0 then
         return tonumber(ws.ws_col), tonumber(ws.ws_row)
@@ -516,7 +546,8 @@ local function render_oscilloscope(synth, width)
     local lines = {}
     for y = 1, height do
         local row = table.concat(grid[y])
-        lines[#lines+1] = "\27[90m│ \27[1;32m" .. row .. "\27[90m │\27[0m\27[K\n"
+        lines[#lines+1] = "\27[90m│ \27[1;32m" .. row
+            .. "\27[90m │\27[0m\27[K\n"
     end
     return table.concat(lines)
 end
@@ -532,7 +563,8 @@ local function is_key_active(synth, target_midi)
 end
 
 local function render_piano(synth, base_octave)
-    -- Two octaves displayed side-by-side (2 x 7 white keys = 14 white keys total)
+    -- Two octaves displayed side-by-side (2 x 7 white keys = 14 white keys
+    -- total)
     local out = {}
     local base_midi = (base_octave + 1) * 12
 
@@ -646,24 +678,42 @@ local function show_synth_help()
     local pleft = string.rep(" ", math.max(0, math.floor((term_w - box_w) / 2)))
 
     local out = { "\27[H\27[2J" }
-    out[#out+1] = pleft .. "\27[1;36m┏━ 🎹 FFI MIDI KEYBOARD & SYNTHESIZER HELP ━━━━━━━━━━━━━━━━━━━━━━┓\27[0m\n"
-    out[#out+1] = pleft .. "┃                                                                ┃\n"
-    out[#out+1] = pleft .. "┃  \27[1;33mKEYBOARD PIANO:\27[0m                                               ┃\n"
-    out[#out+1] = pleft .. "┃    Lower Octave:  Z=C  S=C# X=D  D=D# C=E  V=F  G=F#           ┃\n"
-    out[#out+1] = pleft .. "┃                   B=G  H=G# N=A  J=A# M=B  ,=C                 ┃\n"
-    out[#out+1] = pleft .. "┃    Upper Octave:  Q=C  2=C# W=D  3=D# E=E  R=F  5=F#           ┃\n"
-    out[#out+1] = pleft .. "┃                   T=G  6=G# Y=A  7=A# U=B  I=C                 ┃\n"
-    out[#out+1] = pleft .. "┃                                                                ┃\n"
-    out[#out+1] = pleft .. "┃  \27[1;33mSYNTHESIZER CONTROLS:\27[0m                                         ┃\n"
-    out[#out+1] = pleft .. "┃    [1 - 5]        Waveform: Sine, Sawtooth, Square, Tri, Noise ┃\n"
-    out[#out+1] = pleft .. "┃    [ / ]          Octave Shift Down / Up (1 - 7)               ┃\n"
-    out[#out+1] = pleft .. "┃    + / = / - / _  Master Volume Up / Down                      ┃\n"
-    out[#out+1] = pleft .. "┃    e              Toggle Echo / Delay FX                       ┃\n"
-    out[#out+1] = pleft .. "┃    p              Play Procedural Demo Arpeggio                ┃\n"
-    out[#out+1] = pleft .. "┃    Space          All Notes Off (Panic/Mute)                   ┃\n"
-    out[#out+1] = pleft .. "┃    q / Esc        Quit application                             ┃\n"
-    out[#out+1] = pleft .. "┃                                                                ┃\n"
-    out[#out+1] = pleft .. "┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ [Press any key to close] ┛\27[0m\n"
+    out[#out+1] = pleft
+        .. "\27[1;36m┏━ 🎹 FFI MIDI KEYBOARD & SYNTHESIZER HELP ━━━━━━━━━━━━━━━━━━━━━━┓\27[0m\n"
+    out[#out+1] = pleft
+        .. "┃                                                                ┃\n"
+    out[#out+1] = pleft
+        .. "┃  \27[1;33mKEYBOARD PIANO:\27[0m                                               ┃\n"
+    out[#out+1] = pleft
+        .. "┃    Lower Octave:  Z=C  S=C# X=D  D=D# C=E  V=F  G=F#           ┃\n"
+    out[#out+1] = pleft
+        .. "┃                   B=G  H=G# N=A  J=A# M=B  ,=C                 ┃\n"
+    out[#out+1] = pleft
+        .. "┃    Upper Octave:  Q=C  2=C# W=D  3=D# E=E  R=F  5=F#           ┃\n"
+    out[#out+1] = pleft
+        .. "┃                   T=G  6=G# Y=A  7=A# U=B  I=C                 ┃\n"
+    out[#out+1] = pleft
+        .. "┃                                                                ┃\n"
+    out[#out+1] = pleft
+        .. "┃  \27[1;33mSYNTHESIZER CONTROLS:\27[0m                                         ┃\n"
+    out[#out+1] = pleft
+        .. "┃    [1 - 5]        Waveform: Sine, Sawtooth, Square, Tri, Noise ┃\n"
+    out[#out+1] = pleft
+        .. "┃    [ / ]          Octave Shift Down / Up (1 - 7)               ┃\n"
+    out[#out+1] = pleft
+        .. "┃    + / = / - / _  Master Volume Up / Down                      ┃\n"
+    out[#out+1] = pleft
+        .. "┃    e              Toggle Echo / Delay FX                       ┃\n"
+    out[#out+1] = pleft
+        .. "┃    p              Play Procedural Demo Arpeggio                ┃\n"
+    out[#out+1] = pleft
+        .. "┃    Space          All Notes Off (Panic/Mute)                   ┃\n"
+    out[#out+1] = pleft
+        .. "┃    q / Esc        Quit application                             ┃\n"
+    out[#out+1] = pleft
+        .. "┃                                                                ┃\n"
+    out[#out+1] = pleft
+        .. "┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ [Press any key to close] ┛\27[0m\n"
 
     io.write(table.concat(out))
     io.flush()
@@ -731,7 +781,10 @@ local function run_tui(start_octave, start_wave, auto_demo)
             -- 1. Read input key
             local key = poll_key()
             if key then
-                if key == "q" or key == "Q" or key == "ESC" or key == "CTRL_C" then
+                if key == "q"
+                    or key == "Q"
+                    or key == "ESC"
+                    or key == "CTRL_C" then
                     running = false
                 elseif key == "?" or key == "F1" then
                     synth:all_notes_off()
@@ -748,8 +801,10 @@ local function run_tui(start_octave, start_wave, auto_demo)
                 elseif key == "3" then synth:set_waveform("square")
                 elseif key == "4" then synth:set_waveform("triangle")
                 elseif key == "5" then synth:set_waveform("noise")
-                elseif key == "[" then base_octave = math.max(1, base_octave - 1)
-                elseif key == "]" then base_octave = math.min(7, base_octave + 1)
+                elseif key == "[" then
+                    base_octave = math.max(1, base_octave - 1)
+                elseif key == "]" then
+                    base_octave = math.min(7, base_octave + 1)
                 elseif key == "+" or key == "=" then
                     synth.master_vol = math.min(1.0, synth.master_vol + 0.05)
                 elseif key == "-" or key == "_" then
@@ -776,21 +831,33 @@ local function run_tui(start_octave, start_wave, auto_demo)
             local out = { "\27[H" }
 
             -- Header line 1
-            local wave_names = { sine="1:Sine", saw="2:Saw", square="3:Square", triangle="4:Triangle", noise="5:Noise" }
+            local wave_names = {
+                sine="1:Sine",
+                saw="2:Saw",
+                square="3:Square",
+                triangle="4:Triangle",
+                noise="5:Noise"
+            }
             local wave_tags = {}
-            for _, w in ipairs({ "sine", "saw", "square", "triangle", "noise" }) do
+            for _, w in ipairs(
+                { "sine", "saw", "square", "triangle", "noise" }
+            ) do
                 if synth.waveform == w then
-                    wave_tags[#wave_tags+1] = "\27[1;30;43m " .. wave_names[w] .. " \27[0m"
+                    wave_tags[#wave_tags+1] = "\27[1;30;43m " .. wave_names[w]
+                        .. " \27[0m"
                 else
-                    wave_tags[#wave_tags+1] = "\27[90m" .. wave_names[w] .. "\27[0m"
+                    wave_tags[#wave_tags+1] = "\27[90m" .. wave_names[w]
+                        .. "\27[0m"
                 end
             end
 
             out[#out+1] = string.format(
                 "\27[1;36m 🎹 ffi_midi_keyboard\27[0m  %s  \27[90mOctave: \27[1;37m%d\27[90m (C%d–C%d)  Vol: \27[1;32m%d%%\27[0m  %s\27[K\n",
-                table.concat(wave_tags, " "), base_octave, base_octave, base_octave + 2,
+                table.concat(wave_tags, " "), base_octave, base_octave,
+                base_octave + 2,
                 math.floor(synth.master_vol * 100),
-                synth.echo_on and "\27[1;35m[ECHO ON]\27[0m" or "\27[90m[ECHO OFF]\27[0m"
+                synth.echo_on and "\27[1;35m[ECHO ON]\27[0m"
+                    or "\27[90m[ECHO OFF]\27[0m"
             )
 
             -- Header line 2 (Quick hints)
@@ -801,10 +868,13 @@ local function run_tui(start_octave, start_wave, auto_demo)
             out[#out+1] = "\27[K\n"
 
             -- Oscilloscope view
-            out[#out+1] = "\27[1;33m LIVE OSCILLOSCOPE (44.1 kHz PCM):\27[0m\27[K\n"
-            out[#out+1] = "\27[90m ┌" .. string.rep("─", math.min(76, term_w - 4)) .. "┐\27[0m\27[K\n"
+            out[#out+1] =
+                "\27[1;33m LIVE OSCILLOSCOPE (44.1 kHz PCM):\27[0m\27[K\n"
+            out[#out+1] = "\27[90m ┌"
+                .. string.rep("─", math.min(76, term_w - 4)) .. "┐\27[0m\27[K\n"
             out[#out+1] = render_oscilloscope(synth, math.min(76, term_w - 4))
-            out[#out+1] = "\27[90m └" .. string.rep("─", math.min(76, term_w - 4)) .. "┘\27[0m\27[K\n"
+            out[#out+1] = "\27[90m └"
+                .. string.rep("─", math.min(76, term_w - 4)) .. "┘\27[0m\27[K\n"
             out[#out+1] = "\27[K\n"
 
             -- Interactive Virtual Piano
@@ -817,11 +887,17 @@ local function run_tui(start_octave, start_wave, auto_demo)
                 local v = synth.voices[vi]
                 if v.active and v.adsr_state ~= ADSR_OFF then
                     local n, oct = midi_note_name(v.midi)
-                    active_names[#active_names+1] = string.format("\27[1;36m%s%d\27[90m(%.1fHz)", n, oct, v.freq)
+                    active_names[#active_names+1] = string.format(
+                        "\27[1;36m%s%d\27[90m(%.1fHz)", n, oct, v.freq
+                    )
                 end
             end
-            local active_str = #active_names > 0 and table.concat(active_names, " ") or "\27[90mnone (idle)"
-            out[#out+1] = string.format("\27[90m Active Voices: %s\27[0m\27[K\n", active_str)
+            local active_str = #active_names > 0
+                and table.concat(active_names, " ")
+                or "\27[90mnone (idle)"
+            out[#out+1] = string.format(
+                "\27[90m Active Voices: %s\27[0m\27[K\n", active_str
+            )
 
             out[#out+1] = "\27[J"
             io.write(table.concat(out))

@@ -78,7 +78,8 @@ if is_windows then
         BOOL Beep(DWORD dwFreq, DWORD dwDuration);
     ]]
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -169,11 +170,31 @@ local KEY_MAP = {
 
 -- Color themes for phosphor display
 local COLOR_THEMES = {
-    { name = "Green Phosphor", fg = "\27[38;2;50;255;50m",  bg = "\27[48;2;10;30;10m" },
-    { name = "Amber Gold",     fg = "\27[38;2;255;180;0m", bg = "\27[48;2;30;20;5m" },
-    { name = "Cyber Cyan",     fg = "\27[38;2;0;230;255m",  bg = "\27[48;2;5;25;35m" },
-    { name = "Monochrome",     fg = "\27[38;2;240;240;240m",bg = "\27[48;2;20;20;20m" },
-    { name = "Matrix Neon",    fg = "\27[38;2;0;255;120m",  bg = "\27[48;2;0;20;10m" },
+    {
+        name = "Green Phosphor",
+        fg = "\27[38;2;50;255;50m",
+        bg = "\27[48;2;10;30;10m"
+    },
+    {
+        name = "Amber Gold",
+        fg = "\27[38;2;255;180;0m",
+        bg = "\27[48;2;30;20;5m"
+    },
+    {
+        name = "Cyber Cyan",
+        fg = "\27[38;2;0;230;255m",
+        bg = "\27[48;2;5;25;35m"
+    },
+    {
+        name = "Monochrome",
+        fg = "\27[38;2;240;240;240m",
+        bg = "\27[48;2;20;20;20m"
+    },
+    {
+        name = "Matrix Neon",
+        fg = "\27[38;2;0;255;120m",
+        bg = "\27[48;2;0;20;10m"
+    },
 }
 
 -- =============================================================================
@@ -184,43 +205,50 @@ local BUILTIN_ROMS = {
         title = "IBM Logo",
         desc  = "Iconic IBM graphic display test",
         size  = 132,
-        data  = "00e0a22a600c6108d01f7009a239d01fa2487008d01f7004a257d01f7008a266d01f7008a275d01f1228ff00ff003c003c003c003c00ff00ffff00ff0038003f003f003800ff00ff8000e000e00080008000e000e00080f800fc003e003f003b003900f800f8030007000f00bf00fb00f300e30043e505e2008507810180028007e106e7"
+        data  =
+            "00e0a22a600c6108d01f7009a239d01fa2487008d01f7004a257d01f7008a266d01f7008a275d01f1228ff00ff003c003c003c003c00ff00ffff00ff0038003f003f003800ff00ff8000e000e00080008000e000e00080f800fc003e003f003b003900f800f8030007000f00bf00fb00f300e30043e505e2008507810180028007e106e7"
     },
     ["corax"] = {
         title = "Corax+ Diagnostic",
         desc  = "Full Chip-8 opcode validation test",
         size  = 761,
-        data  = "120a600100ee600212a600e068326b1aa4f1d8b4683aa4f5d8b4680269066a0b6b01652a662ba4b5d8b4a4edd9b4a4a5362ba4a1dab46b06a4b9d8b4a4edd9b4a4a1452aa4a5dab46b0ba4bdd8b4a4edd9b4a4a15560a4a5dab46b10a4c5d8b4a4edd9b4a4a176ff462aa4a5dab47b05a4cdd8b4a4edd9b4a4a19560a4a5dab47b05a4add8b4a4edd9b4a4a51290a4a1dab4681269166a1b6b01a4b1d8b4a4edd9b460002202a4a54000a4a1dab47b05a4a9d8b4a4e1d9b4a4a54002a4a13000dab47b05a4c9d8b4a4a9d9b4a4a1652a67008750472aa4a5dab47b05a4c9d8b4a4add9b4a4a1660b672a8761472ba4a5dab47b05a4c9d8b4a4b1d9b4a4a16678671f87624718a4a5dab47b05a4c9d8b4a4b5d9b4a4a16678671f87634767a4a5dab4682269266a2b6b01a4c9d8b4a4b9d9b4a4a1668c678c87644718a4a5dab47b05a4c9d8b4a4bdd9b4a4a1668c6778876547eca4a5dab47b05a4c9d8b4a4c5d9b4a4a16678678c876747eca4a5dab47b05a4c9d8b4a4c1d9b4a4a1660f86664607a4a5dab47b05a4c9d8b4a4e1d9b4a4a166e0866e46c0a4a5dab47b05a4e5d8b4a4c1d9b4a49ef165a4a530aaa4a13155a4a1dab4683269366a3b6b01a4e5d8b4a4bdd9b4a49e60006130f155a49ef0658100a49ff065a4a53030a4a13100a4a1dab47b05a4e5d8b4a4b5d9b4a49e6689f633f265a4a1300114323103143232071432a49e6641f633f265a4a1300014323106143232051432a49e6604f633f265a4a1300014323100143232041432a4a5dab47b05a4e5d8b4a4e1d9b4a4a16604f61edab47b05a4e9d8b4a4edd9b4a4a566ff760a3609a4a186663604a4a166ff600a86043609a4a186663604a4a166ff866e8666367fa4a18666866e367ea4a1660576f636fba4a16605860536fba4a16605806730fba4a1dab4149caa550000a040a000a0c080e0a0a0e0c04040e0e020c0e0e06020e0a0e02020e0c020c06080e0e0e0204040e0e0a0e0e0e020c040a0e0a0c0e0a0e0e08080e0c0a0a0c0e0c080e0e080c08000a0a040a040a0a00aaea242380830b8"
+        data  =
+            "120a600100ee600212a600e068326b1aa4f1d8b4683aa4f5d8b4680269066a0b6b01652a662ba4b5d8b4a4edd9b4a4a5362ba4a1dab46b06a4b9d8b4a4edd9b4a4a1452aa4a5dab46b0ba4bdd8b4a4edd9b4a4a15560a4a5dab46b10a4c5d8b4a4edd9b4a4a176ff462aa4a5dab47b05a4cdd8b4a4edd9b4a4a19560a4a5dab47b05a4add8b4a4edd9b4a4a51290a4a1dab4681269166a1b6b01a4b1d8b4a4edd9b460002202a4a54000a4a1dab47b05a4a9d8b4a4e1d9b4a4a54002a4a13000dab47b05a4c9d8b4a4a9d9b4a4a1652a67008750472aa4a5dab47b05a4c9d8b4a4add9b4a4a1660b672a8761472ba4a5dab47b05a4c9d8b4a4b1d9b4a4a16678671f87624718a4a5dab47b05a4c9d8b4a4b5d9b4a4a16678671f87634767a4a5dab4682269266a2b6b01a4c9d8b4a4b9d9b4a4a1668c678c87644718a4a5dab47b05a4c9d8b4a4bdd9b4a4a1668c6778876547eca4a5dab47b05a4c9d8b4a4c5d9b4a4a16678678c876747eca4a5dab47b05a4c9d8b4a4c1d9b4a4a1660f86664607a4a5dab47b05a4c9d8b4a4e1d9b4a4a166e0866e46c0a4a5dab47b05a4e5d8b4a4c1d9b4a49ef165a4a530aaa4a13155a4a1dab4683269366a3b6b01a4e5d8b4a4bdd9b4a49e60006130f155a49ef0658100a49ff065a4a53030a4a13100a4a1dab47b05a4e5d8b4a4b5d9b4a49e6689f633f265a4a1300114323103143232071432a49e6641f633f265a4a1300014323106143232051432a49e6604f633f265a4a1300014323100143232041432a4a5dab47b05a4e5d8b4a4e1d9b4a4a16604f61edab47b05a4e9d8b4a4edd9b4a4a566ff760a3609a4a186663604a4a166ff600a86043609a4a186663604a4a166ff866e8666367fa4a18666866e367ea4a1660576f636fba4a16605860536fba4a16605806730fba4a1dab4149caa550000a040a000a0c080e0a0a0e0c04040e0e020c0e0e06020e0a0e02020e0c020c06080e0e0e0204040e0e0a0e0e0e020c040a0e0a0c0e0a0e0e08080e0c0a0a0c0e0c080e0e080c08000a0a040a040a0a00aaea242380830b8"
     },
     ["pong"] = {
         title = "Pong",
         desc  = "Classic 2-player paddle game",
         size  = 246,
-        data  = "6a026b0c6c3f6d0ca2eadab6dcd66e0022d4660368026060f015f0073000121ac717770869ffa2f0d671a2eadab6dcd66001e0a17bfe6004e0a17b02601f8b02dab6600ce0a17dfe600de0a17d02601f8d02dcd6a2f0d67186848794603f8602611f871246021278463f1282471f69ff47006901d671122a68026301807080b5128a68fe630a807080d53f0112a2610280153f0112ba80153f0112c880153f0112c26020f01822d48e3422d4663e3301660368fe33016802121679ff49fe69ff12c87901490269016004f0187601464076fe126ca2f2fe33f265f12964146500d4557415f229d45500ee808080808080800000000000"
+        data  =
+            "6a026b0c6c3f6d0ca2eadab6dcd66e0022d4660368026060f015f0073000121ac717770869ffa2f0d671a2eadab6dcd66001e0a17bfe6004e0a17b02601f8b02dab6600ce0a17dfe600de0a17d02601f8d02dcd6a2f0d67186848794603f8602611f871246021278463f1282471f69ff47006901d671122a68026301807080b5128a68fe630a807080d53f0112a2610280153f0112ba80153f0112c880153f0112c26020f01822d48e3422d4663e3301660368fe33016802121679ff49fe69ff12c87901490269016004f0187601464076fe126ca2f2fe33f265f12964146500d4557415f229d45500ee808080808080800000000000"
     },
     ["brix"] = {
         title = "Brix",
         desc  = "Breakout brick-breaking arcade game",
         size  = 280,
-        data  = "6e0565006b066a00a30cdab17a043a4012087b023b1212066c206d1fa310dcd122f660006100a312d0117008a30ed0116040f015f00730001234c60f671e680169ffa30ed671a310dcd16004e0a17cfe6006e0a17c02603f8c02dcd1a30ed67186848794603f8602611f8712471f12ac46006801463f68ff47006901d6713f0112aa471f12aa600580753f0012aa6001f018806061fc8012a30cd07160fe890322f6750122f6456012de124669ff806080c53f0112ca610280153f0112e080153f0112ee80153f0112e86020f018a30e7eff80e080046100d0113e00123012de78ff48fe68ff12ee7801480268016004f01869ff1270a314f533f265f12963376400d3457305f229d34500eee0008000fc00aa0000000000"
+        data  =
+            "6e0565006b066a00a30cdab17a043a4012087b023b1212066c206d1fa310dcd122f660006100a312d0117008a30ed0116040f015f00730001234c60f671e680169ffa30ed671a310dcd16004e0a17cfe6006e0a17c02603f8c02dcd1a30ed67186848794603f8602611f8712471f12ac46006801463f68ff47006901d6713f0112aa471f12aa600580753f0012aa6001f018806061fc8012a30cd07160fe890322f6750122f6456012de124669ff806080c53f0112ca610280153f0112e080153f0112ee80153f0112e86020f018a30e7eff80e080046100d0113e00123012de78ff48fe68ff12ee7801480268016004f01869ff1270a314f533f265f12963376400d3457305f229d34500eee0008000fc00aa0000000000"
     },
     ["ufo"] = {
         title = "UFO",
         desc  = "Space invader target shooting game",
         size  = 224,
-        data  = "a2cd69386a08d9a3a2d06b006c03dbc3a2d6641d651fd4516700680f22a222ac48001222641e651ca2d3d4536e0066806d04eda166ff6d05eda166006d06eda16601368022d8a2d0dbc3cd018bd4dbc33f001292a2cdd9a3cd013d006dff79fed9a33f00128c4e00122ea2d3d4534500128675ff8464d4533f0112466d088d524d08128c129222ac78ff121e22a27705129622a2770f22a26d03fd18a2d3d4531286a2f8f733630022b600eea2f8f833633222b600ee6d1bf265f029d3d57305f129d3d57305f229d3d500ee017cfe7c60f06040e0a0f8d46e016d10fd1800ee"
+        data  =
+            "a2cd69386a08d9a3a2d06b006c03dbc3a2d6641d651fd4516700680f22a222ac48001222641e651ca2d3d4536e0066806d04eda166ff6d05eda166006d06eda16601368022d8a2d0dbc3cd018bd4dbc33f001292a2cdd9a3cd013d006dff79fed9a33f00128c4e00122ea2d3d4534500128675ff8464d4533f0112466d088d524d08128c129222ac78ff121e22a27705129622a2770f22a26d03fd18a2d3d4531286a2f8f733630022b600eea2f8f833633222b600ee6d1bf265f029d3d57305f129d3d57305f229d3d500ee017cfe7c60f06040e0a0f8d46e016d10fd1800ee"
     },
     ["tetris"] = {
         title = "Tetris",
         desc  = "Classic falling tetrominoes",
         size  = 494,
-        data  = "a2b423e622b67001d0113025120671ff22bc22b6a2b4600bd011601cd01122b822d6a2f0700ad0117006d0117007d0117006d011a2ec22e0610022cc22d622b822bc22c2a2ec22e0610122cc22d622b822bc22c2a2ec22e0610222cc22d622b822bc22c2a2ec22e0610322cc22d6620063006400650066006700680069006a006b006c006d006e006f00127263016401650166016701680169016a016b016c016d016e016f01128a6402650266026702680269026a026b026c026d026e026f0212a2650366036703680369036a036b036c036d036e036f03a2b4c00f7009d0116001f01870ff400812aa600000e000eea2bc7001d011a2f0700ad0117006d0117007d0117006d01100eea2b6611f71fed0117009d01100eea2b8c00361028004f029610ad015700461018004f029610ad015700400eea2be60086118d011700bd01100ee6111f11812d46114f11812d47101311012d6a2f26002f033f265f12960246102d0157004f229d01500eea2e06100f12960246118d0157004f12960246112d015700400eeffff000080402010808080808080f080808080f0808080c08080c0c080c0c0c040c08040"
+        data  =
+            "a2b423e622b67001d0113025120671ff22bc22b6a2b4600bd011601cd01122b822d6a2f0700ad0117006d0117007d0117006d011a2ec22e0610022cc22d622b822bc22c2a2ec22e0610122cc22d622b822bc22c2a2ec22e0610222cc22d622b822bc22c2a2ec22e0610322cc22d6620063006400650066006700680069006a006b006c006d006e006f00127263016401650166016701680169016a016b016c016d016e016f01128a6402650266026702680269026a026b026c026d026e026f0212a2650366036703680369036a036b036c036d036e036f03a2b4c00f7009d0116001f01870ff400812aa600000e000eea2bc7001d011a2f0700ad0117006d0117007d0117006d01100eea2b6611f71fed0117009d01100eea2b8c00361028004f029610ad015700461018004f029610ad015700400eea2be60086118d011700bd01100ee6111f11812d46114f11812d47101311012d6a2f26002f033f265f12960246102d0157004f229d01500eea2e06100f12960246118d0157004f12960246112d015700400eeffff000080402010808080808080f080808080f0808080c08080c0c080c0c0c040c08040"
     },
     ["maze"] = {
         title = "10PRINT Maze",
         desc  = "Procedural diagonal maze generator",
         size  = 34,
-        data  = "60006100a220c2013201a222d0127004304012046000710431201204120080402010"
+        data  =
+            "60006100a220c2013201a222d0127004304012046000710431201204120080402010"
     }
 }
 
@@ -262,15 +290,24 @@ function Terminal:enable_raw_mode()
         local mode = ffi.new("DWORD[1]")
         if ffi.C.GetConsoleMode(self.hIn, mode) ~= 0 then
             self.orig_mode = mode[0]
-            -- Disable LINE_INPUT (0x2) and ECHO_INPUT (0x4), enable WINDOW_INPUT (0x8)
-            local new_mode = bit.band(self.orig_mode, bit.bnot(bit.bor(0x0002, 0x0004)))
+            -- Disable LINE_INPUT (0x2) and ECHO_INPUT (0x4), enable
+            -- WINDOW_INPUT (0x8)
+            local new_mode = bit.band(
+                self.orig_mode, bit.bnot(bit.bor(0x0002, 0x0004))
+            )
             ffi.C.SetConsoleMode(self.hIn, new_mode)
         end
     else
         if ffi.C.tcgetattr(0, self.orig_termios) == 0 then
-            ffi.copy(self.raw_termios, self.orig_termios, ffi.sizeof("struct termios"))
+            ffi.copy(
+                self.raw_termios, self.orig_termios,
+                ffi.sizeof("struct termios")
+            )
             -- Disable ICANON (canonical mode), ECHO, and signals
-            self.raw_termios.c_lflag = bit.band(self.raw_termios.c_lflag, bit.bnot(bit.bor(0x0002, 0x0008, 0x0001)))
+            self.raw_termios.c_lflag = bit.band(
+                self.raw_termios.c_lflag,
+                bit.bnot(bit.bor(0x0002, 0x0008, 0x0001))
+            )
             self.raw_termios.c_cc[5] = 0 -- VMIN = 0 (non-blocking)
             self.raw_termios.c_cc[6] = 0 -- VTIME = 0
             ffi.C.tcsetattr(0, 0, self.raw_termios)
@@ -300,11 +337,14 @@ end
 function Terminal:read_key()
     if self.is_windows then
         local num_events = ffi.new("DWORD[1]")
-        if ffi.C.GetNumberOfConsoleInputEvents(self.hIn, num_events) ~= 0 and num_events[0] > 0 then
+        if ffi.C.GetNumberOfConsoleInputEvents(self.hIn, num_events) ~= 0
+            and num_events[0] > 0 then
             local record = ffi.new("INPUT_RECORD[1]")
             local read_count = ffi.new("DWORD[1]")
-            if ffi.C.ReadConsoleInputA(self.hIn, record, 1, read_count) ~= 0 and read_count[0] > 0 then
-                if record[0].EventType == 0x0001 and record[0].Event.KeyEvent.bKeyDown ~= 0 then
+            if ffi.C.ReadConsoleInputA(self.hIn, record, 1, read_count) ~= 0
+                and read_count[0] > 0 then
+                if record[0].EventType == 0x0001
+                    and record[0].Event.KeyEvent.bKeyDown ~= 0 then
                     local c = record[0].Event.KeyEvent.uChar.AsciiChar
                     if c ~= 0 then return string.char(c) end
                 end
@@ -363,8 +403,10 @@ function Chip8.new()
     local self = setmetatable({}, Chip8)
     self.vm = ffi.new("Chip8VM")
     self.quirks = {
-        shift_vy = false,        -- SCHIP/modern shift quirk: false = Vx >>= 1, true = Vx = Vy >> 1
-        load_store_inc_i = true, -- COSMAC VIP quirk: I = I + x + 1 on Fx55 / Fx65
+        -- SCHIP/modern shift quirk: false = Vx >>= 1, true = Vx = Vy >> 1
+        shift_vy = false,
+        -- COSMAC VIP quirk: I = I + x + 1 on Fx55 / Fx65
+        load_store_inc_i = true,
         logic_resets_vf = true,  -- 8xy1, 8xy2, 8xy3 set VF = 0
     }
     self.key_decay = {}
@@ -420,7 +462,9 @@ function Chip8:load_rom_file(path)
     f:close()
 
     self:reset()
-    local name = path:match("([^/\\]+)%.ch8$") or path:match("([^/\\]+)$") or "Custom ROM"
+    local name = path:match("([^/\\]+)%.ch8$")
+        or path:match("([^/\\]+)$")
+        or "Custom ROM"
     self.current_rom_title = name
     self.current_rom_key = "file"
 
@@ -595,7 +639,9 @@ function Chip8:step()
                 for c = 0, 7 do
                     local px = x0 + c
                     if px < CHIP8_WIDTH then
-                        local pixel_bit = bit.band(bit.rshift(sprite_byte, 7 - c), 1)
+                        local pixel_bit = bit.band(
+                            bit.rshift(sprite_byte, 7 - c), 1
+                        )
                         if pixel_bit == 1 then
                             local idx = py * CHIP8_WIDTH + px
                             if vm.gfx[idx] == 1 then
@@ -706,29 +752,41 @@ function Chip8:render_frame()
 
     -- Header Banner (80 columns: 1 space + 78 chars + 1 space)
     if self.use_ascii then
-        lines[#lines + 1] = " +============================================================================+ "
-        lines[#lines + 1] = " |            CHIP-8 RETRO CPU EMULATOR & VM - LUAJIT FFI ENGINE              | "
-        lines[#lines + 1] = " +============================================================================+ "
+        lines[#lines + 1] =
+            " +============================================================================+ "
+        lines[#lines + 1] =
+            " |            CHIP-8 RETRO CPU EMULATOR & VM - LUAJIT FFI ENGINE              | "
+        lines[#lines + 1] =
+            " +============================================================================+ "
     else
-        lines[#lines + 1] = " ╔════════════════════════════════════════════════════════════════════════════╗ "
-        lines[#lines + 1] = string.format(" ║           %s👾  CHIP-8 RETRO CPU EMULATOR - LUAJIT FFI ENGINE  👾%s            ║ ",
+        lines[#lines + 1] =
+            " ╔════════════════════════════════════════════════════════════════════════════╗ "
+        lines[#lines + 1] = string.format(
+            " ║           %s👾  CHIP-8 RETRO CPU EMULATOR - LUAJIT FFI ENGINE  👾%s            ║ ",
             "\27[1;36m", "\27[0m")
-        lines[#lines + 1] = " ╚════════════════════════════════════════════════════════════════════════════╝ "
+        lines[#lines + 1] =
+            " ╚════════════════════════════════════════════════════════════════════════════╝ "
     end
 
-    -- Top border of display (66 columns centered: 7 spaces margin + 66 box + 7 spaces = 80)
-    local title_str = string.format(" DISPLAY [64x32] - %s ", self.current_rom_title)
+    -- Top border of display (66 columns centered: 7 spaces margin + 66 box + 7
+    -- spaces = 80)
+    local title_str = string.format(
+        " DISPLAY [64x32] - %s ", self.current_rom_title
+    )
     if #title_str > 46 then title_str = title_str:sub(1, 46) end
     local pad_r = string.rep(self.use_ascii and "-" or "─", 62 - #title_str)
 
     if self.use_ascii then
-        lines[#lines + 1] = string.format("       +--%s%s+       ", title_str, pad_r)
+        lines[#lines + 1] = string.format(
+            "       +--%s%s+       ", title_str, pad_r
+        )
     else
         lines[#lines + 1] = string.format("       ┌──%s%s%s%s┐       ",
             "\27[1;33m", title_str, "\27[0m", pad_r)
     end
 
-    -- Screen body: 32 vertical pixels compressed into 16 terminal lines using half-blocks
+    -- Screen body: 32 vertical pixels compressed into 16 terminal lines using
+    -- half-blocks
     -- Each half-block: top pixel = bit 0, bottom pixel = bit 1
     for row = 0, 15 do
         local y_top = row * 2
@@ -766,7 +824,9 @@ function Chip8:render_frame()
         local border_char = self.use_ascii and "|" or "│"
 
         if self.use_ascii then
-            lines[#lines + 1] = string.format("       %s%s%s       ", border_char, screen_line, border_char)
+            lines[#lines + 1] = string.format(
+                "       %s%s%s       ", border_char, screen_line, border_char
+            )
         else
             lines[#lines + 1] = string.format("       %s%s%s%s%s%s       ",
                 "\27[0m" .. border_char,
@@ -777,16 +837,21 @@ function Chip8:render_frame()
 
     -- Bottom border of display
     if self.use_ascii then
-        lines[#lines + 1] = "       +----------------------------------------------------------------+       "
+        lines[#lines + 1] =
+            "       +----------------------------------------------------------------+       "
     else
-        lines[#lines + 1] = "       └────────────────────────────────────────────────────────────────┘       "
+        lines[#lines + 1] =
+            "       └────────────────────────────────────────────────────────────────┘       "
     end
 
     -- CPU Status & Registers Section (80 columns: 1 space + 78 chars + 1 space)
-    local v_row1 = string.format("V0:%02X V1:%02X V2:%02X V3:%02X V4:%02X V5:%02X V6:%02X V7:%02X",
+    local v_row1 = string.format(
+        "V0:%02X V1:%02X V2:%02X V3:%02X V4:%02X V5:%02X V6:%02X V7:%02X",
         vm.V[0], vm.V[1], vm.V[2], vm.V[3], vm.V[4], vm.V[5], vm.V[6], vm.V[7])
-    local v_row2 = string.format("V8:%02X V9:%02X VA:%02X VB:%02X VC:%02X VD:%02X VE:%02X VF:%02X",
-        vm.V[8], vm.V[9], vm.V[10], vm.V[11], vm.V[12], vm.V[13], vm.V[14], vm.V[15])
+    local v_row2 = string.format(
+        "V8:%02X V9:%02X VA:%02X VB:%02X VC:%02X VD:%02X VE:%02X VF:%02X",
+        vm.V[8], vm.V[9], vm.V[10], vm.V[11], vm.V[12], vm.V[13], vm.V[14],
+        vm.V[15])
 
     local state_str = self.paused and "PAUSED " or "RUNNING"
     local sound_ind = (vm.sound_timer > 0) and "♪ BEEP!" or "      "
@@ -798,20 +863,29 @@ function Chip8:render_frame()
     local stat2 = string.format("I :%04X  OP:%04X  ST:%02X",
         vm.I, self.last_opcode, vm.sound_timer)
 
-    local ctl_text = "Keys: 1234/QWER/ASDF/ZXCV | Space:Pause N:Step R:Reset M:ROM C:Theme Q:Esc"
+    local ctl_text =
+        "Keys: 1234/QWER/ASDF/ZXCV | Space:Pause N:Step R:Reset M:ROM C:Theme Q:Esc"
 
     if self.use_ascii then
-        lines[#lines + 1] = " +-- CPU REGISTERS " .. string.rep("-", 32) .. "+-- STATE & TIMERS " .. string.rep("-", 8) .. "+ "
+        lines[#lines + 1] = " +-- CPU REGISTERS " .. string.rep("-", 32)
+            .. "+-- STATE & TIMERS " .. string.rep("-", 8) .. "+ "
         lines[#lines + 1] = string.format(" | %s | %-24s | ", v_row1, stat1)
         lines[#lines + 1] = string.format(" | %s | %-24s | ", v_row2, stat2)
-        lines[#lines + 1] = " +-- CONTROLS & KEYPAD " .. string.rep("-", 28) .. "+" .. string.rep("-", 26) .. "+ "
+        lines[#lines + 1] = " +-- CONTROLS & KEYPAD " .. string.rep("-", 28)
+            .. "+" .. string.rep("-", 26) .. "+ "
         lines[#lines + 1] = string.format(" | %s | ", ctl_text)
         lines[#lines + 1] = " +" .. string.rep("-", 76) .. "+ "
     else
-        lines[#lines + 1] = " ┌── CPU REGISTERS " .. string.rep("─", 32) .. "┬── STATE & TIMERS " .. string.rep("─", 8) .. "┐ "
-        lines[#lines + 1] = string.format(" │ %s │ %-24s │ ", v_row1, stat1:sub(1, 24))
-        lines[#lines + 1] = string.format(" │ %s │ %-24s │ ", v_row2, stat2:sub(1, 24))
-        lines[#lines + 1] = " ├── CONTROLS & KEYPAD " .. string.rep("─", 28) .. "┴" .. string.rep("─", 26) .. "┤ "
+        lines[#lines + 1] = " ┌── CPU REGISTERS " .. string.rep("─", 32)
+            .. "┬── STATE & TIMERS " .. string.rep("─", 8) .. "┐ "
+        lines[#lines + 1] = string.format(
+            " │ %s │ %-24s │ ", v_row1, stat1:sub(1, 24)
+        )
+        lines[#lines + 1] = string.format(
+            " │ %s │ %-24s │ ", v_row2, stat2:sub(1, 24)
+        )
+        lines[#lines + 1] = " ├── CONTROLS & KEYPAD " .. string.rep("─", 28)
+            .. "┴" .. string.rep("─", 26) .. "┤ "
         lines[#lines + 1] = string.format(" │ %s │ ", ctl_text)
         lines[#lines + 1] = " └" .. string.rep("─", 76) .. "┘ "
     end
@@ -960,7 +1034,11 @@ local function run_self_tests()
     local chip = Chip8.new()
 
     -- 1. FFI Struct verification
-    assert(ffi.sizeof("Chip8VM") == 4096 + 16 + 2 + 2 + 1 + 1 + 32 + 2 + 2048 + 16 + 4, "Chip8VM size mismatch")
+    assert(
+        ffi.sizeof("Chip8VM")
+            == 4096 + 16 + 2 + 2 + 1 + 1 + 32 + 2 + 2048 + 16 + 4,
+        "Chip8VM size mismatch"
+    )
     print("  ✔ PASS: Chip8VM struct size and layout")
 
     -- 2. Fontset loaded at 0x050
@@ -978,7 +1056,10 @@ local function run_self_tests()
     chip.vm.memory[0x250] = 0x23
     chip.vm.memory[0x251] = 0x00 -- CALL 0x300
     chip:step()
-    assert(chip.vm.pc == 0x300 and chip.vm.sp == 1 and chip.vm.stack[0] == 0x252, "CALL 0x300 failed")
+    assert(
+        chip.vm.pc == 0x300 and chip.vm.sp == 1 and chip.vm.stack[0] == 0x252,
+        "CALL 0x300 failed"
+    )
 
     chip.vm.memory[0x300] = 0x00
     chip.vm.memory[0x301] = 0xEE -- RET
@@ -1026,7 +1107,12 @@ local function run_self_tests()
     chip.vm.memory[0x200] = 0xF2
     chip.vm.memory[0x201] = 0x33 -- LD B, V2
     chip:step()
-    assert(chip.vm.memory[0x400] == 2 and chip.vm.memory[0x401] == 3 and chip.vm.memory[0x402] == 7, "BCD failed")
+    assert(
+        chip.vm.memory[0x400] == 2
+            and chip.vm.memory[0x401] == 3
+            and chip.vm.memory[0x402] == 7,
+        "BCD failed"
+    )
     print("  ✔ PASS: BCD binary-coded decimal conversion")
 
     -- 6. Graphics drawing & collision (Dxyn)
@@ -1056,7 +1142,10 @@ local function run_self_tests()
     -- 7. Built-in ROMs validation
     for key, rom in pairs(BUILTIN_ROMS) do
         chip:load_builtin(key)
-        assert(chip.current_rom_key == key and rom.size > 0, "ROM " .. key .. " failed to load")
+        assert(
+            chip.current_rom_key == key and rom.size > 0,
+            "ROM " .. key .. " failed to load"
+        )
         chip:step()
     end
     print("  ✔ PASS: All 7 built-in ROMs load and step properly")
@@ -1065,7 +1154,9 @@ local function run_self_tests()
     chip:load_builtin("corax")
     for _ = 1, 50000 do
         chip:step()
-        if chip.vm.delay_timer > 0 then chip.vm.delay_timer = chip.vm.delay_timer - 1 end
+        if chip.vm.delay_timer > 0 then
+            chip.vm.delay_timer = chip.vm.delay_timer - 1
+        end
     end
     local active_pixels = 0
     for i = 0, 64 * 32 - 1 do
@@ -1106,7 +1197,12 @@ local function run_self_tests()
                 i = i + 1
             end
         end
-        assert(char_count == 80, string.format("Line %d width is %d != 80: '%s'", line_count, char_count, plain))
+        assert(
+            char_count == 80,
+            string.format(
+                "Line %d width is %d != 80: '%s'", line_count, char_count, plain
+            )
+        )
     end
     print("  ✔ PASS: Uniform 80-column terminal frame geometry")
 
@@ -1184,7 +1280,11 @@ local function main(args)
 end
 
 local is_main = false
-if arg and arg[0] and (arg[0] == "ffi_chip8.lua" or arg[0]:match("/ffi_chip8%.lua$") ~= nil) then
+if arg
+    and arg[0]
+    and (
+        arg[0] == "ffi_chip8.lua" or arg[0]:match("/ffi_chip8%.lua$") ~= nil
+    ) then
     is_main = true
 end
 

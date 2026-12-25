@@ -70,16 +70,35 @@ local function make_key_decoder()
         local keys = {}
         while #pending > 0 do
             if pending:sub(1, 1) == "\27" then
-                if (pending == "\27" or pending == "\27[") and not flush_escape then break end
+                if (pending == "\27" or pending == "\27[")
+                    and not flush_escape then
+                    break
+                end
                 local seq = pending:match("^\27%[[0-9;]*[A-Za-z~]")
                 if seq then
-                    local key = ({["\27[A"]="UP", ["\27[B"]="DOWN", ["\27[C"]="RIGHT", ["\27[D"]="LEFT"})[seq]
+                    local key = (
+                        {
+                            ["\27[A"]="UP",
+                            ["\27[B"]="DOWN",
+                            ["\27[C"]="RIGHT",
+                            ["\27[D"]="LEFT"
+                        }
+                    )[seq]
                     if key then keys[#keys+1] = key end
                     pending = pending:sub(#seq+1)
                 else keys[#keys+1] = "ESC"; pending = pending:sub(2) end
             else
                 local ch = pending:sub(1, 1)
-                keys[#keys+1] = ({[" "]="SPACE", ["\t"]="TAB", ["\3"]="CTRL_C", ["\r"]="ENTER", ["\n"]="ENTER"})[ch] or ch:lower()
+                keys[#keys+1] = (
+                    {
+                        [" "]="SPACE",
+                        ["\t"]="TAB",
+                        ["\3"]="CTRL_C",
+                        ["\r"]="ENTER",
+                        ["\n"]="ENTER"
+                    }
+                )[ch]
+                    or ch:lower()
                 pending = pending:sub(2)
             end
         end
@@ -130,7 +149,10 @@ if is_windows then
     is_stdin_tty = function()
         local hIn = ffi.C.GetStdHandle(STD_INPUT_HANDLE)
         local mode = ffi.new("uint32_t[1]")
-        return ffi.C.GetConsoleMode(hIn, mode) ~= 0 and ffi.C.GetConsoleMode(ffi.C.GetStdHandle(STD_OUTPUT_HANDLE), mode) ~= 0
+        return ffi.C.GetConsoleMode(hIn, mode) ~= 0
+            and ffi.C.GetConsoleMode(
+                ffi.C.GetStdHandle(STD_OUTPUT_HANDLE), mode
+            ) ~= 0
     end
 
     get_terminal_size = function()
@@ -166,7 +188,9 @@ if is_windows then
             io.flush()
             local hIn = ffi.C.GetStdHandle(STD_INPUT_HANDLE)
             ffi.C.SetConsoleMode(hIn, orig_in_mode[0])
-            ffi.C.SetConsoleMode(ffi.C.GetStdHandle(STD_OUTPUT_HANDLE), orig_out_mode[0])
+            ffi.C.SetConsoleMode(
+                ffi.C.GetStdHandle(STD_OUTPUT_HANDLE), orig_out_mode[0]
+            )
             ffi.C.SetConsoleOutputCP(old_codepage)
             in_raw_mode = false
         end
@@ -195,7 +219,8 @@ if is_windows then
     sleep_ms = function(ms) ffi.C.Sleep(ms) end
     get_time_ms = function() return os.clock() * 1000.0 end
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -258,7 +283,8 @@ ffi.cdef(posix_termios_cdef[[
     local ECHO          = 8
     local ISIG          = 1
     local POLLIN        = 1
-    local TIOCGWINSZ    = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+    local TIOCGWINSZ    = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+        or 0x5413
     local CLOCK_MONOTONIC = 1
 
     local orig_termios = ffi.new("struct termios")
@@ -271,7 +297,9 @@ ffi.cdef(posix_termios_cdef[[
 
     get_terminal_size = function()
         local ws = ffi.new("struct winsize")
-        if ffi.C.ioctl(STDIN_FILENO, TIOCGWINSZ, ws) == 0 and ws.ws_col > 0 and ws.ws_row > 0 then
+        if ffi.C.ioctl(STDIN_FILENO, TIOCGWINSZ, ws) == 0
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
         return 100, 30
@@ -280,15 +308,21 @@ ffi.cdef(posix_termios_cdef[[
     enable_raw_mode = function()
         if in_raw_mode then return true end
         if ffi.C.isatty(STDIN_FILENO) ~= 1 then return false end
-        if ffi.C.tcgetattr(STDIN_FILENO, orig_termios) ~= 0 then return false end
+        if ffi.C.tcgetattr(STDIN_FILENO, orig_termios) ~= 0 then
+            return false
+        end
         ffi.copy(raw_termios, orig_termios, ffi.sizeof(raw_termios))
 
-        raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO, ISIG)))
+        raw_termios.c_lflag = bit.band(
+            raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO, ISIG))
+        )
         raw_termios.c_cc[5] = 0 -- Linux VTIME
         raw_termios.c_cc[6] = 0 -- Linux VMIN
         raw_termios.c_iflag = bit.band(raw_termios.c_iflag, bit.bnot(1280))
 
-        if ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios) ~= 0 then return false end
+        if ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios) ~= 0 then
+            return false
+        end
         in_raw_mode = true
         io.write("\27[?1049h\27[?25l\27[?7l\27[2J\27[H")
         io.flush()
@@ -369,7 +403,9 @@ end
 
 function Image:clone()
     local c = Image.new(self.width, self.height)
-    ffi.copy(c.data, self.data, self.width * self.height * ffi.sizeof("PixelRGB"))
+    ffi.copy(
+        c.data, self.data, self.width * self.height * ffi.sizeof("PixelRGB")
+    )
     return c
 end
 
@@ -471,7 +507,9 @@ end
 -- Save to Netpbm P6 Binary PPM
 function Image:save_ppm(filepath)
     local f = io.open(filepath, "wb")
-    if not f then return false, "Cannot open file for writing: " .. tostring(filepath) end
+    if not f then
+        return false, "Cannot open file for writing: " .. tostring(filepath)
+    end
     f:write(string.format("P6\n%d %d\n255\n", self.width, self.height))
     local raw_bytes = ffi.string(self.data, self.width * self.height * 3)
     f:write(raw_bytes)
@@ -507,7 +545,8 @@ function Image.load_ppm(filepath)
     local magic = read_token()
     if magic ~= "P6" and magic ~= "P3" then
         f:close()
-        return nil, "Unsupported PPM format (must be P6 or P3): " .. tostring(magic)
+        return nil, "Unsupported PPM format (must be P6 or P3): "
+            .. tostring(magic)
     end
 
     local w = tonumber(read_token())
@@ -583,10 +622,16 @@ function PCBGenerator.generate_golden_pcb(width, height)
     -- 1. Solder Mask Background: Industrial deep emerald green with micro-grain
     for y = 0, height - 1 do
         for x = 0, width - 1 do
-            local grain = (math.sin(x * 0.3) * math.cos(y * 0.3) * 6) + (math.random(-2, 2))
+            local grain = (
+                math.sin(x * 0.3) * math.cos(y * 0.3) * 6
+            ) + (math.random(-2, 2))
             local base_g = math.min(255, math.max(0, math.floor(75 + grain)))
-            local base_r = math.min(255, math.max(0, math.floor(16 + grain * 0.2)))
-            local base_b = math.min(255, math.max(0, math.floor(35 + grain * 0.3)))
+            local base_r = math.min(
+                255, math.max(0, math.floor(16 + grain * 0.2))
+            )
+            local base_b = math.min(
+                255, math.max(0, math.floor(35 + grain * 0.3))
+            )
             img:set_pixel(x, y, base_r, base_g, base_b)
         end
     end
@@ -596,28 +641,53 @@ function PCBGenerator.generate_golden_pcb(width, height)
     local trace_copper_r, trace_copper_g, trace_copper_b = 184, 115, 51
 
     -- Horizontal bus lines
-    img:draw_line(10, 18, width - 12, 18, trace_gold_r, trace_gold_g, trace_gold_b, 2)
-    img:draw_line(10, 24, width - 12, 24, trace_copper_r, trace_copper_g, trace_copper_b, 2)
-    img:draw_line(10, height - 16, width - 12, height - 16, trace_gold_r, trace_gold_g, trace_gold_b, 2)
+    img:draw_line(
+        10, 18, width - 12, 18, trace_gold_r, trace_gold_g, trace_gold_b, 2
+    )
+    img:draw_line(
+        10, 24, width - 12, 24, trace_copper_r, trace_copper_g, trace_copper_b,
+        2
+    )
+    img:draw_line(
+        10, height - 16, width - 12, height - 16, trace_gold_r, trace_gold_g,
+        trace_gold_b, 2
+    )
 
     -- Routing traces to components
-    img:draw_line(24, 24, 24, 46, trace_copper_r, trace_copper_g, trace_copper_b, 2)
-    img:draw_line(24, 46, 44, 46, trace_copper_r, trace_copper_g, trace_copper_b, 2)
+    img:draw_line(
+        24, 24, 24, 46, trace_copper_r, trace_copper_g, trace_copper_b, 2
+    )
+    img:draw_line(
+        24, 46, 44, 46, trace_copper_r, trace_copper_g, trace_copper_b, 2
+    )
 
-    img:draw_line(width - 32, 24, width - 32, 50, trace_copper_r, trace_copper_g, trace_copper_b, 2)
-    img:draw_line(width - 32, 50, width - 50, 50, trace_copper_r, trace_copper_g, trace_copper_b, 2)
+    img:draw_line(
+        width - 32, 24, width - 32, 50, trace_copper_r, trace_copper_g,
+        trace_copper_b, 2
+    )
+    img:draw_line(
+        width - 32, 50, width - 50, 50, trace_copper_r, trace_copper_g,
+        trace_copper_b, 2
+    )
 
     -- Diagonal 45-degree routing traces
-    img:draw_line(16, 68, 32, 52, trace_copper_r, trace_copper_g, trace_copper_b, 2)
-    img:draw_line(32, 52, 48, 52, trace_copper_r, trace_copper_g, trace_copper_b, 2)
+    img:draw_line(
+        16, 68, 32, 52, trace_copper_r, trace_copper_g, trace_copper_b, 2
+    )
+    img:draw_line(
+        32, 52, 48, 52, trace_copper_r, trace_copper_g, trace_copper_b, 2
+    )
 
     -- 3. Circular Vias & Test Points
     local vias = {
-        {16, 18}, {width - 18, 18}, {16, height - 16}, {width - 18, height - 16},
+        {16, 18}, {width - 18, 18}, {16, height - 16},
+        {width - 18, height - 16},
         {36, 32}, {width - 36, 32}, {28, 68}, {width - 24, 68}
     }
     for _, v in ipairs(vias) do
-        img:draw_circle(v[1], v[2], 4, trace_gold_r, trace_gold_g, trace_gold_b, true)
+        img:draw_circle(
+            v[1], v[2], 4, trace_gold_r, trace_gold_g, trace_gold_b, true
+        )
         img:draw_circle(v[1], v[2], 2, 25, 25, 25, true) -- drill hole
     end
 
@@ -634,13 +704,25 @@ function PCBGenerator.generate_golden_pcb(width, height)
     local pin_spacing = 4
     -- Top & Bottom Pins
     for px = chip_x0 + 4, chip_x0 + chip_w - 6, pin_spacing do
-        img:draw_line(px, chip_y0 - 6, px, chip_y0, pin_color_r, pin_color_g, pin_color_b, 2)
-        img:draw_line(px, chip_y0 + chip_h, px, chip_y0 + chip_h + 6, pin_color_r, pin_color_g, pin_color_b, 2)
+        img:draw_line(
+            px, chip_y0 - 6, px, chip_y0, pin_color_r, pin_color_g, pin_color_b,
+            2
+        )
+        img:draw_line(
+            px, chip_y0 + chip_h, px, chip_y0 + chip_h + 6, pin_color_r,
+            pin_color_g, pin_color_b, 2
+        )
     end
     -- Left & Right Pins
     for py = chip_y0 + 4, chip_y0 + chip_h - 4, pin_spacing do
-        img:draw_line(chip_x0 - 6, py, chip_x0, py, pin_color_r, pin_color_g, pin_color_b, 2)
-        img:draw_line(chip_x0 + chip_w, py, chip_x0 + chip_w + 6, py, pin_color_r, pin_color_g, pin_color_b, 2)
+        img:draw_line(
+            chip_x0 - 6, py, chip_x0, py, pin_color_r, pin_color_g, pin_color_b,
+            2
+        )
+        img:draw_line(
+            chip_x0 + chip_w, py, chip_x0 + chip_w + 6, py, pin_color_r,
+            pin_color_g, pin_color_b, 2
+        )
     end
 
     -- IC Ceramic Body (Dark charcoal with beveled edge)
@@ -674,7 +756,10 @@ function PCBGenerator.generate_golden_pcb(width, height)
 
     -- 6. White Silkscreen markings / bounding outlines
     local silk_r, silk_g, silk_b = 240, 245, 240
-    img:draw_rect_outline(chip_x0 - 8, chip_y0 - 8, chip_w + 16, chip_h + 16, silk_r, silk_g, silk_b, 1)
+    img:draw_rect_outline(
+        chip_x0 - 8, chip_y0 - 8, chip_w + 16, chip_h + 16, silk_r, silk_g,
+        silk_b, 1
+    )
     img:draw_rect_outline(15, 34, 17, 11, silk_r, silk_g, silk_b, 1)
     img:draw_rect_outline(15, 50, 17, 11, silk_r, silk_g, silk_b, 1)
 
@@ -699,8 +784,13 @@ function PCBGenerator.inject_defects(golden_img, options)
             local sy0 = math.random(10, h - 25)
             local sx1 = sx0 + math.random(-25, 25)
             local sy1 = sy0 + math.random(-15, 15)
-            sample:draw_line(sx0, sy0, sx1, sy1, 235, 238, 245, math.random(1, 2))
-            table.insert(defects_info, { type = "Surface Scratch", severity = "MODERATE" })
+            sample:draw_line(
+                sx0, sy0, sx1, sy1, 235, 238, 245, math.random(1, 2)
+            )
+            table.insert(
+                defects_info,
+                { type = "Surface Scratch", severity = "MODERATE" }
+            )
         end
 
         local num_bridges = math.random(0, 2)
@@ -708,7 +798,9 @@ function PCBGenerator.inject_defects(golden_img, options)
             local bx = math.random(math.floor(w * 0.35), math.floor(w * 0.65))
             local by = math.random(math.floor(h * 0.35), math.floor(h * 0.65))
             sample:draw_circle(bx, by, math.random(2, 3), 215, 220, 225, true)
-            table.insert(defects_info, { type = "Solder Bridge", severity = "CRITICAL" })
+            table.insert(
+                defects_info, { type = "Solder Bridge", severity = "CRITICAL" }
+            )
         end
 
         local num_dust = math.random(1, 4)
@@ -716,7 +808,9 @@ function PCBGenerator.inject_defects(golden_img, options)
             local dx = math.random(10, w - 10)
             local dy = math.random(10, h - 10)
             sample:draw_circle(dx, dy, math.random(1, 2), 15, 15, 20, true)
-            table.insert(defects_info, { type = "Dust Contaminant", severity = "MINOR" })
+            table.insert(
+                defects_info, { type = "Dust Contaminant", severity = "MINOR" }
+            )
         end
 
         if math.random() > 0.3 then
@@ -724,7 +818,10 @@ function PCBGenerator.inject_defects(golden_img, options)
             local mx = (math.random() > 0.5) and 18 or (w - 29)
             local my = (math.random() > 0.5) and 36 or 52
             sample:fill_rect(mx + 2, my, 7, 7, 16, 75, 35)
-            table.insert(defects_info, { type = "Missing Element", severity = "CRITICAL" })
+            table.insert(
+                defects_info,
+                { type = "Missing Element", severity = "CRITICAL" }
+            )
         end
 
         return sample, defects_info
@@ -786,9 +883,15 @@ function PCBGenerator.inject_defects(golden_img, options)
     if options.noise then
         for i = 0, w * h - 1 do
             local noise = math.random(-options.noise, options.noise)
-            sample.data[i].r = math.min(255, math.max(0, sample.data[i].r + noise))
-            sample.data[i].g = math.min(255, math.max(0, sample.data[i].g + noise))
-            sample.data[i].b = math.min(255, math.max(0, sample.data[i].b + noise))
+            sample.data[i].r = math.min(
+                255, math.max(0, sample.data[i].r + noise)
+            )
+            sample.data[i].g = math.min(
+                255, math.max(0, sample.data[i].g + noise)
+            )
+            sample.data[i].b = math.min(
+                255, math.max(0, sample.data[i].b + noise)
+            )
         end
     end
 
@@ -805,14 +908,17 @@ function DefectDetector.new(opts)
     opts = opts or {}
     local self = setmetatable({}, DefectDetector)
     self.tolerance = opts.tolerance or 28      -- ΔE threshold
-    self.min_blob_area = opts.min_blob_area or 5 -- minimum pixels to qualify as a defect
+    -- minimum pixels to qualify as a defect
+    self.min_blob_area = opts.min_blob_area or 5
     self.max_blobs = opts.max_blobs or 128
     return self
 end
 
 -- Compute Manhattan/Euclidean Color Distance & Raw Diff Mask
 function DefectDetector:compute_diff(ref_img, sample_img)
-    assert(ref_img.width == sample_img.width and ref_img.height == sample_img.height,
+    assert(
+        ref_img.width == sample_img.width
+            and ref_img.height == sample_img.height,
         "Image dimensions must match for differencing")
 
     local w = ref_img.width
@@ -852,7 +958,8 @@ function DefectDetector:compute_diff(ref_img, sample_img)
                 hr, hg, hb = 0, math.floor(t * 180), math.floor(200 + t * 55)
             elseif norm < 0.5 then
                 local t = (norm - 0.25) / 0.25
-                hr, hg, hb = math.floor(t * 240), math.floor(180 + t * 60), math.floor((1 - t) * 200)
+                hr, hg, hb = math.floor(t * 240), math.floor(180 + t * 60),
+                    math.floor((1 - t) * 200)
             elseif norm < 0.75 then
                 local t = (norm - 0.5) / 0.25
                 hr, hg, hb = 255, math.floor(240 - t * 140), 0
@@ -939,7 +1046,9 @@ function DefectDetector:extract_blobs(diff_res)
                 else
                     local min_lbl = neighbors[1]
                     for k = 2, #neighbors do
-                        if neighbors[k] < min_lbl then min_lbl = neighbors[k] end
+                        if neighbors[k] < min_lbl then
+                            min_lbl = neighbors[k]
+                        end
                     end
                     labels[idx] = min_lbl
                     for k = 1, #neighbors do
@@ -1084,12 +1193,18 @@ function TerminalUI.render_image_to_lines(img, target_w, target_h, use_ascii)
     for y = 0, target_h - 1 do
         local parts = {}
         local sy = math.min(img.height-1, math.floor(y / target_h * img.height))
-        local by = math.min(img.height-1, math.floor((y+0.5) / target_h * img.height))
+        local by = math.min(
+            img.height-1, math.floor((y+0.5) / target_h * img.height)
+        )
         for x = 0, target_w - 1 do
-            local sx = math.min(img.width-1, math.floor(x / target_w * img.width))
+            local sx = math.min(
+                img.width-1, math.floor(x / target_w * img.width)
+            )
             local r,g,b = img:get_pixel(sx, sy)
             if use_ascii then
-                local level = math.min(10, math.floor((r*0.299+g*0.587+b*0.114)/256*10)+1)
+                local level = math.min(
+                    10, math.floor((r*0.299+g*0.587+b*0.114)/256*10)+1
+                )
                 parts[#parts+1] = ramp:sub(level,level)
             else
                 local br,bg,bb = img:get_pixel(sx,by)
@@ -1117,10 +1232,12 @@ local function fit_row(s, width)
             out[#out+1]=s:sub(i,i+n-1); i=i+n; cells=cells+1
         end
     end
-    return table.concat(out)..(s:find("\27",1,true) and "\27[0m" or "")..string.rep(" ", math.max(0,width-cells))
+    return table.concat(out)..(s:find("\27",1,true) and "\27[0m" or "")
+        ..string.rep(" ", math.max(0,width-cells))
 end
 
--- Letterbox previews using half-block cell geometry (two source pixels per row).
+-- Letterbox previews using half-block cell geometry (two source pixels per
+-- row).
 function TerminalUI.render_preview(img, width, height, use_ascii)
     local scale=math.min(width/img.width,height*2/img.height)
     local draw_w=math.max(1,math.min(width,math.floor(img.width*scale)))
@@ -1131,7 +1248,8 @@ function TerminalUI.render_preview(img, width, height, use_ascii)
     local lines={}
     for y=1,height do
         if y>top and y<=top+draw_h then
-            lines[y]=string.rep(" ",left)..image[y-top]..string.rep(" ",width-draw_w-left)
+            lines[y]=string.rep(" ",left)..image[y-top]
+                ..string.rep(" ",width-draw_w-left)
         else lines[y]=string.rep(" ",width) end
     end
     return lines
@@ -1146,7 +1264,8 @@ function TerminalUI.selected_overlay(img, blob)
     return copy
 end
 
--- A read-only crop view keeps reference and sample aligned without copying pixels.
+-- A read-only crop view keeps reference and sample aligned without copying
+-- pixels.
 function TerminalUI.defect_crop(img, blob)
     if not blob then return {x=0,y=0,width=img.width,height=img.height} end
     local pad=math.max(6,math.ceil(math.max(blob.width,blob.height)*0.4))
@@ -1159,7 +1278,8 @@ end
 
 function TerminalUI.crop_view(img, crop)
     assert(crop.x>=0 and crop.y>=0 and crop.width>=1 and crop.height>=1 and
-        crop.x+crop.width<=img.width and crop.y+crop.height<=img.height,"Crop exceeds image bounds")
+        crop.x+crop.width<=img.width and crop.y+crop.height<=img.height,
+        "Crop exceeds image bounds")
     return {width=crop.width,height=crop.height,get_pixel=function(_,x,y)
         return img:get_pixel(x+crop.x,y+crop.y)
     end}
@@ -1179,14 +1299,19 @@ function TerminalUI.render_dashboard_frame(state, cols, rows)
     local amber=ascii and "" or "\27[33m"
     local edge=ascii and "|" or "│"
     local rule=ascii and "-" or "─"
-    local function add(s) if #lines<rows then lines[#lines+1]=fit_row(s,width) end end
+    local function add(s)
+        if #lines<rows then lines[#lines+1]=fit_row(s,width) end
+    end
     if width<38 or rows<16 then
         add("Resize terminal: minimum 39 x 16")
         add("Q / Esc quit")
     else
         local inside=width-4
         local function row(s)
-            add(muted..edge..reset.." "..fit_row(s,inside).." "..muted..edge..reset)
+            add(
+                muted..edge..reset.." "..fit_row(s,inside).." "..muted..edge
+                    ..reset
+            )
         end
         local function divider(left,right)
             add(muted..left..string.rep(rule,width-2)..right..reset)
@@ -1199,14 +1324,28 @@ function TerminalUI.render_dashboard_frame(state, cols, rows)
         add(cyan..top_left..rule.." OPTICAL DEFECT INSPECTOR "..
             string.rep(rule,width-29)..top_right..reset)
         row((count==0 and green.."PASS" or red.."DEFECTIVE")..reset..
-            string.format("    %d defects    %.2f%% affected    Scan %.2f ms",count,
-                diff.defect_pixel_count/(state.golden_img.width*state.golden_img.height)*100,state.elapsed_ms or 0))
-        row(string.format("Tolerance: %g   Min area: %g   Image: %dx%d",diff.tolerance or 28,
+            string.format(
+                "    %d defects    %.2f%% affected    Scan %.2f ms",count,
+                diff.defect_pixel_count/(
+                    state.golden_img.width*state.golden_img.height
+                )*100,
+                state.elapsed_ms or 0))
+        row(
+            string.format(
+                "Tolerance: %g   Min area: %g   Image: %dx%d",
+                diff.tolerance or 28,
             state.min_area or 5,state.golden_img.width,state.golden_img.height))
         divider(ascii and "+" or "├",ascii and "+" or "┤")
         local view=state.view or 2
         local names={"Sample","Overlay","Heatmap","Defect Zoom"}
-        local image=({state.sample_img,state.annotated_img,diff.diff_img,state.sample_img})[view]
+        local image=(
+            {
+                state.sample_img,
+                state.annotated_img,
+                diff.diff_img,
+                state.sample_img
+            }
+        )[view]
         local reference=state.golden_img
         local crop
         if view==4 then
@@ -1219,38 +1358,72 @@ function TerminalUI.render_dashboard_frame(state, cols, rows)
         local single=width<70
         local pane_w=single and inside or math.floor((inside-3)/2)
         local right=TerminalUI.render_preview(image,pane_w,pane_h,ascii)
-        local left=not single and TerminalUI.render_preview(reference,pane_w,pane_h,ascii)
+        local left=not single
+            and TerminalUI.render_preview(reference,pane_w,pane_h,ascii)
         local heading="["..names[view].."] Tab: next"
         row(cyan..(single and heading or
-            (fit_row(view==4 and "REFERENCE DETAIL" or "GOLDEN REFERENCE",pane_w)..reset..
+            (
+                fit_row(
+                    view==4 and "REFERENCE DETAIL" or "GOLDEN REFERENCE",pane_w
+                )
+                    ..reset..
                 " "..muted..edge..reset.." "..cyan..heading))..reset)
         for y=1,pane_h do row(single and right[y] or
             (left[y].." "..muted..edge..reset.." "..right[y])) end
         divider(ascii and "+" or "├",ascii and "+" or "┤")
         local available=rows-13-pane_h
         local first=math.max(1,selected-available+1)
-        row(cyan..string.format("DETECTED DEFECTS LOG    %d total    %d-%d",count,
+        row(
+            cyan
+                ..string.format(
+                    "DETECTED DEFECTS LOG    %d total    %d-%d",count,
             count==0 and 0 or first,math.min(count,first+available-1))..reset)
-        row(muted.." ID   Severity    Area     Position    Classification"..reset)
+        row(
+            muted.." ID   Severity    Area     Position    Classification"
+                ..reset
+        )
         for index=first,first+available-1 do
             local b=blobs[index]
             if b then
-                local sev=b.severity=="CRITICAL" and red or (b.severity=="MODERATE" and amber or muted)
+                local sev=b.severity=="CRITICAL" and red
+                    or (b.severity=="MODERATE" and amber or muted)
                 local marker=index==selected and ">" or " "
-                local text=string.format("%s%3d %s%-9s%s %5d px  %3d,%3d   %s",marker,b.id,
-                    sev,safe_text(b.severity),reset,b.area,b.x_min,b.y_min,safe_text(b.classification))
-                if index==selected and not ascii then text="\27[48;2;22;43;58m"..text:gsub("\27%[0m","\27[0m\27[48;2;22;43;58m") end
+                local text=string.format(
+                    "%s%3d %s%-9s%s %5d px  %3d,%3d   %s",marker,b.id,
+                    sev,safe_text(b.severity),reset,b.area,b.x_min,b.y_min,
+                    safe_text(b.classification))
+                if index==selected and not ascii then
+                    text="\27[48;2;22;43;58m"
+                        ..text:gsub("\27%[0m","\27[0m\27[48;2;22;43;58m")
+                end
                 row(text..reset)
-            else row(index==first and count==0 and green.."No defects detected."..reset or "") end
+            else
+                row(
+                    index==first
+                        and count==0
+                        and green.."No defects detected."..reset
+                        or ""
+                )
+            end
         end
         divider(ascii and "+" or "├",ascii and "+" or "┤")
         if crop and blob then
-            row(string.format("Selected #%d | Crop %d,%d %dx%d | Peak %.1f",blob.id,
+            row(
+                string.format(
+                    "Selected #%d | Crop %d,%d %dx%d | Peak %.1f",blob.id,
                 crop.x,crop.y,crop.width,crop.height,blob.max_delta or 0))
         else
-            row(blob and string.format("Selected #%d | BBox %d,%d %dx%d | Peak %.1f",blob.id,
-                blob.x_min,blob.y_min,blob.width,blob.height,blob.max_delta or 0) or
-                (view==4 and "Zoom: no defect selected" or "Reference and sample match within tolerance"))
+            row(
+                blob
+                    and string.format(
+                        "Selected #%d | BBox %d,%d %dx%d | Peak %.1f",blob.id,
+                blob.x_min,blob.y_min,blob.width,blob.height,
+                blob.max_delta or 0)
+                    or
+                (
+                    view==4 and "Zoom: no defect selected"
+                        or "Reference and sample match within tolerance"
+                ))
         end
         row(cyan..safe_text(state.status or "Ready")..reset)
         row(inside<50 and "Z Zoom  +/- Tune  S Save  Q Quit" or
@@ -1262,10 +1435,18 @@ function TerminalUI.render_dashboard_frame(state, cols, rows)
     return lines
 end
 
-function TerminalUI.render_dashboard(golden_img, sample_img, diff_res, annotated_img, blobs, elapsed_ms, use_ascii)
+function TerminalUI.render_dashboard(
+    golden_img, sample_img, diff_res, annotated_img, blobs, elapsed_ms,
+    use_ascii
+)
     local cols,rows=get_terminal_size()
-    return table.concat(TerminalUI.render_dashboard_frame({golden_img=golden_img,sample_img=sample_img,
-        diff_res=diff_res,annotated_img=annotated_img,blobs=blobs,elapsed_ms=elapsed_ms,use_ascii=use_ascii},cols,rows),"\n")
+    return table.concat(
+        TerminalUI.render_dashboard_frame(
+            {golden_img=golden_img,sample_img=sample_img,
+        diff_res=diff_res,annotated_img=annotated_img,blobs=blobs,
+        elapsed_ms=elapsed_ms,use_ascii=use_ascii},
+        cols,rows),
+        "\n")
 end
 
 function TerminalUI.render_changed_rows(lines, previous, clear)
@@ -1340,9 +1521,14 @@ local function run_self_tests()
 
     -- 2. In-Memory Image buffer operations
     local img = Image.new(64, 48, 10, 20, 30)
-    assert_true(img.width == 64 and img.height == 48, "Image.new creates correct dimensions")
+    assert_true(
+        img.width == 64 and img.height == 48,
+        "Image.new creates correct dimensions"
+    )
     local r, g, b = img:get_pixel(10, 10)
-    assert_true(r == 10 and g == 20 and b == 30, "Image:fill / get_pixel verified")
+    assert_true(
+        r == 10 and g == 20 and b == 30, "Image:fill / get_pixel verified"
+    )
 
     img:set_pixel(10, 10, 200, 210, 220)
     r, g, b = img:get_pixel(10, 10)
@@ -1350,7 +1536,10 @@ local function run_self_tests()
 
     -- 3. Dynamic PCB Generation
     local golden = PCBGenerator.generate_golden_pcb(80, 45)
-    assert_true(golden.width == 80 and golden.height == 45, "PCBGenerator.generate_golden_pcb successful")
+    assert_true(
+        golden.width == 80 and golden.height == 45,
+        "PCBGenerator.generate_golden_pcb successful"
+    )
 
     -- Clone and inject defects
     local sample, injected = PCBGenerator.inject_defects(golden, {
@@ -1364,10 +1553,17 @@ local function run_self_tests()
     -- 4. Optical Differencing & Connected Component Clustering
     local detector = DefectDetector.new({ tolerance = 25, min_blob_area = 4 })
     local diff_res = detector:compute_diff(golden, sample)
-    assert_true(diff_res.defect_pixel_count > 20, "Diff engine found defect pixels")
+    assert_true(
+        diff_res.defect_pixel_count > 20, "Diff engine found defect pixels"
+    )
 
     local blobs = detector:extract_blobs(diff_res)
-    assert_true(#blobs >= 3, string.format("Connected Component Clustering found %d defect blobs", #blobs))
+    assert_true(
+        #blobs >= 3,
+        string.format(
+            "Connected Component Clustering found %d defect blobs", #blobs
+        )
+    )
 
     -- Check classifications
     local has_scratch = false
@@ -1384,14 +1580,25 @@ local function run_self_tests()
     local save_ok = golden:save_ppm(tmp_file)
     assert_true(save_ok, "Image:save_ppm succeeded")
     local loaded = Image.load_ppm(tmp_file)
-    assert_true(loaded ~= nil and loaded.width == 80 and loaded.height == 45, "Image.load_ppm loaded valid file")
+    assert_true(
+        loaded ~= nil and loaded.width == 80 and loaded.height == 45,
+        "Image.load_ppm loaded valid file"
+    )
     os.remove(tmp_file)
 
     -- 6. Dashboard output test
     local annotated = detector:render_annotated_overlay(sample, blobs)
-    local dash = TerminalUI.render_dashboard(golden, sample, diff_res, annotated, blobs, 1.2, true)
-    assert_true(dash:find("OPTICAL DEFECT INSPECTOR", 1, true) ~= nil, "Dashboard rendered title")
-    assert_true(dash:find("DETECTED DEFECTS LOG", 1, true) ~= nil, "Dashboard rendered defect table")
+    local dash = TerminalUI.render_dashboard(
+        golden, sample, diff_res, annotated, blobs, 1.2, true
+    )
+    assert_true(
+        dash:find("OPTICAL DEFECT INSPECTOR", 1, true) ~= nil,
+        "Dashboard rendered title"
+    )
+    assert_true(
+        dash:find("DETECTED DEFECTS LOG", 1, true) ~= nil,
+        "Dashboard rendered defect table"
+    )
 
     print(string.format("\nTest Summary: %d / %d tests passed.", passed, total))
     if passed == total then
@@ -1465,17 +1672,29 @@ local function main()
         local err
         golden_img, err = Image.load(ref_path)
         if not golden_img then
-            io.stderr:write(string.format("Failed to load reference image %q: %s\n", ref_path, tostring(err)))
+            io.stderr:write(
+                string.format(
+                    "Failed to load reference image %q: %s\n",
+                    ref_path, tostring(err)
+                )
+            )
             os.exit(1)
         end
         sample_img, err = Image.load(sample_path)
         if not sample_img then
-            io.stderr:write(string.format("Failed to load sample image %q: %s\n", sample_path, tostring(err)))
+            io.stderr:write(
+                string.format(
+                    "Failed to load sample image %q: %s\n",
+                    sample_path, tostring(err)
+                )
+            )
             os.exit(1)
         end
     end
 
-    local detector = DefectDetector.new({ tolerance = tolerance, min_blob_area = min_area })
+    local detector = DefectDetector.new(
+        { tolerance = tolerance, min_blob_area = min_area }
+    )
     local diff_res, blobs, annotated_img, elapsed_ms
 
     local function run_inspection()
@@ -1505,7 +1724,8 @@ local function main()
         for _, b in ipairs(blobs) do
             table.insert(defect_entries, string.format(
                 '    {"id": %d, "bbox": [%d, %d, %d, %d], "area": %d, "max_delta": %.2f, "classification": %q, "severity": %q}',
-                b.id, b.x_min, b.y_min, b.width, b.height, b.area, b.max_delta, b.classification, b.severity
+                b.id, b.x_min, b.y_min, b.width, b.height, b.area, b.max_delta,
+                b.classification, b.severity
             ))
         end
         local json_str = string.format([[
@@ -1525,7 +1745,10 @@ local function main()
     end
 
     if snapshot or not is_stdin_tty() then
-        local dashboard = TerminalUI.render_dashboard(golden_img, sample_img, diff_res, annotated_img, blobs, elapsed_ms, use_ascii)
+        local dashboard = TerminalUI.render_dashboard(
+            golden_img, sample_img, diff_res, annotated_img, blobs, elapsed_ms,
+            use_ascii
+        )
         print(dashboard)
         return
     end
@@ -1543,39 +1766,69 @@ local function main()
             if resized then previous=nil; needs_redraw=true end
             if needs_redraw then
                 selected=math.max(1,math.min(#blobs,selected))
-                local frame=TerminalUI.render_dashboard_frame({golden_img=golden_img,sample_img=sample_img,
-                    diff_res=diff_res,annotated_img=annotated_img,blobs=blobs,elapsed_ms=elapsed_ms,
-                    use_ascii=use_ascii,min_area=detector.min_blob_area,view=view,selected=selected,status=status},cols,rows)
-                io.write(TerminalUI.render_changed_rows(frame,previous,resized)); io.flush()
+                local frame=TerminalUI.render_dashboard_frame(
+                    {golden_img=golden_img,sample_img=sample_img,
+                    diff_res=diff_res,annotated_img=annotated_img,blobs=blobs,
+                    elapsed_ms=elapsed_ms,
+                    use_ascii=use_ascii,min_area=detector.min_blob_area,
+                    view=view,selected=selected,status=status},
+                    cols,rows)
+                io.write(TerminalUI.render_changed_rows(frame,previous,resized))
+                io.flush()
                 previous=frame; needs_redraw=false
             end
             old_cols,old_rows=cols,rows
             local key=read_key_nonblocking()
             if key then
-                if key=="CTRL_C" or key=="q" or key=="ESC" or key=="EOF" then running=false
+                if key=="CTRL_C" or key=="q" or key=="ESC" or key=="EOF" then
+                    running=false
                 elseif key=="g" or key=="SPACE" then
-                    sample_img=PCBGenerator.inject_defects(golden_img,{randomize=true})
-                    run_inspection(); selected=1; status="Generated new sample"; needs_redraw=true
+                    sample_img=PCBGenerator.inject_defects(
+                        golden_img,{randomize=true}
+                    )
+                    run_inspection()
+                    selected=1
+                    status="Generated new sample"
+                    needs_redraw=true
                 elseif key=="r" then
                     sample_img=golden_img:clone(); run_inspection(); selected=1
                     status="Clean baseline"; needs_redraw=true
                 elseif key=="+" or key=="=" or key=="-" or key=="_" then
-                    detector.tolerance=math.max(5,math.min(200,detector.tolerance+((key=="+" or key=="=") and 2 or -2)))
-                    run_inspection(); status="Tolerance updated"; needs_redraw=true
+                    detector.tolerance=math.max(
+                        5,
+                        math.min(
+                            200,
+                            detector.tolerance+(
+                                (key=="+" or key=="=") and 2 or -2
+                            )
+                        )
+                    )
+                    run_inspection()
+                    status="Tolerance updated"
+                    needs_redraw=true
                 elseif key=="TAB" then view=view%4+1; needs_redraw=true
                 elseif key=="z" then
-                    if view==4 then view=previous_view else previous_view=view; view=4 end
+                    if view==4 then
+                        view=previous_view
+                    else
+                        previous_view=view; view=4
+                    end
                     needs_redraw=true
-                elseif key=="UP" then selected=math.max(1,selected-1); needs_redraw=true
-                elseif key=="DOWN" then selected=math.min(#blobs,selected+1); needs_redraw=true
+                elseif key=="UP" then
+                    selected=math.max(1,selected-1); needs_redraw=true
+                elseif key=="DOWN" then
+                    selected=math.min(#blobs,selected+1); needs_redraw=true
                 elseif key=="s" then
                     local saved, save_err=true,nil
-                    for _,entry in ipairs({{golden_img,"pcb_golden_reference.ppm"},
-                        {sample_img,"pcb_sample_defective.ppm"},{annotated_img,"pcb_annotated_result.ppm"}}) do
+                    for _,entry in ipairs(
+                        {{golden_img,"pcb_golden_reference.ppm"},
+                        {sample_img,"pcb_sample_defective.ppm"},
+                        {annotated_img,"pcb_annotated_result.ppm"}}) do
                         local success, why=entry[1]:save_ppm(entry[2])
                         if not success then saved=false; save_err=why; break end
                     end
-                    status=saved and "Saved 3 PPM images" or ("Save failed: "..tostring(save_err))
+                    status=saved and "Saved 3 PPM images"
+                        or ("Save failed: "..tostring(save_err))
                     needs_redraw=true
                 end
             else sleep_ms(15) end

@@ -39,7 +39,8 @@ local MIN_APPROXIMATE_ROWS = 16
 local TABLE_CONFIDENCE = 0.5
 local STRICT_TABLE_CONFIDENCE = 0.75
 local PHASE_SAMPLE_ROWS = 32
--- How many bytes of cleaner decoding another start needs to beat the preferred one.
+-- How many bytes of cleaner decoding another start needs to beat the preferred
+-- one.
 local PREFERRED_START_MARGIN = 1
 local MAX_TABLE_ROWS = 4096
 
@@ -61,7 +62,8 @@ end
 -- that lines up nearly as well: it is the real record size.
 local function smallest_period(scores, stride)
     for divisor = 2, math.floor(stride / 2) do
-        if stride % divisor == 0 and scores[divisor] >= scores[stride] - DIVISOR_TOLERANCE then
+        if stride % divisor == 0
+            and scores[divisor] >= scores[stride] - DIVISOR_TOLERANCE then
             return divisor
         end
     end
@@ -124,14 +126,19 @@ end
 
 local function match_text(view, column)
     local width = 0
-    while column + width < view.stride and view.columns[column + width].textual do
+    while column + width < view.stride
+        and view.columns[column + width].textual do
         width = width + 1
     end
     if width < MIN_TEXT_FIELD then
         return nil
     end
     local sample = ffi.string(view.bytes + column, width):gsub("%z.*", "")
-    return { width = width, type = "char[" .. width .. "]", note = string.format("%q", sample) }
+    return {
+        width = width,
+        type = "char[" .. width .. "]",
+        note = string.format("%q", sample)
+    }
 end
 
 local function match_constant(view, column, width)
@@ -143,7 +150,11 @@ local function match_constant(view, column, width)
         end
         parts[#parts + 1] = string.format("%02x", stats.value)
     end
-    return { width = width, type = "const", note = "bytes " .. table.concat(parts, " ") }
+    return {
+        width = width,
+        type = "const",
+        note = "bytes " .. table.concat(parts, " ")
+    }
 end
 
 local function plausible_float(value)
@@ -151,7 +162,11 @@ local function plausible_float(value)
         return false
     end
     local magnitude = math.abs(value)
-    return magnitude == 0 or (magnitude >= FLOAT_MIN_MAGNITUDE and magnitude <= FLOAT_MAX_MAGNITUDE)
+    return magnitude == 0
+        or (
+            magnitude >= FLOAT_MIN_MAGNITUDE
+                and magnitude <= FLOAT_MAX_MAGNITUDE
+        )
 end
 
 local function match_float(view, column, width)
@@ -174,7 +189,11 @@ local function match_float(view, column, width)
         high = math.max(high, value)
     end
     local type_name = (width == 4) and "f32" or "f64"
-    return { width = width, type = type_name, note = string.format("%.6g..%.6g", low, high) }
+    return {
+        width = width,
+        type = type_name,
+        note = string.format("%.6g..%.6g", low, high)
+    }
 end
 
 local function all_columns_vary(view, column, width)
@@ -197,7 +216,8 @@ local function integer_byte_order(view, column, width)
         zero_prefix = zero_prefix + 1
     end
     local zero_suffix = 0
-    while zero_suffix < width and view.columns[column + width - 1 - zero_suffix].zero do
+    while zero_suffix < width
+        and view.columns[column + width - 1 - zero_suffix].zero do
         zero_suffix = zero_suffix + 1
     end
     -- An always-zero byte between varying ones means two narrower fields.
@@ -210,9 +230,11 @@ local function integer_byte_order(view, column, width)
         return all_columns_vary(view, column, width) and "?" or nil
     end
     -- The lowest byte of a changing number changes most; if it is a fixed
-    -- non-zero value instead, this is a constant tag followed by a narrower field.
+    -- non-zero value instead, this is a constant tag followed by a narrower
+    -- field.
     local little = zero_suffix >= zero_prefix
-    local lowest = little and (column + zero_prefix) or (column + width - 1 - zero_suffix)
+    local lowest = little and (column + zero_prefix)
+        or (column + width - 1 - zero_suffix)
     if view.columns[lowest].constant then
         return nil
     end
@@ -225,7 +247,9 @@ local function integer_note(view, column, width, big_endian)
     local ascending = view.rows > 1
     local step = nil
     for row = 1, view.rows - 1 do
-        local value = read_uint(view.bytes, row * view.stride + column, width, big_endian)
+        local value = read_uint(
+            view.bytes, row * view.stride + column, width, big_endian
+        )
         low = math.min(low, value)
         high = math.max(high, value)
         ascending = ascending and value > previous
@@ -239,7 +263,8 @@ local function integer_note(view, column, width, big_endian)
     end
     local note = string.format("0x%x..0x%x", low, high)
     if ascending and step then
-        return note .. string.format(", sequence step +%d", step), low, high, true
+        return note
+            .. string.format(", sequence step +%d", step), low, high, true
     end
     if ascending and width == 4 and high < view.file_size then
         return note .. ", ascending: possible file offsets", low, high, true
@@ -255,7 +280,9 @@ local function match_integer(view, column, width)
     if not order then
         return nil
     end
-    local note, low, high, ascending = integer_note(view, column, width, order == "BE")
+    local note, low, high, ascending = integer_note(
+        view, column, width, order == "BE"
+    )
     if order == "?" then
         note = note .. " (read as LE; every byte varies)"
     end
@@ -275,7 +302,11 @@ local function match_byte(view, column)
     if stats.constant then
         return match_constant(view, column, 1)
     end
-    return { width = 1, type = "u8", note = integer_note(view, column, 1, false) }
+    return {
+        width = 1,
+        type = "u8",
+        note = integer_note(view, column, 1, false)
+    }
 end
 
 local function match_wide(view, column, width)
@@ -321,7 +352,13 @@ end
 function M.infer_fields(data, stride, file_size)
     local bytes = as_bytes(data)
     local rows = math.floor(#data / stride)
-    local view = { bytes = bytes, rows = rows, stride = stride, file_size = file_size, columns = {} }
+    local view = {
+        bytes = bytes,
+        rows = rows,
+        stride = stride,
+        file_size = file_size,
+        columns = {}
+    }
     for column = 0, stride - 1 do
         view.columns[column] = column_stats(bytes, rows, stride, column)
     end
@@ -348,11 +385,18 @@ function M.probe(data, file_size, forced_stride)
     end
     local rows = math.floor(#data / stride)
     if rows < 2 then
-        return nil, string.format("stride %d needs at least %d bytes, window has %d",
+        return nil,
+            string.format("stride %d needs at least %d bytes, window has %d",
             stride, stride * 2, #data)
     end
     local fields, byte_order = M.infer_fields(data, stride, file_size)
-    return { stride = stride, score = score, rows = rows, fields = fields, byte_order = byte_order }
+    return {
+        stride = stride,
+        score = score,
+        rows = rows,
+        fields = fields,
+        byte_order = byte_order
+    }
 end
 
 --------------------------------------------------------------------------------
@@ -373,12 +417,19 @@ local function stride_candidates(bytes, length)
     for start = 0, length - window, TABLE_WINDOW_STEP do
         local stride = M.find_stride(bytes + start, window)
         local last = candidates[#candidates]
-        local shared = stride and last and start <= last.finish and common_stride(stride, last.stride)
+        local shared = stride
+            and last
+            and start <= last.finish
+            and common_stride(stride, last.stride)
         if shared then
             last.stride = shared
             last.finish = start + window
         elseif stride then
-            candidates[#candidates + 1] = { start = start, finish = start + window, stride = stride }
+            candidates[#candidates + 1] = {
+                start = start,
+                finish = start + window,
+                stride = stride
+            }
         end
     end
     return candidates
@@ -429,14 +480,18 @@ end
 
 -- True when every constant column other than `ignored_phase` still holds in
 -- the record-sized stretch starting at `row_start`.
-local function others_hold(bytes, length, columns, stride, row_start, ignored_phase)
+local function others_hold(
+    bytes, length, columns, stride, row_start, ignored_phase
+)
     if row_start < 0 or row_start + stride > length then
         return false
     end
     for position = row_start, row_start + stride - 1 do
         local phase = position % stride
         local expected = columns[phase]
-        if phase ~= ignored_phase and expected and expected ~= bytes[position] then
+        if phase ~= ignored_phase
+            and expected
+            and expected ~= bytes[position] then
             return false
         end
     end
@@ -447,8 +502,12 @@ end
 -- columns together; if the others carry on unchanged past the stop, that one
 -- byte was only constant in the core (a slowly changing value such as a float
 -- exponent). Stop trusting it. Returns true when a column was released.
-local function release_soft_column(bytes, length, columns, stride, row_start, stop_phase)
-    if not others_hold(bytes, length, columns, stride, row_start, stop_phase) then
+local function release_soft_column(
+    bytes, length, columns, stride, row_start, stop_phase
+)
+    if not others_hold(
+        bytes, length, columns, stride, row_start, stop_phase
+    ) then
         return false
     end
     columns[stop_phase] = false
@@ -459,19 +518,26 @@ end
 -- that detected the record size, check whether it hit a real boundary or a
 -- soft column, and grow again after releasing a soft one.
 -- Returns first, last and how many constant columns are left.
-local function settle_extent(bytes, length, candidate, columns, core_first, core_last)
+local function settle_extent(
+    bytes, length, candidate, columns, core_first, core_last
+)
     local stride = candidate.stride
     local first, last
     local released
     repeat
-        first, last = grow_extent(bytes, length, columns, stride, core_first, core_last)
+        first, last = grow_extent(
+            bytes, length, columns, stride, core_first, core_last
+        )
         released = false
         if first > candidate.start + TABLE_WINDOW_STEP then
-            released = release_soft_column(bytes, length, columns, stride, first - stride,
+            released = release_soft_column(
+                bytes, length, columns, stride, first - stride,
                 (first - 1) % stride)
         end
         if last < candidate.finish - TABLE_WINDOW_STEP then
-            released = release_soft_column(bytes, length, columns, stride, last, last % stride)
+            released = release_soft_column(
+                bytes, length, columns, stride, last, last % stride
+            )
                 or released
         end
     until not released
@@ -494,7 +560,9 @@ end
 
 local function sample_fields(bytes, start, last, stride, file_size, max_rows)
     local rows = math.min(max_rows, math.floor((last - start) / stride))
-    return M.infer_fields(ffi.string(bytes + start, rows * stride), stride, file_size)
+    return M.infer_fields(
+        ffi.string(bytes + start, rows * stride), stride, file_size
+    )
 end
 
 -- Where a record most plausibly begins when several starts explain the data
@@ -519,10 +587,14 @@ local function choose_start(bytes, first, last, stride, file_size)
     local base = math.max(first, preferred - stride + 1)
     local best_start, best_score, preferred_score = base, -1, -1
     for candidate = base, math.min(base + stride, last - 2 * stride) - 1 do
-        local fields = sample_fields(bytes, candidate, last, stride, file_size, PHASE_SAMPLE_ROWS)
+        local fields = sample_fields(
+            bytes, candidate, last, stride, file_size, PHASE_SAMPLE_ROWS
+        )
         -- Half a point for a recognisable first field: records rarely open
         -- with their least regular bytes.
-        local score = confident_bytes(fields) + (is_confident(fields[1]) and 0.5 or 0)
+        local score = confident_bytes(fields) + (
+            is_confident(fields[1]) and 0.5 or 0
+        )
         if score > best_score then
             best_start, best_score = candidate, score
         end
@@ -549,7 +621,8 @@ end
 -- are padding after the table, not records).
 local function count_rows(bytes, start, last, stride)
     local rows = math.floor((last - start) / stride)
-    while rows > 0 and row_is_zero(bytes, start + (rows - 1) * stride, stride) do
+    while rows > 0
+        and row_is_zero(bytes, start + (rows - 1) * stride, stride) do
         rows = rows - 1
     end
     return rows
@@ -567,7 +640,8 @@ local function locate_table(bytes, length, candidate, file_size, strict)
         first, last = candidate.start, candidate.finish
     end
     local columns = constant_columns(bytes, first, last, stride)
-    local grown_first, grown_last, constant_count = settle_extent(bytes, length, candidate, columns,
+    local grown_first, grown_last, constant_count = settle_extent(
+        bytes, length, candidate, columns,
         first, last)
     -- With no constant byte there is nothing to mark where the table ends, so
     -- only the sure middle part is reported.
@@ -580,10 +654,13 @@ local function locate_table(bytes, length, candidate, file_size, strict)
     local confidence = strict and STRICT_TABLE_CONFIDENCE or TABLE_CONFIDENCE
     -- A table without firm bounds needs more rows before it is believed.
     local needed_rows = approximate and MIN_APPROXIMATE_ROWS or MIN_TABLE_ROWS
-    if rows < needed_rows or score < stride * confidence or (strict and approximate) then
+    if rows < needed_rows
+        or score < stride * confidence
+        or (strict and approximate) then
         return nil
     end
-    local fields, byte_order = sample_fields(bytes, start, start + rows * stride, stride,
+    local fields, byte_order = sample_fields(
+        bytes, start, start + rows * stride, stride,
         file_size, MAX_TABLE_ROWS)
     return {
         offset = start,

@@ -47,7 +47,8 @@ local POPEN_R = IS_WIN and "rb"   or "r"
 -- =============================================================================
 -- 1. Platform: terminal size · raw mode · key reading
 -- =============================================================================
-local get_terminal_size, enable_raw_mode, disable_raw_mode, read_key, is_stdin_tty
+local get_terminal_size, enable_raw_mode, disable_raw_mode, read_key,
+    is_stdin_tty
 do
     if IS_WIN then
         pcall(ffi.cdef, [[
@@ -77,7 +78,8 @@ do
                 local hout = k32.GetStdHandle(STD_OUT)
                 local m    = ffi.new("uint32_t[1]")
                 if k32.GetConsoleMode(hout, m) ~= 0 then
-                    k32.SetConsoleMode(hout, bit.bor(m[0], 0x0004))  -- ENABLE_VIRTUAL_TERMINAL_PROCESSING
+                    -- ENABLE_VIRTUAL_TERMINAL_PROCESSING
+                    k32.SetConsoleMode(hout, bit.bor(m[0], 0x0004))
                 end
             end
         end)
@@ -91,7 +93,8 @@ do
         get_terminal_size = function()
             if not ok32 then return 80, 24 end
             local csbi = ffi.new("CONSOLE_SCREEN_BUFFER_INFO")
-            if k32.GetConsoleScreenBufferInfo(k32.GetStdHandle(STD_OUT), csbi) ~= 0 then
+            if k32.GetConsoleScreenBufferInfo(k32.GetStdHandle(STD_OUT), csbi)
+                ~= 0 then
                 local w = csbi.srWindow.Right - csbi.srWindow.Left + 1
                 local h = csbi.srWindow.Bottom - csbi.srWindow.Top + 1
                 if w > 0 and h > 0 then return w, h end
@@ -103,7 +106,9 @@ do
             if not is_stdin_tty() then return false end
             local hin = k32.GetStdHandle(STD_IN)
             if k32.GetConsoleMode(hin, orig_mode) == 0 then return false end
-            k32.SetConsoleMode(hin, bit.band(orig_mode[0], bit.bnot(bit.bor(0x0002, 0x0004))))
+            k32.SetConsoleMode(
+                hin, bit.band(orig_mode[0], bit.bnot(bit.bor(0x0002, 0x0004)))
+            )
             raw_on = true
             io.write("\27[?1049h\27[?25l"); io.flush()
             return true
@@ -150,14 +155,19 @@ do
 
     else
         -- POSIX (Linux / macOS)
-        -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+        -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20,
+        -- while
         -- Linux uses 32-bit and NCCS=32. Picking the wrong layout shifts every
         -- field offset and makes tcgetattr overrun the LuaJIT buffer, so select
         -- it at cdef time. On Linux the definition passes through unchanged.
         pcall(ffi.cdef, (function(def)
             if ffi.os == "OSX" or ffi.os == "BSD" then
-                def = def:gsub("unsigned%s+int(%s+[%w_]*tcflag_t)", "unsigned long%1")
-                def = def:gsub("unsigned%s+int(%s+[%w_]*speed_t)", "unsigned long%1")
+                def = def:gsub(
+                    "unsigned%s+int(%s+[%w_]*tcflag_t)", "unsigned long%1"
+                )
+                def = def:gsub(
+                    "unsigned%s+int(%s+[%w_]*speed_t)", "unsigned long%1"
+                )
                 def = def:gsub("c_cc%[32%]", "c_cc[20]")
             end
             return def
@@ -201,7 +211,8 @@ do
             long read(int fd, void *buf, size_t count);
         ]]))
 
-        local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+        local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+            or 0x5413
         local STDIN   = 0
         local TCSANOW = 0
         local ICANON  = 2
@@ -230,7 +241,9 @@ do
             if not is_stdin_tty() then return false end
             ffi.C.tcgetattr(STDIN, orig_termios)
             ffi.C.tcgetattr(STDIN, raw_termios)
-            raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO)))
+            raw_termios.c_lflag = bit.band(
+                raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO))
+            )
             ffi.C.tcsetattr(STDIN, TCSANOW, raw_termios)
             raw_on = true
             io.write("\27[?1049h\27[?25l"); io.flush()
@@ -245,7 +258,9 @@ do
             end
         end
 
-        local pfd  = ffi.new("struct pollfd", { fd = STDIN, events = POLLIN, revents = 0 })
+        local pfd  = ffi.new(
+            "struct pollfd", { fd = STDIN, events = POLLIN, revents = 0 }
+        )
         local kbuf = ffi.new("char[16]")
 
         read_key = function(timeout_ms)
@@ -262,8 +277,12 @@ do
                             if c2 == 66 then return "DOWN"  end
                             if c2 == 67 then return "RIGHT" end
                             if c2 == 68 then return "LEFT"  end
-                            if c2 == 53 and n >= 4 and kbuf[3] == 126 then return "PAGE_UP"   end
-                            if c2 == 54 and n >= 4 and kbuf[3] == 126 then return "PAGE_DOWN" end
+                            if c2 == 53 and n >= 4 and kbuf[3] == 126 then
+                                return "PAGE_UP"
+                            end
+                            if c2 == 54 and n >= 4 and kbuf[3] == 126 then
+                                return "PAGE_DOWN"
+                            end
                             if c2 == 72 then return "HOME" end
                             if c2 == 70 then return "END"  end
                         end
@@ -285,7 +304,15 @@ end
 -- =============================================================================
 -- 2. Directory scanner — POSIX opendir/readdir + ls fallback
 -- =============================================================================
-local IMAGE_EXTS = { png=true, jpg=true, jpeg=true, ppm=true, webp=true, gif=true, bmp=true }
+local IMAGE_EXTS = {
+    png=true,
+    jpg=true,
+    jpeg=true,
+    ppm=true,
+    webp=true,
+    gif=true,
+    bmp=true
+}
 
 local function get_file_size(path)
     local f = io.open(path, "rb")
@@ -298,8 +325,12 @@ end
 local function format_bytes(bytes)
     if not bytes or bytes <= 0 then return "0 B" end
     if bytes < 1024 then return string.format("%d B", bytes) end
-    if bytes < 1024 * 1024 then return string.format("%.1f KB", bytes / 1024) end
-    if bytes < 1024 * 1024 * 1024 then return string.format("%.1f MB", bytes / (1024 * 1024)) end
+    if bytes < 1024 * 1024 then
+        return string.format("%.1f KB", bytes / 1024)
+    end
+    if bytes < 1024 * 1024 * 1024 then
+        return string.format("%.1f MB", bytes / (1024 * 1024))
+    end
     return string.format("%.2f GB", bytes / (1024 * 1024 * 1024))
 end
 
@@ -327,7 +358,9 @@ do
     if IS_WIN then
         scan_dir = function(dir)
             local files = {}
-            local p = io.popen(string.format('dir /b /a-d "%s" 2>nul', dir), "r")
+            local p = io.popen(
+                string.format('dir /b /a-d "%s" 2>nul', dir), "r"
+            )
             if p then
                 for line in p:lines() do
                     local fname = line:gsub("[\r\n]+$", "")
@@ -335,12 +368,19 @@ do
                     if ext and IMAGE_EXTS[ext:lower()] then
                         local sep = (dir:sub(-1)=="\\") and "" or "\\"
                         local fpath = dir .. sep .. fname
-                        files[#files+1] = { name=fname, path=fpath, ext=ext:upper(), size=get_file_size(fpath) }
+                        files[#files+1] = {
+                            name=fname,
+                            path=fpath,
+                            ext=ext:upper(),
+                            size=get_file_size(fpath)
+                        }
                     end
                 end
                 p:close()
             end
-            table.sort(files, function(a,b) return a.name:lower() < b.name:lower() end)
+            table.sort(files, function(a,b)
+                return a.name:lower() < b.name:lower()
+            end)
             return files
         end
     else
@@ -363,7 +403,12 @@ do
                 local ext = fname:match("%.([^.]+)$")
                 if ext and IMAGE_EXTS[ext:lower()] then
                     local fpath = dir .. sep .. fname
-                    files[#files+1] = { name=fname, path=fpath, ext=ext:upper(), size=get_file_size(fpath) }
+                    files[#files+1] = {
+                        name=fname,
+                        path=fpath,
+                        ext=ext:upper(),
+                        size=get_file_size(fpath)
+                    }
                 end
             end
 
@@ -378,15 +423,28 @@ do
                     end
                     ffi.C.closedir(d)
                 else
-                    local p = io.popen("ls -1 " .. string.format("%q", dir) .. " 2>/dev/null", "r")
-                    if p then for l in p:lines() do collect(l:gsub("[\r\n]+$","")) end; p:close() end
+                    local p = io.popen(
+                        "ls -1 " .. string.format("%q", dir) .. " 2>/dev/null",
+                        "r"
+                    )
+                    if p then
+                        for l in p:lines() do collect(l:gsub("[\r\n]+$","")) end
+                        p:close()
+                    end
                 end
             else
-                local p = io.popen("ls -1 " .. string.format("%q", dir) .. " 2>/dev/null", "r")
-                if p then for l in p:lines() do collect(l:gsub("[\r\n]+$","")) end; p:close() end
+                local p = io.popen(
+                    "ls -1 " .. string.format("%q", dir) .. " 2>/dev/null", "r"
+                )
+                if p then
+                    for l in p:lines() do collect(l:gsub("[\r\n]+$","")) end
+                    p:close()
+                end
             end
 
-            table.sort(files, function(a,b) return a.name:lower() < b.name:lower() end)
+            table.sort(files, function(a,b)
+                return a.name:lower() < b.name:lower()
+            end)
             return files
         end
     end
@@ -402,7 +460,9 @@ local function read_ppm(stream)
             if c == "#" then stream:read("*l"); c = nil end
         until c == nil or not c:match("%s")
         if not c then return nil end
-        repeat chars[#chars+1] = c; c = stream:read(1) until c == nil or c:match("%s")
+        repeat
+            chars[#chars+1] = c; c = stream:read(1)
+        until c == nil or c:match("%s")
         return table.concat(chars)
     end
     if token() ~= "P6" then return nil, "expected P6" end
@@ -468,9 +528,15 @@ local function resize_bilinear(image, width, height)
             local w_b = fx * fy_inv
             local w_c = fx_inv * fy
             local w_d = fx * fy
-            o.r = math.floor(a.r * w_a + b.r * w_b + c.r * w_c + d.r * w_d + 0.5)
-            o.g = math.floor(a.g * w_a + b.g * w_b + c.g * w_c + d.g * w_d + 0.5)
-            o.b = math.floor(a.b * w_a + b.b * w_b + c.b * w_c + d.b * w_d + 0.5)
+            o.r = math.floor(
+                a.r * w_a + b.r * w_b + c.r * w_c + d.r * w_d + 0.5
+            )
+            o.g = math.floor(
+                a.g * w_a + b.g * w_b + c.g * w_c + d.g * w_d + 0.5
+            )
+            o.b = math.floor(
+                a.b * w_a + b.b * w_b + c.b * w_c + d.b * w_d + 0.5
+            )
         end
     end
     return { width=width, height=height, pixels=pixels }
@@ -480,7 +546,11 @@ local function save_ppm(image, path)
     local f, err = io.open(path, "wb")
     if not f then return nil, err end
     f:write(string.format("P6\n%d %d\n255\n", image.width, image.height))
-    f:write(ffi.string(image.pixels, image.width * image.height * ffi.sizeof("PixelRGB")))
+    f:write(
+        ffi.string(
+            image.pixels, image.width * image.height * ffi.sizeof("PixelRGB")
+        )
+    )
     f:close(); return true
 end
 
@@ -525,7 +595,8 @@ local function vlen(s)
     return n
 end
 
--- Truncate to at most max_cols visual columns (uses ASCII "..." so #result = visual width)
+-- Truncate to at most max_cols visual columns (uses ASCII "..." so #result =
+-- visual width)
 local function trunc(s, max_cols)
     if #s <= max_cols then return s end
     return s:sub(1, math.max(0, max_cols - 3)) .. "..."
@@ -540,7 +611,8 @@ local function make_error_thumb(tw, th)
     local px = ffi.new("PixelRGB[?]", tw * th)
     for y = 0, th - 1 do
         for x = 0, tw - 1 do
-            local v = ((math.floor(x/4) + math.floor(y/4)) % 2 == 0) and 55 or 35
+            local v = ((math.floor(x/4) + math.floor(y/4)) % 2 == 0) and 55
+                or 35
             local p = px[y * tw + x]; p.r, p.g, p.b = v, v, v
         end
     end
@@ -569,7 +641,9 @@ local EXT_COLORS = {
 --   cache[i]   = nil (unloaded) | { lines, cw, ch, orig_w, orig_h, ok }
 --   out        = string accumulator table
 -- =============================================================================
-local function render_card_row(out, row_cards, cache, tw, th, margin, gap, selected_idx)
+local function render_card_row(
+    out, row_cards, cache, tw, th, margin, gap, selected_idx
+)
     local trows = math.floor(th / 2)  -- target text rows for pixel canvas
 
     -- ── top border ────────────────────────────────────────────
@@ -598,9 +672,12 @@ local function render_card_row(out, row_cards, cache, tw, th, margin, gap, selec
                             ((card and card.ok) and "\27[97m" or
                             (card and "\27[31m" or "\27[90m"))
 
-        local inner = b_h .. " [" .. (is_sel and "\27[1;36m#" or "\27[90m#") .. ns .. title_color .. "] " ..
-                      nt .. " " .. string.rep(b_h, fill) .. " [" .. ext_color .. ext .. title_color .. "] " .. b_h
-        top[#top+1] = bcolor .. c_tl .. title_color .. inner .. bcolor .. c_tr .. "\27[0m"
+        local inner = b_h .. " [" .. (is_sel and "\27[1;36m#" or "\27[90m#")
+            .. ns .. title_color .. "] " ..
+                      nt .. " " .. string.rep(b_h, fill) .. " [" .. ext_color
+                          .. ext .. title_color .. "] " .. b_h
+        top[#top+1] = bcolor .. c_tl .. title_color .. inner .. bcolor .. c_tr
+            .. "\27[0m"
         if ri < #row_cards then top[#top+1] = string.rep(" ", gap) end
     end
     out[#out+1] = table.concat(top) .. "\27[K\n"
@@ -628,17 +705,29 @@ local function render_card_row(out, row_cards, cache, tw, th, margin, gap, selec
                     -- horizontal letterbox padding
                     local pad_left = math.max(0, math.floor((tw - img_w) / 2))
                     local pad_right = math.max(0, tw - img_w - pad_left)
-                    local pad_l_str = pad_left > 0 and ("\27[48;2;16;18;24m" .. string.rep(" ", pad_left) .. "\27[0m") or ""
-                    local pad_r_str = pad_right > 0 and ("\27[48;2;16;18;24m" .. string.rep(" ", pad_right) .. "\27[0m") or ""
+                    local pad_l_str = pad_left > 0
+                        and (
+                            "\27[48;2;16;18;24m" .. string.rep(" ", pad_left)
+                                .. "\27[0m"
+                        )
+                        or ""
+                    local pad_r_str = pad_right > 0
+                        and (
+                            "\27[48;2;16;18;24m" .. string.rep(" ", pad_right)
+                                .. "\27[0m"
+                        )
+                        or ""
                     prow = pad_l_str .. line .. pad_r_str
                 else
-                    prow = "\27[48;2;16;18;24m" .. string.rep(" ", tw) .. "\27[0m"
+                    prow = "\27[48;2;16;18;24m" .. string.rep(" ", tw)
+                        .. "\27[0m"
                 end
             else
                 prow = "\27[48;2;24;28;38m" .. string.rep(" ", tw) .. "\27[0m"
             end
 
-            pix[#pix+1] = bcolor .. b_v .. "\27[0m" .. prow .. bcolor .. b_v .. "\27[0m"
+            pix[#pix+1] = bcolor .. b_v .. "\27[0m" .. prow .. bcolor .. b_v
+                .. "\27[0m"
             if ri < #row_cards then pix[#pix+1] = string.rep(" ", gap) end
         end
         out[#out+1] = table.concat(pix) .. "\27[K\n"
@@ -657,10 +746,13 @@ local function render_card_row(out, row_cards, cache, tw, th, margin, gap, selec
         if card and not card.ok then
             local msg  = " \27[31m\xe2\x9a\xa0 error" .. bcolor .. " "
             local fill = math.max(0, tw - 9)
-            bot[#bot+1] = bcolor .. c_bl .. msg .. string.rep(b_h, fill) .. c_br .. "\27[0m"
+            bot[#bot+1] = bcolor .. c_bl .. msg .. string.rep(b_h, fill) .. c_br
+                .. "\27[0m"
         else
             local size_str = format_bytes(rc.file.size)
-            local dim_str = (card and card.orig_w) and string.format("%d×%d", card.orig_w, card.orig_h) or ""
+            local dim_str = (card and card.orig_w)
+                and string.format("%d×%d", card.orig_w, card.orig_h)
+                or ""
             local meta_left = dim_str ~= "" and (" " .. dim_str .. " ") or ""
             local meta_right = " " .. size_str .. " "
             local fill = math.max(0, tw - vlen(meta_left) - vlen(meta_right))
@@ -684,7 +776,8 @@ local function render_card_row(out, row_cards, cache, tw, th, margin, gap, selec
             local text = "► " .. trunc(rc.file.name, math.max(0, cw - 2))
             lbl[#lbl+1] = "\27[1;36m" .. pad_right(text, cw) .. "\27[0m"
         else
-            lbl[#lbl+1] = "  \27[90m" .. pad_right(trunc(rc.file.name, cw - 2), cw - 2) .. "\27[0m"
+            lbl[#lbl+1] = "  \27[90m"
+                .. pad_right(trunc(rc.file.name, cw - 2), cw - 2) .. "\27[0m"
         end
         if ri < #row_cards then lbl[#lbl+1] = string.rep(" ", gap) end
     end
@@ -698,9 +791,12 @@ local function compute_layout(files, tw, th, force_cols, term_w, term_h)
     local gap      = 2
     local margin   = 2
     local cols     = force_cols or
-                     math.max(1, math.floor((term_w - margin + gap) / (tw + 2 + gap)))
+                     math.max(
+                         1, math.floor((term_w - margin + gap) / (tw + 2 + gap))
+                     )
     local trows    = math.floor(th / 2)
-    -- row_h: top_border(1) + pixel_rows(trows) + bot_border(1) + label(1) + blank(1)
+    -- row_h: top_border(1) + pixel_rows(trows) + bot_border(1) + label(1) +
+    -- blank(1)
     local row_h    = trows + 4
     -- header: 3 lines; footer: 2 lines (file info + scroll bar)
     local vis_rows = math.max(1, math.floor((term_h - 3 - 2) / row_h))
@@ -750,7 +846,8 @@ local function show_help()
     -- Dialog Top Border
     local title = " ❓ Help & Keybindings "
     local top_fill = math.max(0, box_w - 2 - vlen(title))
-    out[#out+1] = pleft_str .. "\27[1;36m┏━" .. title .. string.rep("━", top_fill) .. "┓\27[0m\27[K\n"
+    out[#out+1] = pleft_str .. "\27[1;36m┏━" .. title
+        .. string.rep("━", top_fill) .. "┓\27[0m\27[K\n"
 
     -- Dialog Content Lines
     for _, item in ipairs(help_lines) do
@@ -764,15 +861,18 @@ local function show_help()
             local left = lcol .. string.rep(" ", lfill)
             local right = trunc(rcol, math.max(0, inner_w - 26))
             local fill = math.max(0, inner_w - vlen(left) - vlen(right))
-            row_str = " " .. "\27[1;37m" .. left .. "\27[90m" .. right .. string.rep(" ", fill) .. "\27[0m "
+            row_str = " " .. "\27[1;37m" .. left .. "\27[90m" .. right
+                .. string.rep(" ", fill) .. "\27[0m "
         end
-        out[#out+1] = pleft_str .. "\27[1;36m┃\27[0m" .. row_str .. "\27[1;36m┃\27[0m\27[K\n"
+        out[#out+1] = pleft_str .. "\27[1;36m┃\27[0m" .. row_str
+            .. "\27[1;36m┃\27[0m\27[K\n"
     end
 
     -- Dialog Bottom Border
     local dismiss = " [Press any key to close] "
     local bot_fill = math.max(0, box_w - 2 - vlen(dismiss))
-    out[#out+1] = pleft_str .. "\27[1;36m┗" .. string.rep("━", bot_fill) .. "\27[93m" .. dismiss .. "\27[1;36m━┛\27[0m\27[K\n"
+    out[#out+1] = pleft_str .. "\27[1;36m┗" .. string.rep("━", bot_fill)
+        .. "\27[93m" .. dismiss .. "\27[1;36m━┛\27[0m\27[K\n"
 
     out[#out+1] = "\27[J"
     io.write(table.concat(out))
@@ -794,14 +894,19 @@ local function view_fullscreen(files, initial_idx)
         local cur_f = files[cur_idx]
 
         if cur_idx ~= loaded_idx then
-            io.write("\27[H\27[2K\27[90m  Loading " .. trunc(cur_f.name, 45) .. "\xe2\x80\xa6\27[0m")
+            io.write(
+                "\27[H\27[2K\27[90m  Loading " .. trunc(cur_f.name, 45)
+                    .. "\xe2\x80\xa6\27[0m"
+            )
             io.flush()
 
             local img, err = load_image(cur_f.path)
             if img then
                 local max_w = math.max(1, term_w)
                 local max_h = math.max(2, (term_h - 2) * 2)
-                local rw, rh = dimensions_for(img.width, img.height, max_w, max_h)
+                local rw, rh = dimensions_for(
+                    img.width, img.height, max_w, max_h
+                )
                 if rh % 2 ~= 0 then rh = rh + 1 end
                 local scaled = resize_bilinear(img, rw, rh)
                 full_lines = render_halfblock(scaled)
@@ -819,7 +924,9 @@ local function view_fullscreen(files, initial_idx)
 
         local out = { "\27[H" }
         local size_str = format_bytes(cur_f.size)
-        local dim_str = (img_info and img_info.w) and string.format("%d×%d px", img_info.w, img_info.h) or ""
+        local dim_str = (img_info and img_info.w)
+            and string.format("%d×%d px", img_info.w, img_info.h)
+            or ""
         local ext_color = EXT_COLORS[cur_f.ext] or "\27[97m"
 
         out[#out+1] = string.format(
@@ -837,14 +944,21 @@ local function view_fullscreen(files, initial_idx)
                 out[#out+1] = pad_str .. line .. "\27[K\n"
             end
         else
-            out[#out+1] = string.format("\n\n\27[31m  Error: %s\27[0m\27[K\n", img_info and img_info.err or "unknown")
+            out[#out+1] = string.format(
+                "\n\n\27[31m  Error: %s\27[0m\27[K\n",
+                img_info and img_info.err or "unknown"
+            )
         end
         out[#out+1] = "\27[J"
         io.write(table.concat(out))
         io.flush()
 
         local key = read_key(-1)
-        if key == "q" or key == "Q" or key == "ESC" or key == "ENTER" or key == "BACKSPACE" then
+        if key == "q"
+            or key == "Q"
+            or key == "ESC"
+            or key == "ENTER"
+            or key == "BACKSPACE" then
             break
         elseif key == "CTRL_C" or key == "CTRL_D" then
             return nil
@@ -887,7 +1001,8 @@ local function browse_tui(dir_path, tw, th, force_cols)
     -- ── State ─────────────────────────────────────────────────
     local filter_query = ""
     local files        = all_files
-    local cache        = {}   -- cache[path] = { lines, cw, ch, orig_w, orig_h, ok, err }
+    -- cache[path] = { lines, cw, ch, orig_w, orig_h, ok, err }
+    local cache        = {}
     local cached_n     = 0
     local scroll_row   = 0    -- 0-indexed topmost visible grid row
     local selected_idx = 1    -- 1-based index in current 'files' list
@@ -901,7 +1016,8 @@ local function browse_tui(dir_path, tw, th, force_cols)
             local lq = q:lower()
             local filtered = {}
             for _, f in ipairs(all_files) do
-                if f.name:lower():find(lq, 1, true) or f.ext:lower():find(lq, 1, true) then
+                if f.name:lower():find(lq, 1, true)
+                    or f.ext:lower():find(lq, 1, true) then
                     filtered[#filtered+1] = f
                 end
             end
@@ -937,7 +1053,9 @@ local function browse_tui(dir_path, tw, th, force_cols)
                 ok    = true
             end
             cache[f.path] = {
-                lines  = render_halfblock(ok and thumb or make_error_thumb(tw, th)),
+                lines  = render_halfblock(
+                    ok and thumb or make_error_thumb(tw, th)
+                ),
                 cw     = ok and thumb.width  or tw,
                 ch     = ok and thumb.height or th,
                 orig_w = orig_w,
@@ -969,7 +1087,9 @@ local function browse_tui(dir_path, tw, th, force_cols)
                     math.max(0, L.tot_rows - L.vis_rows)))
 
                 local vis_start = scroll_row * L.cols + 1
-                local vis_end   = math.min(#files, (scroll_row + L.vis_rows) * L.cols)
+                local vis_end   = math.min(
+                    #files, (scroll_row + L.vis_rows) * L.cols
+                )
                 load_range(vis_start, vis_end)
             else
                 scroll_row = 0
@@ -994,8 +1114,13 @@ local function browse_tui(dir_path, tw, th, force_cols)
 
             -- Visible grid rows
             if #files == 0 then
-                out[#out+1] = string.format("\n\27[33m    No images match filter: '%s'\27[0m\27[K\n\n", filter_query)
-                for _ = 1, math.max(1, L.vis_rows * L.row_h - 4) do out[#out+1] = "\27[K\n" end
+                out[#out+1] = string.format(
+                    "\n\27[33m    No images match filter: '%s'\27[0m\27[K\n\n",
+                    filter_query
+                )
+                for _ = 1, math.max(1, L.vis_rows * L.row_h - 4) do
+                    out[#out+1] = "\27[K\n"
+                end
             else
                 for gr = scroll_row, scroll_row + L.vis_rows - 1 do
                     if gr >= L.tot_rows then
@@ -1003,12 +1128,16 @@ local function browse_tui(dir_path, tw, th, force_cols)
                     else
                         local row_cards = {}
                         local row_cache = {}
-                        for ci = gr * L.cols + 1, math.min(#files, (gr + 1) * L.cols) do
+                        for ci = gr * L.cols + 1,
+                            math.min(#files, (gr + 1) * L.cols) do
                             local f = files[ci]
                             row_cards[#row_cards+1] = { idx=ci, file=f }
                             row_cache[ci] = cache[f.path]
                         end
-                        render_card_row(out, row_cards, row_cache, tw, th, L.margin, L.gap, selected_idx)
+                        render_card_row(
+                            out, row_cards, row_cache, tw, th, L.margin, L.gap,
+                            selected_idx
+                        )
                         out[#out+1] = "\27[K\n"
                     end
                 end
@@ -1017,9 +1146,16 @@ local function browse_tui(dir_path, tw, th, force_cols)
             -- Footer line 1: selected image info
             local cur_f = files[selected_idx]
             local card  = cur_f and cache[cur_f.path]
-            local res_info = (card and card.orig_w) and string.format(" \xc2\xb7 %d×%d px", card.orig_w, card.orig_h) or ""
-            local size_info = cur_f and string.format(" \xc2\xb7 %s", format_bytes(cur_f.size)) or ""
-            local ext_color = cur_f and (EXT_COLORS[cur_f.ext] or "\27[97m") or ""
+            local res_info = (card and card.orig_w)
+                and string.format(
+                    " \xc2\xb7 %d×%d px", card.orig_w, card.orig_h
+                )
+                or ""
+            local size_info = cur_f
+                and string.format(" \xc2\xb7 %s", format_bytes(cur_f.size))
+                or ""
+            local ext_color = cur_f and (EXT_COLORS[cur_f.ext] or "\27[97m")
+                or ""
 
             out[#out+1] = string.format(
                 "\27[K\27[90m  Selected \27[1;36m[%d/%d]\27[0m \27[1;37m%s\27[0m  [%s%s\27[0m]%s%s  \27[93m[Enter]\27[90m View  \27[93m[o]\27[90m Open\27[0m\n",
@@ -1029,7 +1165,9 @@ local function browse_tui(dir_path, tw, th, force_cols)
 
             -- Footer line 2: scroll progress bar & cache status
             local pct = L.tot_rows <= L.vis_rows and 100 or
-                math.floor(scroll_row / math.max(1, L.tot_rows - L.vis_rows) * 100)
+                math.floor(
+                    scroll_row / math.max(1, L.tot_rows - L.vis_rows) * 100
+                )
             local bar_w  = 20
             local filled = math.floor(pct / 100 * bar_w)
             local bar    = string.rep("\xe2\x96\x88", filled) ..
@@ -1105,7 +1243,10 @@ local function browse_tui(dir_path, tw, th, force_cols)
                             io.write("\8 \8")
                             io.flush()
                         end
-                    elseif fk and #fk == 1 and fk:byte(1) >= 32 and fk:byte(1) <= 126 then
+                    elseif fk
+                        and #fk == 1
+                        and fk:byte(1) >= 32
+                        and fk:byte(1) <= 126 then
                         qchars[#qchars+1] = fk
                         io.write(fk)
                         io.flush()
@@ -1150,12 +1291,14 @@ local function browse_flat(dir_path, tw, th, force_cols)
     if dir_path == "" then dir_path = "." end
     if th % 2 ~= 0 then th = th + 1 end
 
-    io.write(string.format("\27[90mScanning %s ...\27[0m\r", dir_path)); io.flush()
+    io.write(string.format("\27[90mScanning %s ...\27[0m\r", dir_path))
+    io.flush()
     local files = scan_dir(dir_path)
     io.write("\27[2K"); io.flush()
 
     if #files == 0 then
-        io.write("\27[33mNo images found in: " .. dir_path .. "\27[0m\n"); return false
+        io.write("\27[33mNo images found in: " .. dir_path .. "\27[0m\n")
+        return false
     end
 
     local term_w = get_terminal_size()
@@ -1170,7 +1313,8 @@ local function browse_flat(dir_path, tw, th, force_cols)
     local cache = {}
     for i, f in ipairs(files) do
         io.write(string.format(
-            "\27[90m  Loading [%d/%d]  %-45s\27[0m\r", i, #files, trunc(f.name, 45)))
+            "\27[90m  Loading [%d/%d]  %-45s\27[0m\r", i, #files,
+            trunc(f.name, 45)))
         io.flush()
         local img, err = load_image(f.path)
         local ok, thumb = false, nil
@@ -1181,8 +1325,10 @@ local function browse_flat(dir_path, tw, th, force_cols)
             if rh % 2 ~= 0 then rh = rh + 1 end
             thumb = resize_bilinear(img, rw, rh); ok = true
         end
-        cache[i] = { lines = render_halfblock(ok and thumb or make_error_thumb(tw, th)),
-                     cw = ok and thumb.width or tw, ch = ok and thumb.height or th,
+        cache[i] = {
+            lines = render_halfblock(ok and thumb or make_error_thumb(tw, th)),
+                     cw = ok and thumb.width or tw,
+                     ch = ok and thumb.height or th,
                      orig_w = orig_w, orig_h = orig_h,
                      ok = ok, err = err }
     end

@@ -77,7 +77,9 @@ if is_windows then
         local out_mode = ffi.new("uint32_t[1]")
         if ffi.C.GetConsoleMode(hOut, out_mode) ~= 0 then
             local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-            ffi.C.SetConsoleMode(hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            ffi.C.SetConsoleMode(
+                hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            )
         end
     end)
 
@@ -107,7 +109,10 @@ if is_windows then
 
         local ENABLE_LINE_INPUT = 0x0002
         local ENABLE_ECHO_INPUT = 0x0004
-        local new_mode = bit.band(orig_in_mode[0], bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT)))
+        local new_mode = bit.band(
+            orig_in_mode[0],
+            bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT))
+        )
         ffi.C.SetConsoleMode(hIn, new_mode)
         raw_mode_active = true
         return true
@@ -158,7 +163,8 @@ if is_windows then
         return nil
     end
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -209,7 +215,8 @@ ffi.cdef(posix_termios_cdef[[
 ]])
 
 
-    local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+    local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+        or 0x5413
     local STDIN_FILENO = 0
     local TCSANOW = 0
     local ICANON = 2
@@ -251,14 +258,18 @@ ffi.cdef(posix_termios_cdef[[
 
     get_terminal_size = function()
         local ws = ffi.new("struct winsize")
-        if ffi.C.ioctl(1, TIOCGWINSZ, ws) == 0 and ws.ws_col > 0 and ws.ws_row > 0 then
+        if ffi.C.ioctl(1, TIOCGWINSZ, ws) == 0
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
         return 80, 24
     end
 
     read_key_nonblocking = function(timeout_ms)
-        local pfd = ffi.new("struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 })
+        local pfd = ffi.new(
+            "struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 }
+        )
         local res = ffi.C.poll(pfd, 1, timeout_ms or 0)
         if res > 0 and bit.band(pfd.revents, POLLIN) ~= 0 then
             local buf = ffi.new("char[16]")
@@ -295,7 +306,9 @@ end
 
 local function clone_image(src)
     local dst = create_image(src.width, src.height)
-    ffi.copy(dst.pixels, src.pixels, src.width * src.height * ffi.sizeof("PixelRGB"))
+    ffi.copy(
+        dst.pixels, src.pixels, src.width * src.height * ffi.sizeof("PixelRGB")
+    )
     return dst
 end
 
@@ -332,8 +345,14 @@ local function generate_procedural_test_image(w, h)
             local ring = math.sin(dist * 28 - 2.0)
             local spiral = math.sin(angle * 5 + dist * 15)
 
-            local r = math.floor((math.sin(nx * 3.14159 * 2) * 0.5 + 0.5) * 200 + ring * 55)
-            local g = math.floor((math.sin(ny * 3.14159 * 2 + 1.5) * 0.5 + 0.5) * 180 + spiral * 60)
+            local r = math.floor(
+                (math.sin(nx * 3.14159 * 2) * 0.5 + 0.5) * 200 + ring * 55
+            )
+            local g = math.floor(
+                (
+                    math.sin(ny * 3.14159 * 2 + 1.5) * 0.5 + 0.5
+                ) * 180 + spiral * 60
+            )
             local b = math.floor((math.cos(dist * 12) * 0.5 + 0.5) * 220 + 35)
 
             if nx < 0.25 and ny < 0.25 then
@@ -383,7 +402,9 @@ local function parse_ppm_stream(f)
     local img = create_image(w, h)
     if magic == "P6" then
         local raw = f:read(w * h * 3)
-        if not raw or #raw < w * h * 3 then return nil, "Incomplete PPM data" end
+        if not raw or #raw < w * h * 3 then
+            return nil, "Incomplete PPM data"
+        end
         ffi.copy(img.pixels, raw, w * h * 3)
     else
         local scale = 255.0 / maxv
@@ -416,9 +437,15 @@ local function load_image_file(filepath)
     local devnull = is_windows and "nul" or "/dev/null"
     local cmd
     if is_windows then
-        cmd = string.format("magick %q ppm:- 2>%s || ffmpeg -v error -i %q -f image2pipe -vcodec ppm - 2>%s", filepath, devnull, filepath, devnull)
+        cmd = string.format(
+            "magick %q ppm:- 2>%s || ffmpeg -v error -i %q -f image2pipe -vcodec ppm - 2>%s",
+            filepath, devnull, filepath, devnull
+        )
     else
-        cmd = string.format("magick %q ppm:- 2>%s || convert %q ppm:- 2>%s || ffmpeg -v error -i %q -f image2pipe -vcodec ppm - 2>%s", filepath, devnull, filepath, devnull, filepath, devnull)
+        cmd = string.format(
+            "magick %q ppm:- 2>%s || convert %q ppm:- 2>%s || ffmpeg -v error -i %q -f image2pipe -vcodec ppm - 2>%s",
+            filepath, devnull, filepath, devnull, filepath, devnull
+        )
     end
     local pipe = io.popen(cmd, "r")
     if pipe then
@@ -438,15 +465,24 @@ local function save_image_file(img, filepath)
     f:write(raw)
     f:close()
 
-    if filepath:match("%.png$") or filepath:match("%.jpg$") or filepath:match("%.jpeg$") then
+    if filepath:match("%.png$")
+        or filepath:match("%.jpg$")
+        or filepath:match("%.jpeg$") then
         local tmp_ppm = filepath .. ".tmp.ppm"
         os.rename(filepath, tmp_ppm)
         local devnull = is_windows and "nul" or "/dev/null"
         local conv_cmd
         if is_windows then
-            conv_cmd = string.format("magick %q %q 2>%s || ffmpeg -y -v error -i %q %q 2>%s", tmp_ppm, filepath, devnull, tmp_ppm, filepath, devnull)
+            conv_cmd = string.format(
+                "magick %q %q 2>%s || ffmpeg -y -v error -i %q %q 2>%s",
+                tmp_ppm, filepath, devnull, tmp_ppm, filepath, devnull
+            )
         else
-            conv_cmd = string.format("convert %q %q 2>%s || magick %q %q 2>%s || ffmpeg -y -v error -i %q %q 2>%s", tmp_ppm, filepath, devnull, tmp_ppm, filepath, devnull, tmp_ppm, filepath, devnull)
+            conv_cmd = string.format(
+                "convert %q %q 2>%s || magick %q %q 2>%s || ffmpeg -y -v error -i %q %q 2>%s",
+                tmp_ppm, filepath, devnull, tmp_ppm, filepath, devnull, tmp_ppm,
+                filepath, devnull
+            )
         end
         local res = os.execute(conv_cmd)
         os.remove(tmp_ppm)
@@ -590,7 +626,8 @@ local function apply_sobel(src)
     return dst
 end
 
--- Cartoon / Comic Cel-Shading: Bilateral/Gaussian edge-preserving smoothing + Sobel ink outlines + Color Quantization
+-- Cartoon / Comic Cel-Shading: Bilateral/Gaussian edge-preserving smoothing +
+-- Sobel ink outlines + Color Quantization
 local function apply_cartoon(src)
     local w, h = src.width, src.height
 
@@ -624,8 +661,8 @@ local function apply_cartoon(src)
         end
     end
 
-    -- 3. Cel-shading / Color quantization (posterize into 6 discrete bands per channel)
-    -- and composite with black ink outlines
+    -- 3. Cel-shading / Color quantization (posterize into 6 discrete bands per
+    -- channel) and composite with black ink outlines
     local dst = create_image(w, h)
     local bands = 6
     local step = 255.0 / (bands - 1)
@@ -646,9 +683,15 @@ local function apply_cartoon(src)
                 -- Slight saturation & contrast punch for cartoon vibrancy
                 local lum = 0.2126 * qr + 0.7152 * qg + 0.0722 * qb
                 local sat = 1.25
-                qr = math.min(255, math.max(0, math.floor(lum + (qr - lum) * sat)))
-                qg = math.min(255, math.max(0, math.floor(lum + (qg - lum) * sat)))
-                qb = math.min(255, math.max(0, math.floor(lum + (qb - lum) * sat)))
+                qr = math.min(
+                    255, math.max(0, math.floor(lum + (qr - lum) * sat))
+                )
+                qg = math.min(
+                    255, math.max(0, math.floor(lum + (qg - lum) * sat))
+                )
+                qb = math.min(
+                    255, math.max(0, math.floor(lum + (qb - lum) * sat))
+                )
 
                 set_pixel(dst, x, y, qr, qg, qb)
             end
@@ -668,17 +711,25 @@ local function apply_filter(src, filter_id)
     elseif filter_id == "blur_gauss" then
         return apply_gaussian_blur_5x5(src)
     elseif filter_id == "sharpen" then
-        return apply_kernel_3x3(src, { 0, -1, 0,  -1, 5, -1,  0, -1, 0 }, 1.0, 0)
+        return apply_kernel_3x3(
+            src, { 0, -1, 0,  -1, 5, -1,  0, -1, 0 }, 1.0, 0
+        )
     elseif filter_id == "unsharp" then
-        return apply_kernel_3x3(src, { -1, -2, -1,  -2, 19, -2,  -1, -2, -1 }, 7.0, 0)
+        return apply_kernel_3x3(
+            src, { -1, -2, -1,  -2, 19, -2,  -1, -2, -1 }, 7.0, 0
+        )
     elseif filter_id == "edges_sobel" then
         return apply_sobel(src)
     elseif filter_id == "edges_laplace" then
         return apply_kernel_3x3(src, { 0, 1, 0,  1, -4, 1,  0, 1, 0 }, 1.0, 128)
     elseif filter_id == "emboss" then
-        return apply_kernel_3x3(src, { -2, -1, 0,  -1, 1, 1,   0, 1, 2 }, 1.0, 128)
+        return apply_kernel_3x3(
+            src, { -2, -1, 0,  -1, 1, 1,   0, 1, 2 }, 1.0, 128
+        )
     elseif filter_id == "ridge" then
-        return apply_kernel_3x3(src, { -1, -1, -1,  -1, 8, -1,  -1, -1, -1 }, 1.0, 0)
+        return apply_kernel_3x3(
+            src, { -1, -1, -1,  -1, 8, -1,  -1, -1, -1 }, 1.0, 0
+        )
     end
     return clone_image(src)
 end
@@ -723,9 +774,15 @@ local function apply_color_adjustments(src, params)
         if grayscale then
             r, g, b = lum, lum, lum
         elseif saturation ~= 1.0 then
-            r = math.max(0, math.min(255, math.floor(lum + (r - lum) * saturation + 0.5)))
-            g = math.max(0, math.min(255, math.floor(lum + (g - lum) * saturation + 0.5)))
-            b = math.max(0, math.min(255, math.floor(lum + (b - lum) * saturation + 0.5)))
+            r = math.max(
+                0, math.min(255, math.floor(lum + (r - lum) * saturation + 0.5))
+            )
+            g = math.max(
+                0, math.min(255, math.floor(lum + (g - lum) * saturation + 0.5))
+            )
+            b = math.max(
+                0, math.min(255, math.floor(lum + (b - lum) * saturation + 0.5))
+            )
         end
 
         if sepia then
@@ -815,7 +872,9 @@ local function format_sparkline(values, max_val)
     local result = {}
     for _, v in ipairs(values) do
         local norm = v / math.max(1, max_val)
-        local idx = math.min(#bars, math.max(1, math.floor(norm * (#bars - 1)) + 1))
+        local idx = math.min(
+            #bars, math.max(1, math.floor(norm * (#bars - 1)) + 1)
+        )
         table.insert(result, bars[idx])
     end
     return table.concat(result)
@@ -824,7 +883,9 @@ end
 -- =============================================================================
 -- 7. High-Performance Terminal Viewport
 -- =============================================================================
-local function render_to_terminal_string(img, view_w, view_h, show_histogram, state)
+local function render_to_terminal_string(
+    img, view_w, view_h, show_histogram, state
+)
     local render_pixel_h = view_h * 2
     local render_pixel_w = view_w
 
@@ -866,18 +927,32 @@ local function render_to_terminal_string(img, view_w, view_h, show_histogram, st
             local fr, fg, fb = pb.r, pb.g, pb.b
             local br, bg, bb = pt.r, pt.g, pt.b
 
-            local fg_diff = (fr ~= last_fr) or (fg ~= last_fg) or (fb ~= last_fb)
-            local bg_diff = (br ~= last_br) or (bg ~= last_bg) or (bb ~= last_bb)
+            local fg_diff = (fr ~= last_fr)
+                or (fg ~= last_fg)
+                or (fb ~= last_fb)
+            local bg_diff = (br ~= last_br)
+                or (bg ~= last_bg)
+                or (bb ~= last_bb)
 
             if fg_diff and bg_diff then
-                table.insert(line, string.format("\27[38;2;%d;%d;%dm\27[48;2;%d;%d;%dm▄", fr, fg, fb, br, bg, bb))
+                table.insert(
+                    line,
+                    string.format(
+                        "\27[38;2;%d;%d;%dm\27[48;2;%d;%d;%dm▄", fr, fg, fb, br,
+                        bg, bb
+                    )
+                )
                 last_fr, last_fg, last_fb = fr, fg, fb
                 last_br, last_bg, last_bb = br, bg, bb
             elseif fg_diff then
-                table.insert(line, string.format("\27[38;2;%d;%d;%dm▄", fr, fg, fb))
+                table.insert(
+                    line, string.format("\27[38;2;%d;%d;%dm▄", fr, fg, fb)
+                )
                 last_fr, last_fg, last_fb = fr, fg, fb
             elseif bg_diff then
-                table.insert(line, string.format("\27[48;2;%d;%d;%dm▄", br, bg, bb))
+                table.insert(
+                    line, string.format("\27[48;2;%d;%d;%dm▄", br, bg, bb)
+                )
                 last_br, last_bg, last_bb = br, bg, bb
             else
                 table.insert(line, "▄")
@@ -901,7 +976,9 @@ local function render_to_terminal_string(img, view_w, view_h, show_histogram, st
         table.insert(out, hist_line)
     end
 
-    local controls = " [F/Shift+F] Filter  [B/b] Brightness  [C/c] Contrast  [G/g] Gamma  [S/s] Sat\n" ..
+    local controls =
+        " [F/Shift+F] Filter  [B/b] Brightness  [C/c] Contrast  [G/g] Gamma  [S/s] Sat\n"
+        ..
                      " [I] Invert  [P] Sepia  [W] B&W  [H] Toggle Hist  [O] Save  [R] Reset  [Q] Quit\27[K"
     table.insert(out, controls)
 
@@ -1013,7 +1090,9 @@ local function main(...)
         elseif (a == "--filter" or a == "-f") and args[i+1] then
             i = i + 1
             local idx = tonumber(args[i])
-            if idx and idx >= 1 and idx <= #FILTERS then state.filter_idx = idx end
+            if idx and idx >= 1 and idx <= #FILTERS then
+                state.filter_idx = idx
+            end
         elseif (a == "--brightness" or a == "-b") and args[i+1] then
             i = i + 1
             state.brightness = tonumber(args[i]) or 0
@@ -1072,7 +1151,9 @@ local function main(...)
     local view_h = math.max(10, term_h - 7)
 
     if single_frame or not is_stdin_tty() then
-        local out = render_to_terminal_string(processed_img, view_w, view_h, state.show_histogram, state)
+        local out = render_to_terminal_string(
+            processed_img, view_w, view_h, state.show_histogram, state
+        )
         io.write(out .. "\n")
         return
     end
@@ -1095,7 +1176,9 @@ local function main(...)
 
         if state.dirty then
             processed_img = process_pipeline(base_img, state)
-            local frame = render_to_terminal_string(processed_img, view_w, view_h, state.show_histogram, state)
+            local frame = render_to_terminal_string(
+                processed_img, view_w, view_h, state.show_histogram, state
+            )
             io.write(frame)
             io.flush()
             state.dirty = false

@@ -138,7 +138,8 @@ local function sample_nebula(x, y, w, h)
     local v = (y / h - 0.5) * 2.0
 
     -- Asymmetric Orion cloud envelope:
-    -- M42 has two grand sweeping "wings" spreading horizontally, with a concave bay at the top
+    -- M42 has two grand sweeping "wings" spreading horizontally, with a concave
+    -- bay at the top
     local wing_u = u * 0.9
     local wing_v = v + 0.25 * (wing_u * wing_u) -- parabolic sweep of the wings
     local r_cloud = math.sqrt(wing_u * wing_u * 0.7 + wing_v * wing_v * 1.5)
@@ -152,21 +153,30 @@ local function sample_nebula(x, y, w, h)
 
     -- Sample warped gas turbulence
     local scale = 1.6
-    local density, detail, qx, qy, rx, ry = domain_warp_nebula(u * scale + 5.0, v * scale + 5.0)
+    local density, detail, qx, qy, rx, ry = domain_warp_nebula(
+        u * scale + 5.0, v * scale + 5.0
+    )
 
     -- The iconic "Fish's Mouth" dark dust bay:
-    -- A thick, dark interstellar absorption dust lane cutting diagonally into the core from above
+    -- A thick, dark interstellar absorption dust lane cutting diagonally into
+    -- the core from above
     local dust_u = u * 0.85 + v * 0.75 - 0.06
     local dust_v = -u * 0.75 + v * 0.85 + 0.22
-    local dust_shape = math.exp(-(dust_u * dust_u * 8.0 + dust_v * dust_v * 3.5))
+    local dust_shape = math.exp(
+        -(dust_u * dust_u * 8.0 + dust_v * dust_v * 3.5)
+    )
     -- Heavy fractal turbulence on dust boundaries
     local dust_turb = fbm(u * 4.0 + rx * 2.5, v * 4.0 + ry * 2.5, 4, 0.55, 2.2)
-    local dust_mask = clamp(dust_shape * (0.65 + 0.65 * dust_turb) * 1.8, 0.0, 0.96)
+    local dust_mask = clamp(
+        dust_shape * (0.65 + 0.65 * dust_turb) * 1.8, 0.0, 0.96
+    )
 
     -- Finer dark dust filaments across outer wings
     local fine_dust = fbm(u * 5.5 + 1.2, v * 5.5 + 3.4, 3)
     if fine_dust > 0.35 then
-        dust_mask = clamp(dust_mask + (fine_dust - 0.35) * 0.4 * envelope, 0.0, 0.96)
+        dust_mask = clamp(
+            dust_mask + (fine_dust - 0.35) * 0.4 * envelope, 0.0, 0.96
+        )
     end
 
     -- Core position (Trapezium cluster stellar nursery)
@@ -174,14 +184,16 @@ local function sample_nebula(x, y, w, h)
     local core_dv = v + 0.08
     local core_dist = math.sqrt(core_du * core_du + core_dv * core_dv * 1.3)
 
-    -- Core emission profile: intense central star cluster + localized ambient ionization glow
+    -- Core emission profile: intense central star cluster + localized ambient
+    -- ionization glow
     local core_sharp = math.exp(-core_dist * 22.0) * 4.0
     local core_ambient = math.exp(-core_dist * 6.0) * 1.5
 
     -- Gas illumination modulated by dust absorption
     local trans = 1.0 - dust_mask
 
-    -- Color Synthesis based on Hubble Space Telescope false-color / emission astrophotography:
+    -- Color Synthesis based on Hubble Space Telescope false-color / emission
+    -- astrophotography:
     -- 1. Deep Space Void (pitch-black cosmic void with subtle navy tint)
     local r = 0.002
     local g = 0.002
@@ -194,25 +206,34 @@ local function sample_nebula(x, y, w, h)
     b = b + outer_gas * 0.85
 
     -- Inner cavity vs outer shell:
-    -- In the core cavity, high radiation ionizes Oxygen into brilliant electric cyan [O III].
+    -- In the core cavity, high radiation ionizes Oxygen into brilliant electric
+    -- cyan [O III].
     -- In the outer cloud, Hydrogen-alpha crimson dominates.
     local inner_zone = math.exp(-(core_dist * core_dist) / 0.22)
     local outer_zone = clamp(1.0 - inner_zone * 1.1, 0.0, 1.0)
 
     -- 3. Hydrogen-Alpha Emission (H-α: 656 nm - Deep Crimson / Vivid Magenta)
-    local h_alpha = clamp((density - 0.15) * 2.0, 0.0, 1.0) ^ 1.3 * envelope * trans * outer_zone
+    local h_alpha = clamp(
+        (density - 0.15) * 2.0, 0.0, 1.0
+    ) ^ 1.3 * envelope * trans * outer_zone
     r = r + h_alpha * 1.30
     g = g + h_alpha * 0.04
     b = b + h_alpha * 0.45
 
-    -- 4. Doubly Ionized Oxygen ([O III]: 500 nm - Brilliant Electric Cyan / Turquoise)
-    local o_iii = clamp((density + 0.10) * 1.5, 0.0, 1.0) * inner_zone * envelope * trans
+    -- 4. Doubly Ionized Oxygen ([O III]: 500 nm - Brilliant Electric Cyan /
+    -- Turquoise)
+    local o_iii = clamp(
+        (density + 0.10) * 1.5, 0.0, 1.0
+    ) * inner_zone * envelope * trans
     r = r + o_iii * 0.05
     g = g + o_iii * 0.95
     b = b + o_iii * 1.15
 
     -- 5. Warm Golden-Amber Backlit Dust Edge
-    local dust_rim = clamp(dust_mask * (1.0 - dust_mask) * 4.5 * (density + 0.2) * envelope, 0.0, 1.0)
+    local dust_rim = clamp(
+        dust_mask * (1.0 - dust_mask) * 4.5 * (density + 0.2) * envelope,
+        0.0, 1.0
+    )
     r = r + dust_rim * 0.70
     g = g + dust_rim * 0.38
     b = b + dust_rim * 0.05
@@ -265,15 +286,89 @@ local function add_stars(r, g, b, x, y, w, h)
 
     local hero_stars = {
         -- Authentic Trapezium Asterism (Theta-1 Orionis A, B, C, D in the core)
-        { x = core_px - 5, y = core_py - 4, brightness = 3.8, size = 2.0, sr = 0.85, sg = 0.95, sb = 1.3, spikes = true },
-        { x = core_px + 7, y = core_py - 2, brightness = 2.4, size = 1.7, sr = 0.90, sg = 0.95, sb = 1.2, spikes = false },
-        { x = core_px - 4, y = core_py + 6, brightness = 2.0, size = 1.5, sr = 0.90, sg = 0.95, sb = 1.2, spikes = false },
-        { x = core_px + 6, y = core_py + 7, brightness = 1.8, size = 1.4, sr = 0.95, sg = 0.95, sb = 1.1, spikes = false },
+        {
+            x = core_px - 5,
+            y = core_py - 4,
+            brightness = 3.8,
+            size = 2.0,
+            sr = 0.85,
+            sg = 0.95,
+            sb = 1.3,
+            spikes = true
+        },
+        {
+            x = core_px + 7,
+            y = core_py - 2,
+            brightness = 2.4,
+            size = 1.7,
+            sr = 0.90,
+            sg = 0.95,
+            sb = 1.2,
+            spikes = false
+        },
+        {
+            x = core_px - 4,
+            y = core_py + 6,
+            brightness = 2.0,
+            size = 1.5,
+            sr = 0.90,
+            sg = 0.95,
+            sb = 1.2,
+            spikes = false
+        },
+        {
+            x = core_px + 6,
+            y = core_py + 7,
+            brightness = 1.8,
+            size = 1.4,
+            sr = 0.95,
+            sg = 0.95,
+            sb = 1.1,
+            spikes = false
+        },
         -- Prominent foreground field stars
-        { x = w * 0.20, y = h * 0.26, brightness = 3.2, size = 2.8, sr = 1.25, sg = 0.85, sb = 0.65, spikes = true }, -- warm orange star
-        { x = w * 0.78, y = h * 0.70, brightness = 3.0, size = 2.6, sr = 0.80, sg = 0.95, sb = 1.30, spikes = true }, -- luminous blue star
-        { x = w * 0.84, y = h * 0.20, brightness = 2.4, size = 2.2, sr = 1.00, sg = 1.00, sb = 1.00, spikes = true },
-        { x = w * 0.35, y = h * 0.78, brightness = 2.2, size = 2.0, sr = 0.90, sg = 0.90, sb = 1.15, spikes = false },
+        -- warm orange star
+        {
+            x = w * 0.20,
+            y = h * 0.26,
+            brightness = 3.2,
+            size = 2.8,
+            sr = 1.25,
+            sg = 0.85,
+            sb = 0.65,
+            spikes = true
+        },
+        -- luminous blue star
+        {
+            x = w * 0.78,
+            y = h * 0.70,
+            brightness = 3.0,
+            size = 2.6,
+            sr = 0.80,
+            sg = 0.95,
+            sb = 1.30,
+            spikes = true
+        },
+        {
+            x = w * 0.84,
+            y = h * 0.20,
+            brightness = 2.4,
+            size = 2.2,
+            sr = 1.00,
+            sg = 1.00,
+            sb = 1.00,
+            spikes = true
+        },
+        {
+            x = w * 0.35,
+            y = h * 0.78,
+            brightness = 2.2,
+            size = 2.0,
+            sr = 0.90,
+            sg = 0.90,
+            sb = 1.15,
+            spikes = false
+        },
     }
 
     for _, s in ipairs(hero_stars) do
@@ -287,9 +382,15 @@ local function add_stars(r, g, b, x, y, w, h)
         local star_total = glare + halo
 
         if s.spikes then
-            local spike_x = math.exp(-math.abs(dy) * 0.85) * math.exp(-math.abs(dx) * 0.035)
-            local spike_y = math.exp(-math.abs(dx) * 0.85) * math.exp(-math.abs(dy) * 0.035)
-            star_total = star_total + (spike_x + spike_y) * (s.brightness * 0.40)
+            local spike_x = math.exp(-math.abs(dy) * 0.85) * math.exp(
+                -math.abs(dx) * 0.035
+            )
+            local spike_y = math.exp(-math.abs(dx) * 0.85) * math.exp(
+                -math.abs(dy) * 0.035
+            )
+            star_total = star_total + (spike_x + spike_y) * (
+                s.brightness * 0.40
+            )
         end
 
         r = r + star_total * s.sr
@@ -316,7 +417,9 @@ local function render_nebula(w, h)
         local c_const = 2.43
         local d = 0.59
         local e = 0.14
-        return clamp((c * (a * c + b_const)) / (c * (c_const * c + d) + e), 0.0, 1.0)
+        return clamp(
+            (c * (a * c + b_const)) / (c * (c_const * c + d) + e), 0.0, 1.0
+        )
     end
 
     for y = 0, h - 1 do
@@ -384,10 +487,21 @@ end
 -- =============================================================================
 local WIDTH = 800
 local HEIGHT = 600
-print(string.format("Generating Orion Nebula (Messier 42) [%dx%d] via LuaJIT FFI...", WIDTH, HEIGHT))
+print(
+    string.format(
+        "Generating Orion Nebula (Messier 42) [%dx%d] via LuaJIT FFI...",
+        WIDTH, HEIGHT
+    )
+)
 
 local buffer, ms = render_nebula(WIDTH, HEIGHT)
-print(string.format("[+] Render completed in %.2f ms (%.1f Mpixels/sec)", ms, (WIDTH * HEIGHT / 1e6) / (ms / 1000)))
+print(
+    string.format(
+        "[+] Render completed in %.2f ms (%.1f Mpixels/sec)",
+        ms,
+        (WIDTH * HEIGHT / 1e6) / (ms / 1000)
+    )
+)
 
 local ppm_file = "nebula_orion.ppm"
 save_ppm(ppm_file, buffer, WIDTH, HEIGHT)
@@ -396,7 +510,9 @@ print(string.format("[+] Saved high-resolution image to '%s'", ppm_file))
 -- Terminal Preview
 local term_w = 90
 local term_h = 32
-print(string.format("\n--- Cosmic Preview (%dx%d characters) ---", term_w, term_h))
+print(
+    string.format("\n--- Cosmic Preview (%dx%d characters) ---", term_w, term_h)
+)
 print_terminal(buffer, WIDTH, HEIGHT, term_w, term_h)
 
 return {

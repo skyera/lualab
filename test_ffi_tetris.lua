@@ -12,7 +12,8 @@ local tests = {
     {
         name = "Help flag (--help)",
         cmd = "luajit ffi_tetris.lua --help",
-        expect = "Tetris (Russian Block / 俄罗斯方块) - LuaJIT FFI Cross-Platform Arcade Game"
+        expect =
+            "Tetris (Russian Block / 俄罗斯方块) - LuaJIT FFI Cross-Platform Arcade Game"
     },
     {
         name = "CLI self-tests flag (--test)",
@@ -65,10 +66,18 @@ for i, t in ipairs(tests) do
     p:close()
 
     if out:find(t.expect, 1, true) then
-        print(string.format("  \27[32m✔ PASS [%d/%d]\27[0m: %s", i, total_cli, t.name))
+        print(
+            string.format(
+                "  \27[32m✔ PASS [%d/%d]\27[0m: %s", i, total_cli, t.name
+            )
+        )
         passed = passed + 1
     else
-        print(string.format("  \27[31m✘ FAIL [%d/%d]\27[0m: %s", i, total_cli, t.name))
+        print(
+            string.format(
+                "  \27[31m✘ FAIL [%d/%d]\27[0m: %s", i, total_cli, t.name
+            )
+        )
         print("    Expected substring: " .. t.expect)
         print("    Output preview: " .. out:sub(1, 200))
     end
@@ -94,15 +103,31 @@ end
 
 -- 1. FFI C Struct layout checks
 assert_test("BoardCell sizeof == 2", ffi.sizeof("BoardCell") == 2)
-assert_test("BoardCell offsetof(color) == 0", ffi.offsetof("BoardCell", "color") == 0)
-assert_test("BoardCell offsetof(locked) == 1", ffi.offsetof("BoardCell", "locked") == 1)
+assert_test(
+    "BoardCell offsetof(color) == 0", ffi.offsetof("BoardCell", "color") == 0
+)
+assert_test(
+    "BoardCell offsetof(locked) == 1", ffi.offsetof("BoardCell", "locked") == 1
+)
 
 assert_test("GameStats sizeof == 24", ffi.sizeof("GameStats") == 24)
-assert_test("GameStats offsetof(score) == 0", ffi.offsetof("GameStats", "score") == 0)
-assert_test("GameStats offsetof(high_score) == 4", ffi.offsetof("GameStats", "high_score") == 4)
-assert_test("GameStats offsetof(lines) == 8", ffi.offsetof("GameStats", "lines") == 8)
-assert_test("GameStats offsetof(level) == 12", ffi.offsetof("GameStats", "level") == 12)
-assert_test("GameStats offsetof(combos) == 20", ffi.offsetof("GameStats", "combos") == 20)
+assert_test(
+    "GameStats offsetof(score) == 0", ffi.offsetof("GameStats", "score") == 0
+)
+assert_test(
+    "GameStats offsetof(high_score) == 4",
+    ffi.offsetof("GameStats", "high_score") == 4
+)
+assert_test(
+    "GameStats offsetof(lines) == 8", ffi.offsetof("GameStats", "lines") == 8
+)
+assert_test(
+    "GameStats offsetof(level) == 12", ffi.offsetof("GameStats", "level") == 12
+)
+assert_test(
+    "GameStats offsetof(combos) == 20",
+    ffi.offsetof("GameStats", "combos") == 20
+)
 
 -- 2. Windows Win32 FFI C Declarations Syntax Validation
 local win32_cdef_ok, win32_err = pcall(function()
@@ -123,7 +148,9 @@ local win32_cdef_ok, win32_err = pcall(function()
         void  __stdcall _test_Sleep(uint32_t ms);
     ]]
 end)
-assert_test("Windows Win32 C Declarations syntax is valid in LuaJIT FFI", win32_cdef_ok)
+assert_test(
+    "Windows Win32 C Declarations syntax is valid in LuaJIT FFI", win32_cdef_ok
+)
 
 -- 3. Game Engine Logic
 local game = TetrisGame.new({ ascii_mode = true })
@@ -132,7 +159,8 @@ assert_test("TetrisGame instance created", game ~= nil and game.board ~= nil)
 -- Test all 7 tetrominoes definition integrity
 for _, key in ipairs({"I", "O", "T", "S", "Z", "J", "L"}) do
     local p = PIECES[key]
-    assert_test(string.format("Piece %s matrix shape matches size %d", key, p.size),
+    assert_test(
+        string.format("Piece %s matrix shape matches size %d", key, p.size),
         #p.shape == p.size and #p.shape[1] == p.size)
 end
 
@@ -141,7 +169,10 @@ game:clear_board()
 game:spawn_piece("T")
 local move = game:find_best_move()
 assert_test("AI heuristic generated valid best move",
-    move ~= nil and move.rotations >= 0 and move.target_x >= 1 and move.target_x <= rb.BOARD_COLS)
+    move ~= nil
+        and move.rotations >= 0
+        and move.target_x >= 1
+        and move.target_x <= rb.BOARD_COLS)
 
 -- Test Double & Triple Line Clears
 game:clear_board()
@@ -153,13 +184,18 @@ for _, r in ipairs(rows_to_clear) do
 end
 local start_lines = game.stats.lines
 game:collapse_lines(rows_to_clear)
-assert_test("Double line clear collapses exactly 2 rows", game.stats.lines == start_lines + 2)
+assert_test(
+    "Double line clear collapses exactly 2 rows",
+    game.stats.lines == start_lines + 2
+)
 
 -- Test Back-to-Back Tetris bonus
 game:clear_board()
 game.last_was_tetris = true
 local prev_score = game.stats.score
-local tetris_rows = { rb.TOTAL_ROWS - 3, rb.TOTAL_ROWS - 2, rb.TOTAL_ROWS - 1, rb.TOTAL_ROWS }
+local tetris_rows = {
+    rb.TOTAL_ROWS - 3, rb.TOTAL_ROWS - 2, rb.TOTAL_ROWS - 1, rb.TOTAL_ROWS
+}
 for _, r in ipairs(tetris_rows) do
     for c = 1, rb.BOARD_COLS do
         game:set_cell(r, c, 1, true)
@@ -176,7 +212,8 @@ local function verify_frame_layout(g_inst)
     for line in frame:gmatch("([^\r\n]+)") do
         local w = utf8_w(line)
         if w > 0 and w ~= 59 then
-            return false, string.format("Mismatch width %d on line: %s", w, line)
+            return false,
+                string.format("Mismatch width %d on line: %s", w, line)
         end
     end
     return true
@@ -202,34 +239,75 @@ g_banner.banner_until = 999999999
 local g_flash = TetrisGame.new()
 g_flash:set_cell(rb.TOTAL_ROWS, 1, 9, true)
 
-assert_test("Layout width is uniform 59 columns in Unicode mode", verify_frame_layout(g_uni))
-assert_test("Layout width is uniform 59 columns in ASCII mode", verify_frame_layout(g_ascii))
-assert_test("Layout borders remain aligned during Game Over overlay", verify_frame_layout(g_over))
-assert_test("Layout borders remain aligned during Paused overlay", verify_frame_layout(g_pause))
-assert_test("Layout borders remain aligned with 6+ digit high scores", verify_frame_layout(g_high))
-assert_test("Layout borders remain aligned with grounded lock progress indicator", verify_frame_layout(g_ground))
-assert_test("Layout borders remain aligned with active dynamic banner", verify_frame_layout(g_banner))
-assert_test("Layout borders remain aligned during line clear flash animation", verify_frame_layout(g_flash))
+assert_test(
+    "Layout width is uniform 59 columns in Unicode mode",
+    verify_frame_layout(g_uni)
+)
+assert_test(
+    "Layout width is uniform 59 columns in ASCII mode",
+    verify_frame_layout(g_ascii)
+)
+assert_test(
+    "Layout borders remain aligned during Game Over overlay",
+    verify_frame_layout(g_over)
+)
+assert_test(
+    "Layout borders remain aligned during Paused overlay",
+    verify_frame_layout(g_pause)
+)
+assert_test(
+    "Layout borders remain aligned with 6+ digit high scores",
+    verify_frame_layout(g_high)
+)
+assert_test(
+    "Layout borders remain aligned with grounded lock progress indicator",
+    verify_frame_layout(g_ground)
+)
+assert_test(
+    "Layout borders remain aligned with active dynamic banner",
+    verify_frame_layout(g_banner)
+)
+assert_test(
+    "Layout borders remain aligned during line clear flash animation",
+    verify_frame_layout(g_flash)
+)
 
 -- 5. Engine Features & Timeout Logic Tests
 local t_out = g_uni:get_next_event_timeout(os.clock() * 1000)
-assert_test("get_next_event_timeout returns valid positive millisecond window", t_out > 0 and t_out <= 50)
+assert_test(
+    "get_next_event_timeout returns valid positive millisecond window",
+    t_out > 0 and t_out <= 50
+)
 
 g_uni.lock_timer_start = os.clock() * 1000
 local t_lock = g_uni:get_next_event_timeout(os.clock() * 1000)
-assert_test("get_next_event_timeout adjusts to fast rate when grounded", t_lock > 0 and t_lock <= 33)
+assert_test(
+    "get_next_event_timeout adjusts to fast rate when grounded",
+    t_lock > 0 and t_lock <= 33
+)
 
 local frame_str = g_uni:render_frame()
-assert_test("Rendered frame contains 3-piece upcoming QUEUE box", frame_str:find("QUEUE") ~= nil and frame_str:find("#2:") ~= nil and frame_str:find("#3:") ~= nil)
+assert_test(
+    "Rendered frame contains 3-piece upcoming QUEUE box",
+    frame_str:find("QUEUE") ~= nil
+        and frame_str:find("#2:") ~= nil
+        and frame_str:find("#3:") ~= nil
+)
 
 -- 6. SQLite Database & Leaderboard Verification
 local g_board_uni = TetrisGame.new()
 g_board_uni.showing_leaderboard = true
-assert_test("Leaderboard frame layout width is strictly 59 columns (Unicode)", verify_frame_layout(g_board_uni))
+assert_test(
+    "Leaderboard frame layout width is strictly 59 columns (Unicode)",
+    verify_frame_layout(g_board_uni)
+)
 
 local g_board_ascii = TetrisGame.new({ ascii_mode = true })
 g_board_ascii.showing_leaderboard = true
-assert_test("Leaderboard frame layout width is strictly 59 columns (ASCII)", verify_frame_layout(g_board_ascii))
+assert_test(
+    "Leaderboard frame layout width is strictly 59 columns (ASCII)",
+    verify_frame_layout(g_board_ascii)
+)
 
 -- Test SQLite session recording & retrieval
 local init_summary = rb.get_db_summary()
@@ -239,20 +317,29 @@ local test_level = 2
 local test_pieces = 35
 local test_combo = 3
 local test_dur = 95
-local save_ok = rb.save_game_record(test_score, test_lines, test_level, test_pieces, test_combo, test_dur)
+local save_ok = rb.save_game_record(
+    test_score, test_lines, test_level, test_pieces, test_combo, test_dur
+)
 assert_test("save_game_record successfully executed", save_ok == true)
 
 local after_summary = rb.get_db_summary()
 assert_test("get_db_summary increments game count and total lines",
-    after_summary.count == init_summary.count + 1 and after_summary.total_lines >= init_summary.total_lines + test_lines)
+    after_summary.count == init_summary.count + 1
+        and after_summary.total_lines >= init_summary.total_lines + test_lines)
 
 local top_scores = rb.get_top_scores(10)
 assert_test("get_top_scores returns valid record in descending score order",
     #top_scores >= 1 and top_scores[1].score >= test_score)
 
 -- Verify Leaderboard layout width with populated database records
-assert_test("Populated Leaderboard frame layout width is strictly 59 columns (Unicode)", verify_frame_layout(g_board_uni))
-assert_test("Populated Leaderboard frame layout width is strictly 59 columns (ASCII)", verify_frame_layout(g_board_ascii))
+assert_test(
+    "Populated Leaderboard frame layout width is strictly 59 columns (Unicode)",
+    verify_frame_layout(g_board_uni)
+)
+assert_test(
+    "Populated Leaderboard frame layout width is strictly 59 columns (ASCII)",
+    verify_frame_layout(g_board_ascii)
+)
 
 -- 7. Non-interactive pipeline sanity check (simulate keystrokes: 'h', 'h', 'q')
 local pipe = io.popen("printf 'hhq' | luajit tetris.lua 2>&1")

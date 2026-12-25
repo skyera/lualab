@@ -37,7 +37,8 @@ local function directory(name)
 end
 local function quote(s) return "'"..s:gsub("'", "'\\''").."'" end
 local function cli(arguments)
- local command=quote(arg[-1] or 'luajit')..' ffi_duplicates.lua '..arguments..' 2>&1'
+ local command=quote(arg[-1] or 'luajit')..' ffi_duplicates.lua '..arguments
+     ..' 2>&1'
  local p=assert(io.popen(command..'; printf "\\nSTATUS:%s" "$?"'))
  local output=p:read('*a'); p:close()
  local status=assert(tonumber(output:match('STATUS:(%d+)$')))
@@ -55,8 +56,12 @@ local ok,e=xpcall(function()
  write('quote\' newline\n\27.bin','special')
  write('nested/special.bin','special')
  local hard=root..'/hard'; assert(ffi.C.link(a,hard)==0); paths[#paths+1]=hard
- local loop=root..'/nested/loop'; assert(ffi.C.symlink(root,loop)==0); paths[#paths+1]=loop
- local broken=root..'/broken'; assert(ffi.C.symlink(root..'/absent',broken)==0); paths[#paths+1]=broken
+ local loop=root..'/nested/loop'
+ assert(ffi.C.symlink(root,loop)==0)
+ paths[#paths+1]=loop
+ local broken=root..'/broken'
+ assert(ffi.C.symlink(root..'/absent',broken)==0)
+ paths[#paths+1]=broken
  local r=finder.scan({root,root..'/nested',a})
  check(#r.errors==0,'scan errors')
  check(r.files==8,'hard links and overlapping roots counted once')
@@ -67,7 +72,10 @@ local ok,e=xpcall(function()
  local filtered=finder.scan({root},{min_size=1})
  check(#filtered.groups==2,'minimum size excludes empty files')
  local collided=finder.scan({root},{hash=function() return 'collision' end})
- check(#collided.groups==3 and #collided.groups[1].paths==2,'exact verification rejects hash collisions')
+ check(
+     #collided.groups==3 and #collided.groups[1].paths==2,
+     'exact verification rejects hash collisions'
+ )
  check(#finder.scan({root..'/unique'}).groups==0,'single file')
  check(#finder.scan({root..'/absent'}).errors==1,'missing root reported')
  local empty=directory('empty-dir')
@@ -75,40 +83,87 @@ local ok,e=xpcall(function()
  local rendered=finder.render(r)
  check(not rendered:find('\27',1,true),'terminal escapes quoted')
  check(rendered:find('\\n',1,true)~=nil,'newline names escaped')
- check(finder.render({groups={},files=0,redundant_bytes=0}):find('0 duplicate',1,true)~=nil,'empty renderer')
- local long=finder.render({groups={{size=1,paths={string.rep('x',4096),'percent%'}}},files=2,redundant_bytes=1})
+ check(
+     finder.render(
+         {groups={},files=0,redundant_bytes=0}
+     ):find('0 duplicate',1,true)~=nil,
+     'empty renderer'
+ )
+ local long=finder.render(
+     {
+         groups={{size=1,paths={string.rep('x',4096),'percent%'}}},
+         files=2,
+         redundant_bytes=1
+     }
+ )
  check(long:find('percent%',1,true)~=nil,'long and percent paths render safely')
  local out,status=cli('--json '..quote(root))
  check(status==0,'JSON CLI success')
  local parsed=json.decode(out)
- check(#parsed.groups==3 and parsed.redundant_bytes==#bytes+7,'JSON CLI roundtrip')
+ check(
+     #parsed.groups==3 and parsed.redundant_bytes==#bytes+7,'JSON CLI roundtrip'
+ )
  local controls = '\\"'
  for i=0,31 do controls=controls..string.char(i) end
- local encoded=finder.to_json({groups={},errors={{path=controls,message=controls}},files=0,redundant_bytes=0,skipped_links=0})
+ local encoded=finder.to_json(
+     {
+         groups={},
+         errors={{path=controls,message=controls}},
+         files=0,
+         redundant_bytes=0,
+         skipped_links=0
+     }
+ )
  local escaped=json.decode(encoded)
- check(escaped.errors[1].path==controls and escaped.errors[1].message==controls,'standalone JSON escapes every control character')
+ check(
+     escaped.errors[1].path==controls and escaped.errors[1].message==controls,
+     'standalone JSON escapes every control character'
+ )
  out,status=cli(quote(root))
- check(status==0 and out:find('3 duplicate group',1,true)~=nil,'text CLI output')
- out,status=cli('--help'); check(status==0 and out:find('Usage:',1,true)~=nil,'help')
- for _,section in ipairs({'Options','Examples','Scanning and results','Exit status','TUI keys','--tui','--json','--min-size=BYTES','1048576','Space','Ctrl-C','NEW filename'}) do
+ check(
+     status==0 and out:find('3 duplicate group',1,true)~=nil,'text CLI output'
+ )
+ out,status=cli('--help')
+ check(status==0 and out:find('Usage:',1,true)~=nil,'help')
+ for _,section in ipairs(
+     {
+         'Options','Examples','Scanning and results','Exit status','TUI keys',
+         '--tui','--json','--min-size=BYTES','1048576','Space','Ctrl-C',
+         'NEW filename'
+     }
+ ) do
   check(out:find(section,1,true)~=nil,'help explains '..section)
  end
- local short_help,short_status=cli('-h');check(short_status==0 and short_help==out,'short help matches long help')
- out,status=cli('--wat'); check(status==2 and out:find('Unknown option',1,true)~=nil,'unknown flag')
+ local short_help,short_status=cli('-h')
+ check(short_status==0 and short_help==out,'short help matches long help')
+ out,status=cli('--wat')
+ check(status==2 and out:find('Unknown option',1,true)~=nil,'unknown flag')
  out,status=cli('--min-size=-1'); check(status==2,'negative size')
  out,status=cli('--min-size=9007199254740992'); check(status==2,'inexact size')
- out,status=cli(quote(root..'/absent')); check(status==1 and out:find('No such file',1,true)~=nil,'error visible and nonzero status')
+ out,status=cli(quote(root..'/absent'))
+ check(
+     status==1 and out:find('No such file',1,true)~=nil,
+     'error visible and nonzero status'
+ )
  out,status=cli('-- '..quote(root)); check(status==0,'literal arguments')
- directory('mutating'); local ma=write('mutating/a','abc'); write('mutating/b','abc')
+ directory('mutating')
+ local ma=write('mutating/a','abc')
+ write('mutating/b','abc')
  local changed=false
  local mutation=finder.scan({root..'/mutating'},{hash=function(file)
   local h,err=finder.hash(file)
   if not changed then
-   changed=true; local f=assert(io.open(file.path,'wb')); f:write('changed'); f:close()
+   changed=true
+   local f=assert(io.open(file.path,'wb'))
+   f:write('changed')
+   f:close()
   end
   return h,err
  end})
- check(#mutation.groups==0 and #mutation.errors>0,'changed file cannot be reported as duplicate')
+ check(
+     #mutation.groups==0 and #mutation.errors>0,
+     'changed file cannot be reported as duplicate'
+ )
  directory('vanishing'); write('vanishing/a','abc'); write('vanishing/b','abc')
  local removed=false
  local vanished=finder.scan({root..'/vanishing'},{hash=function(file)
@@ -125,7 +180,10 @@ local ok,e=xpcall(function()
   end
   return finder.hash(file)
  end})
- check(#replacement.groups==0 and #replacement.errors==1,'replacement FIFO rejected without blocking')
+ check(
+     #replacement.groups==0 and #replacement.errors==1,
+     'replacement FIFO rejected without blocking'
+ )
  -- Regression: representative failures must preserve surviving duplicates.
  for _, kind in ipairs({'removed', 'changed', 'candidate', 'multiple'}) do
   local dir=directory('recovery-'..kind)
@@ -145,42 +203,105 @@ local ok,e=xpcall(function()
    return h,err
   end})
   local expected=kind=='multiple' and 2 or 3
-  check(#result.groups==1 and #result.groups[1].paths==expected,'recover after '..kind..' failure')
-  check(#result.errors==(kind=='multiple' and 2 or 1),'report failed files once: '..kind)
-  check(result.errors[1].path==dir..(kind=='candidate' and '/c' or '/a'),'identify failed path: '..kind)
+  check(
+      #result.groups==1 and #result.groups[1].paths==expected,
+      'recover after '..kind..' failure'
+  )
+  check(
+      #result.errors==(kind=='multiple' and 2 or 1),
+      'report failed files once: '..kind
+  )
+  check(
+      result.errors[1].path==dir..(kind=='candidate' and '/c' or '/a'),
+      'identify failed path: '..kind
+  )
  end
  -- End representative regressions.
  -- Regression: invalid UTF-8 paths must retain reversible bytes in JSON.
  local invalid_dir=directory('invalid-utf8')
- local invalid_path=write('invalid-utf8/bad-\255','same');write('invalid-utf8/copy','same')
+ local invalid_path=write('invalid-utf8/bad-\255','same')
+ write('invalid-utf8/copy','same')
  local raw_result=finder.scan({invalid_dir})
  local safe=json.decode(finder.to_json(raw_result))
- local function unhex(s) return (s:gsub('..',function(pair) return string.char(tonumber(pair,16)) end)) end
- check(#safe.groups==1 and safe.groups[1].paths_hex~=nil,'JSON raw-byte paths included')
- check(unhex(safe.groups[1].paths_hex[1])==invalid_path,'JSON filename bytes recover exactly')
- local invalids={'\192\175','\237\160\128','\244\144\128\128','\226\130','\128','\255'}
+ local function unhex(s)
+     return (
+         s:gsub('..',function(pair) return string.char(tonumber(pair,16)) end)
+     )
+ end
+ check(
+     #safe.groups==1 and safe.groups[1].paths_hex~=nil,
+     'JSON raw-byte paths included'
+ )
+ check(
+     unhex(safe.groups[1].paths_hex[1])==invalid_path,
+     'JSON filename bytes recover exactly'
+ )
+ local invalids={
+     '\192\175','\237\160\128','\244\144\128\128','\226\130','\128','\255'
+ }
  for _,raw in ipairs(invalids) do
-  local doc=json.decode(finder.to_json({groups={},errors={{path=raw,message=raw}},files=0,redundant_bytes=0,skipped_links=0}))
-  check(unhex(doc.errors[1].path_hex)==raw and unhex(doc.errors[1].message_hex)==raw,'invalid UTF-8 error bytes retained')
+  local doc=json.decode(
+      finder.to_json(
+          {
+              groups={},
+              errors={{path=raw,message=raw}},
+              files=0,
+              redundant_bytes=0,
+              skipped_links=0
+          }
+      )
+  )
+  check(
+      unhex(doc.errors[1].path_hex)==raw
+          and unhex(doc.errors[1].message_hex)==raw,
+      'invalid UTF-8 error bytes retained'
+  )
  end
  local unicode='中文-😀-\194\128-\239\191\191-\244\143\191\191'
- local unicode_doc=json.decode(finder.to_json({groups={{size=1,paths={unicode}}},errors={},files=1,redundant_bytes=0,skipped_links=0}))
- check(unicode_doc.groups[1].paths[1]==unicode and unicode_doc.groups[1].paths_hex==nil,'valid UTF-8 unchanged')
+ local unicode_doc=json.decode(
+     finder.to_json(
+         {
+             groups={{size=1,paths={unicode}}},
+             errors={},
+             files=1,
+             redundant_bytes=0,
+             skipped_links=0
+         }
+     )
+ )
+ check(
+     unicode_doc.groups[1].paths[1]==unicode
+         and unicode_doc.groups[1].paths_hex==nil,
+     'valid UTF-8 unchanged'
+ )
  -- End JSON regressions.
  -- Regression: the CLI argument must not be mistaken for a require call.
- directory('ffi_duplicates'); write('ffi_duplicates/a','same');write('ffi_duplicates/b','same')
+ directory('ffi_duplicates')
+ write('ffi_duplicates/a','same')
+ write('ffi_duplicates/b','same')
  local cwd=ffi.new('char[4096]');assert(ffi.C.getcwd(cwd,4096)~=nil)
  local script=ffi.string(cwd)..'/ffi_duplicates.lua'
- local command='cd '..quote(root)..' && '..quote(arg[-1] or 'luajit')..' '..quote(script)..' ffi_duplicates'
- local process=assert(io.popen(command..' 2>&1'));local named_output=process:read('*a');process:close()
- check(named_output:find('1 duplicate group',1,true)~=nil,'literal ffi_duplicates root executes CLI')
+ local command='cd '..quote(root)..' && '..quote(arg[-1] or 'luajit')..' '
+     ..quote(script)..' ffi_duplicates'
+ local process=assert(io.popen(command..' 2>&1'))
+ local named_output=process:read('*a')
+ process:close()
+ check(
+     named_output:find('1 duplicate group',1,true)~=nil,
+     'literal ffi_duplicates root executes CLI'
+ )
  check(require('ffi_duplicates')==finder,'module loading still works')
  -- End module regressions.
  if ffi.C.geteuid() ~= 0 then
-  directory('unreadable'); local denied=write('unreadable/a','abc'); write('unreadable/b','abc')
+  directory('unreadable')
+  local denied=write('unreadable/a','abc')
+  write('unreadable/b','abc')
   assert(ffi.C.chmod(denied,0)==0)
   local unreadable=finder.scan({root..'/unreadable'})
-  check(#unreadable.groups==0 and #unreadable.errors==1,'permission denied reported')
+  check(
+      #unreadable.groups==0 and #unreadable.errors==1,
+      'permission denied reported'
+  )
   assert(ffi.C.chmod(denied,384)==0)
  end
 end,debug.traceback)

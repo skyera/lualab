@@ -87,7 +87,8 @@ if is_windows then
         ffi.C.GetConsoleMode(hOut, orig_out_mode)
 
         ffi.C.SetConsoleMode(hIn, 0x0200) -- ENABLE_VIRTUAL_TERMINAL_INPUT
-        ffi.C.SetConsoleMode(hOut, bit.bor(orig_out_mode[0], 0x0004)) -- ENABLE_VIRTUAL_TERMINAL_PROCESSING
+        -- ENABLE_VIRTUAL_TERMINAL_PROCESSING
+        ffi.C.SetConsoleMode(hOut, bit.bor(orig_out_mode[0], 0x0004))
         ffi.C.SetConsoleOutputCP(65001)
 
         in_raw_mode = true
@@ -203,7 +204,9 @@ else
         if not is_stdin_tty() then return false end
         ffi.C.tcgetattr(STDIN_FILENO, orig_termios)
         ffi.C.tcgetattr(STDIN_FILENO, raw_termios)
-        raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO)))
+        raw_termios.c_lflag = bit.band(
+            raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO))
+        )
         ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios)
         in_raw_mode = true
 
@@ -221,7 +224,9 @@ else
         end
     end
 
-    local pfd = ffi.new("struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 })
+    local pfd = ffi.new(
+        "struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 }
+    )
     local key_buf = ffi.new("char[64]")
     local key_queue = {}
 
@@ -242,9 +247,12 @@ else
                             if i + 2 < n and key_buf[i+1] == 91 then
                                 local c2 = key_buf[i+2]
                                 if c2 == 65 then table.insert(key_queue, "UP")
-                                elseif c2 == 66 then table.insert(key_queue, "DOWN")
-                                elseif c2 == 67 then table.insert(key_queue, "RIGHT")
-                                elseif c2 == 68 then table.insert(key_queue, "LEFT")
+                                elseif c2 == 66 then
+                                    table.insert(key_queue, "DOWN")
+                                elseif c2 == 67 then
+                                    table.insert(key_queue, "RIGHT")
+                                elseif c2 == 68 then
+                                    table.insert(key_queue, "LEFT")
                                 end
                                 i = i + 3
                             else
@@ -276,7 +284,8 @@ else
                 elseif n == 0 then
                     return "q"
                 end
-            elseif bit.band(pfd.revents, 16) ~= 0 or bit.band(pfd.revents, 8) ~= 0 then
+            elseif bit.band(pfd.revents, 16) ~= 0
+                or bit.band(pfd.revents, 8) ~= 0 then
                 return "q"
             end
         end
@@ -436,7 +445,9 @@ function EnigmaPlugboard:get_pairs_string()
     for i = 0, 25 do
         local target = self.plug[i]
         if target ~= i and not seen[i] and not seen[target] then
-            table.insert(pairs_list, string.char(i + 65) .. string.char(target + 65))
+            table.insert(
+                pairs_list, string.char(i + 65) .. string.char(target + 65)
+            )
             seen[i] = true
             seen[target] = true
         end
@@ -481,9 +492,18 @@ end
 
 function EnigmaMachine:reset_rotors()
     self.rotors = {
-        EnigmaRotor.new(self.rotor_names[1], self.ring_str:sub(1,1), self.start_pos_str:sub(1,1)),
-        EnigmaRotor.new(self.rotor_names[2], self.ring_str:sub(2,2), self.start_pos_str:sub(2,2)),
-        EnigmaRotor.new(self.rotor_names[3], self.ring_str:sub(3,3), self.start_pos_str:sub(3,3))
+        EnigmaRotor.new(
+            self.rotor_names[1], self.ring_str:sub(1,1),
+            self.start_pos_str:sub(1,1)
+        ),
+        EnigmaRotor.new(
+            self.rotor_names[2], self.ring_str:sub(2,2),
+            self.start_pos_str:sub(2,2)
+        ),
+        EnigmaRotor.new(
+            self.rotor_names[3], self.ring_str:sub(3,3),
+            self.start_pos_str:sub(3,3)
+        )
     }
 end
 
@@ -611,7 +631,9 @@ local function utf8_visible_width(s)
             local b2 = string.byte(clean, i + 1)
             local b3 = string.byte(clean, i + 2)
             local cp = (b1 - 0xE0) * 4096 + (b2 - 0x80) * 64 + (b3 - 0x80)
-            if (cp >= 0x4E00 and cp <= 0x9FFF) or (cp >= 0x3400 and cp <= 0x4DBF) or (cp >= 0xFF01 and cp <= 0xFF60) then
+            if (cp >= 0x4E00 and cp <= 0x9FFF)
+                or (cp >= 0x3400 and cp <= 0x4DBF)
+                or (cp >= 0xFF01 and cp <= 0xFF60) then
                 w = w + 2
             else
                 w = w + 1
@@ -703,94 +725,250 @@ function EnigmaMachine:render_frame()
     local out = { "\27[H" }
 
     -- Header Banner (width: 67)
-    table.insert(out, " \27[1;33m" .. U.tl .. string.rep(U.h_line, inner_w) .. U.tr .. "\27[0m\n")
+    table.insert(
+        out,
+        " \27[1;33m" .. U.tl .. string.rep(U.h_line, inner_w) .. U.tr
+            .. "\27[0m\n"
+    )
     local title_raw = self.ascii_mode
         and "ENIGMA CIPHER MACHINE (ENIGMA I / M3) - LUAJIT"
         or  "🔒  ENIGMA CIPHER MACHINE (ENIGMA I / M3) - LUAJIT  🔒"
     local title_str = pad_center(title_raw, inner_w)
-    table.insert(out, string.format(" \27[1;33m%s\27[1;36m%s\27[1;33m%s\27[0m\n", U.v_line, title_str, U.v_line))
-    table.insert(out, " \27[1;33m" .. U.t_left .. string.rep(U.h_line, inner_w) .. U.t_right .. "\27[0m\n")
+    table.insert(
+        out,
+        string.format(
+            " \27[1;33m%s\27[1;36m%s\27[1;33m%s\27[0m\n",
+            U.v_line, title_str, U.v_line
+        )
+    )
+    table.insert(
+        out,
+        " \27[1;33m" .. U.t_left .. string.rep(U.h_line, inner_w) .. U.t_right
+            .. "\27[0m\n"
+    )
 
     -- Rotor Configuration Summary
-    local cfg_line1 = string.format("  Rotors: [%-3s] [%-3s] [%-3s]   |  Reflector: [%-5s]",
-        self.rotors[1].name, self.rotors[2].name, self.rotors[3].name, self.reflector.name)
-    local cfg_line2 = string.format("  Rings:  [%s]   [%s]   [%s]     |  Turnover:  [%s]   [%s]   [%s]",
-        self.rotors[1]:get_ring_char(), self.rotors[2]:get_ring_char(), self.rotors[3]:get_ring_char(),
-        self.rotors[1].notch_char, self.rotors[2].notch_char, self.rotors[3].notch_char)
+    local cfg_line1 = string.format(
+        "  Rotors: [%-3s] [%-3s] [%-3s]   |  Reflector: [%-5s]",
+        self.rotors[1].name, self.rotors[2].name, self.rotors[3].name,
+        self.reflector.name)
+    local cfg_line2 = string.format(
+        "  Rings:  [%s]   [%s]   [%s]     |  Turnover:  [%s]   [%s]   [%s]",
+        self.rotors[1]:get_ring_char(), self.rotors[2]:get_ring_char(),
+        self.rotors[3]:get_ring_char(),
+        self.rotors[1].notch_char, self.rotors[2].notch_char,
+        self.rotors[3].notch_char)
 
-    table.insert(out, string.format(" \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n", U.v_line, pad_right(cfg_line1, inner_w), U.v_line))
-    table.insert(out, string.format(" \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n", U.v_line, pad_right(cfg_line2, inner_w), U.v_line))
-    table.insert(out, " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, inner_w) .. U.b_t_r .. "\27[0m\n")
+    table.insert(
+        out,
+        string.format(
+            " \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n",
+            U.v_line,
+            pad_right(cfg_line1, inner_w),
+            U.v_line
+        )
+    )
+    table.insert(
+        out,
+        string.format(
+            " \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n",
+            U.v_line,
+            pad_right(cfg_line2, inner_w),
+            U.v_line
+        )
+    )
+    table.insert(
+        out,
+        " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, inner_w) .. U.b_t_r
+            .. "\27[0m\n"
+    )
 
     -- Big Rotor Windows (Visual Groundstellung Display)
     local p1 = self.rotors[1]:get_char()
     local p2 = self.rotors[2]:get_char()
     local p3 = self.rotors[3]:get_char()
     local win_title = "ROTOR WINDOWS (Left / Middle / Right):"
-    local win_boxes = string.format("       [  \27[1;32m%s\27[0m  ]             [  \27[1;32m%s\27[0m  ]             [  \27[1;32m%s\27[0m  ]       ", p1, p2, p3)
-    local win_labels = "       (Slow)                 (Mid)                 (Fast)      "
+    local win_boxes = string.format(
+        "       [  \27[1;32m%s\27[0m  ]             [  \27[1;32m%s\27[0m  ]             [  \27[1;32m%s\27[0m  ]       ",
+        p1, p2, p3
+    )
+    local win_labels =
+        "       (Slow)                 (Mid)                 (Fast)      "
 
-    table.insert(out, string.format(" \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n", U.v_line, pad_right("  " .. win_title, inner_w), U.v_line))
-    table.insert(out, string.format(" \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n", U.v_line, pad_center(win_boxes, inner_w), U.v_line))
-    table.insert(out, string.format(" \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n", U.v_line, pad_center(win_labels, inner_w), U.v_line))
-    table.insert(out, " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, inner_w) .. U.b_t_r .. "\27[0m\n")
+    table.insert(
+        out,
+        string.format(
+            " \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n",
+            U.v_line,
+            pad_right("  " .. win_title, inner_w),
+            U.v_line
+        )
+    )
+    table.insert(
+        out,
+        string.format(
+            " \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n",
+            U.v_line,
+            pad_center(win_boxes, inner_w),
+            U.v_line
+        )
+    )
+    table.insert(
+        out,
+        string.format(
+            " \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n",
+            U.v_line,
+            pad_center(win_labels, inner_w),
+            U.v_line
+        )
+    )
+    table.insert(
+        out,
+        " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, inner_w) .. U.b_t_r
+            .. "\27[0m\n"
+    )
 
     -- Lampboard Section (QWERTZ Layout)
     local lit = self.last_lit_lamp
     local lamp_header = lit
-        and string.format("  LAMPBOARD: (Active Lamp: \27[1;30;103m %s \27[0m)", lit)
+        and string.format(
+            "  LAMPBOARD: (Active Lamp: \27[1;30;103m %s \27[0m)", lit
+        )
         or  "  LAMPBOARD: (No active contact)"
 
-    local l_row1 = string.format("   %s   %s   %s   %s   %s   %s   %s   %s   %s",
-        format_lamp("Q", lit, self.ascii_mode), format_lamp("W", lit, self.ascii_mode),
-        format_lamp("E", lit, self.ascii_mode), format_lamp("R", lit, self.ascii_mode),
-        format_lamp("T", lit, self.ascii_mode), format_lamp("Z", lit, self.ascii_mode),
-        format_lamp("U", lit, self.ascii_mode), format_lamp("I", lit, self.ascii_mode),
+    local l_row1 = string.format(
+        "   %s   %s   %s   %s   %s   %s   %s   %s   %s",
+        format_lamp("Q", lit, self.ascii_mode),
+        format_lamp("W", lit, self.ascii_mode),
+        format_lamp("E", lit, self.ascii_mode),
+        format_lamp("R", lit, self.ascii_mode),
+        format_lamp("T", lit, self.ascii_mode),
+        format_lamp("Z", lit, self.ascii_mode),
+        format_lamp("U", lit, self.ascii_mode),
+        format_lamp("I", lit, self.ascii_mode),
         format_lamp("O", lit, self.ascii_mode))
 
     local l_row2 = string.format("     %s   %s   %s   %s   %s   %s   %s   %s",
-        format_lamp("A", lit, self.ascii_mode), format_lamp("S", lit, self.ascii_mode),
-        format_lamp("D", lit, self.ascii_mode), format_lamp("F", lit, self.ascii_mode),
-        format_lamp("G", lit, self.ascii_mode), format_lamp("H", lit, self.ascii_mode),
-        format_lamp("J", lit, self.ascii_mode), format_lamp("K", lit, self.ascii_mode))
+        format_lamp("A", lit, self.ascii_mode),
+        format_lamp("S", lit, self.ascii_mode),
+        format_lamp("D", lit, self.ascii_mode),
+        format_lamp("F", lit, self.ascii_mode),
+        format_lamp("G", lit, self.ascii_mode),
+        format_lamp("H", lit, self.ascii_mode),
+        format_lamp("J", lit, self.ascii_mode),
+        format_lamp("K", lit, self.ascii_mode))
 
-    local l_row3 = string.format("   %s   %s   %s   %s   %s   %s   %s   %s   %s",
-        format_lamp("P", lit, self.ascii_mode), format_lamp("Y", lit, self.ascii_mode),
-        format_lamp("X", lit, self.ascii_mode), format_lamp("C", lit, self.ascii_mode),
-        format_lamp("V", lit, self.ascii_mode), format_lamp("B", lit, self.ascii_mode),
-        format_lamp("N", lit, self.ascii_mode), format_lamp("M", lit, self.ascii_mode),
+    local l_row3 = string.format(
+        "   %s   %s   %s   %s   %s   %s   %s   %s   %s",
+        format_lamp("P", lit, self.ascii_mode),
+        format_lamp("Y", lit, self.ascii_mode),
+        format_lamp("X", lit, self.ascii_mode),
+        format_lamp("C", lit, self.ascii_mode),
+        format_lamp("V", lit, self.ascii_mode),
+        format_lamp("B", lit, self.ascii_mode),
+        format_lamp("N", lit, self.ascii_mode),
+        format_lamp("M", lit, self.ascii_mode),
         format_lamp("L", lit, self.ascii_mode))
 
-    table.insert(out, string.format(" \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n", U.v_line, pad_right(lamp_header, inner_w), U.v_line))
-    table.insert(out, string.format(" \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n", U.v_line, pad_center(l_row1, inner_w), U.v_line))
-    table.insert(out, string.format(" \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n", U.v_line, pad_center(l_row2, inner_w), U.v_line))
-    table.insert(out, string.format(" \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n", U.v_line, pad_center(l_row3, inner_w), U.v_line))
-    table.insert(out, " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, inner_w) .. U.b_t_r .. "\27[0m\n")
+    table.insert(
+        out,
+        string.format(
+            " \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n",
+            U.v_line,
+            pad_right(lamp_header, inner_w),
+            U.v_line
+        )
+    )
+    table.insert(
+        out,
+        string.format(
+            " \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n",
+            U.v_line,
+            pad_center(l_row1, inner_w),
+            U.v_line
+        )
+    )
+    table.insert(
+        out,
+        string.format(
+            " \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n",
+            U.v_line,
+            pad_center(l_row2, inner_w),
+            U.v_line
+        )
+    )
+    table.insert(
+        out,
+        string.format(
+            " \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n",
+            U.v_line,
+            pad_center(l_row3, inner_w),
+            U.v_line
+        )
+    )
+    table.insert(
+        out,
+        " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, inner_w) .. U.b_t_r
+            .. "\27[0m\n"
+    )
 
     -- Steckerbrett (Plugboard) Display
     local plugs_str = self.plugboard:get_pairs_string()
     local plug_line = "  PLUGBOARD (STECKER): " .. plugs_str
-    table.insert(out, string.format(" \27[1;33m%s\27[0m\27[35m%s\27[0m\27[1;33m%s\27[0m\n",
+    table.insert(
+        out,
+        string.format(" \27[1;33m%s\27[0m\27[35m%s\27[0m\27[1;33m%s\27[0m\n",
         U.v_line, pad_right(plug_line, inner_w), U.v_line))
-    table.insert(out, " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, inner_w) .. U.b_t_r .. "\27[0m\n")
+    table.insert(
+        out,
+        " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, inner_w) .. U.b_t_r
+            .. "\27[0m\n"
+    )
 
     -- Plaintext and Ciphertext Message Streams (Last 45 chars visible)
     local tail_plain  = self.plaintext_buffer:sub(-45)
     local tail_cipher = self.ciphertext_buffer:sub(-45)
-    local p_str = string.format("  Plaintext : \27[1;37m%-45s\27[0m", tail_plain)
-    local c_str = string.format("  Ciphertext: \27[1;32m%-45s\27[0m", tail_cipher)
+    local p_str = string.format(
+        "  Plaintext : \27[1;37m%-45s\27[0m", tail_plain
+    )
+    local c_str = string.format(
+        "  Ciphertext: \27[1;32m%-45s\27[0m", tail_cipher
+    )
 
-    table.insert(out, string.format(" \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n", U.v_line, pad_right(p_str, inner_w), U.v_line))
-    table.insert(out, string.format(" \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n", U.v_line, pad_right(c_str, inner_w), U.v_line))
-    table.insert(out, " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, inner_w) .. U.b_t_r .. "\27[0m\n")
+    table.insert(
+        out,
+        string.format(
+            " \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n",
+            U.v_line, pad_right(p_str, inner_w), U.v_line
+        )
+    )
+    table.insert(
+        out,
+        string.format(
+            " \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n",
+            U.v_line, pad_right(c_str, inner_w), U.v_line
+        )
+    )
+    table.insert(
+        out,
+        " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, inner_w) .. U.b_t_r
+            .. "\27[0m\n"
+    )
 
     -- Controls Legend
-    local legend = " [A-Z] Type | [Bksp] Undo | [Space] Space | [R] Reset | [Q] Quit"
-    table.insert(out, string.format(" \27[1;33m%s\27[0m\27[90m%s\27[0m\27[1;33m%s\27[0m\n",
+    local legend =
+        " [A-Z] Type | [Bksp] Undo | [Space] Space | [R] Reset | [Q] Quit"
+    table.insert(
+        out,
+        string.format(" \27[1;33m%s\27[0m\27[90m%s\27[0m\27[1;33m%s\27[0m\n",
         U.v_line, pad_right(legend, inner_w), U.v_line))
 
     -- Bottom border
-    table.insert(out, " \27[1;33m" .. U.bl .. string.rep(U.h_line, inner_w) .. U.br .. "\27[0m\n")
+    table.insert(
+        out,
+        " \27[1;33m" .. U.bl .. string.rep(U.h_line, inner_w) .. U.br
+            .. "\27[0m\n"
+    )
 
     return table.concat(out)
 end
@@ -833,7 +1011,9 @@ local function run_interactive_session(options)
             local now = get_time_ms()
             if dirty or (now - last_render >= 200) then
                 if now - last_render >= frame_time_ms then
-                    io.write("\27[?2026h" .. machine:render_frame() .. "\27[?2026l")
+                    io.write(
+                        "\27[?2026h" .. machine:render_frame() .. "\27[?2026l"
+                    )
                     io.flush()
                     last_render = now
                     dirty = false
@@ -844,10 +1024,14 @@ local function run_interactive_session(options)
 
     disable_raw_mode()
     if not ok then
-        io.stderr:write("\n\27[31mError in Enigma session:\27[0m " .. tostring(err) .. "\n")
+        io.stderr:write(
+            "\n\27[31mError in Enigma session:\27[0m " .. tostring(err) .. "\n"
+        )
     else
         if #machine.ciphertext_buffer > 0 then
-            print(string.format("\n\27[1;32mEnigma Session Complete.\27[0m\nPlaintext : %s\nCiphertext: %s\n",
+            print(
+                string.format(
+                    "\n\27[1;32mEnigma Session Complete.\27[0m\nPlaintext : %s\nCiphertext: %s\n",
                 machine.plaintext_buffer, machine.ciphertext_buffer))
         end
     end
@@ -874,43 +1058,85 @@ local function run_self_tests()
     -- 1. Canonical Bletchley Park Test Vector
     -- Rotors: I, II, III, Reflector: UKW-B, Rings: AAA, Start: AAA, No Plugs
     -- "AAAAA" -> "BDZGO"
-    local m1 = EnigmaMachine.new({ rotors = {"I", "II", "III"}, rings = "AAA", pos = "AAA", reflector = "UKW-B" })
+    local m1 = EnigmaMachine.new(
+        {
+            rotors = {"I", "II", "III"},
+            rings = "AAA",
+            pos = "AAA",
+            reflector = "UKW-B"
+        }
+    )
     local c1 = m1:encode_text("AAAAA")
     check("Canonical Bletchley Park vector: AAAAA -> BDZGO", c1 == "BDZGO")
 
     -- 2. Reciprocal Decryption of Canonical Vector
-    local m2 = EnigmaMachine.new({ rotors = {"I", "II", "III"}, rings = "AAA", pos = "AAA", reflector = "UKW-B" })
+    local m2 = EnigmaMachine.new(
+        {
+            rotors = {"I", "II", "III"},
+            rings = "AAA",
+            pos = "AAA",
+            reflector = "UKW-B"
+        }
+    )
     local p2 = m2:encode_text(c1)
     check("Reciprocal decryption: BDZGO -> AAAAA", p2 == "AAAAA")
 
     -- 3. Double-Stepping Mechanical Anomaly Verification
-    local m_step = EnigmaMachine.new({ rotors = {"I", "II", "III"}, rings = "AAA", pos = "ADU" })
+    local m_step = EnigmaMachine.new(
+        { rotors = {"I", "II", "III"}, rings = "AAA", pos = "ADU" }
+    )
     m_step:step_rotors()
     check("Step 1 from ADU advances right rotor: ADV",
-        m_step.rotors[1]:get_char() == "A" and m_step.rotors[2]:get_char() == "D" and m_step.rotors[3]:get_char() == "V")
+        m_step.rotors[1]:get_char() == "A"
+            and m_step.rotors[2]:get_char() == "D"
+            and m_step.rotors[3]:get_char() == "V")
 
     m_step:step_rotors()
     check("Step 2 advances right past notch and turns middle: AEW",
-        m_step.rotors[1]:get_char() == "A" and m_step.rotors[2]:get_char() == "E" and m_step.rotors[3]:get_char() == "W")
+        m_step.rotors[1]:get_char() == "A"
+            and m_step.rotors[2]:get_char() == "E"
+            and m_step.rotors[3]:get_char() == "W")
 
     m_step:step_rotors()
-    check("Step 3 triggers double-step: middle turns again and left advances: BFX",
-        m_step.rotors[1]:get_char() == "B" and m_step.rotors[2]:get_char() == "F" and m_step.rotors[3]:get_char() == "X")
+    check(
+        "Step 3 triggers double-step: middle turns again and left advances: BFX",
+        m_step.rotors[1]:get_char() == "B"
+            and m_step.rotors[2]:get_char() == "F"
+            and m_step.rotors[3]:get_char() == "X")
 
     -- 4. Ringstellung Offset Verification
-    local m_ring = EnigmaMachine.new({ rotors = {"I", "II", "III"}, rings = "BBB", pos = "AAA", reflector = "UKW-B" })
+    local m_ring = EnigmaMachine.new(
+        {
+            rotors = {"I", "II", "III"},
+            rings = "BBB",
+            pos = "AAA",
+            reflector = "UKW-B"
+        }
+    )
     local c_ring = m_ring:encode_text("AAAAA")
-    check("Ringstellung BBB produces altered ciphertext: EWTYX", c_ring == "EWTYX")
+    check(
+        "Ringstellung BBB produces altered ciphertext: EWTYX", c_ring == "EWTYX"
+    )
 
-    local m_ring_dec = EnigmaMachine.new({ rotors = {"I", "II", "III"}, rings = "BBB", pos = "AAA", reflector = "UKW-B" })
+    local m_ring_dec = EnigmaMachine.new(
+        {
+            rotors = {"I", "II", "III"},
+            rings = "BBB",
+            pos = "AAA",
+            reflector = "UKW-B"
+        }
+    )
     local p_ring = m_ring_dec:encode_text(c_ring)
-    check("Ringstellung BBB decodes reciprocally back to AAAAA", p_ring == "AAAAA")
+    check(
+        "Ringstellung BBB decodes reciprocally back to AAAAA", p_ring == "AAAAA"
+    )
 
     -- 5. Steckerbrett (Plugboard) Bidirectional Swaps
     local pb = EnigmaPlugboard.new("AV BS CG DL FU HZ IN KM OW RX")
     check("Plugboard swaps A <-> V", pb:swap(0) == 21 and pb:swap(21) == 0)
     check("Plugboard swaps B <-> S", pb:swap(1) == 18 and pb:swap(18) == 1)
-    check("Plugboard leaves unsteckered letter unchanged", pb:swap(4) == 4) -- E unsteckered
+    -- E unsteckered
+    check("Plugboard leaves unsteckered letter unchanged", pb:swap(4) == 4)
 
     -- 6. No-Self-Encryption Invariant (E(M)_i ~= M_i)
     local m_comp = EnigmaMachine.new({
@@ -920,7 +1146,8 @@ local function run_self_tests()
         reflector = "UKW-C",
         plugs = "AV BS CG DL FU HZ IN KM OW RX"
     })
-    local test_msg = "THEENIGMAMACHINEISACIPHERDEVICEUSEDBYGERMANYINTHEWORLDFIRSTWAR"
+    local test_msg =
+        "THEENIGMAMACHINEISACIPHERDEVICEUSEDBYGERMANYINTHEWORLDFIRSTWAR"
     local c_comp = m_comp:encode_text(test_msg)
     local self_enc = false
     for i = 1, #test_msg do
@@ -940,16 +1167,27 @@ local function run_self_tests()
         plugs = "AV BS CG DL FU HZ IN KM OW RX"
     })
     local p_comp = m_comp_dec:encode_text(c_comp)
-    check("Full complex machine decodes reciprocally to original plaintext", p_comp == test_msg)
+    check(
+        "Full complex machine decodes reciprocally to original plaintext",
+        p_comp == test_msg
+    )
 
     -- 8. Undo / Backspace History Stack
-    local m_undo = EnigmaMachine.new({ rotors = {"I", "II", "III"}, pos = "AAA" })
+    local m_undo = EnigmaMachine.new(
+        { rotors = {"I", "II", "III"}, pos = "AAA" }
+    )
     m_undo:encode_char("A")
     m_undo:encode_char("B")
     check("History stack has 2 entries", #m_undo.history == 2)
     m_undo:undo()
-    check("Undo restores previous rotor positions", m_undo.rotors[3]:get_char() == "B")
-    check("Undo removes last character from buffers", m_undo.plaintext_buffer == "A")
+    check(
+        "Undo restores previous rotor positions",
+        m_undo.rotors[3]:get_char() == "B"
+    )
+    check(
+        "Undo removes last character from buffers",
+        m_undo.plaintext_buffer == "A"
+    )
 
     -- 9. TUI Layout Width Verification (Uniform 67 columns)
     local function verify_layout(m)
@@ -957,7 +1195,8 @@ local function run_self_tests()
         for line in frame:gmatch("([^\r\n]+)") do
             local w = utf8_visible_width(line)
             if w > 0 and w ~= 67 then
-                return false, string.format("Mismatch width %d on line: %s", w, line)
+                return false,
+                    string.format("Mismatch width %d on line: %s", w, line)
             end
         end
         return true
@@ -968,7 +1207,11 @@ local function run_self_tests()
     local ok_asc, err_asc = verify_layout(m_ascii)
     check("TUI layout width is strictly 67 columns in ASCII mode", ok_asc)
 
-    print(string.format("\nEnigma Self-Test Summary: %d / %d tests passed.", passed, total))
+    print(
+        string.format(
+            "\nEnigma Self-Test Summary: %d / %d tests passed.", passed, total
+        )
+    )
     if passed == total then
         print("\27[1;32mALL ENIGMA TESTS PASSED SUCCESSFULLY!\27[0m\n")
         return true
@@ -1063,7 +1306,9 @@ local function parse_cli_args(args)
             if args[i] then
                 local ref = args[i]:upper()
                 if ref == "B" or ref == "UKW-B" then options.reflector = "UKW-B"
-                elseif ref == "C" or ref == "UKW-C" then options.reflector = "UKW-C" end
+                elseif ref == "C" or ref == "UKW-C" then
+                    options.reflector = "UKW-C"
+                end
             end
         elseif a == "--plugs" then
             i = i + 1
@@ -1081,7 +1326,8 @@ end
 
 -- If executed directly from command line
 local base_arg0 = arg and arg[0] and arg[0]:match("([^/]+)$") or ""
-local is_main = (base_arg0 == "enigma.lua" or base_arg0 == "ffi_enigma.lua") or (debug.getinfo(3) == nil)
+local is_main = (base_arg0 == "enigma.lua" or base_arg0 == "ffi_enigma.lua")
+    or (debug.getinfo(3) == nil)
 
 if is_main then
     local options = parse_cli_args(arg or {})

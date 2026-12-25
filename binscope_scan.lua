@@ -55,7 +55,11 @@ local SIGNATURES = {
     { name = "zstd frame", magic = "\40\181\47\253", anywhere = true },
     { name = "7z archive", magic = "7z\188\175\39\28", anywhere = true },
     { name = "PDF document", magic = "%PDF-", anywhere = true },
-    { name = "SQLite 3 database", magic = "SQLite format 3\0", anywhere = true },
+    {
+        name = "SQLite 3 database",
+        magic = "SQLite format 3\0",
+        anywhere = true
+    },
     { name = "RIFF container (WAV/AVI/WebP)", magic = "RIFF", anywhere = true },
     { name = "Ogg stream", magic = "OggS", anywhere = true },
     { name = "Lua bytecode", magic = "\27Lua", anywhere = true },
@@ -68,7 +72,11 @@ local SIGNATURES = {
     { name = "cpio archive (newc)", magic = "070701", anywhere = true },
     { name = "SquashFS image", magic = "hsqs", anywhere = true },
     { name = "U-Boot uImage", magic = "\39\5\25\86", anywhere = true },
-    { name = "Flattened device tree", magic = "\208\13\254\237", anywhere = true },
+    {
+        name = "Flattened device tree",
+        magic = "\208\13\254\237",
+        anywhere = true
+    },
 }
 local MAX_MAGIC_LENGTH = 16
 
@@ -100,7 +108,8 @@ end
 local function read_uint(bytes, position, width, big_endian)
     local value = 0
     for i = 0, width - 1 do
-        local index = big_endian and (position + i) or (position + width - 1 - i)
+        local index = big_endian and (position + i)
+            or (position + width - 1 - i)
         value = value * 256 + bytes[index]
     end
     return value
@@ -110,7 +119,8 @@ end
 -- set), judged from the raw bytes in the host byte order.
 local function double_is_special(bytes, position)
     local top = HOST_LITTLE_ENDIAN and bytes[position + 7] or bytes[position]
-    local next_byte = HOST_LITTLE_ENDIAN and bytes[position + 6] or bytes[position + 1]
+    local next_byte = HOST_LITTLE_ENDIAN and bytes[position + 6]
+        or bytes[position + 1]
     return bit.band(top, 0x7F) == 0x7F and bit.band(next_byte, 0xF0) == 0xF0
 end
 
@@ -166,7 +176,9 @@ local function random_entropy(length)
     local probability = (1 - hit) ^ length
     local entropy = 0
     for count = 1, length do
-        probability = probability * (length - count + 1) / count * hit / (1 - hit)
+        probability = probability * (
+            length - count + 1
+        ) / count * hit / (1 - hit)
         local share = count / length
         entropy = entropy - 256 * probability * share * math.log(share) / LN2
         if count > length * hit and probability < 1e-18 then
@@ -237,7 +249,8 @@ local function add_block(regions, offset, size, class, entropy, fill_byte)
 end
 
 local function is_noise_island(region, block_size)
-    return region.size <= block_size and (region.class == "structured" or region.class == "dense")
+    return region.size <= block_size
+        and (region.class == "structured" or region.class == "dense")
 end
 
 -- Fold single-block "structured"/"dense" islands into identical neighbours, so
@@ -251,8 +264,12 @@ local function absorb_islands(regions, block_size)
         local following = regions[index + 1]
         if previous and following and is_noise_island(region, block_size)
             and same_kind(previous, following.class, following.fill_byte) then
-            extend_region(previous, region.size, region.entropy_sum / region.size)
-            extend_region(previous, following.size, following.entropy_sum / following.size)
+            extend_region(
+                previous, region.size, region.entropy_sum / region.size
+            )
+            extend_region(
+                previous, following.size, following.entropy_sum / following.size
+            )
             index = index + 2
         else
             table.insert(merged, region)
@@ -276,15 +293,17 @@ local function scan_blocks(state, bytes, length, chunk_offset)
     for start = 0, length - 1, block_size do
         local size = math.min(block_size, length - start)
         local class, entropy, fill_byte = M.classify_block(bytes, start, size)
-        add_block(state.regions, chunk_offset + start, size, class, entropy, fill_byte)
+        add_block(
+            state.regions, chunk_offset + start, size, class, entropy, fill_byte
+        )
     end
 end
 
 --------------------------------------------------------------------------------
 -- 4. Capped result lists, signatures
 --------------------------------------------------------------------------------
--- Keeps the total count but stores at most `keep_limit` items (0 = no cap), so a
--- file with a million strings cannot exhaust memory.
+-- Keeps the total count but stores at most `keep_limit` items (0 = no cap), so
+-- a file with a million strings cannot exhaust memory.
 local function new_capped_list(keep_limit)
     return { count = 0, items = {}, keep_limit = keep_limit }
 end
@@ -331,7 +350,8 @@ local function scan_signatures(state, chunk, chunk_offset)
         if signature.anywhere then
             find_embedded(state, signature, combined, combined_offset)
         elseif chunk_offset == 0
-            and chunk:sub(magic_offset + 1, magic_offset + #signature.magic) == signature.magic then
+            and chunk:sub(magic_offset + 1, magic_offset + #signature.magic)
+                == signature.magic then
             record_signature(state, signature, 0)
         end
     end
@@ -385,8 +405,10 @@ local function append_run(collector, bytes, begin, count, offset, may_continue)
     end
     collector.length = collector.length + count
     local room = MAX_STRING_TEXT - #collector.text
-    if room > 0 and (may_continue or collector.length >= collector.min_length) then
-        collector.text = collector.text .. ffi.string(bytes + begin, math.min(count, room))
+    if room > 0
+        and (may_continue or collector.length >= collector.min_length) then
+        collector.text = collector.text
+            .. ffi.string(bytes + begin, math.min(count, room))
     end
 end
 
@@ -399,7 +421,10 @@ local function scan_ascii(collector, bytes, length, chunk_offset)
         end
         if i > begin then
             -- A run touching the chunk end may continue in the next chunk.
-            append_run(collector, bytes, begin, i - begin, chunk_offset + begin, i == length)
+            append_run(
+                collector, bytes, begin, i - begin, chunk_offset + begin,
+                i == length
+            )
         end
         if i < length then
             flush_run(collector)
@@ -442,8 +467,10 @@ end
 local function close_table_run(scanner)
     -- Entries of an offset table point at distinct items, so they are spaced at
     -- least a word apart on average; this drops plain counters such as 1,2,3,4.
-    local spread = (scanner.run_length > 0) and (scanner.last - scanner.first) or 0
-    if scanner.run_length >= MIN_TABLE_ENTRIES and spread >= scanner.run_length * 4 then
+    local spread = (scanner.run_length > 0) and (scanner.last - scanner.first)
+        or 0
+    if scanner.run_length >= MIN_TABLE_ENTRIES
+        and spread >= scanner.run_length * 4 then
         capped_add(scanner.tables, {
             offset = scanner.run_start,
             count = scanner.run_length,
@@ -476,10 +503,15 @@ end
 local function scan_tables(state, bytes, length, chunk_offset)
     local little, big = state.table_le, state.table_be
     for position = 0, length - 4, 4 do
-        local b0, b1, b2, b3 = bytes[position], bytes[position + 1], bytes[position + 2], bytes[position + 3]
+        local b0, b1, b2, b3 = bytes[position], bytes[position + 1],
+            bytes[position + 2], bytes[position + 3]
         local offset = chunk_offset + position
-        feed_table_value(little, b0 + b1 * 256 + b2 * 65536 + b3 * 16777216, offset)
-        feed_table_value(big, b3 + b2 * 256 + b1 * 65536 + b0 * 16777216, offset)
+        feed_table_value(
+            little, b0 + b1 * 256 + b2 * 65536 + b3 * 16777216, offset
+        )
+        feed_table_value(
+            big, b3 + b2 * 256 + b1 * 65536 + b0 * 16777216, offset
+        )
     end
 end
 
@@ -493,7 +525,9 @@ local function new_scan_state(size, options)
         size = size,
         block_size = block_size,
         -- A whole number of blocks per chunk keeps block boundaries aligned.
-        chunk_size = block_size * math.max(1, math.floor(CHUNK_TARGET_SIZE / block_size)),
+        chunk_size = block_size * math.max(
+            1, math.floor(CHUNK_TARGET_SIZE / block_size)
+        ),
         min_string = options.min_string or DEFAULT_MIN_STRING,
         regions = {},
         signatures = new_capped_list(limit),
@@ -552,7 +586,8 @@ local function report_progress(state, offset, progress_stream)
     end
 end
 
---- Scan a whole open file. `options`: block, limit, min_string, progress (stream).
+--- Scan a whole open file. `options`: block, limit, min_string, progress
+--- (stream).
 -- Returns the report table, or nil and an error message.
 function M.scan_file(file, size, options)
     local state = new_scan_state(size, options)
@@ -597,7 +632,9 @@ end
 -- Read up to `length` bytes at `offset`. Returns the data, or nil and an error.
 local function read_window(file, size, offset, length)
     if offset >= size then
-        return nil, string.format("offset 0x%x is beyond the end of the file (%d bytes)", offset, size)
+        return nil, string.format(
+            "offset 0x%x is beyond the end of the file (%d bytes)", offset, size
+        )
     end
     file:seek("set", offset)
     local data, read_err = file:read(math.min(length, size - offset))

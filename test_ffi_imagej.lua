@@ -13,8 +13,11 @@ local imagej = require("ffi_imagej")
 local function assert_near(actual, expected, tol, name)
     tol = tol or 0.01
     if math.abs(actual - expected) > tol then
-        error(string.format("ASSERT FAILED [%s]: expected ~%.4f, got %.4f (diff: %.4f, tol: %.4f)",
-            name or "value", expected, actual, math.abs(actual - expected), tol))
+        error(
+            string.format(
+                "ASSERT FAILED [%s]: expected ~%.4f, got %.4f (diff: %.4f, tol: %.4f)",
+            name or "value", expected, actual, math.abs(actual - expected),
+            tol))
     end
 end
 
@@ -90,7 +93,8 @@ run_test("Test 2: Statistical Analysis & ROI Measure Math", function()
     assert_eq(stats.int_den, 5050, "int_den") -- sum 1..100 = 5050
     assert_near(stats.mean, 50.5, 0.001, "mean")
 
-    -- Variance of 1..100: (100^2 - 1)/12 = 9999/12 = 833.25; StdDev = sqrt(833.25) = ~28.866
+    -- Variance of 1..100: (100^2 - 1)/12 = 9999/12 = 833.25; StdDev =
+    -- sqrt(833.25) = ~28.866
     assert_near(stats.std_dev, 28.866, 0.01, "std_dev")
     -- In 1..100, discrete median point is 50 or 51
     assert(stats.median == 50 or stats.median == 51, "median 50 or 51")
@@ -114,7 +118,8 @@ run_test("Test 3: 1D Line Profile & FWHM Calculation", function()
     assert_near(prof.baseline, 10, 2.0, "baseline")
     assert_near(prof.half_max, 110, 2.0, "half_max")
 
-    -- Theoretical FWHM for Gaussian with sigma=5 is 2 * sqrt(2*ln(2)) * 5 = 2.355 * 5 = ~11.77 px
+    -- Theoretical FWHM for Gaussian with sigma=5 is 2 * sqrt(2*ln(2)) * 5 =
+    -- 2.355 * 5 = ~11.77 px
     assert_near(prof.fwhm, 12, 1.5, "fwhm")
 end)
 
@@ -192,7 +197,9 @@ run_test("Test 6: Spatial Convolutions (Median & Sobel Edge)", function()
     -- Strong edge response at column 9 and 10
     local edge_val = sobel:get_gray(10, 10)
     if edge_val < 150 then
-        error("Expected strong Sobel edge at boundary, got " .. tostring(edge_val))
+        error(
+            "Expected strong Sobel edge at boundary, got " .. tostring(edge_val)
+        )
     end
 
     -- Sharpen filter preserves uniform region and enhances contrast at step
@@ -232,7 +239,10 @@ run_test("Test 8: Headless TUI Rendering (All Modes & Views)", function()
         local frame = app:render(dim[1], dim[2])
         assert(type(frame) == "string", "frame is string")
         assert(#frame > 200, "frame contains data")
-        assert(not frame:find("bad argument to 'format'"), "no format string crashes")
+        assert(
+            not frame:find("bad argument to 'format'"),
+            "no format string crashes"
+        )
     end
 
     -- 2. Line Profile Modal
@@ -296,7 +306,10 @@ run_test("Test 9: Scoping & Undeclared Global Check (GGET)", function()
     end
 
     if #undeclared > 0 then
-        error("Found undeclared global variable(s): " .. table.concat(undeclared, ", "))
+        error(
+            "Found undeclared global variable(s): "
+                .. table.concat(undeclared, ", ")
+        )
     end
 end)
 
@@ -330,9 +343,14 @@ run_test("Test 11: RGB Passthrough, 2-Pt ROI, Zoom & Export", function()
     local rgb_buf = imagej.ImageBuffer.new(32, 32, true)
     rgb_buf:set_pixel(5, 5, 250, 120, 40)
     local rgb_app = imagej.build_tui_app(rgb_buf, "rgb_test.ppm")
-    assert_eq(rgb_app.rgb_passthrough, true, "RGB image starts in Truecolor passthrough")
+    assert_eq(
+        rgb_app.rgb_passthrough, true,
+        "RGB image starts in Truecolor passthrough"
+    )
     rgb_app:handle_key("l")
-    assert_eq(rgb_app.rgb_passthrough, false, "l key switches RGB image to LUT mode")
+    assert_eq(
+        rgb_app.rgb_passthrough, false, "l key switches RGB image to LUT mode"
+    )
     assert_eq(rgb_app.lut_idx, 2, "switches to Fire LUT")
     rgb_app:handle_key("L")
     assert_eq(rgb_app.lut_idx, 1, "switches back to Grayscale")
@@ -384,7 +402,9 @@ run_test("Test 11: RGB Passthrough, 2-Pt ROI, Zoom & Export", function()
 
     local b0 = rgb_app.win_level
     rgb_app:handle_key("b")
-    assert(rgb_app.win_level < b0, "b shifts window level down to brighten image")
+    assert(
+        rgb_app.win_level < b0, "b shifts window level down to brighten image"
+    )
     rgb_app:handle_key("B")
     assert_eq(rgb_app.win_level, b0, "B shifts window level back")
 
@@ -407,7 +427,11 @@ run_test("Test 12: RGB Channel Splitting (Red, Green, Blue, Gray)", function()
     end
 
     local app = imagej.build_tui_app(rgb_img, "channels.ppm")
-    assert_eq(imagej.CHANNEL_MODES[app.channel_idx], "composite", "initial channel composite")
+    assert_eq(
+        imagej.CHANNEL_MODES[app.channel_idx],
+        "composite",
+        "initial channel composite"
+    )
 
     -- Cycle to Red ('c')
     app:handle_key("c")
@@ -464,19 +488,22 @@ run_test("Test 14: Morphological Ops (Erode/Dilate/Open/Close) & EQ", function()
     end
     img:set_pixel(3, 3, 250)
 
-    -- Erode shrinks 3x3 block to single center pixel (10, 10) and removes (3, 3)
+    -- Erode shrinks 3x3 block to single center pixel (10, 10) and removes (3,
+    -- 3)
     local eroded = imagej.apply_filter(img, "erode")
     assert_eq(eroded:get_gray(10, 10), 250, "erode center survives")
     assert_eq(eroded:get_gray(9, 9), 0, "erode corner removed")
     assert_eq(eroded:get_gray(3, 3), 0, "erode isolated pixel removed")
 
-    -- Open (Erode -> Dilate) removes 1x1 noise at (3, 3) but restores 3x3 block at (9..11, 9..11)
+    -- Open (Erode -> Dilate) removes 1x1 noise at (3, 3) but restores 3x3 block
+    -- at (9..11, 9..11)
     local opened = imagej.apply_filter(img, "open")
     assert_eq(opened:get_gray(3, 3), 0, "open removed 1x1 noise")
     assert_eq(opened:get_gray(10, 10), 250, "open preserved 3x3 center")
     assert_eq(opened:get_gray(9, 9), 250, "open restored 3x3 corner")
 
-    -- Histogram Equalization spreads compressed range [100..110] across [0..255]
+    -- Histogram Equalization spreads compressed range [100..110] across
+    -- [0..255]
     local low_c = imagej.ImageBuffer.new(16, 16, false)
     for y = 0, 15 do
         for x = 0, 15 do
@@ -484,7 +511,9 @@ run_test("Test 14: Morphological Ops (Erode/Dilate/Open/Close) & EQ", function()
         end
     end
     local eq_img = imagej.apply_filter(low_c, "equalize")
-    local stats = imagej.compute_roi_stats(eq_img, { x1 = 0, y1 = 0, x2 = 15, y2 = 15 })
+    local stats = imagej.compute_roi_stats(
+        eq_img, { x1 = 0, y1 = 0, x2 = 15, y2 = 15 }
+    )
     assert_eq(stats.min, 0, "equalized min stretched to 0")
     assert_eq(stats.max, 255, "equalized max stretched to 255")
 end)
@@ -512,7 +541,10 @@ run_test("Test 15: Gamma Curve, Multi-ROI Log & 3D Surface Plot", function()
     assert_eq(app.mode, "surface3d", "switched to surface3d mode")
     local surf_frame = app:render(100, 30)
     assert(#surf_frame > 200, "3D surface plot rendered")
-    assert(surf_frame:find("3D Isometric Surface Plot"), "3D surface plot title present")
+    assert(
+        surf_frame:find("3D Isometric Surface Plot"),
+        "3D surface plot title present"
+    )
     app:handle_key("3")
     assert_eq(app.mode, "normal", "3 returns to normal mode")
 end)

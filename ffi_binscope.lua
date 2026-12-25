@@ -107,7 +107,8 @@ local function append_limited(lines, items, total, limit, render_item)
         lines[#lines + 1] = render_item(items[index])
     end
     if total > shown then
-        lines[#lines + 1] = string.format(" ... %d more (raise --limit, or --limit 0 for all)",
+        lines[#lines + 1] = string.format(
+            " ... %d more (raise --limit, or --limit 0 for all)",
             total - shown)
     end
 end
@@ -120,11 +121,16 @@ local function region_note(region)
 end
 
 local function render_regions(lines, report, limit)
-    lines[#lines + 1] = string.format("Regions (%d, block size %d):", #report.regions, report.block_size)
+    lines[#lines + 1] = string.format(
+        "Regions (%d, block size %d):", #report.regions, report.block_size
+    )
     lines[#lines + 1] = " OFFSET      SIZE        CLASS       ENTROPY  NOTE"
-    append_limited(lines, report.regions, #report.regions, limit, function(region)
-        return string.format(" %s  %s  %-10s  %7.2f  %s", hex_offset(region.offset),
-            hex_offset(region.size), region.class, region.entropy, region_note(region))
+    append_limited(
+        lines, report.regions, #report.regions, limit, function(region)
+        return string.format(
+            " %s  %s  %-10s  %7.2f  %s", hex_offset(region.offset),
+            hex_offset(region.size), region.class, region.entropy,
+            region_note(region))
     end)
 end
 
@@ -133,8 +139,12 @@ local function render_signatures(lines, report, limit)
         lines[#lines + 1] = "Signatures: none found"
         return
     end
-    lines[#lines + 1] = string.format("Signatures (%d):", report.signatures.count)
-    append_limited(lines, report.signatures.items, report.signatures.count, limit, function(hit)
+    lines[#lines + 1] = string.format(
+        "Signatures (%d):", report.signatures.count
+    )
+    append_limited(
+        lines, report.signatures.items, report.signatures.count, limit,
+        function(hit)
         return string.format(" %s  %s", hex_offset(hit.offset), hit.name)
     end)
 end
@@ -144,23 +154,31 @@ local function render_tables(lines, report, limit)
         lines[#lines + 1] = "Ascending u32 tables: none found"
         return
     end
-    lines[#lines + 1] = string.format("Ascending u32 tables (%d, possible offset tables):",
+    lines[#lines + 1] = string.format(
+        "Ascending u32 tables (%d, possible offset tables):",
         report.tables.count)
-    append_limited(lines, report.tables.items, report.tables.count, limit, function(entry)
-        return string.format(" %s  %d x u32 %s  0x%x..0x%x", hex_offset(entry.offset),
+    append_limited(
+        lines, report.tables.items, report.tables.count, limit, function(entry)
+        return string.format(
+            " %s  %d x u32 %s  0x%x..0x%x", hex_offset(entry.offset),
             entry.count, entry.endian, entry.first, entry.last)
     end)
 end
 
 local function render_strings(lines, report, limit)
     if report.strings.count == 0 then
-        lines[#lines + 1] = string.format("Strings: none of length >= %d", report.min_string)
+        lines[#lines + 1] = string.format(
+            "Strings: none of length >= %d", report.min_string
+        )
         return
     end
     lines[#lines + 1] = string.format("Strings (%d, min length %d):",
         report.strings.count, report.min_string)
-    append_limited(lines, report.strings.items, report.strings.count, limit, function(entry)
-        return string.format(" %s  %-7s  %s", hex_offset(entry.offset), entry.kind,
+    append_limited(
+        lines, report.strings.items, report.strings.count, limit,
+        function(entry)
+        return string.format(
+            " %s  %-7s  %s", hex_offset(entry.offset), entry.kind,
             display_text(entry.text, entry.length))
     end)
 end
@@ -169,7 +187,8 @@ end
 function M.render_report(report, path, limit)
     local lines = {
         string.format("File: %s  (%d bytes)", path, report.size),
-        "Type: " .. (report.file_type or "unknown (no known signature at offset 0)"),
+        "Type: "
+            .. (report.file_type or "unknown (no known signature at offset 0)"),
         "",
     }
     render_regions(lines, report, limit)
@@ -184,14 +203,20 @@ end
 
 --- Render a probe result (see M.probe) for the window at `offset`.
 function M.render_probe(result, offset, length)
-    local match = result.score and string.format(" (match %d%%)", result.score * 100) or " (forced)"
+    local match = result.score
+        and string.format(" (match %d%%)", result.score * 100)
+        or " (forced)"
     local lines = {
-        string.format("Probe @%s  window %d bytes  stride %d%s  rows %d  byte order: %s",
-            hex_offset(offset), length, result.stride, match, result.rows, result.byte_order),
+        string.format(
+            "Probe @%s  window %d bytes  stride %d%s  rows %d  byte order: %s",
+            hex_offset(offset), length, result.stride, match, result.rows,
+            result.byte_order),
         " +OFF   TYPE        NOTE",
     }
     for _, field in ipairs(result.fields) do
-        lines[#lines + 1] = string.format(" +%-4d  %-10s  %s", field.offset, field.type, field.note)
+        lines[#lines + 1] = string.format(
+            " +%-4d  %-10s  %s", field.offset, field.type, field.note
+        )
     end
     return table.concat(lines, "\n") .. "\n"
 end
@@ -203,7 +228,8 @@ function M.render_struct(instances, type_name, size)
         lines[#lines + 1] = string.format("%s @%s (%d bytes)", type_name,
             hex_offset(instance.offset), size)
         for _, field in ipairs(instance.fields) do
-            lines[#lines + 1] = string.format(" %s  %-24s  %s", hex_offset(field.offset),
+            lines[#lines + 1] = string.format(
+                " %s  %-24s  %s", hex_offset(field.offset),
                 field.name, field.value)
         end
     end
@@ -216,7 +242,9 @@ local function hexdump_line(bytes, start, count, base_offset)
         if i < count then
             local value = bytes[start + i]
             hex[#hex + 1] = string.format("%02x", value)
-            ascii[#ascii + 1] = (value >= 0x20 and value <= 0x7E) and string.char(value) or "."
+            ascii[#ascii + 1] = (value >= 0x20 and value <= 0x7E)
+                and string.char(value)
+                or "."
         else
             hex[#hex + 1] = "  "
         end
@@ -253,17 +281,25 @@ local function find_all_tables(file, size, regions)
     local budget = TABLE_SEARCH_BUDGET
     local unsearched = 0
     for _, region in ipairs(regions) do
-        local length = is_table_host(region) and math.min(region.size, MAX_TABLE_SPAN, budget) or 0
+        local length = is_table_host(region)
+            and math.min(region.size, MAX_TABLE_SPAN, budget)
+            or 0
         if is_table_host(region) then
             unsearched = unsearched + region.size - length
         end
         if length > 0 then
-            local data, read_err = read_window(file, size, region.offset, length)
+            local data, read_err = read_window(
+                file, size, region.offset, length
+            )
             if not data then
                 return nil, read_err
             end
             budget = budget - length
-            for _, found in ipairs(M.find_tables(data, region.offset, size, region.class == "dense")) do
+            for _, found in ipairs(
+                M.find_tables(
+                    data, region.offset, size, region.class == "dense"
+                )
+            ) do
                 found.label = "T" .. (#tables + 1)
                 tables[#tables + 1] = found
             end
@@ -275,7 +311,8 @@ end
 local function text_run_length(bytes, position, length)
     local count = 0
     while position + count < length and count < MAX_HEADER_TEXT
-        and STRING_CHAR[bytes[position + count]] ~= 0 and bytes[position + count] ~= 0x09 do
+        and STRING_CHAR[bytes[position + count]] ~= 0
+            and bytes[position + count] ~= 0x09 do
         count = count + 1
     end
     return count
@@ -286,7 +323,9 @@ end
 local function header_word(bytes, position, length)
     local text_length = text_run_length(bytes, position, length)
     if text_length >= 4 then
-        local text = string.format("%q", ffi.string(bytes + position, text_length))
+        local text = string.format(
+            "%q", ffi.string(bytes + position, text_length)
+        )
         return text, math.ceil(text_length / 4) * 4
     end
     local little = read_uint(bytes, position, 4, false)
@@ -297,7 +336,8 @@ local function header_word(bytes, position, length)
     -- The byte order that gives the smaller number is the likelier one.
     local value = math.min(little, big)
     if value >= MAX_HEADER_INTEGER then
-        return string.format("bytes %02x %02x %02x %02x", bytes[position], bytes[position + 1],
+        return string.format(
+            "bytes %02x %02x %02x %02x", bytes[position], bytes[position + 1],
             bytes[position + 2], bytes[position + 3]), 4
     end
     local order = (big < little) and "u32 BE " or "u32 "
@@ -320,7 +360,10 @@ function M.decode_header(data)
             header.items[#header.items + 1] = text
         end
         if value then
-            header.values[#header.values + 1] = { offset = position, value = value }
+            header.values[#header.values + 1] = {
+                offset = position,
+                value = value
+            }
         end
         position = position + advance
     end
@@ -377,14 +420,20 @@ local function carve(segments, item)
     local item_end = item.offset + item.size
     for _, segment in ipairs(segments) do
         local segment_end = segment.offset + segment.size
-        if segment.kind or segment_end <= item.offset or segment.offset >= item_end then
+        if segment.kind
+            or segment_end <= item.offset
+            or segment.offset >= item_end then
             result[#result + 1] = segment
         else
             if segment.offset < item.offset then
-                result[#result + 1] = remainder_of(segment, segment.offset, item.offset)
+                result[#result + 1] = remainder_of(
+                    segment, segment.offset, item.offset
+                )
             end
             if segment_end > item_end then
-                result[#result + 1] = remainder_of(segment, item_end, segment_end)
+                result[#result + 1] = remainder_of(
+                    segment, item_end, segment_end
+                )
             end
         end
     end
@@ -403,7 +452,9 @@ local function reclassify(file, size, segment)
     if not data then
         return nil, read_err
     end
-    segment.class, segment.entropy, segment.fill_byte = M.classify_block(as_bytes(data), 0, #data)
+    segment.class, segment.entropy, segment.fill_byte = M.classify_block(
+        as_bytes(data), 0, #data
+    )
     return true
 end
 
@@ -411,9 +462,14 @@ local function merge_segments(segments)
     local merged = {}
     for _, segment in ipairs(segments) do
         local last = merged[#merged]
-        if last and not last.kind and not segment.kind and same_kind(last, segment.class, segment.fill_byte) then
+        if last
+            and not last.kind
+            and not segment.kind
+            and same_kind(last, segment.class, segment.fill_byte) then
             local total = last.size + segment.size
-            last.entropy = (last.entropy * last.size + segment.entropy * segment.size) / total
+            last.entropy = (
+                last.entropy * last.size + segment.entropy * segment.size
+            ) / total
             last.size = total
         else
             merged[#merged + 1] = segment
@@ -425,7 +481,9 @@ end
 local function build_layout(file, size, regions, header, tables)
     local segments = {}
     for _, region in ipairs(regions) do
-        segments[#segments + 1] = remainder_of(region, region.offset, region.offset + region.size)
+        segments[#segments + 1] = remainder_of(
+            region, region.offset, region.offset + region.size
+        )
         segments[#segments].recheck = nil
     end
     if header then
@@ -468,7 +526,9 @@ local function offset_targets(layout, low, high)
     local names, seen = {}, {}
     for _, segment in ipairs(layout) do
         local label = segment.label or segment_label(segment)
-        if segment.offset <= high and segment.offset + segment.size > low and not seen[label] then
+        if segment.offset <= high
+            and segment.offset + segment.size > low
+            and not seen[label] then
             seen[label] = true
             names[#names + 1] = label
         end
@@ -482,7 +542,8 @@ local function link_offsets(tables, layout, file_size)
     for _, found in ipairs(tables) do
         for _, field in ipairs(found.fields) do
             if is_offset_field(field, found, file_size) then
-                field.target = "offsets into: " .. offset_targets(layout, field.low, field.high)
+                field.target = "offsets into: "
+                    .. offset_targets(layout, field.low, field.high)
             end
         end
     end
@@ -491,15 +552,18 @@ end
 local function header_hints(header, tables, size, hints)
     for _, entry in ipairs(header and header.values or {}) do
         if entry.value == size then
-            hints[#hints + 1] = string.format("header value %d at +%d equals the file size",
+            hints[#hints + 1] = string.format(
+                "header value %d at +%d equals the file size",
                 entry.value, entry.offset)
         end
         for _, found in ipairs(tables) do
             if entry.value == found.rows then
-                hints[#hints + 1] = string.format("header value %d at +%d matches the record count of %s",
+                hints[#hints + 1] = string.format(
+                    "header value %d at +%d matches the record count of %s",
                     entry.value, entry.offset, found.label)
             elseif entry.value == found.offset then
-                hints[#hints + 1] = string.format("header value 0x%x at +%d is the offset of %s",
+                hints[#hints + 1] = string.format(
+                    "header value 0x%x at +%d is the offset of %s",
                     entry.value, entry.offset, found.label)
             end
         end
@@ -521,11 +585,14 @@ end
 local function attach_text_samples(layout, strings)
     local index = 1
     for _, segment in ipairs(layout) do
-        while strings.items[index] and strings.items[index].offset < segment.offset do
+        while strings.items[index]
+            and strings.items[index].offset < segment.offset do
             index = index + 1
         end
         local entry = strings.items[index]
-        if segment.class == "text" and entry and entry.offset < segment.offset + segment.size then
+        if segment.class == "text"
+            and entry
+            and entry.offset < segment.offset + segment.size then
             segment.sample = entry
         end
     end
@@ -552,7 +619,9 @@ function M.build_map(file, size, options)
     if header_err then
         return nil, header_err
     end
-    local layout, layout_err = build_layout(file, size, report.regions, header, tables)
+    local layout, layout_err = build_layout(
+        file, size, report.regions, header, tables
+    )
     if not layout then
         return nil, layout_err
     end
@@ -600,7 +669,9 @@ local function c_field(field)
 end
 
 local function render_struct_guess(lines, found)
-    lines[#lines + 1] = string.format(" struct %s_record {", found.label:lower())
+    lines[#lines + 1] = string.format(
+        " struct %s_record {", found.label:lower()
+    )
     for _, field in ipairs(found.fields) do
         lines[#lines + 1] = "     " .. c_field(field)
     end
@@ -610,10 +681,15 @@ end
 local function segment_detail(segment)
     if segment.kind == "header" then
         local more = segment.truncated and ", ..." or ""
-        return (#segment.items > 0) and (table.concat(segment.items, ", ") .. more) or "no decodable values"
+        return (#segment.items > 0)
+            and (table.concat(segment.items, ", ") .. more)
+            or "no decodable values"
     end
     if segment.kind == "table" then
-        return string.format("%d records x %d bytes (see %s)", segment.rows, segment.stride, segment.label)
+        return string.format(
+            "%d records x %d bytes (see %s)",
+            segment.rows, segment.stride, segment.label
+        )
     end
     if segment.class == "zeros" then
         return "zeros"
@@ -622,29 +698,43 @@ local function segment_detail(segment)
         return string.format("fill 0x%02x", segment.fill_byte)
     end
     if segment.class == "text" then
-        return segment.sample and (display_text(segment.sample.text, segment.sample.length) .. " ...")
+        return segment.sample
+            and (
+                display_text(segment.sample.text, segment.sample.length)
+                    .. " ..."
+            )
             or "printable text"
     end
-    return string.format("%s (entropy %.2f)", REGION_NOTES[segment.class], segment.entropy)
+    return string.format(
+        "%s (entropy %.2f)", REGION_NOTES[segment.class], segment.entropy
+    )
 end
 
 local function render_layout(lines, map, limit)
     lines[#lines + 1] = "LAYOUT"
     lines[#lines + 1] = " OFFSET      SIZE        KIND     DETAIL"
     append_limited(lines, map.layout, #map.layout, limit, function(segment)
-        return string.format(" %s  %s  %-7s  %s", hex_offset(segment.offset), hex_offset(segment.size),
+        return string.format(
+            " %s  %s  %-7s  %s",
+            hex_offset(segment.offset),
+            hex_offset(segment.size),
             segment_label(segment), segment_detail(segment))
     end)
 end
 
 local function render_table(lines, found)
-    local bounds = found.approximate and "  (start and end are approximate)" or ""
+    local bounds = found.approximate and "  (start and end are approximate)"
+        or ""
     lines[#lines + 1] = ""
-    lines[#lines + 1] = string.format("%s  table @%s  %d records x %d bytes, byte order: %s%s",
-        found.label, hex_offset(found.offset), found.rows, found.stride, found.byte_order, bounds)
+    lines[#lines + 1] = string.format(
+        "%s  table @%s  %d records x %d bytes, byte order: %s%s",
+        found.label, hex_offset(found.offset), found.rows, found.stride,
+        found.byte_order, bounds)
     for _, field in ipairs(found.fields) do
         local target = field.target and ("  -> " .. field.target) or ""
-        lines[#lines + 1] = string.format(" +%-4d  %-10s  %s%s", field.offset, field.type, field.note, target)
+        lines[#lines + 1] = string.format(
+            " +%-4d  %-10s  %s%s", field.offset, field.type, field.note, target
+        )
     end
     render_struct_guess(lines, found)
 end
@@ -656,7 +746,8 @@ local function render_map_footer(lines, map)
         for _, entry in ipairs(map.string_samples) do
             samples[#samples + 1] = display_text(entry.text, entry.length)
         end
-        lines[#lines + 1] = string.format("Strings: %d found (--full lists them), e.g. %s",
+        lines[#lines + 1] = string.format(
+            "Strings: %d found (--full lists them), e.g. %s",
             map.string_count, table.concat(samples, ", "))
     else
         lines[#lines + 1] = "Strings: none found"
@@ -665,7 +756,8 @@ local function render_map_footer(lines, map)
         lines[#lines + 1] = "Hint: " .. hint
     end
     if map.unsearched > 0 then
-        lines[#lines + 1] = string.format("Note: %d bytes of binary data were not searched for tables"
+        lines[#lines + 1] = string.format(
+            "Note: %d bytes of binary data were not searched for tables"
             .. " (limit %d per region, %d in total); use --probe <offset> there.",
             map.unsearched, MAX_TABLE_SPAN, TABLE_SEARCH_BUDGET)
     end
@@ -675,17 +767,21 @@ end
 -- rows and the number of tables shown in detail (0 = no cap).
 function M.render_map(map, path, limit)
     local lines = {
-        string.format("%s  %d bytes  type: %s", path, map.size, map.file_type or "unknown"),
+        string.format(
+            "%s  %d bytes  type: %s", path, map.size, map.file_type or "unknown"
+        ),
         "",
     }
     render_layout(lines, map, limit)
-    local detailed = (limit == 0) and #map.tables or math.min(#map.tables, MAX_DETAILED_TABLES)
+    local detailed = (limit == 0) and #map.tables
+        or math.min(#map.tables, MAX_DETAILED_TABLES)
     for index = 1, detailed do
         render_table(lines, map.tables[index])
     end
     if #map.tables > detailed then
         lines[#lines + 1] = ""
-        lines[#lines + 1] = string.format("... %d more tables (use --limit 0 to show all)",
+        lines[#lines + 1] = string.format(
+            "... %d more tables (use --limit 0 to show all)",
             #map.tables - detailed)
     end
     if #map.tables == 0 then
@@ -762,7 +858,9 @@ local function parse_value_option(options, spec, name, text)
     end
     local value = parse_number(text)
     if not value then
-        return nil, string.format("%s expects a non-negative number, got '%s'", name, text)
+        return nil, string.format(
+            "%s expects a non-negative number, got '%s'", name, text
+        )
     end
     options[spec.key] = value
     return true
@@ -773,13 +871,17 @@ local function validate_options(options)
         return nil, "no input file given"
     end
     local block = options.block
-    if block and (block < MIN_BLOCK_SIZE or block > MAX_BLOCK_SIZE or block % 4 ~= 0) then
+    if block
+        and (
+            block < MIN_BLOCK_SIZE or block > MAX_BLOCK_SIZE or block % 4 ~= 0
+        ) then
         return nil, "--block must be 16..65536 and a multiple of 4"
     end
     if options.min_string and options.min_string < 1 then
         return nil, "--min-string must be at least 1"
     end
-    if options.length and (options.length < 1 or options.length > MAX_WINDOW_LENGTH) then
+    if options.length
+        and (options.length < 1 or options.length > MAX_WINDOW_LENGTH) then
         return nil, string.format("--length must be 1..%d", MAX_WINDOW_LENGTH)
     end
     if options.stride and options.stride < 1 then
@@ -788,7 +890,9 @@ local function validate_options(options)
     if options.count and options.count < 1 then
         return nil, "--count must be at least 1"
     end
-    local modes = (options.probe and 1 or 0) + (options.hexdump and 1 or 0) + (options.struct and 1 or 0)
+    local modes = (options.probe and 1 or 0) + (
+        options.hexdump and 1 or 0
+    ) + (options.struct and 1 or 0)
         + (options.full and 1 or 0)
     if modes > 1 then
         return nil, "choose only one of --full, --probe, --hexdump, --struct"
@@ -804,7 +908,9 @@ function M.parse_arguments(argv)
         local argument = argv[index]
         local spec = VALUE_OPTIONS[argument]
         if spec then
-            local parsed, parse_err = parse_value_option(options, spec, argument, argv[index + 1])
+            local parsed, parse_err = parse_value_option(
+                options, spec, argument, argv[index + 1]
+            )
             if not parsed then
                 return nil, parse_err
             end
@@ -818,7 +924,8 @@ function M.parse_arguments(argv)
         elseif argument:sub(1, 2) == "--" then
             return nil, "unknown option " .. argument
         elseif options.path then
-            return nil, "only one input file is accepted, got extra '" .. argument .. "'"
+            return nil, "only one input file is accepted, got extra '"
+                .. argument .. "'"
         else
             options.path = argument
         end
@@ -864,13 +971,16 @@ local function run_map(file, size, options)
 end
 
 local function run_probe(file, size, options)
-    local data, read_err = read_window(file, size, options.probe, options.length or DEFAULT_PROBE_LENGTH)
+    local data, read_err = read_window(
+        file, size, options.probe, options.length or DEFAULT_PROBE_LENGTH
+    )
     if not data then
         return nil, read_err
     end
     local result, reason = M.probe(data, size, options.stride)
     if not result then
-        return nil, string.format("probe at 0x%x found nothing: %s (try --stride or --hexdump)",
+        return nil, string.format(
+            "probe at 0x%x found nothing: %s (try --stride or --hexdump)",
             options.probe, reason)
     end
     if options.json then
@@ -894,9 +1004,12 @@ local function run_struct(file, size, options)
     if not declarations then
         return nil, template_err
     end
-    local ctype, struct_size, type_name = M.load_struct_type(declarations, options.type)
+    local ctype, struct_size, type_name = M.load_struct_type(
+        declarations, options.type
+    )
     if not ctype then
-        return nil, string.format("template %s: %s", options.struct, struct_size)
+        return nil,
+            string.format("template %s: %s", options.struct, struct_size)
     end
     local offset = options.at or 0
     local count = options.count or 1
@@ -906,7 +1019,8 @@ local function run_struct(file, size, options)
         return nil, read_err
     end
     if #data < needed then
-        return nil, string.format("%d x %s needs %d bytes at 0x%x, but only %d remain in the file",
+        return nil, string.format(
+            "%d x %s needs %d bytes at 0x%x, but only %d remain in the file",
             count, type_name, needed, offset, #data)
     end
     local instances = M.overlay_struct(ctype, data, offset, count)
@@ -949,7 +1063,9 @@ function M.main(argv)
         return EXIT_FAILURE
     end
     -- Protected so the file handle is closed even if an analysis step throws.
-    local ok, output, mode_err = xpcall(run_mode, debug.traceback, file, size, options)
+    local ok, output, mode_err = xpcall(
+        run_mode, debug.traceback, file, size, options
+    )
     file:close()
     if not ok then
         io.stderr:write("internal error: ", tostring(output), "\n")
@@ -966,7 +1082,8 @@ end
 --------------------------------------------------------------------------------
 -- 6. Entry point
 --------------------------------------------------------------------------------
--- Run only when executed as a script; require("ffi_binscope") returns the module.
+-- Run only when executed as a script; require("ffi_binscope") returns the
+-- module.
 local script_name = arg and arg[0] and arg[0]:gsub("\\", "/"):match("([^/]+)$")
 if script_name == "ffi_binscope.lua" then
     os.exit(M.main(arg))

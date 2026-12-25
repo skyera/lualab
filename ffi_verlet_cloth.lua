@@ -61,7 +61,8 @@ ffi.cdef(posix_termios_cdef[[
 local WIDTH, HEIGHT = 74, 18
 local MAX_PARTICLES, MAX_CONSTRAINTS = 256, 1200
 local GRAVITY, DAMPING = 26, 0.992
-local KIND_HORIZONTAL, KIND_VERTICAL, KIND_DIAGONAL, KIND_BEND, KIND_ROPE = 1, 2, 3, 4, 5
+local KIND_HORIZONTAL, KIND_VERTICAL, KIND_DIAGONAL, KIND_BEND, KIND_ROPE = 1,
+    2, 3, 4, 5
 local CSI_ESC = string.char(27)
 local Scene = {}
 Scene.__index = Scene
@@ -94,7 +95,9 @@ function Scene:add_particle(x, y, anchored)
 end
 
 function Scene:add_constraint(a, b, kind)
-    assert(self.constraint_count < MAX_CONSTRAINTS, "constraint capacity exceeded")
+    assert(
+        self.constraint_count < MAX_CONSTRAINTS, "constraint capacity exceeded"
+    )
     local index = self.constraint_count
     local p1, p2 = self.particles[a], self.particles[b]
     local c = self.constraints[index]
@@ -117,28 +120,43 @@ function Scene:reset()
     for row = 0, rows - 1 do
         grid[row] = {}
         for col = 0, columns - 1 do
-            local index = self:add_particle(start_x + col * gap_x, start_y + row * gap_y, row == 0)
+            local index = self:add_particle(
+                start_x + col * gap_x, start_y + row * gap_y, row == 0
+            )
             grid[row][col] = index
         end
     end
     for row = 0, rows - 1 do
         for col = 0, columns - 1 do
             local here = grid[row][col]
-            if col + 1 < columns then self:add_constraint(here, grid[row][col + 1], KIND_HORIZONTAL) end
-            if row + 1 < rows then self:add_constraint(here, grid[row + 1][col], KIND_VERTICAL) end
+            if col + 1 < columns then
+                self:add_constraint(here, grid[row][col + 1], KIND_HORIZONTAL)
+            end
+            if row + 1 < rows then
+                self:add_constraint(here, grid[row + 1][col], KIND_VERTICAL)
+            end
             if row + 1 < rows and col + 1 < columns then
                 self:add_constraint(here, grid[row + 1][col + 1], KIND_DIAGONAL)
-                self:add_constraint(grid[row][col + 1], grid[row + 1][col], KIND_DIAGONAL)
+                self:add_constraint(
+                    grid[row][col + 1], grid[row + 1][col], KIND_DIAGONAL
+                )
             end
-            if col + 2 < columns then self:add_constraint(here, grid[row][col + 2], KIND_BEND) end
-            if row + 2 < rows then self:add_constraint(here, grid[row + 2][col], KIND_BEND) end
+            if col + 2 < columns then
+                self:add_constraint(here, grid[row][col + 2], KIND_BEND)
+            end
+            if row + 2 < rows then
+                self:add_constraint(here, grid[row + 2][col], KIND_BEND)
+            end
         end
     end
 
-    -- A separate long, anchored rope to demonstrate a chain without shear links.
+    -- A separate long, anchored rope to demonstrate a chain without shear
+    -- links.
     local previous = self:add_particle(64, 2, true)
     for i = 1, 10 do
-        local next_particle = self:add_particle(64 + math.sin(i * 0.22) * 1.5, 2 + i * 1.35, false)
+        local next_particle = self:add_particle(
+            64 + math.sin(i * 0.22) * 1.5, 2 + i * 1.35, false
+        )
         self:add_constraint(previous, next_particle, KIND_ROPE)
         previous = next_particle
     end
@@ -174,16 +192,20 @@ function Scene:step(dt)
                     local length = math.sqrt(dx * dx + dy * dy)
                     if length > 1e-9 then
                         local correction = (length - c.rest_length) / length
-                        local a_free = a.anchored == 0 and c.a ~= self.drag_index
-                        local b_free = b.anchored == 0 and c.b ~= self.drag_index
+                        local a_free = a.anchored == 0
+                            and c.a ~= self.drag_index
+                        local b_free = b.anchored == 0
+                            and c.b ~= self.drag_index
                         if a_free and b_free then
                             local half = correction * 0.5
                             a.x, a.y = a.x + dx * half, a.y + dy * half
                             b.x, b.y = b.x - dx * half, b.y - dy * half
                         elseif a_free then
-                            a.x, a.y = a.x + dx * correction, a.y + dy * correction
+                            a.x, a.y = a.x + dx * correction,
+                                a.y + dy * correction
                         elseif b_free then
-                            b.x, b.y = b.x - dx * correction, b.y - dy * correction
+                            b.x, b.y = b.x - dx * correction,
+                                b.y - dy * correction
                         end
                     end
                 end
@@ -217,7 +239,8 @@ end
 
 function Scene:end_drag()
     if self.drag_index >= 0 then
-        self.particles[self.drag_index].anchored = self.drag_was_anchor and 1 or 0
+        self.particles[self.drag_index].anchored = self.drag_was_anchor and 1
+            or 0
         self.drag_index = -1
     end
 end
@@ -260,9 +283,22 @@ local function make_frame(scene)
             local dx, dy = math.abs(x1 - x0), math.abs(y1 - y0)
             local sx, sy = x0 < x1 and 1 or -1, y0 < y1 and 1 or -1
             local err = dx - dy
-            local symbol = c.kind == KIND_ROPE and "." or (c.kind == KIND_HORIZONTAL and "-" or (c.kind == KIND_VERTICAL and "|" or ((x1 - x0) * (y1 - y0) >= 0 and "\\" or "/")))
+            local symbol = c.kind == KIND_ROPE and "."
+                or (
+                    c.kind == KIND_HORIZONTAL and "-"
+                        or (
+                            c.kind == KIND_VERTICAL and "|"
+                                or ((x1 - x0) * (y1 - y0) >= 0 and "\\" or "/")
+                        )
+                )
             while true do
-                if x0 >= 0 and x0 < WIDTH and y0 >= 0 and y0 < HEIGHT and canvas[y0][x0 + 1] == " " then canvas[y0][x0 + 1] = symbol end
+                if x0 >= 0
+                    and x0 < WIDTH
+                    and y0 >= 0
+                    and y0 < HEIGHT
+                    and canvas[y0][x0 + 1] == " " then
+                    canvas[y0][x0 + 1] = symbol
+                end
                 if x0 == x1 and y0 == y1 then break end
                 local e2 = 2 * err
                 if e2 > -dy then err, x0 = err - dy, x0 + sx end
@@ -275,20 +311,28 @@ local function make_frame(scene)
         if p.active ~= 0 then
             local x, y = math.floor(p.x + 0.5), math.floor(p.y + 0.5)
             if x >= 0 and x < WIDTH and y >= 0 and y < HEIGHT then
-                canvas[y][x + 1] = i == scene.drag_index and "@" or (p.anchored ~= 0 and "O" or "o")
+                canvas[y][x + 1] = i == scene.drag_index and "@"
+                    or (p.anchored ~= 0 and "O" or "o")
             end
         end
     end
     local lines = {}
-    for y = 0, HEIGHT - 1 do lines[#lines + 1] = "|" .. table.concat(canvas[y]) .. "|" end
+    for y = 0, HEIGHT - 1 do
+        lines[#lines + 1] = "|" .. table.concat(canvas[y]) .. "|"
+    end
     return lines
 end
 
 local function render_frame(scene, use_color)
     local active = 0
-    for i = 0, scene.constraint_count - 1 do if scene.constraints[i].active ~= 0 then active = active + 1 end end
+    for i = 0, scene.constraint_count - 1 do
+        if scene.constraints[i].active ~= 0 then active = active + 1 end
+    end
     local state = scene.paused and "PAUSED" or "LIVE"
-    local title = string.format(" VERLET CLOTH + ROPE | %-6s | %d particles | %d links | %d passes", state, scene.particle_count, active, scene.iterations)
+    local title = string.format(
+        " VERLET CLOTH + ROPE | %-6s | %d particles | %d links | %d passes",
+        state, scene.particle_count, active, scene.iterations
+    )
     local lines = { title, string.rep("-", WIDTH + 2) }
     local canvas = make_frame(scene)
     for i = 1, #canvas do
@@ -302,16 +346,22 @@ local function render_frame(scene, use_color)
                 elseif ch == "@" then color = "1;33"
                 elseif ch == "." then color = "33"
                 elseif ch == "o" then color = "1;37"
-                elseif ch == "-" or ch == "|" or ch == "/" or ch == "\\" then color = "36" end
-                colored[#colored + 1] = color and ("\27[" .. color .. "m" .. ch .. "\27[0m") or ch
+                elseif ch == "-" or ch == "|" or ch == "/" or ch == "\\" then
+                    color = "36"
+                end
+                colored[#colored + 1] = color
+                    and ("\27[" .. color .. "m" .. ch .. "\27[0m")
+                    or ch
             end
             line = table.concat(colored)
         end
         lines[#lines + 1] = line
     end
     lines[#lines + 1] = string.rep("-", WIDTH + 2)
-    lines[#lines + 1] = " Drag: pull nodes | Right-click/X: cut | Space: pause | R: reset"
-    lines[#lines + 1] = " +/-: solver passes | Q: quit | FFI arrays + Verlet distance constraints"
+    lines[#lines + 1] =
+        " Drag: pull nodes | Right-click/X: cut | Space: pause | R: reset"
+    lines[#lines + 1] =
+        " +/-: solver passes | Q: quit | FFI arrays + Verlet distance constraints"
     return table.concat(lines, "\n")
 end
 
@@ -321,8 +371,17 @@ local function run_self_tests()
         print("  PASS: " .. name)
     end
     local scene = Scene.new()
-    check("scene uses FFI-backed particle and constraint arrays", ffi.istype("VerletParticle[?]", scene.particles) and scene.particle_count > 0 and scene.constraint_count > 0)
-    check("cloth edge and rope anchor stay pinned", scene.particles[0].anchored == 1 and scene.particles[scene.particle_count - 11].anchored == 1)
+    check(
+        "scene uses FFI-backed particle and constraint arrays",
+        ffi.istype("VerletParticle[?]", scene.particles)
+            and scene.particle_count > 0
+            and scene.constraint_count > 0
+    )
+    check(
+        "cloth edge and rope anchor stay pinned",
+        scene.particles[0].anchored == 1
+            and scene.particles[scene.particle_count - 11].anchored == 1
+    )
 
     local free = scene.particles[10]
     local initial_y = free.y
@@ -340,24 +399,51 @@ local function run_self_tests()
     moving.x = moving.x + 2
     local stretched = distance(pinned.x, pinned.y, moving.x, moving.y)
     scene:step(1 / 60)
-    check("solver restores stretched link to its rest length", math.abs(distance(pinned.x, pinned.y, moving.x, moving.y) - scene.constraints[c].rest_length) < 0.01)
-    check("anchored endpoint remains fixed during solve", pinned.x == 10 and pinned.y == 5)
+    check(
+        "solver restores stretched link to its rest length",
+        math.abs(
+            distance(
+                pinned.x, pinned.y, moving.x, moving.y
+            ) - scene.constraints[c].rest_length
+        ) < 0.01
+    )
+    check(
+        "anchored endpoint remains fixed during solve",
+        pinned.x == 10 and pinned.y == 5
+    )
 
     scene = Scene.new()
     local selected = scene:begin_drag(7, 3)
-    check("drag selects a nearby particle", selected == 0 and scene.drag_index == 0)
+    check(
+        "drag selects a nearby particle",
+        selected == 0 and scene.drag_index == 0
+    )
     scene:move_drag(12, 5)
-    check("drag moves node without injecting velocity", scene.particles[0].x == 12 and scene.particles[0].old_x == 12)
+    check(
+        "drag moves node without injecting velocity",
+        scene.particles[0].x == 12 and scene.particles[0].old_x == 12
+    )
     scene:end_drag()
-    check("releasing drag restores anchor state", scene.drag_index == -1 and scene.particles[0].anchored == 1)
+    check(
+        "releasing drag restores anchor state",
+        scene.drag_index == -1 and scene.particles[0].anchored == 1
+    )
 
     scene = Scene.new()
     local cut_index = scene:cut_nearest(9.15, 3)
-    check("cut removes the closest cloth link", cut_index >= 0 and scene.constraints[cut_index].active == 0)
+    check(
+        "cut removes the closest cloth link",
+        cut_index >= 0 and scene.constraints[cut_index].active == 0
+    )
     scene = Scene.new()
     scene.iterations = 10
     local output = render_frame(scene)
-    check("ASCII snapshot renders cloth and controls", output:find("VERLET CLOTH + ROPE", 1, true) ~= nil and output:find("Drag: pull nodes", 1, true) ~= nil and output:find("O", 1, true) ~= nil)
+    check(
+        "ASCII snapshot renders cloth and controls",
+        output:find("VERLET CLOTH + ROPE", 1, true) ~= nil
+            and output:find("Drag: pull nodes", 1, true) ~= nil
+            and output:find("O", 1, true) ~= nil
+    )
     print("ALL VERLET CLOTH TESTS PASSED")
 end
 
@@ -374,16 +460,32 @@ end
 
 local function run_interactive(use_color)
     local winsize = ffi.new("struct VerletWinsize")
-    if ffi.C.ioctl(0, (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413, winsize) == 0 and (winsize.cols < WIDTH + 3 or winsize.rows < 23) then
-        error(string.format("terminal needs at least %d columns by 23 rows", WIDTH + 3))
+    if ffi.C.ioctl(
+        0,
+        (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413,
+        winsize
+    ) == 0
+        and (winsize.cols < WIDTH + 3 or winsize.rows < 23) then
+        error(
+            string.format(
+                "terminal needs at least %d columns by 23 rows", WIDTH + 3
+            )
+        )
     end
     local original = ffi.new("struct VerletTermios")
-    assert(ffi.C.tcgetattr(0, original) == 0, "interactive mode requires a POSIX terminal")
+    assert(
+        ffi.C.tcgetattr(0, original) == 0,
+        "interactive mode requires a POSIX terminal"
+    )
     local raw = ffi.new("struct VerletTermios")
     ffi.copy(raw, original, ffi.sizeof("struct VerletTermios"))
-    raw.c_lflag = bit.band(raw.c_lflag, bit.bnot(bit.bor(0x0002, 0x0008, 0x0001)))
+    raw.c_lflag = bit.band(
+        raw.c_lflag, bit.bnot(bit.bor(0x0002, 0x0008, 0x0001))
+    )
     raw.c_cc[5], raw.c_cc[6] = 0, 0
-    assert(ffi.C.tcsetattr(0, 0, raw) == 0, "could not enable raw terminal mode")
+    assert(
+        ffi.C.tcsetattr(0, 0, raw) == 0, "could not enable raw terminal mode"
+    )
 
     local pollfd = ffi.new("struct VerletPollfd[1]")
     pollfd[0].fd, pollfd[0].events = 0, 1
@@ -392,7 +494,9 @@ local function run_interactive(use_color)
     local scene = Scene.new()
     local function restore()
         ffi.C.tcsetattr(0, 0, original)
-        io.write("\27[?1006l\27[?1002l\27[?1000l\27[?7h\27[?25h\27[0m\27[?1049l")
+        io.write(
+            "\27[?1006l\27[?1002l\27[?1000l\27[?7h\27[?25h\27[0m\27[?1049l"
+        )
         io.flush()
     end
     local function on_signal() interrupted = true end
@@ -409,27 +513,38 @@ local function run_interactive(use_color)
         if key == "q" or key == "\3" then running = false
         elseif key == " " then scene.paused = not scene.paused
         elseif key == "r" then scene:reset()
-        elseif key == "+" or key == "=" then scene.iterations = math.min(20, scene.iterations + 1)
-        elseif key == "-" then scene.iterations = math.max(1, scene.iterations - 1)
+        elseif key == "+" or key == "=" then
+            scene.iterations = math.min(20, scene.iterations + 1)
+        elseif key == "-" then
+            scene.iterations = math.max(1, scene.iterations - 1)
         elseif key == "x" or key == "X" then cutting = not cutting end
     end
     local function handle_input(data)
         local i = 1
         while i <= #data do
-            local b, x, y, action = data:match(CSI_ESC .. "%[<(%d+);(%d+);(%d+)([Mm])", i)
+            local b, x, y, action = data:match(
+                CSI_ESC .. "%[<(%d+);(%d+);(%d+)([Mm])", i
+            )
             if b then
                 b, x, y = tonumber(b), tonumber(x) - 2, tonumber(y) - 3
-                local down = action == "M" and (b == 0 or b == 2 or b == 32 or b == 34)
+                local down = action == "M"
+                    and (b == 0 or b == 2 or b == 32 or b == 34)
                 if x >= 0 and x < WIDTH and y >= 0 and y < HEIGHT then
                     if down and (b == 2 or cutting) then
                         scene:cut_nearest(x, y)
                     elseif b == 0 and action == "M" then
-                        if cutting then scene:cut_nearest(x, y) else scene:begin_drag(x, y) end
+                        if cutting then
+                            scene:cut_nearest(x, y)
+                        else
+                            scene:begin_drag(x, y)
+                        end
                     elseif down and mouse_down and scene.drag_index >= 0 then
                         scene:move_drag(x, y)
                     end
                 end
-                if action == "m" or (b == 3 and action == "M") then scene:end_drag() end
+                if action == "m" or (b == 3 and action == "M") then
+                    scene:end_drag()
+                end
                 local _, finish = data:find(CSI_ESC .. "%[<%d+;%d+;%d+[Mm]", i)
                 i = (finish or i) + 1
             elseif data:sub(i, i + 1) == CSI_ESC .. "[" then
@@ -459,8 +574,13 @@ local function run_interactive(use_color)
             local time = now()
             accumulator = math.min(accumulator + time - last, 0.05)
             last = time
-            while accumulator >= 1 / 60 do scene:step(1 / 60); accumulator = accumulator - 1 / 60 end
-            io.write("\27[?2026h\27[H" .. render_frame(scene, use_color) .. "\27[?2026l")
+            while accumulator >= 1 / 60 do
+                scene:step(1 / 60); accumulator = accumulator - 1 / 60
+            end
+            io.write(
+                "\27[?2026h\27[H" .. render_frame(scene, use_color)
+                    .. "\27[?2026l"
+            )
             io.flush()
         end
     end)
@@ -480,7 +600,11 @@ local function main(args)
         elseif option == "--test" then run_self_tests(); return 0
         elseif option == "--snapshot" then snapshot = true
         elseif option == "--ascii" then ascii = true
-        else io.stderr:write("Unknown option: " .. tostring(option) .. "\n"); print_help(); return 2 end
+        else
+            io.stderr:write("Unknown option: " .. tostring(option) .. "\n")
+            print_help()
+            return 2
+        end
         i = i + 1
     end
     if snapshot then print(render_frame(Scene.new(), not ascii)); return 0 end
@@ -488,6 +612,11 @@ local function main(args)
     return 0
 end
 
-local M = { Scene = Scene, render_frame = render_frame, WIDTH = WIDTH, HEIGHT = HEIGHT }
+local M = {
+    Scene = Scene,
+    render_frame = render_frame,
+    WIDTH = WIDTH,
+    HEIGHT = HEIGHT
+}
 if ... == "ffi_verlet_cloth" then return M end
 os.exit(main(arg or {}))

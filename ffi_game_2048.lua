@@ -86,7 +86,9 @@ if is_windows then
         local out_mode = ffi.new("uint32_t[1]")
         if ffi.C.GetConsoleMode(hOut, out_mode) ~= 0 then
             local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-            ffi.C.SetConsoleMode(hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            ffi.C.SetConsoleMode(
+                hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            )
         end
     end)
 
@@ -104,7 +106,11 @@ if is_windows then
         local ENABLE_LINE_INPUT      = 0x0002
         local ENABLE_ECHO_INPUT      = 0x0004
         local ENABLE_PROCESSED_INPUT = 0x0001
-        local mask = bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT, ENABLE_PROCESSED_INPUT))
+        local mask = bit.bnot(
+            bit.bor(
+                ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT, ENABLE_PROCESSED_INPUT
+            )
+        )
         local new_mode = bit.band(orig_in_mode[0], mask)
         ffi.C.SetConsoleMode(hIn, new_mode)
         in_raw_mode = true
@@ -169,7 +175,8 @@ if is_windows then
     end
 
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -230,7 +237,8 @@ ffi.cdef(posix_termios_cdef[[
     local ECHO          = 8
     local ISIG          = 1
     local POLLIN        = 1
-    local TIOCGWINSZ    = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+    local TIOCGWINSZ    = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+        or 0x5413
     local CLOCK_MONOTONIC = 1
 
     local orig_termios = ffi.new("struct termios")
@@ -245,10 +253,14 @@ ffi.cdef(posix_termios_cdef[[
         if in_raw_mode then return true end
         if ffi.C.isatty(STDIN_FILENO) ~= 1 then return false end
 
-        if ffi.C.tcgetattr(STDIN_FILENO, orig_termios) ~= 0 then return false end
+        if ffi.C.tcgetattr(STDIN_FILENO, orig_termios) ~= 0 then
+            return false
+        end
         ffi.C.tcgetattr(STDIN_FILENO, raw_termios)
 
-        raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO, ISIG)))
+        raw_termios.c_lflag = bit.band(
+            raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO, ISIG))
+        )
         raw_termios.c_cc[5] = 0 -- VMIN = 0
         raw_termios.c_cc[6] = 0 -- VTIME = 0
 
@@ -329,7 +341,9 @@ ffi.cdef(posix_termios_cdef[[
 
     get_terminal_size = function()
         local ws = ffi.new("struct winsize")
-        if ffi.C.ioctl(STDIN_FILENO, TIOCGWINSZ, ws) == 0 and ws.ws_col > 0 and ws.ws_row > 0 then
+        if ffi.C.ioctl(STDIN_FILENO, TIOCGWINSZ, ws) == 0
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return ws.ws_col, ws.ws_row
         end
         return 80, 24
@@ -554,11 +568,14 @@ function Game2048:undo()
     self.stats.score = self.undo_stack[slot].score
     self.game_over = false
     self:update_max_tile()
-    self.status_msg = string.format("Move undone. (%d undos left)", self.undo_count)
+    self.status_msg = string.format(
+        "Move undone. (%d undos left)", self.undo_count
+    )
     return true
 end
 
--- Slide a single 4-element row/column: returns new array of 4 values, points scored, and whether it changed
+-- Slide a single 4-element row/column: returns new array of 4 values, points
+-- scored, and whether it changed
 local function slide_and_merge_line(a, b, c, d)
     local in_line = {a, b, c, d}
     local filtered = {}
@@ -612,10 +629,12 @@ function Game2048:move(dir)
         for r = 0, 3 do
             local o0, o1, o2, o3 = r * 4, r * 4 + 1, r * 4 + 2, r * 4 + 3
             local v0, v1, v2, v3, pts, chg = slide_and_merge_line(
-                self.board[o0].val, self.board[o1].val, self.board[o2].val, self.board[o3].val)
+                self.board[o0].val, self.board[o1].val, self.board[o2].val,
+                self.board[o3].val)
             if chg then
                 any_moved = true
-                self.board[o0].val, self.board[o1].val, self.board[o2].val, self.board[o3].val = v0, v1, v2, v3
+                self.board[o0].val, self.board[o1].val, self.board[o2].val,
+                    self.board[o3].val = v0, v1, v2, v3
                 total_points = total_points + pts
             end
         end
@@ -623,10 +642,12 @@ function Game2048:move(dir)
         for r = 0, 3 do
             local o0, o1, o2, o3 = r * 4 + 3, r * 4 + 2, r * 4 + 1, r * 4
             local v0, v1, v2, v3, pts, chg = slide_and_merge_line(
-                self.board[o0].val, self.board[o1].val, self.board[o2].val, self.board[o3].val)
+                self.board[o0].val, self.board[o1].val, self.board[o2].val,
+                self.board[o3].val)
             if chg then
                 any_moved = true
-                self.board[o0].val, self.board[o1].val, self.board[o2].val, self.board[o3].val = v0, v1, v2, v3
+                self.board[o0].val, self.board[o1].val, self.board[o2].val,
+                    self.board[o3].val = v0, v1, v2, v3
                 total_points = total_points + pts
             end
         end
@@ -634,10 +655,12 @@ function Game2048:move(dir)
         for c = 0, 3 do
             local o0, o1, o2, o3 = c, c + 4, c + 8, c + 12
             local v0, v1, v2, v3, pts, chg = slide_and_merge_line(
-                self.board[o0].val, self.board[o1].val, self.board[o2].val, self.board[o3].val)
+                self.board[o0].val, self.board[o1].val, self.board[o2].val,
+                self.board[o3].val)
             if chg then
                 any_moved = true
-                self.board[o0].val, self.board[o1].val, self.board[o2].val, self.board[o3].val = v0, v1, v2, v3
+                self.board[o0].val, self.board[o1].val, self.board[o2].val,
+                    self.board[o3].val = v0, v1, v2, v3
                 total_points = total_points + pts
             end
         end
@@ -645,10 +668,12 @@ function Game2048:move(dir)
         for c = 0, 3 do
             local o0, o1, o2, o3 = c + 12, c + 8, c + 4, c
             local v0, v1, v2, v3, pts, chg = slide_and_merge_line(
-                self.board[o0].val, self.board[o1].val, self.board[o2].val, self.board[o3].val)
+                self.board[o0].val, self.board[o1].val, self.board[o2].val,
+                self.board[o3].val)
             if chg then
                 any_moved = true
-                self.board[o0].val, self.board[o1].val, self.board[o2].val, self.board[o3].val = v0, v1, v2, v3
+                self.board[o0].val, self.board[o1].val, self.board[o2].val,
+                    self.board[o3].val = v0, v1, v2, v3
                 total_points = total_points + pts
             end
         end
@@ -679,7 +704,8 @@ function Game2048:move(dir)
         -- Check if any valid moves remain
         if not self:can_move() then
             self.game_over = true
-            self.status_msg = "✖ GAME OVER! No moves left. Press 'R' to restart, 'U' to undo."
+            self.status_msg =
+                "✖ GAME OVER! No moves left. Press 'R' to restart, 'U' to undo."
             self:save_high_score()
         else
             if total_points > 0 then
@@ -771,26 +797,50 @@ function AI.simulate_move(b, dir)
     if dir == DIR_LEFT then
         for r = 0, 3 do
             local o0, o1, o2, o3 = r * 4, r * 4 + 1, r * 4 + 2, r * 4 + 3
-            local v0, v1, v2, v3, p, chg = slide_and_merge_line(nb[o0], nb[o1], nb[o2], nb[o3])
-            if chg then moved = true; nb[o0], nb[o1], nb[o2], nb[o3] = v0, v1, v2, v3; pts = pts + p end
+            local v0, v1, v2, v3, p, chg = slide_and_merge_line(
+                nb[o0], nb[o1], nb[o2], nb[o3]
+            )
+            if chg then
+                moved = true
+                nb[o0], nb[o1], nb[o2], nb[o3] = v0, v1, v2, v3
+                pts = pts + p
+            end
         end
     elseif dir == DIR_RIGHT then
         for r = 0, 3 do
             local o0, o1, o2, o3 = r * 4 + 3, r * 4 + 2, r * 4 + 1, r * 4
-            local v0, v1, v2, v3, p, chg = slide_and_merge_line(nb[o0], nb[o1], nb[o2], nb[o3])
-            if chg then moved = true; nb[o0], nb[o1], nb[o2], nb[o3] = v0, v1, v2, v3; pts = pts + p end
+            local v0, v1, v2, v3, p, chg = slide_and_merge_line(
+                nb[o0], nb[o1], nb[o2], nb[o3]
+            )
+            if chg then
+                moved = true
+                nb[o0], nb[o1], nb[o2], nb[o3] = v0, v1, v2, v3
+                pts = pts + p
+            end
         end
     elseif dir == DIR_UP then
         for c = 0, 3 do
             local o0, o1, o2, o3 = c, c + 4, c + 8, c + 12
-            local v0, v1, v2, v3, p, chg = slide_and_merge_line(nb[o0], nb[o1], nb[o2], nb[o3])
-            if chg then moved = true; nb[o0], nb[o1], nb[o2], nb[o3] = v0, v1, v2, v3; pts = pts + p end
+            local v0, v1, v2, v3, p, chg = slide_and_merge_line(
+                nb[o0], nb[o1], nb[o2], nb[o3]
+            )
+            if chg then
+                moved = true
+                nb[o0], nb[o1], nb[o2], nb[o3] = v0, v1, v2, v3
+                pts = pts + p
+            end
         end
     elseif dir == DIR_DOWN then
         for c = 0, 3 do
             local o0, o1, o2, o3 = c + 12, c + 8, c + 4, c
-            local v0, v1, v2, v3, p, chg = slide_and_merge_line(nb[o0], nb[o1], nb[o2], nb[o3])
-            if chg then moved = true; nb[o0], nb[o1], nb[o2], nb[o3] = v0, v1, v2, v3; pts = pts + p end
+            local v0, v1, v2, v3, p, chg = slide_and_merge_line(
+                nb[o0], nb[o1], nb[o2], nb[o3]
+            )
+            if chg then
+                moved = true
+                nb[o0], nb[o1], nb[o2], nb[o3] = v0, v1, v2, v3
+                pts = pts + p
+            end
         end
     end
 
@@ -842,10 +892,14 @@ function AI.evaluate(b)
             if v > 0 then
                 local l2 = val_log2(v)
                 if c < 3 and b[idx + 1] > 0 then
-                    smoothness = smoothness - math.abs(l2 - val_log2(b[idx + 1]))
+                    smoothness = smoothness - math.abs(
+                        l2 - val_log2(b[idx + 1])
+                    )
                 end
                 if r < 3 and b[idx + 4] > 0 then
-                    smoothness = smoothness - math.abs(l2 - val_log2(b[idx + 4]))
+                    smoothness = smoothness - math.abs(
+                        l2 - val_log2(b[idx + 4])
+                    )
                 end
             end
         end
@@ -937,7 +991,9 @@ function AI.expectimax(b, depth, is_player)
             local s4 = AI.expectimax(b, depth - 1, true)
             b[idx] = 0
 
-            expected_score = expected_score + prob_weight * (0.90 * s2 + 0.10 * s4)
+            expected_score = expected_score + prob_weight * (
+                0.90 * s2 + 0.10 * s4
+            )
         end
 
         return expected_score
@@ -1017,11 +1073,22 @@ function UI.render_screen(game)
         c_alert = ""
     end
 
-    emit("\n  %s+-------------------------------------------------------+%s", c_title, c_reset)
-    emit("  %s|             2048  *  LUAJIT FFI EDITION               |%s", c_title, c_reset)
-    emit("  %s+-------------------------------------------------------+%s\n", c_title, c_reset)
+    emit(
+        "\n  %s+-------------------------------------------------------+%s",
+        c_title, c_reset
+    )
+    emit(
+        "  %s|             2048  *  LUAJIT FFI EDITION               |%s",
+        c_title, c_reset
+    )
+    emit(
+        "  %s+-------------------------------------------------------+%s\n",
+        c_title, c_reset
+    )
 
-    local auto_status = game.auto_mode and (c_alert .. "[AI AUTO ON]" .. c_reset) or (c_gray .. "[MANUAL]" .. c_reset)
+    local auto_status = game.auto_mode
+        and (c_alert .. "[AI AUTO ON]" .. c_reset)
+        or (c_gray .. "[MANUAL]" .. c_reset)
     emit("  %sSCORE:%s %-9d  %sBEST:%s %-9d  %sMOVES:%s %-6d %s",
         c_accent, c_val, stats.score,
         c_accent, c_val, stats.high_score,
@@ -1055,9 +1122,12 @@ function UI.render_screen(game)
     end
 
     local h_seg = string.rep(b_h, cell_w)
-    local top_line = "  " .. b_tl .. h_seg .. b_tm .. h_seg .. b_tm .. h_seg .. b_tm .. h_seg .. b_tr
-    local mid_line = "  " .. b_vl .. h_seg .. b_x  .. h_seg .. b_x  .. h_seg .. b_x  .. h_seg .. b_vr
-    local bot_line = "  " .. b_bl .. h_seg .. b_bm .. h_seg .. b_bm .. h_seg .. b_bm .. h_seg .. b_br
+    local top_line = "  " .. b_tl .. h_seg .. b_tm .. h_seg .. b_tm .. h_seg
+        .. b_tm .. h_seg .. b_tr
+    local mid_line = "  " .. b_vl .. h_seg .. b_x  .. h_seg .. b_x  .. h_seg
+        .. b_x  .. h_seg .. b_vr
+    local bot_line = "  " .. b_bl .. h_seg .. b_bm .. h_seg .. b_bm .. h_seg
+        .. b_bm .. h_seg .. b_br
 
     emit(top_line)
 
@@ -1099,8 +1169,14 @@ function UI.render_screen(game)
     end
 
     emit("\n  %s▶ %s%s", c_accent, game.status_msg, c_reset)
-    emit("  %s[Controls]%s Arrow Keys / WASD: Move  |  U: Undo  |  A: AI Auto", c_gray, c_reset)
-    emit("             R: Restart  |  Q/ESC: Quit   |  +/-: AI Speed (Currently: %dms)", game.auto_speed)
+    emit(
+        "  %s[Controls]%s Arrow Keys / WASD: Move  |  U: Undo  |  A: AI Auto",
+        c_gray, c_reset
+    )
+    emit(
+        "             R: Restart  |  Q/ESC: Quit   |  +/-: AI Speed (Currently: %dms)",
+        game.auto_speed
+    )
 
     return table.concat(lines, "\n")
 end
@@ -1146,14 +1222,25 @@ local function run_self_tests()
             passed = passed + 1
             print(string.format("  \27[32m✔ PASS\27[0m: %s", msg))
         else
-            print(string.format("  \27[31m✘ FAIL\27[0m: %s (got %s, expected %s)", msg, tostring(a), tostring(b)))
+            print(
+                string.format(
+                    "  \27[31m✘ FAIL\27[0m: %s (got %s, expected %s)",
+                    msg, tostring(a), tostring(b)
+                )
+            )
         end
     end
 
     -- 1. FFI Struct checks
     assert_eq(ffi.sizeof("BoardCell"), 8, "BoardCell sizeof == 8")
-    assert_eq(ffi.offsetof("BoardCell", "val"), 0, "BoardCell offsetof(val) == 0")
-    assert_eq(ffi.offsetof("BoardCell", "merged"), 4, "BoardCell offsetof(merged) == 4")
+    assert_eq(
+        ffi.offsetof("BoardCell", "val"), 0, "BoardCell offsetof(val) == 0"
+    )
+    assert_eq(
+        ffi.offsetof("BoardCell", "merged"),
+        4,
+        "BoardCell offsetof(merged) == 4"
+    )
     assert_eq(ffi.sizeof("Game2048Stats"), 20, "Game2048Stats sizeof == 20")
 
     -- 2. Line sliding & merging tests
@@ -1199,7 +1286,11 @@ local function run_self_tests()
 
     -- 5. Snapshot UI render test
     local snap = UI.render_screen(g)
-    assert_eq((snap:find("2048", 1, true) ~= nil), true, "Snapshot rendered title correctly")
+    assert_eq(
+        (snap:find("2048", 1, true) ~= nil),
+        true,
+        "Snapshot rendered title correctly"
+    )
 
     print(string.format("\nTest Summary: %d / %d tests passed.", passed, total))
     if passed == total then
@@ -1262,7 +1353,9 @@ local function main()
             if not dir or not game:move(dir) then break end
         end
         print(UI.render_screen(game))
-        print(string.format("[AI Demo Complete] Moves: %d, Score: %d, Max Tile: %d",
+        print(
+            string.format(
+                "[AI Demo Complete] Moves: %d, Score: %d, Max Tile: %d",
             game.stats.move_count, game.stats.score, game.stats.max_tile))
         return
     end
@@ -1322,7 +1415,9 @@ local function main()
             end
 
             -- 2. Handle AI Autoplay
-            if game.auto_mode and not game.game_over and (now - last_auto_time >= game.auto_speed) then
+            if game.auto_mode
+                and not game.game_over
+                and (now - last_auto_time >= game.auto_speed) then
                 last_auto_time = now
                 local dir, score = AI.find_best_move(game, 3)
                 if dir then
@@ -1354,7 +1449,8 @@ local function main()
     end
 end
 
--- If executed directly, run main(); otherwise return module table for unit testing
+-- If executed directly, run main(); otherwise return module table for unit
+-- testing
 if pcall(debug.getlocal, 4, 1) then
     return {
         Game2048 = Game2048,

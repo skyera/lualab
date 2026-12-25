@@ -19,9 +19,16 @@ if ffi.os == 'Windows' then
  local native, fs = ffi.load('kernel32'), module.new()
  local temp, reserved = ffi.new('uint16_t[32768]'), ffi.new('uint16_t[260]')
  check(native.GetTempPathW(32768,temp)>0, 'temporary directory')
- check(native.GetTempFileNameW(temp,fs.wide('dup'),0,reserved)~=0, 'temporary name')
+ check(
+     native.GetTempFileNameW(temp,fs.wide('dup'),0,reserved)~=0,
+     'temporary name'
+ )
  local root=assert(fs.from_wide(reserved))
- check(native.DeleteFileW(reserved)~=0 and native.CreateDirectoryW(reserved,nil)~=0,'fixture directory')
+ check(
+     native.DeleteFileW(reserved)~=0
+         and native.CreateDirectoryW(reserved,nil)~=0,
+     'fixture directory'
+ )
  local paths, dirs={}, {}
  local function write(name,data)
   local path=fs.join(root,name); local w=assert(fs.path(path))
@@ -31,7 +38,8 @@ if ffi.os == 'Windows' then
   assert(ok~=0 and written[0]==#data);paths[#paths+1]=path; return path
  end
  local function directory(name)
-  local path=fs.join(root,name); assert(native.CreateDirectoryW(fs.path(path),nil)~=0)
+  local path=fs.join(root,name)
+  assert(native.CreateDirectoryW(fs.path(path),nil)~=0)
   dirs[#dirs+1]=path;return path
  end
  local ok,e=xpcall(function()
@@ -42,11 +50,19 @@ if ffi.os == 'Windows' then
   write('empty-a','');write('empty-b','')
   write('中文-😀.txt','unicode');write('nested\\unicode-copy.txt','unicode')
   local hard=fs.join(root,'hard.bin')
-  check(native.CreateHardLinkW(fs.path(hard),fs.path(a),nil)~=0,'native hard link')
+  check(
+      native.CreateHardLinkW(fs.path(hard),fs.path(a),nil)~=0,'native hard link'
+  )
   paths[#paths+1]=hard
   local result=finder.scan({root,fs.join(root,'nested'),a})
-  check(#result.errors==0 and result.files==7,'native traversal and identity deduplication')
-  check(#result.groups==3 and result.redundant_bytes==#data+7,'native binary/empty/Unicode duplicates')
+  check(
+      #result.errors==0 and result.files==7,
+      'native traversal and identity deduplication'
+  )
+  check(
+      #result.groups==3 and result.redundant_bytes==#data+7,
+      'native binary/empty/Unicode duplicates'
+  )
   local collided=finder.scan({root},{hash=function() return 'collision' end})
   check(#collided.groups==3,'native collision confirmation')
   check(#finder.scan({root},{min_size=1}).groups==2,'native minimum size')
@@ -56,9 +72,14 @@ if ffi.os == 'Windows' then
   local long='long';directory(long)
   for i=1,5 do long=long..'\\'..string.rep('x',55);directory(long) end
   local l=write(long..'\\long.bin','long');write('long-copy.bin','long')
-  check(#l>260 and #finder.scan({l,fs.join(root,'long-copy.bin')}).groups==1,'native extended-length paths')
+  check(
+      #l>260 and #finder.scan({l,fs.join(root,'long-copy.bin')}).groups==1,
+      'native extended-length paths'
+  )
   local function cli(args)
-   local p=io.popen('""'..(arg[-1] or 'luajit')..'" ffi_duplicates.lua '..args..' 2>&1"')
+   local p=io.popen(
+       '""'..(arg[-1] or 'luajit')..'" ffi_duplicates.lua '..args..' 2>&1"'
+   )
    assert(p);local out=p:read('*a');p:close()
    return out
   end
@@ -69,7 +90,10 @@ if ffi.os == 'Windows' then
   local short_help=cli('-h')
   check(short_help==help,'native CLI short help')
   local rel = require('./ffi_duplicates')
-  check(type(rel) == 'table' and type(rel.scan) == 'function', 'relative module require')
+  check(
+      type(rel) == 'table' and type(rel.scan) == 'function',
+      'relative module require'
+  )
  end,debug.traceback)
  for i=#paths,1,-1 do native.DeleteFileW(fs.path(paths[i])) end
  for i=#dirs,1,-1 do native.RemoveDirectoryW(fs.path(dirs[i])) end
@@ -96,7 +120,9 @@ local function units(text)
    c=c*64+v-128
   end
   if c<0x10000 then result[#result+1]=c else
-   c=c-0x10000;result[#result+1]=0xd800+math.floor(c/1024);result[#result+1]=0xdc00+c%1024
+   c=c-0x10000
+   result[#result+1]=0xd800+math.floor(c/1024)
+   result[#result+1]=0xdc00+c%1024
   end
   i=i+n
  end
@@ -105,14 +131,21 @@ end
 local function utf8(c)
  if c<128 then return string.char(c) end
  if c<2048 then return string.char(192+math.floor(c/64),128+c%64) end
- if c<65536 then return string.char(224+math.floor(c/4096),128+math.floor(c/64)%64,128+c%64) end
- return string.char(240+math.floor(c/262144),128+math.floor(c/4096)%64,128+math.floor(c/64)%64,128+c%64)
+ if c<65536 then
+     return string.char(224+math.floor(c/4096),128+math.floor(c/64)%64,128+c%64)
+ end
+ return string.char(
+     240+math.floor(c/262144),128+math.floor(c/4096)%64,128+math.floor(c/64)%64,
+     128+c%64
+ )
 end
 local function text(w)
  local out,i={},0
  while w[i]~=0 do
   local c=tonumber(w[i]);i=i+1
-  if c>=0xd800 and c<=0xdbff then c=0x10000+(c-0xd800)*1024+tonumber(w[i])-0xdc00;i=i+1 end
+  if c>=0xd800 and c<=0xdbff then
+      c=0x10000+(c-0xd800)*1024+tonumber(w[i])-0xdc00;i=i+1
+  end
   out[#out+1]=utf8(c)
  end
  return table.concat(out)
@@ -142,21 +175,32 @@ function native.GetFullPathNameW(w,n,out)
 end
 function native.CreateFileW(w,access,share,security,creation,flags)
  if creation==1 then
-  assert(access==0x40000000 and share==0 and flags==128,'exclusive export creation flags')
+  assert(
+      access==0x40000000 and share==0 and flags==128,
+      'exclusive export creation flags'
+  )
   local path=text(w)
   if state.files[path] then state.error=183;return invalid end
   if state.deny_create then state.error=5;return invalid end
   local file={id=100,data=''};state.files[path]=file
   local h={file=file,offset=0};state.handles[h]=true;return h
  end
- check(share==7 and creation==3 and bit.band(flags,0x02200000)==0x02200000,'open flags and sharing')
- assert(access == 0x80 or access == 0x80000000, 'metadata opens must request FILE_READ_ATTRIBUTES')
+ check(
+     share==7 and creation==3 and bit.band(flags,0x02200000)==0x02200000,
+     'open flags and sharing'
+ )
+ assert(
+     access == 0x80 or access == 0x80000000,
+     'metadata opens must request FILE_READ_ATTRIBUTES'
+ )
  local path=text(w);local f=state.files[path]
  if not f then state.error=2;return invalid end
  if f.denied then state.error=5;return invalid end
  local h={file=f,offset=0};state.handles[h]=true;return h
 end
-function native.CloseHandle(h) assert(state.handles[h]);state.handles[h]=nil;return 1 end
+function native.CloseHandle(h)
+    assert(state.handles[h]);state.handles[h]=nil;return 1
+end
 function native.GetFileType(h) return h.file.type or 1 end
 function native.GetFileInformationByHandle(h,out)
  if h.file.meta_error then state.error=5;return 0 end
@@ -193,7 +237,10 @@ function native.FindFirstFileW(w,data)
  if dir.denied_list then state.error=5;return invalid end
  local entries=dir.names or {}
  if #entries==0 then state.error=2;return invalid end
- local h={dir=dir,index=1};state.finds[h]=true;put(data[0].name,entries[1]);return h
+ local h={dir=dir,index=1}
+ state.finds[h]=true
+ put(data[0].name,entries[1])
+ return h
 end
 function native.FindNextFileW(h,data)
  if h.dir.enum_error then state.error=5;return 0 end
@@ -201,7 +248,9 @@ function native.FindNextFileW(h,data)
  if h.index>#h.dir.names then state.error=18;return 0 end
  put(data[0].name,h.dir.names[h.index]);return 1
 end
-function native.FindClose(h) assert(state.finds[h]);state.finds[h]=nil;return 1 end
+function native.FindClose(h)
+    assert(state.finds[h]);state.finds[h]=nil;return 1
+end
 function native.GetConsoleOutputCP() return state.cp end
 function native.SetConsoleOutputCP(cp) state.cp=cp;return 1 end
 local command_buffers={}
@@ -210,26 +259,71 @@ function native.GetCommandLineW() return 'mock command line' end
 function shell.CommandLineToArgvW(command,count_out)
  local args={'luajit.exe','ffi_duplicates.lua','--json','C:\\中文-😀'}
  local ptrs=ffi.new('uint16_t*[?]',#args)
- for i,s in ipairs(args) do local w=ffi.new('uint16_t[?]',#s+1);put(w,s);command_buffers[i]=w;ptrs[i-1]=w end
+ for i,s in ipairs(args) do
+     local w=ffi.new('uint16_t[?]',#s+1)
+     put(w,s)
+     command_buffers[i]=w
+     ptrs[i-1]=w
+ end
  command_buffers.ptrs=ptrs;count_out[0]=#args;return ptrs
 end
 function native.LocalFree(ptr) state.freed=true;return nil end
 local fs=module.new(native,shell)
-check(ffi.sizeof('DupFileInfo')==52 and ffi.sizeof('DupFindData')==592,'Win32 struct sizes')
-check(fs.from_wide(assert(fs.wide('中文-😀')))== '中文-😀','Unicode and surrogate-pair conversion')
-check(fs.wide('\255')==nil and fs.wide('a\0b')==nil,'invalid UTF-8 and embedded NUL rejected')
-check(text(assert(fs.path('C:/photos')))== '\\\\?\\C:\\photos','drive path extended prefix')
-check(text(assert(fs.path('\\\\server\\share\\folder')))== '\\\\?\\UNC\\server\\share\\folder','UNC extended prefix')
-check(text(assert(fs.path('.')))== '\\\\?\\C:\\cwd\\.','relative path resolution')
-check(text(assert(fs.path('\\\\?\\C:\\long')))== '\\\\?\\C:\\long','existing extended prefix')
-check(fs.path('\\\\.\\pipe\\test')==nil and fs.path('\\\\?\\GLOBALROOT\\x')==nil,'device paths rejected')
-check(fs.join('C:\\','a')=='C:\\a' and fs.join('C:','a')=='C:a','drive roots and drive-relative joins')
+check(
+    ffi.sizeof('DupFileInfo')==52 and ffi.sizeof('DupFindData')==592,
+    'Win32 struct sizes'
+)
+check(
+    fs.from_wide(assert(fs.wide('中文-😀')))== '中文-😀',
+    'Unicode and surrogate-pair conversion'
+)
+check(
+    fs.wide('\255')==nil and fs.wide('a\0b')==nil,
+    'invalid UTF-8 and embedded NUL rejected'
+)
+check(
+    text(assert(fs.path('C:/photos')))== '\\\\?\\C:\\photos',
+    'drive path extended prefix'
+)
+check(
+    text(assert(fs.path('\\\\server\\share\\folder')))
+        == '\\\\?\\UNC\\server\\share\\folder',
+    'UNC extended prefix'
+)
+check(
+    text(assert(fs.path('.')))== '\\\\?\\C:\\cwd\\.','relative path resolution'
+)
+check(
+    text(assert(fs.path('\\\\?\\C:\\long')))== '\\\\?\\C:\\long',
+    'existing extended prefix'
+)
+check(
+    fs.path('\\\\.\\pipe\\test')==nil and fs.path('\\\\?\\GLOBALROOT\\x')==nil,
+    'device paths rejected'
+)
+check(
+    fs.join('C:\\','a')=='C:\\a' and fs.join('C:','a')=='C:a',
+    'drive roots and drive-relative joins'
+)
 check(fs.join('\\\\server\\share\\','a')=='\\\\server\\share\\a','UNC join')
 local decoded=assert(fs.arguments({'--json','ANSI-lossy-name'}))
-check(decoded[2]=='C:\\中文-😀' and state.freed,'Unicode command arguments and allocation cleanup')
-local restore=fs.console_utf8();check(state.cp==65001,'UTF-8 console output');restore();check(state.cp==437,'console code page restored')
+check(
+    decoded[2]=='C:\\中文-😀' and state.freed,
+    'Unicode command arguments and allocation cleanup'
+)
+local restore=fs.console_utf8()
+check(state.cp==65001,'UTF-8 console output')
+restore()
+check(state.cp==437,'console code page restored')
 local base='\\\\?\\C:\\fixture'
-state.files[base]={id=1,attr=16,names={'.','..','a','b','other','empty-a','empty-b','中文-😀','hard','junction','broken'}}
+state.files[base]={
+    id=1,
+    attr=16,
+    names={
+        '.','..','a','b','other','empty-a','empty-b','中文-😀','hard','junction',
+        'broken'
+    }
+}
 local data=string.rep('\0\255abc',14000)
 state.files[base..'\\a']={id=2,data=data}
 state.files[base..'\\b']={id=3,data=data}
@@ -242,23 +336,47 @@ state.files[base..'\\junction']={id=8,attr=0x410}
 state.files[base..'\\broken']={id=9,attr=0x400}
 local winfinder=finder.new(fs)
 local r=winfinder.scan({'C:\\fixture','C:\\fixture','C:\\fixture\\a'})
-check(#r.errors==0 and #r.groups==2 and r.files==6,'shared scanner with Windows backend')
-check(r.redundant_bytes==#data and r.skipped_links==2,'Windows hard links and reparse points')
-local collisions=winfinder.scan({'C:\\fixture'},{hash=function() return 'collision' end})
-check(#collisions.groups==2 and #collisions.groups[1].paths==2,'Windows byte comparison rejects collisions')
+check(
+    #r.errors==0 and #r.groups==2 and r.files==6,
+    'shared scanner with Windows backend'
+)
+check(
+    r.redundant_bytes==#data and r.skipped_links==2,
+    'Windows hard links and reparse points'
+)
+local collisions=winfinder.scan(
+    {'C:\\fixture'},{hash=function() return 'collision' end}
+)
+check(
+    #collisions.groups==2 and #collisions.groups[1].paths==2,
+    'Windows byte comparison rejects collisions'
+)
  -- Regression: recover when a representative fails during ReadFile.
  local recovery='\\\\?\\C:\\recovery'
  state.files[recovery]={id=20,attr=16,names={'a','b','c'}}
- for i,name in ipairs({'a','b','c'}) do state.files[recovery..'\\'..name]={id=20+i,data='same'} end
+ for i,name in ipairs({'a','b','c'}) do
+     state.files[recovery..'\\'..name]={id=20+i,data='same'}
+ end
  local recovered=winfinder.scan({'C:\\recovery'},{hash=function(file)
   local h,e=winfinder.hash(file)
-  if file.path=='C:\\recovery\\c' then state.files[recovery..'\\a'].read_error=true end
+  if file.path=='C:\\recovery\\c' then
+      state.files[recovery..'\\a'].read_error=true
+  end
   return h,e
  end})
- check(#recovered.groups==1 and #recovered.groups[1].paths==2,'ReadFile representative failure preserves matches')
- check(#recovered.errors==1 and recovered.errors[1].path=='C:\\recovery\\a','ReadFile failure attributed correctly')
+ check(
+     #recovered.groups==1 and #recovered.groups[1].paths==2,
+     'ReadFile representative failure preserves matches'
+ )
+ check(
+     #recovered.errors==1 and recovered.errors[1].path=='C:\\recovery\\a',
+     'ReadFile failure attributed correctly'
+ )
  -- End read-error regressions.
-check(#winfinder.scan({'C:\\fixture'},{min_size=1}).groups==1,'Windows minimum size')
+check(
+    #winfinder.scan({'C:\\fixture'},{min_size=1}).groups==1,
+    'Windows minimum size'
+)
 check(#winfinder.scan({'C:\\missing'}).errors==1,'missing Windows path')
 local f=assert(fs.metadata('C:\\fixture\\a'));f.path='C:\\fixture\\a'
 state.files[base..'\\a'].change=2
@@ -274,7 +392,9 @@ state.files[base..'\\a'].meta_error=true
 check(fs.metadata('C:\\fixture\\a')==nil,'metadata errors close handles')
 state.files[base..'\\a'].meta_error=nil
 state.files[base..'\\a'].ex_error=true
-check(fs.metadata('C:\\fixture\\a')==nil,'extended metadata errors close handles')
+check(
+    fs.metadata('C:\\fixture\\a')==nil,'extended metadata errors close handles'
+)
 state.files[base..'\\a'].ex_error=nil
 state.files[base..'\\a'].size=9007199254740992
 check(fs.metadata('C:\\fixture\\a')==nil,'inexact Windows file sizes rejected')
@@ -283,22 +403,45 @@ state.files[base].enum_error=true
 check(fs.list('C:\\fixture',function() end)==nil,'enumeration error propagated')
 state.files[base].enum_error=nil
 state.files[base].names={}
-check(fs.list('C:\\fixture',function() error('empty directory visited') end),'empty Windows directory')
-check(next(state.handles)==nil and next(state.finds)==nil,'all native handles closed')
-check(#json.decode(winfinder.to_json(r)).groups==2,'Windows result JSON roundtrip')
+check(
+    fs.list('C:\\fixture',function() error('empty directory visited') end),
+    'empty Windows directory'
+)
+check(
+    next(state.handles)==nil and next(state.finds)==nil,
+    'all native handles closed'
+)
+check(
+    #json.decode(winfinder.to_json(r)).groups==2,'Windows result JSON roundtrip'
+)
 check(fs.write_new('C:\\export.json','中文-😀'),'Windows Unicode export creation')
-check(state.files['\\\\?\\C:\\export.json'].data=='中文-😀','Windows export content')
-check(not fs.write_new('C:\\export.json','overwrite'),'Windows export refuses overwrite')
-check(state.files['\\\\?\\C:\\export.json'].data=='中文-😀','Windows existing file preserved')
+check(
+    state.files['\\\\?\\C:\\export.json'].data=='中文-😀','Windows export content'
+)
+check(
+    not fs.write_new('C:\\export.json','overwrite'),
+    'Windows export refuses overwrite'
+)
+check(
+    state.files['\\\\?\\C:\\export.json'].data=='中文-😀',
+    'Windows existing file preserved'
+)
 local large=string.rep('\0\255',40000)
 check(fs.write_new('C:\\large.json',large),'Windows chunked export')
-check(state.files['\\\\?\\C:\\large.json'].data==large,'Windows short writes handled')
+check(
+    state.files['\\\\?\\C:\\large.json'].data==large,
+    'Windows short writes handled'
+)
 state.deny_create=true
 check(not fs.write_new('C:\\denied.json','data'),'Windows export access error')
 state.deny_create=false;state.zero_write=true
-check(not fs.write_new('C:\\zero.json','data'),'Windows zero write fails cleanly')
+check(
+    not fs.write_new('C:\\zero.json','data'),'Windows zero write fails cleanly'
+)
 state.zero_write=false;state.write_error=true
-check(not fs.write_new('C:\\failed.json','data'),'Windows write failure reported')
+check(
+    not fs.write_new('C:\\failed.json','data'),'Windows write failure reported'
+)
 state.write_error=false
 check(next(state.handles)==nil,'Windows export handles closed on all paths')
 print(string.format('PASS: %d Windows backend checks (Win32 API double)',count))

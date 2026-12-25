@@ -65,7 +65,8 @@ if is_windows then
         void Sleep(DWORD dwMilliseconds);
     ]]
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -170,13 +171,21 @@ function Terminal:enable_raw_mode()
         local mode = ffi.new("DWORD[1]")
         if ffi.C.GetConsoleMode(self.hIn, mode) ~= 0 then
             self.orig_mode = mode[0]
-            local new_mode = bit.band(self.orig_mode, bit.bnot(bit.bor(0x0002, 0x0004)))
+            local new_mode = bit.band(
+                self.orig_mode, bit.bnot(bit.bor(0x0002, 0x0004))
+            )
             ffi.C.SetConsoleMode(self.hIn, new_mode)
         end
     else
         if ffi.C.tcgetattr(0, self.orig_termios) == 0 then
-            ffi.copy(self.raw_termios, self.orig_termios, ffi.sizeof("struct termios"))
-            self.raw_termios.c_lflag = bit.band(self.raw_termios.c_lflag, bit.bnot(bit.bor(0x0002, 0x0008, 0x0001)))
+            ffi.copy(
+                self.raw_termios, self.orig_termios,
+                ffi.sizeof("struct termios")
+            )
+            self.raw_termios.c_lflag = bit.band(
+                self.raw_termios.c_lflag,
+                bit.bnot(bit.bor(0x0002, 0x0008, 0x0001))
+            )
             self.raw_termios.c_cc[5] = 0
             self.raw_termios.c_cc[6] = 0
             ffi.C.tcsetattr(0, 0, self.raw_termios)
@@ -192,7 +201,9 @@ function Terminal:disable_raw_mode()
     io.write("\27[?25h\27[0m")
     io.flush()
     if self.is_windows then
-        if self.orig_mode then ffi.C.SetConsoleMode(self.hIn, self.orig_mode) end
+        if self.orig_mode then
+            ffi.C.SetConsoleMode(self.hIn, self.orig_mode)
+        end
     else
         if self.orig_termios then ffi.C.tcsetattr(0, 0, self.orig_termios) end
     end
@@ -202,11 +213,14 @@ end
 function Terminal:read_key()
     if self.is_windows then
         local num_events = ffi.new("DWORD[1]")
-        if ffi.C.GetNumberOfConsoleInputEvents(self.hIn, num_events) ~= 0 and num_events[0] > 0 then
+        if ffi.C.GetNumberOfConsoleInputEvents(self.hIn, num_events) ~= 0
+            and num_events[0] > 0 then
             local record = ffi.new("INPUT_RECORD[1]")
             local read_count = ffi.new("DWORD[1]")
-            if ffi.C.ReadConsoleInputA(self.hIn, record, 1, read_count) ~= 0 and read_count[0] > 0 then
-                if record[0].EventType == 0x0001 and record[0].Event.KeyEvent.bKeyDown ~= 0 then
+            if ffi.C.ReadConsoleInputA(self.hIn, record, 1, read_count) ~= 0
+                and read_count[0] > 0 then
+                if record[0].EventType == 0x0001
+                    and record[0].Event.KeyEvent.bKeyDown ~= 0 then
                     local c = record[0].Event.KeyEvent.uChar.AsciiChar
                     if c ~= 0 then return string.char(c) end
                 end
@@ -364,7 +378,9 @@ function DemosceneStudio:update_fire()
                 local to = (y - 1) * WIDTH + x
                 buf[to] = 0
             else
-                local decay = math.random(0, 1) + (math.random() > 0.85 and 1 or 0)
+                local decay = math.random(0, 1) + (
+                    math.random() > 0.85 and 1 or 0
+                )
                 local rnd = math.random(0, 3) - 1 + self.fire_wind
                 local dst_x = math.max(0, math.min(WIDTH - 1, x + rnd))
                 local dst_y = y - 1
@@ -373,7 +389,8 @@ function DemosceneStudio:update_fire()
                 buf[to] = new_heat
 
                 if dst_y < HEIGHT then
-                    local pal = DOOM_FIRE_PALETTE[new_heat + 1] or DOOM_FIRE_PALETTE[1]
+                    local pal = DOOM_FIRE_PALETTE[new_heat + 1]
+                        or DOOM_FIRE_PALETTE[1]
                     fb[to].r = pal[1]
                     fb[to].g = pal[2]
                     fb[to].b = pal[3]
@@ -398,7 +415,8 @@ local function hsv_to_rgb(h, s, v)
     elseif hp < 5 then r1, b1 = x, c
     else r1, b1 = c, x end
     local m = v - c
-    return math.floor((r1 + m) * 255), math.floor((g1 + m) * 255), math.floor((b1 + m) * 255)
+    return math.floor((r1 + m) * 255), math.floor((g1 + m) * 255),
+        math.floor((b1 + m) * 255)
 end
 
 function DemosceneStudio:update_plasma()
@@ -502,7 +520,9 @@ function DemosceneStudio:update_voxel()
             local sample_y = self.cam_y + sin_a * z
 
             local h = terrain_height(sample_x, sample_y)
-            local proj_y = math.floor((self.cam_altitude - h) / z * scale_height + self.cam_horizon)
+            local proj_y = math.floor(
+                (self.cam_altitude - h) / z * scale_height + self.cam_horizon
+            )
 
             if proj_y < hidden_y then
                 local r, g, b = terrain_color(h)
@@ -603,7 +623,8 @@ function DemosceneStudio:update_matrix()
     local fb = self.state.fb
 
     for col = 0, WIDTH - 1 do
-        self.matrix_drops[col] = self.matrix_drops[col] + self.matrix_speeds[col] * self.speed_multiplier
+        self.matrix_drops[col] = self.matrix_drops[col]
+            + self.matrix_speeds[col] * self.speed_multiplier
         local head_y = math.floor(self.matrix_drops[col])
         local len = self.matrix_lens[col]
 
@@ -668,26 +689,38 @@ function DemosceneStudio:render_frame()
 
     -- 1. Header Banner (80 columns)
     if self.use_ascii then
-        lines[#lines + 1] = " +============================================================================+ "
-        lines[#lines + 1] = " |           1990s DEMOSCENE EFFECTS STUDIO - LUAJIT FFI ENGINE               | "
-        lines[#lines + 1] = " +============================================================================+ "
+        lines[#lines + 1] =
+            " +============================================================================+ "
+        lines[#lines + 1] =
+            " |           1990s DEMOSCENE EFFECTS STUDIO - LUAJIT FFI ENGINE               | "
+        lines[#lines + 1] =
+            " +============================================================================+ "
     else
-        lines[#lines + 1] = " ╔════════════════════════════════════════════════════════════════════════════╗ "
-        lines[#lines + 1] = string.format(" ║            %s🌌  1990s DEMOSCENE EFFECTS STUDIO - LUAJIT FFI  🌌%s             ║ ",
+        lines[#lines + 1] =
+            " ╔════════════════════════════════════════════════════════════════════════════╗ "
+        lines[#lines + 1] = string.format(
+            " ║            %s🌌  1990s DEMOSCENE EFFECTS STUDIO - LUAJIT FFI  🌌%s             ║ ",
             "\27[1;35m", "\27[0m")
-        lines[#lines + 1] = " ╚════════════════════════════════════════════════════════════════════════════╝ "
+        lines[#lines + 1] =
+            " ╚════════════════════════════════════════════════════════════════════════════╝ "
     end
 
     -- 2. Canvas Top Border (80 cols)
-    local effect_title = string.format(" CANVAS [74x36] - %-26s ", EFFECT_TITLES[self.active_effect] or self.active_effect:upper())
+    local effect_title = string.format(
+        " CANVAS [74x36] - %-26s ",
+        EFFECT_TITLES[self.active_effect] or self.active_effect:upper()
+    )
     local pad_len = 74 - #effect_title
     if self.use_ascii then
-        lines[#lines + 1] = " +--" .. effect_title .. string.rep("-", pad_len) .. "+ "
+        lines[#lines + 1] = " +--" .. effect_title .. string.rep("-", pad_len)
+            .. "+ "
     else
-        lines[#lines + 1] = " ┌──" .. "\27[1;36m" .. effect_title .. "\27[0m" .. string.rep("─", pad_len) .. "┐ "
+        lines[#lines + 1] = " ┌──" .. "\27[1;36m" .. effect_title .. "\27[0m"
+            .. string.rep("─", pad_len) .. "┐ "
     end
 
-    -- 3. Canvas Body: 36 pixels vertically compressed into 18 terminal lines using half-blocks
+    -- 3. Canvas Body: 36 pixels vertically compressed into 18 terminal lines
+    -- using half-blocks
     for row = 0, 17 do
         local y_top = row * 2
         local y_bot = row * 2 + 1
@@ -697,46 +730,61 @@ function DemosceneStudio:render_frame()
             for col = 0, WIDTH - 1 do
                 local c_top = fb[y_top * WIDTH + col]
                 local c_bot = fb[y_bot * WIDTH + col]
-                local lum = (c_top.r * 0.299 + c_top.g * 0.587 + c_top.b * 0.114 +
-                             c_bot.r * 0.299 + c_bot.g * 0.587 + c_bot.b * 0.114) * 0.5
+                local lum = (
+                    c_top.r * 0.299 + c_top.g * 0.587 + c_top.b * 0.114 +
+                             c_bot.r * 0.299 + c_bot.g * 0.587
+                                 + c_bot.b * 0.114)
+                                 * 0.5
                 local idx = math.floor((lum / 255.0) * (#ASCII_RAMP - 1)) + 1
                 line_parts[#line_parts + 1] = ASCII_RAMP:sub(idx, idx)
             end
-            lines[#lines + 1] = string.format(" | %s | ", table.concat(line_parts))
+            lines[#lines + 1] = string.format(
+                " | %s | ", table.concat(line_parts)
+            )
         else
             for col = 0, WIDTH - 1 do
                 local top_c = fb[y_top * WIDTH + col]
                 local bot_c = fb[y_bot * WIDTH + col]
-                line_parts[#line_parts + 1] = string.format("\27[38;2;%d;%d;%dm\27[48;2;%d;%d;%dm▀",
+                line_parts[#line_parts + 1] = string.format(
+                    "\27[38;2;%d;%d;%dm\27[48;2;%d;%d;%dm▀",
                     top_c.r, top_c.g, top_c.b,
                     bot_c.r, bot_c.g, bot_c.b)
             end
-            lines[#lines + 1] = string.format(" │ %s%s │ ", table.concat(line_parts), "\27[0m")
+            lines[#lines + 1] = string.format(
+                " │ %s%s │ ", table.concat(line_parts), "\27[0m"
+            )
         end
     end
 
     -- 4. Canvas Bottom Border (80 cols)
     if self.use_ascii then
-        lines[#lines + 1] = " +----------------------------------------------------------------------------+ "
+        lines[#lines + 1] =
+            " +----------------------------------------------------------------------------+ "
     else
         lines[#lines + 1] = " └" .. string.rep("─", 76) .. "┘ "
     end
 
     -- 5. Status & Controls Panels (80 cols)
     local state_str = self.paused and "PAUSED" or "RUNNING"
-    local stat1 = string.format("Effect: %-10s | Speed: %3.1fx | State: %-7s | Frame: %-6d",
-        self.active_effect:upper(), self.speed_multiplier, state_str, self.state.frame_count)
-    local stat2 = "1:DOOM Fire  2:Sine Plasma  3:Comanche Voxel  4:Starfield  5:Matrix Rain"
-    local stat3 = "Tab:Next | Space:Pause | P:Palette | +/-:Speed | WASD:Camera | Q:Exit"
+    local stat1 = string.format(
+        "Effect: %-10s | Speed: %3.1fx | State: %-7s | Frame: %-6d",
+        self.active_effect:upper(), self.speed_multiplier, state_str,
+        self.state.frame_count)
+    local stat2 =
+        "1:DOOM Fire  2:Sine Plasma  3:Comanche Voxel  4:Starfield  5:Matrix Rain"
+    local stat3 =
+        "Tab:Next | Space:Pause | P:Palette | +/-:Speed | WASD:Camera | Q:Exit"
 
     if self.use_ascii then
-        lines[#lines + 1] = " +-- STATUS & CONTROLS " .. string.rep("-", 55) .. "+ "
+        lines[#lines + 1] = " +-- STATUS & CONTROLS " .. string.rep("-", 55)
+            .. "+ "
         lines[#lines + 1] = string.format(" | %-74s | ", stat1)
         lines[#lines + 1] = string.format(" | %-74s | ", stat2)
         lines[#lines + 1] = string.format(" | %-74s | ", stat3)
         lines[#lines + 1] = " +" .. string.rep("-", 76) .. "+ "
     else
-        lines[#lines + 1] = " ┌── STATUS & CONTROLS " .. string.rep("─", 55) .. "┐ "
+        lines[#lines + 1] = " ┌── STATUS & CONTROLS " .. string.rep("─", 55)
+            .. "┐ "
         lines[#lines + 1] = string.format(" │ %-74s │ ", stat1)
         lines[#lines + 1] = string.format(" │ %-74s │ ", stat2)
         lines[#lines + 1] = string.format(" │ %-74s │ ", stat3)
@@ -779,9 +827,13 @@ function DemosceneStudio:run_interactive()
             elseif k == "p" or k == "P" then
                 self.plasma_palette_mode = (self.plasma_palette_mode % 3) + 1
             elseif k == "+" or k == "=" then
-                self.speed_multiplier = math.min(3.0, self.speed_multiplier + 0.2)
+                self.speed_multiplier = math.min(
+                    3.0, self.speed_multiplier + 0.2
+                )
             elseif k == "-" or k == "_" then
-                self.speed_multiplier = math.max(0.2, self.speed_multiplier - 0.2)
+                self.speed_multiplier = math.max(
+                    0.2, self.speed_multiplier - 0.2
+                )
             elseif k >= "1" and k <= "5" then
                 local idx = tonumber(k)
                 if EFFECTS[idx] then
@@ -791,15 +843,25 @@ function DemosceneStudio:run_interactive()
                 end
             -- Camera / wind controls
             elseif k == "left" or k == "a" or k == "A" then
-                if self.active_effect == "voxel" then self.cam_angle = self.cam_angle - 0.08
-                elseif self.active_effect == "fire" then self.fire_wind = math.max(-2, self.fire_wind - 1) end
+                if self.active_effect == "voxel" then
+                    self.cam_angle = self.cam_angle - 0.08
+                elseif self.active_effect == "fire" then
+                    self.fire_wind = math.max(-2, self.fire_wind - 1)
+                end
             elseif k == "right" or k == "d" or k == "D" then
-                if self.active_effect == "voxel" then self.cam_angle = self.cam_angle + 0.08
-                elseif self.active_effect == "fire" then self.fire_wind = math.min(2, self.fire_wind + 1) end
+                if self.active_effect == "voxel" then
+                    self.cam_angle = self.cam_angle + 0.08
+                elseif self.active_effect == "fire" then
+                    self.fire_wind = math.min(2, self.fire_wind + 1)
+                end
             elseif k == "up" or k == "w" or k == "W" then
-                if self.active_effect == "voxel" then self.cam_altitude = math.min(90.0, self.cam_altitude + 2.5) end
+                if self.active_effect == "voxel" then
+                    self.cam_altitude = math.min(90.0, self.cam_altitude + 2.5)
+                end
             elseif k == "down" or k == "s" or k == "S" then
-                if self.active_effect == "voxel" then self.cam_altitude = math.max(25.0, self.cam_altitude - 2.5) end
+                if self.active_effect == "voxel" then
+                    self.cam_altitude = math.max(25.0, self.cam_altitude - 2.5)
+                end
             end
         end
 
@@ -865,12 +927,20 @@ local function run_self_tests()
 
     -- 1. Struct and memory layout
     assert(ffi.sizeof("RGBColor") == 3, "RGBColor sizeof != 3")
-    assert(ffi.sizeof("StudioState") == 3 * 74 * 36 + 8, "StudioState sizeof mismatch")
+    assert(
+        ffi.sizeof("StudioState") == 3 * 74 * 36 + 8,
+        "StudioState sizeof mismatch"
+    )
     print("  ✔ PASS: FFI RGBColor & StudioState memory layout")
 
     -- 2. Framebuffer initialization & clear
     studio:clear_framebuffer(100, 150, 200)
-    assert(studio.state.fb[0].r == 100 and studio.state.fb[0].g == 150 and studio.state.fb[0].b == 200, "Framebuffer clear RGB")
+    assert(
+        studio.state.fb[0].r == 100
+            and studio.state.fb[0].g == 150
+            and studio.state.fb[0].b == 200,
+        "Framebuffer clear RGB"
+    )
     print("  ✔ PASS: Framebuffer memory allocation and clear")
 
     -- 3. Effect 1: DOOM Fire step
@@ -893,7 +963,10 @@ local function run_self_tests()
     if c0.r ~= c_mid.r or c0.g ~= c_mid.g or c0.b ~= c_mid.b then
         plasma_diff = true
     end
-    assert(plasma_diff, "Sine Plasma produces multi-frequency interference gradient")
+    assert(
+        plasma_diff,
+        "Sine Plasma produces multi-frequency interference gradient"
+    )
     print("  ✔ PASS: Multi-frequency Sine Plasma generation")
 
     -- 5. Effect 3: Comanche Voxel step
@@ -905,7 +978,9 @@ local function run_self_tests()
             voxel_active = voxel_active + 1
         end
     end
-    assert(voxel_active > 1000, "Comanche Voxel terrain raycaster rendered pixels")
+    assert(
+        voxel_active > 1000, "Comanche Voxel terrain raycaster rendered pixels"
+    )
     print("  ✔ PASS: Comanche 3D Voxel space raycaster step")
 
     -- 6. Effect 4: Starfield Warp step
@@ -993,7 +1068,9 @@ local function main(args)
         elseif a:match("^%-%-demo=(%d+)$") then
             demo_frames = tonumber(a:match("^%-%-demo=(%d+)$"))
         elseif a == "--demo" then
-            demo_frames = (i + 1 <= #args and tonumber(args[i + 1])) and tonumber(args[i + 1]) or 40
+            demo_frames = (i + 1 <= #args and tonumber(args[i + 1]))
+                and tonumber(args[i + 1])
+                or 40
             if i + 1 <= #args and tonumber(args[i + 1]) then i = i + 1 end
         end
         i = i + 1
@@ -1007,8 +1084,15 @@ local function main(args)
     end
 
     if demo_frames then
-        print(string.format("Running automated Demoscene Studio tour (%d frames)...", demo_frames))
-        local frames_per_effect = math.max(1, math.floor(demo_frames / #EFFECTS))
+        print(
+            string.format(
+                "Running automated Demoscene Studio tour (%d frames)...",
+                demo_frames
+            )
+        )
+        local frames_per_effect = math.max(
+            1, math.floor(demo_frames / #EFFECTS)
+        )
         for _, eff in ipairs(EFFECTS) do
             studio.active_effect = eff
             if eff == "fire" then studio:init_fire() end
@@ -1032,7 +1116,12 @@ local function main(args)
 end
 
 local is_main = false
-if arg and arg[0] and (arg[0] == "ffi_demoscene_studio.lua" or arg[0]:match("/ffi_demoscene_studio%.lua$") ~= nil) then
+if arg
+    and arg[0]
+    and (
+        arg[0] == "ffi_demoscene_studio.lua"
+            or arg[0]:match("/ffi_demoscene_studio%.lua$") ~= nil
+    ) then
     is_main = true
 end
 

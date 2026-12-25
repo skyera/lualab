@@ -64,7 +64,8 @@ if is_windows then
         int _getch(void);
     ]]
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -212,7 +213,9 @@ end
 -- =============================================================================
 
 local function htons(n)
-    return bit.bor(bit.lshift(bit.band(n, 0xFF), 8), bit.band(bit.rshift(n, 8), 0xFF))
+    return bit.bor(
+        bit.lshift(bit.band(n, 0xFF), 8), bit.band(bit.rshift(n, 8), 0xFF)
+    )
 end
 
 local function ntohs(n)
@@ -233,14 +236,20 @@ local function probe_port_available(port, host)
     end
 
     local optval = ffi.new("int[1]", 1)
-    sock_api.setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, ffi.cast("const void*", optval), ffi.sizeof("int"))
+    sock_api.setsockopt(
+        fd, SOL_SOCKET, SO_REUSEADDR,
+        ffi.cast("const void*", optval),
+        ffi.sizeof("int")
+    )
 
     local addr = ffi.new("struct sockaddr_in")
     addr.sin_family = AF_INET
     addr.sin_port = htons(port)
     addr.sin_addr.s_addr = sock_api.inet_addr(host)
 
-    local res = sock_api.bind(fd, ffi.cast("const void*", addr), ffi.sizeof("struct sockaddr_in"))
+    local res = sock_api.bind(
+        fd, ffi.cast("const void*", addr), ffi.sizeof("struct sockaddr_in")
+    )
     if is_windows then
         sock_api.closesocket(fd)
     else
@@ -267,8 +276,14 @@ local function find_pid_by_port(port)
             pipe:close()
             local port_str = tostring(port)
             for line in out:gmatch("[^\r\n]+") do
-                local laddr, faddr, state, pid = line:match("%s*TCP%s+(%S+)%s+(%S+)%s+(%S+)%s+(%d+)")
-                if laddr and (laddr:match(":" .. port_str .. "$") or laddr:match(":" .. port_str .. "%s*$")) then
+                local laddr, faddr, state, pid = line:match(
+                    "%s*TCP%s+(%S+)%s+(%S+)%s+(%S+)%s+(%d+)"
+                )
+                if laddr
+                    and (
+                        laddr:match(":" .. port_str .. "$")
+                            or laddr:match(":" .. port_str .. "%s*$")
+                    ) then
                     local npid = tonumber(pid)
                     if npid and npid > 0 then
                         return npid
@@ -289,7 +304,9 @@ local function find_pid_by_port(port)
     end
 
     -- POSIX: Try ss
-    local pipe2 = io.popen(string.format("ss -tulpn 2>/dev/null | grep ':%d '", port))
+    local pipe2 = io.popen(
+        string.format("ss -tulpn 2>/dev/null | grep ':%d '", port)
+    )
     if pipe2 then
         local out2 = pipe2:read("*a") or ""
         pipe2:close()
@@ -309,7 +326,8 @@ local function find_pid_by_port(port)
     return nil
 end
 
--- Force terminate a process on Windows using direct Win32 API and multi-stage taskkill fallbacks
+-- Force terminate a process on Windows using direct Win32 API and multi-stage
+-- taskkill fallbacks
 local function win32_kill_pid(pid)
     local killed = false
     local k32 = get_kernel32()
@@ -324,7 +342,12 @@ local function win32_kill_pid(pid)
     end
     -- Fallbacks via taskkill: standard and full system root path
     os.execute(string.format("taskkill /F /PID %d >nul 2>&1", pid))
-    os.execute(string.format("%%SystemRoot%%\\System32\\taskkill.exe /F /T /PID %d >nul 2>&1", pid))
+    os.execute(
+        string.format(
+            "%%SystemRoot%%\\System32\\taskkill.exe /F /T /PID %d >nul 2>&1",
+            pid
+        )
+    )
     return killed
 end
 
@@ -345,20 +368,30 @@ local function release_port(port, host)
         if pid then
             win32_kill_pid(pid)
         else
-            -- If PID couldn't be parsed from netstat, try killing any hanging background ssh.exe
+            -- If PID couldn't be parsed from netstat, try killing any hanging
+            -- background ssh.exe
             os.execute("taskkill /F /IM ssh.exe >nul 2>&1")
-            os.execute("%SystemRoot%\\System32\\taskkill.exe /F /IM ssh.exe >nul 2>&1")
+            os.execute(
+                "%SystemRoot%\\System32\\taskkill.exe /F /IM ssh.exe >nul 2>&1"
+            )
         end
 
-        -- Give Windows TCP stack and kernel up to 400ms to release socket binding
+        -- Give Windows TCP stack and kernel up to 400ms to release socket
+        -- binding
         for _ = 1, 4 do
             sleep_ms(100)
             local now_free = probe_port_available(port, host)
             if now_free then
                 if pid then
-                    return true, string.format("Terminated PID %d. Port %d is now FREE & AVAILABLE!", pid, port)
+                    return true, string.format(
+                        "Terminated PID %d. Port %d is now FREE & AVAILABLE!",
+                        pid, port
+                    )
                 else
-                    return true, string.format("Terminated ssh processes. Port %d is now FREE & AVAILABLE!", port)
+                    return true, string.format(
+                        "Terminated ssh processes. Port %d is now FREE & AVAILABLE!",
+                        port
+                    )
                 end
             end
         end
@@ -369,9 +402,15 @@ local function release_port(port, host)
             return true, string.format("Port %d is now FREE & AVAILABLE!", port)
         else
             if pid then
-                return false, string.format("Attempted to terminate PID %d, but port %d is still in use.", pid, port)
+                return false, string.format(
+                    "Attempted to terminate PID %d, but port %d is still in use.",
+                    pid, port
+                )
             else
-                return false, string.format("Could not determine PID holding port %d to terminate.", port)
+                return false, string.format(
+                    "Could not determine PID holding port %d to terminate.",
+                    port
+                )
             end
         end
     end
@@ -383,9 +422,12 @@ local function release_port(port, host)
         sleep_ms(150)
         local now_free = probe_port_available(port, host)
         if now_free then
-            return true, string.format("Port %d successfully released via fuser!", port)
+            return true,
+                string.format("Port %d successfully released via fuser!", port)
         else
-            return false, string.format("Could not determine PID holding port %d to terminate.", port)
+            return false, string.format(
+                "Could not determine PID holding port %d to terminate.", port
+            )
         end
     end
 
@@ -411,9 +453,15 @@ local function release_port(port, host)
     now_free = probe_port_available(port, host)
     if now_free then
         local name_info = #comm > 0 and string.format(" (%s)", comm) or ""
-        return true, string.format("Terminated PID %d%s. Port %d is now FREE & AVAILABLE!", pid, name_info, port)
+        return true, string.format(
+            "Terminated PID %d%s. Port %d is now FREE & AVAILABLE!",
+            pid, name_info, port
+        )
     else
-        return false, string.format("Sent kill signal to PID %d, but port %d is still in use.", pid, port)
+        return false, string.format(
+            "Sent kill signal to PID %d, but port %d is still in use.",
+            pid, port
+        )
     end
 end
 
@@ -467,7 +515,8 @@ function json.encode(val, indent, depth)
             for i = 1, #val do
                 parts[i] = next_tab .. json.encode(val[i], indent, depth + 1)
             end
-            return "[" .. nl .. table.concat(parts, "," .. nl) .. nl .. tab .. "]"
+            return "[" .. nl .. table.concat(parts, "," .. nl) .. nl .. tab
+                .. "]"
         else
             local count = 0
             for _ in pairs(val) do count = count + 1 end
@@ -479,9 +528,14 @@ function json.encode(val, indent, depth)
 
             local parts = {}
             for _, k in ipairs(keys) do
-                table.insert(parts, next_tab .. '"' .. escape_str(k) .. '":' .. sp .. json.encode(val[k], indent, depth + 1))
+                table.insert(
+                    parts,
+                    next_tab .. '"' .. escape_str(k) .. '":' .. sp
+                        .. json.encode(val[k], indent, depth + 1)
+                )
             end
-            return "{" .. nl .. table.concat(parts, "," .. nl) .. nl .. tab .. "}"
+            return "{" .. nl .. table.concat(parts, "," .. nl) .. nl .. tab
+                .. "}"
         end
     else
         return '"' .. tostring(val) .. '"'
@@ -654,10 +708,14 @@ end
 
 local DEFAULT_CONFIG_PATH = os.getenv("SSH_TUNNEL_CONFIG") or (function()
     if is_windows then
-        local base = os.getenv("USERPROFILE") or os.getenv("LOCALAPPDATA") or os.getenv("APPDATA") or "C:"
+        local base = os.getenv("USERPROFILE")
+            or os.getenv("LOCALAPPDATA")
+            or os.getenv("APPDATA")
+            or "C:"
         return base:gsub("\\", "/") .. "/.config/lualab/ssh_tunnels.json"
     else
-        return (os.getenv("HOME") or "/tmp") .. "/.config/lualab/ssh_tunnels.json"
+        return (os.getenv("HOME") or "/tmp")
+            .. "/.config/lualab/ssh_tunnels.json"
     end
 end)()
 
@@ -674,7 +732,10 @@ local function ensure_dir(path)
     local dir = path:gsub("/[^/]+$", "")
     if is_windows then
         local win_dir = dir:gsub("/", "\\")
-        os.execute('if not exist "' .. win_dir .. '" mkdir "' .. win_dir .. '" >nul 2>&1')
+        os.execute(
+            'if not exist "' .. win_dir .. '" mkdir "' .. win_dir
+                .. '" >nul 2>&1'
+        )
     else
         os.execute("mkdir -p '" .. dir .. "' 2>/dev/null")
     end
@@ -725,14 +786,18 @@ local function build_ssh_command(p, extra_flags)
         local rhost = p.remote_host or "127.0.0.1"
         local rport = tonumber(p.remote_port) or 0
         table.insert(parts, "-L")
-        table.insert(parts, string.format("%s:%d:%s:%d", bind, lport, rhost, rport))
+        table.insert(
+            parts, string.format("%s:%d:%s:%d", bind, lport, rhost, rport)
+        )
     elseif mode == "remote" or mode == "-r" then
         local rbind = p.remote_bind or "0.0.0.0"
         local rport = tonumber(p.remote_port) or 0
         local lhost = p.local_host or "127.0.0.1"
         local lport = tonumber(p.local_port) or 0
         table.insert(parts, "-R")
-        table.insert(parts, string.format("%s:%d:%s:%d", rbind, rport, lhost, lport))
+        table.insert(
+            parts, string.format("%s:%d:%s:%d", rbind, rport, lhost, lport)
+        )
     elseif mode == "socks" or mode == "dynamic" or mode == "-d" then
         local bind = p.local_bind or "127.0.0.1"
         local lport = tonumber(p.local_port) or 0
@@ -807,7 +872,8 @@ local function file_exists(path)
     end
 end
 
--- Check live status of a profile (via OpenSSH control socket or local port fallback)
+-- Check live status of a profile (via OpenSSH control socket or local port
+-- fallback)
 local function get_tunnel_status(profile_or_name)
     local p = (type(profile_or_name) == "table") and profile_or_name or nil
     local profile_name = p and p.name or profile_or_name
@@ -815,7 +881,9 @@ local function get_tunnel_status(profile_or_name)
 
     -- Strategy 1: Check ControlMaster socket (Linux/macOS)
     if file_exists(mux_path) then
-        local cmd = string.format("ssh -O check -S '%s' dummy_host 2>&1", mux_path)
+        local cmd = string.format(
+            "ssh -O check -S '%s' dummy_host 2>&1", mux_path
+        )
         local pipe = io.popen(cmd)
         local output = pipe and pipe:read("*a") or ""
         if pipe then pipe:close() end
@@ -828,7 +896,8 @@ local function get_tunnel_status(profile_or_name)
         end
     end
 
-    -- Strategy 2: Fallback to local listening port inspection (Windows or direct background tunnels)
+    -- Strategy 2: Fallback to local listening port inspection (Windows or
+    -- direct background tunnels)
     if p and p.local_port then
         local port = tonumber(p.local_port)
         if port then
@@ -850,7 +919,9 @@ local function stop_tunnel(profile_or_name)
     local out = ""
 
     if file_exists(mux_path) then
-        local cmd = string.format("ssh -O exit -S '%s' dummy_host 2>&1", mux_path)
+        local cmd = string.format(
+            "ssh -O exit -S '%s' dummy_host 2>&1", mux_path
+        )
         local pipe = io.popen(cmd)
         out = pipe and pipe:read("*a") or ""
         if pipe then pipe:close() end
@@ -864,7 +935,11 @@ local function stop_tunnel(profile_or_name)
             local ok_free, _ = probe_port_available(port, p.local_bind)
             if not ok_free then
                 local _, rel_msg = release_port(port, p.local_bind)
-                if #out > 0 then out = out .. " " .. rel_msg else out = rel_msg end
+                if #out > 0 then
+                    out = out .. " " .. rel_msg
+                else
+                    out = rel_msg
+                end
             end
         end
     end
@@ -872,7 +947,8 @@ local function stop_tunnel(profile_or_name)
     return out
 end
 
--- Build interactive SSH shell command (reusing active ControlMaster socket if UP)
+-- Build interactive SSH shell command (reusing active ControlMaster socket if
+-- UP)
 local function build_interactive_ssh_command(p, extra_cmd_args)
     local parts = {"ssh"}
 
@@ -896,7 +972,9 @@ local function build_interactive_ssh_command(p, extra_cmd_args)
         end
 
         -- Custom SSH port
-        if p.ssh_port and tonumber(p.ssh_port) and tonumber(p.ssh_port) ~= 22 then
+        if p.ssh_port
+            and tonumber(p.ssh_port)
+            and tonumber(p.ssh_port) ~= 22 then
             table.insert(parts, "-p")
             table.insert(parts, tostring(p.ssh_port))
         end
@@ -929,7 +1007,8 @@ local function start_tunnel(p)
         local host = p.local_bind or "127.0.0.1"
         local ok, reason = probe_port_available(port, host)
         if not ok then
-            return false, string.format("Local port %d is already %s!", port, reason)
+            return false,
+                string.format("Local port %d is already %s!", port, reason)
         end
     end
 
@@ -944,12 +1023,20 @@ local function start_tunnel(p)
         sleep_ms(250)
         local status = get_tunnel_status(p)
         if status.is_up then
-            return true, string.format("Tunnel '%s' active! (PID %s)", p.name, tostring(status.pid or "unknown"))
+            return true, string.format(
+                "Tunnel '%s' active! (PID %s)",
+                p.name,
+                tostring(status.pid or "unknown")
+            )
         else
-            return true, string.format("Tunnel '%s' launched (socket initialized).", p.name)
+            return true, string.format(
+                "Tunnel '%s' launched (socket initialized).", p.name
+            )
         end
     else
-        return false, string.format("SSH command exited with error code %s: %s", tostring(ret), cmd)
+        return false, string.format(
+            "SSH command exited with error code %s: %s", tostring(ret), cmd
+        )
     end
 end
 
@@ -990,18 +1077,27 @@ local function export_ssh_config(profiles)
     }
     for _, p in ipairs(profiles) do
         table.insert(lines, string.format("Host tunnel-%s", p.name))
-        table.insert(lines, string.format("  HostName %s", p.ssh_host or "localhost"))
+        table.insert(
+            lines, string.format("  HostName %s", p.ssh_host or "localhost")
+        )
         if p.ssh_user and #p.ssh_user > 0 then
             table.insert(lines, string.format("  User %s", p.ssh_user))
         end
         if p.ssh_port and tonumber(p.ssh_port) ~= 22 then
-            table.insert(lines, string.format("  Port %d", tonumber(p.ssh_port)))
+            table.insert(
+                lines, string.format("  Port %d", tonumber(p.ssh_port))
+            )
         end
         if p.proxy_jump and p.proxy_jump:match("%S+") then
-            table.insert(lines, string.format("  ProxyJump %s", (p.proxy_jump:gsub("%s+", ""))))
+            table.insert(
+                lines,
+                string.format("  ProxyJump %s", (p.proxy_jump:gsub("%s+", "")))
+            )
         end
         if p.identity_key and #p.identity_key > 0 then
-            table.insert(lines, string.format("  IdentityFile %s", p.identity_key))
+            table.insert(
+                lines, string.format("  IdentityFile %s", p.identity_key)
+            )
         end
 
         local mode = (p.type or "local"):lower()
@@ -1019,7 +1115,10 @@ local function export_ssh_config(profiles)
         end
 
         table.insert(lines, string.format("  ControlMaster auto"))
-        table.insert(lines, string.format("  ControlPath %s", get_mux_socket_path(p.name)))
+        table.insert(
+            lines,
+            string.format("  ControlPath %s", get_mux_socket_path(p.name))
+        )
         table.insert(lines, "  ExitOnForwardFailure yes")
         table.insert(lines, "")
     end
@@ -1050,7 +1149,8 @@ function TUI.set_raw_mode(enable)
             if k32.GetConsoleMode(hIn, in_mode) ~= 0 then
                 orig_win_in_mode = in_mode[0]
                 -- ENABLE_VIRTUAL_TERMINAL_INPUT = 0x0200
-                -- Clear ENABLE_LINE_INPUT (0x0002) and ENABLE_ECHO_INPUT (0x0004)
+                -- Clear ENABLE_LINE_INPUT (0x0002) and ENABLE_ECHO_INPUT
+                -- (0x0004)
                 local new_in = bit.band(in_mode[0], bit.bnot(0x0002 + 0x0004))
                 new_in = bit.bor(new_in, 0x0200)
                 k32.SetConsoleMode(hIn, new_in)
@@ -1075,7 +1175,9 @@ function TUI.set_raw_mode(enable)
     local termios = ffi.new("struct termios")
     if ffi.C.tcgetattr(0, termios) ~= 0 then return end
     if enable then
-        termios.c_lflag = bit.band(termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO)))
+        termios.c_lflag = bit.band(
+            termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO))
+        )
         ffi.C.tcsetattr(0, TCSANOW, termios)
     else
         termios.c_lflag = bit.bor(termios.c_lflag, bit.bor(ICANON, ECHO))
@@ -1176,7 +1278,8 @@ function TUI.render_dashboard(profiles, cursor_idx, status_msg)
         table.insert(out_buf, str)
     end
 
-    -- Move cursor to top-left (1,1) without erasing entire screen (eradicates terminal flash)
+    -- Move cursor to top-left (1,1) without erasing entire screen (eradicates
+    -- terminal flash)
     emit("\27[H")
 
     local W = 100
@@ -1184,11 +1287,23 @@ function TUI.render_dashboard(profiles, cursor_idx, status_msg)
     local line_box = string.rep("═", W)
 
     emit("\27[1;36m╔" .. line_box .. "╗\27[0m\27[K\n")
-    local title_content = pad_right("🚀 LuaJIT SSH Tunnel & ProxyJump Studio", W - 2)
-    emit(string.format("\27[1;36m║\27[1;37m %s \27[1;36m║\27[0m\27[K\n", title_content))
-    local meta_str = string.format("Profiles: %-2d │ Socket Mux: %-30s │ OS: %s",
+    local title_content = pad_right(
+        "🚀 LuaJIT SSH Tunnel & ProxyJump Studio", W - 2
+    )
+    emit(
+        string.format(
+            "\27[1;36m║\27[1;37m %s \27[1;36m║\27[0m\27[K\n", title_content
+        )
+    )
+    local meta_str = string.format(
+        "Profiles: %-2d │ Socket Mux: %-30s │ OS: %s",
         #profiles, MUX_DIR .. "/ssh_mux_*", ffi.os)
-    emit(string.format("\27[1;36m║\27[0;33m %s \27[1;36m║\27[0m\27[K\n", pad_right(meta_str, W - 2)))
+    emit(
+        string.format(
+            "\27[1;36m║\27[0;33m %s \27[1;36m║\27[0m\27[K\n",
+            pad_right(meta_str, W - 2)
+        )
+    )
     emit("\27[1;36m╠" .. line_sep .. "╣\27[0m\27[K\n")
 
     -- Header row
@@ -1202,26 +1317,41 @@ function TUI.render_dashboard(profiles, cursor_idx, status_msg)
     emit("\27[1;36m╟" .. line_sep .. "╢\27[0m\27[K\n")
 
     if #profiles == 0 then
-        local empty_msg = pad_right("  (No profiles configured. Press [n] to create a new profile!)", W - 2)
+        local empty_msg = pad_right(
+            "  (No profiles configured. Press [n] to create a new profile!)",
+            W - 2
+        )
         emit(string.format("║ %s ║\27[K\n", empty_msg))
     else
         for i, p in ipairs(profiles) do
             local marker = (i == cursor_idx) and "▶" or " "
             local st = get_tunnel_status(p)
-            local status_str = st.is_up and "\27[1;32m● UP\27[0m" or "\27[1;31m○ DOWN\27[0m"
+            local status_str = st.is_up and "\27[1;32m● UP\27[0m"
+                or "\27[1;31m○ DOWN\27[0m"
 
             local type_str = (p.type or "local"):upper()
             if type_str == "LOCAL" then type_str = "-L Local"
             elseif type_str == "REMOTE" then type_str = "-R Remot"
-            elseif type_str == "SOCKS" or type_str == "DYNAMIC" then type_str = "-D Socks"
+            elseif type_str == "SOCKS" or type_str == "DYNAMIC" then
+                type_str = "-D Socks"
             end
 
-            local local_ep = string.format("%s:%s", p.local_bind or "127.0.0.1", tostring(p.local_port or "8080"))
+            local local_ep = string.format(
+                "%s:%s",
+                p.local_bind or "127.0.0.1",
+                tostring(p.local_port or "8080")
+            )
             if (p.type or ""):lower() == "remote" then
-                local_ep = string.format("%s:%s", p.local_host or "127.0.0.1", tostring(p.local_port or "8080"))
+                local_ep = string.format(
+                    "%s:%s",
+                    p.local_host or "127.0.0.1",
+                    tostring(p.local_port or "8080")
+                )
             end
 
-            local target_ep = string.format("%s:%s", p.remote_host or "-", tostring(p.remote_port or "-"))
+            local target_ep = string.format(
+                "%s:%s", p.remote_host or "-", tostring(p.remote_port or "-")
+            )
             if (p.type or ""):lower() == "socks" then
                 target_ep = "[Dynamic SOCKS5]"
             end
@@ -1233,7 +1363,8 @@ function TUI.render_dashboard(profiles, cursor_idx, status_msg)
             local c5 = pad_right(target_ep:sub(1, 22), 22)
             local c6 = pad_right(status_str, 10)
 
-            local row_line = "║ " .. c1 .. " │ " .. c2 .. " │ " .. c3 .. " │ " .. c4 .. " │ " .. c5 .. " │ " .. c6 .. " ║"
+            local row_line = "║ " .. c1 .. " │ " .. c2 .. " │ " .. c3 .. " │ "
+                .. c4 .. " │ " .. c5 .. " │ " .. c6 .. " ║"
             if i == cursor_idx then
                 emit("\27[1;33m" .. row_line .. "\27[0m\27[K\n")
             else
@@ -1247,15 +1378,28 @@ function TUI.render_dashboard(profiles, cursor_idx, status_msg)
     -- Details & Route Inspection for selected profile
     local sel = profiles[cursor_idx]
     if sel then
-        local jump_str = (sel.proxy_jump and #sel.proxy_jump > 0) and sel.proxy_jump or "(Direct / None)"
-        local ssh_tgt = string.format("%s@%s:%s", sel.ssh_user or "", sel.ssh_host or "localhost", tostring(sel.ssh_port or 22))
+        local jump_str = (sel.proxy_jump and #sel.proxy_jump > 0)
+            and sel.proxy_jump
+            or "(Direct / None)"
+        local ssh_tgt = string.format(
+            "%s@%s:%s", sel.ssh_user or "",
+            sel.ssh_host or "localhost",
+            tostring(sel.ssh_port or 22)
+        )
         local cmd = command_parts_to_string(build_ssh_command(sel))
-        local route_content = pad_right(string.format("\27[1;34mRoute Detail:\27[0m ProxyJump: %-30s SSH Host: %s", jump_str:sub(1, 30), ssh_tgt), W - 2)
+        local route_content = pad_right(
+            string.format(
+                "\27[1;34mRoute Detail:\27[0m ProxyJump: %-30s SSH Host: %s",
+                jump_str:sub(1, 30), ssh_tgt
+            ),
+            W - 2
+        )
         emit(string.format("║ %s ║\27[K\n", route_content))
 
         local wrapped = wrap_command_lines(cmd, W - 16)
         for line_idx, line_txt in ipairs(wrapped) do
-            local prefix = (line_idx == 1) and "\27[1;34mCommand:     \27[0;37m" or "             \27[0;37m"
+            local prefix = (line_idx == 1) and "\27[1;34mCommand:     \27[0;37m"
+                or "             \27[0;37m"
             local suffix = (line_idx < #wrapped) and " \\" or ""
             local display_txt = pad_right(prefix .. line_txt .. suffix, W - 2)
             emit(string.format("║ %s\27[0m ║\27[K\n", display_txt))
@@ -1264,7 +1408,10 @@ function TUI.render_dashboard(profiles, cursor_idx, status_msg)
     end
 
     -- Keybindings help bar
-    local keys_bar = pad_right("\27[1;32m[Enter]\27[0m Toggle  \27[1;32m[s]\27[0m Connect  \27[1;32m[n]\27[0m New  \27[1;32m[e]\27[0m Edit  \27[1;32m[k]\27[0m Release Port  \27[1;32m[v]\27[0m View Cmd  \27[1;32m[d]\27[0m Del  \27[1;31m[q]\27[0m Quit", W - 2)
+    local keys_bar = pad_right(
+        "\27[1;32m[Enter]\27[0m Toggle  \27[1;32m[s]\27[0m Connect  \27[1;32m[n]\27[0m New  \27[1;32m[e]\27[0m Edit  \27[1;32m[k]\27[0m Release Port  \27[1;32m[v]\27[0m View Cmd  \27[1;32m[d]\27[0m Del  \27[1;31m[q]\27[0m Quit",
+        W - 2
+    )
     emit(string.format("║ %s ║\27[K\n", keys_bar))
     emit("\27[1;36m╚" .. line_box .. "╝\27[0m\27[K\n")
 
@@ -1280,34 +1427,94 @@ function TUI.render_dashboard(profiles, cursor_idx, status_msg)
     io.flush()
 end
 
--- Interactive Edit / Create Profile Modal (Flicker-Free, High-Definition Editable Fields)
+-- Interactive Edit / Create Profile Modal (Flicker-Free, High-Definition
+-- Editable Fields)
 function TUI.edit_profile_modal(existing_profile)
     local p = {
         name = existing_profile and existing_profile.name or "new-tunnel",
         type = existing_profile and existing_profile.type or "local",
-        local_bind = existing_profile and existing_profile.local_bind or "127.0.0.1",
+        local_bind = existing_profile and existing_profile.local_bind
+            or "127.0.0.1",
         local_port = existing_profile and existing_profile.local_port or 8080,
-        remote_host = existing_profile and existing_profile.remote_host or "127.0.0.1",
+        remote_host = existing_profile and existing_profile.remote_host
+            or "127.0.0.1",
         remote_port = existing_profile and existing_profile.remote_port or 8080,
         ssh_user = existing_profile and existing_profile.ssh_user or "ubuntu",
-        ssh_host = existing_profile and existing_profile.ssh_host or "server.example.com",
+        ssh_host = existing_profile and existing_profile.ssh_host
+            or "server.example.com",
         ssh_port = existing_profile and existing_profile.ssh_port or 22,
         proxy_jump = existing_profile and existing_profile.proxy_jump or "",
         identity_key = existing_profile and existing_profile.identity_key or ""
     }
 
     local fields = {
-        { key = "name",        label = "Profile Name",       badge = "[TEXT]  ", type = "text" },
-        { key = "type",        label = "Tunnel Type",        badge = "[CHOICE]", type = "choice", options = {"local", "remote", "socks"} },
-        { key = "local_bind",  label = "Local Bind Host",    badge = "[HOST]  ", type = "text" },
-        { key = "local_port",  label = "Local Port",         badge = "[PORT]  ", type = "number" },
-        { key = "remote_host", label = "Remote Target Host", badge = "[HOST]  ", type = "text" },
-        { key = "remote_port", label = "Remote Target Port", badge = "[PORT]  ", type = "number" },
-        { key = "ssh_user",    label = "SSH User",           badge = "[USER]  ", type = "text" },
-        { key = "ssh_host",    label = "SSH Host",           badge = "[HOST]  ", type = "text" },
-        { key = "ssh_port",    label = "SSH Port",           badge = "[PORT]  ", type = "number" },
-        { key = "proxy_jump",  label = "ProxyJump (-J)",     badge = "[ROUTE] ", type = "text" },
-        { key = "identity_key",label = "Identity Key (-i)",  badge = "[PATH]  ", type = "text" },
+        {
+            key = "name",
+            label = "Profile Name",
+            badge = "[TEXT]  ",
+            type = "text"
+        },
+        {
+            key = "type",
+            label = "Tunnel Type",
+            badge = "[CHOICE]",
+            type = "choice",
+            options = {"local", "remote", "socks"}
+        },
+        {
+            key = "local_bind",
+            label = "Local Bind Host",
+            badge = "[HOST]  ",
+            type = "text"
+        },
+        {
+            key = "local_port",
+            label = "Local Port",
+            badge = "[PORT]  ",
+            type = "number"
+        },
+        {
+            key = "remote_host",
+            label = "Remote Target Host",
+            badge = "[HOST]  ",
+            type = "text"
+        },
+        {
+            key = "remote_port",
+            label = "Remote Target Port",
+            badge = "[PORT]  ",
+            type = "number"
+        },
+        {
+            key = "ssh_user",
+            label = "SSH User",
+            badge = "[USER]  ",
+            type = "text"
+        },
+        {
+            key = "ssh_host",
+            label = "SSH Host",
+            badge = "[HOST]  ",
+            type = "text"
+        },
+        {
+            key = "ssh_port",
+            label = "SSH Port",
+            badge = "[PORT]  ",
+            type = "number"
+        },
+        {
+            key = "proxy_jump",
+            label = "ProxyJump (-J)",
+            badge = "[ROUTE] ",
+            type = "text"
+        },
+        {
+            key = "identity_key",
+            label = "Identity Key (-i)",
+            badge = "[PATH]  ",
+            type = "text"
+        },
     }
 
     local field_idx = 1
@@ -1329,13 +1536,22 @@ function TUI.edit_profile_modal(existing_profile)
         local box_mid = string.rep("─", inner_w)
 
         emit("\27[1;35m╔" .. box_top .. "╗\27[0m\27[K\n")
-        local mode_title = existing_profile and ("✏️  Edit Tunnel Profile — [" .. p.name .. "]") or "✨ Create New Tunnel Profile"
+        local mode_title = existing_profile
+            and ("✏️  Edit Tunnel Profile — [" .. p.name .. "]")
+            or "✨ Create New Tunnel Profile"
         local header_txt = pad_right(mode_title, inner_w - 2)
-        emit(string.format("\27[1;35m║\27[1;37m %s \27[1;35m║\27[0m\27[K\n", header_txt))
+        emit(
+            string.format(
+                "\27[1;35m║\27[1;37m %s \27[1;35m║\27[0m\27[K\n", header_txt
+            )
+        )
         emit("\27[1;35m╠" .. box_mid .. "╣\27[0m\27[K\n")
 
         -- Subheader explanation
-        local subhdr = pad_right("  Field Name          Type     Editable Value Container                               Validation", inner_w - 2)
+        local subhdr = pad_right(
+            "  Field Name          Type     Editable Value Container                               Validation",
+            inner_w - 2
+        )
         emit(string.format("║\27[2;37m %s \27[0m║\27[K\n", subhdr))
         emit("\27[1;35m╟" .. box_mid .. "╢\27[0m\27[K\n")
 
@@ -1371,19 +1587,30 @@ function TUI.edit_profile_modal(existing_profile)
 
             local row_content
             if fld.type == "choice" then
-                local opt_local  = (p.type == "local")  and "\27[1;32m(●) LOCAL (-L)\27[0m"  or "\27[2m( ) LOCAL (-L)\27[0m"
-                local opt_remote = (p.type == "remote") and "\27[1;32m(●) REMOTE (-R)\27[0m" or "\27[2m( ) REMOTE (-R)\27[0m"
-                local opt_socks  = (p.type == "socks")  and "\27[1;32m(●) SOCKS5 (-D)\27[0m" or "\27[2m( ) SOCKS5 (-D)\27[0m"
-                local choice_str = string.format("%s   %s   %s", opt_local, opt_remote, opt_socks)
+                local opt_local  = (p.type == "local")
+                    and "\27[1;32m(●) LOCAL (-L)\27[0m"
+                    or "\27[2m( ) LOCAL (-L)\27[0m"
+                local opt_remote = (p.type == "remote")
+                    and "\27[1;32m(●) REMOTE (-R)\27[0m"
+                    or "\27[2m( ) REMOTE (-R)\27[0m"
+                local opt_socks  = (p.type == "socks")
+                    and "\27[1;32m(●) SOCKS5 (-D)\27[0m"
+                    or "\27[2m( ) SOCKS5 (-D)\27[0m"
+                local choice_str = string.format(
+                    "%s   %s   %s", opt_local, opt_remote, opt_socks
+                )
                 if is_active then
-                    row_content = string.format("%s \27[1;37m%s\27[0m %s  \27[48;5;236;1;37m %s \27[0m  \27[1;33m<Space to Cycle>\27[0m",
+                    row_content = string.format(
+                        "%s \27[1;37m%s\27[0m %s  \27[48;5;236;1;37m %s \27[0m  \27[1;33m<Space to Cycle>\27[0m",
                         marker, fld_label, badge_str, choice_str)
                 else
                     row_content = string.format("%s %s %s  \27[2m%s\27[0m",
                         marker, fld_label, badge_str, choice_str)
                 end
-            elseif p.type == "socks" and (fld.key == "remote_host" or fld.key == "remote_port") then
-                row_content = string.format("%s \27[2m%s\27[0m %s  \27[2;37m[ N/A - Dynamically resolved by SOCKS5 client ]\27[0m",
+            elseif p.type == "socks"
+                and (fld.key == "remote_host" or fld.key == "remote_port") then
+                row_content = string.format(
+                    "%s \27[2m%s\27[0m %s  \27[2;37m[ N/A - Dynamically resolved by SOCKS5 client ]\27[0m",
                     marker, fld_label, badge_str)
             else
                 local val_len = #val_raw
@@ -1398,15 +1625,24 @@ function TUI.edit_profile_modal(existing_profile)
 
                 if is_active then
                     -- High-definition active editable input field container
-                    -- Clearly shows distinct background, border, active cursor, and editing hint
+                    -- Clearly shows distinct background, border, active cursor,
+                    -- and editing hint
                     local before = display_val:sub(1, pos)
-                    local at_cursor = (pos < #display_val) and display_val:sub(pos + 1, pos + 1) or " "
-                    local after = (pos < #display_val) and display_val:sub(pos + 2) or ""
+                    local at_cursor = (pos < #display_val)
+                        and display_val:sub(pos + 1, pos + 1)
+                        or " "
+                    local after = (pos < #display_val)
+                        and display_val:sub(pos + 2)
+                        or ""
                     local cursor_repr = "\27[7m" .. at_cursor .. "\27[27m"
                     local styled_val = before .. cursor_repr .. after
 
-                    local padded_val = styled_val .. string.rep(" ", math.max(0, box_width - visual_len(styled_val)))
-                    local input_container = "\27[1;36m│\27[48;5;236;1;37m ✎ " .. padded_val .. " \27[0;1;36m│\27[0m"
+                    local padded_val = styled_val
+                        .. string.rep(
+                            " ", math.max(0, box_width - visual_len(styled_val))
+                        )
+                    local input_container = "\27[1;36m│\27[48;5;236;1;37m ✎ "
+                        .. padded_val .. " \27[0;1;36m│\27[0m"
 
                     local validation = ""
                     if fld.key == "local_port" then
@@ -1414,7 +1650,8 @@ function TUI.edit_profile_modal(existing_profile)
                     elseif fld.type == "number" then
                         local n = tonumber(p[fld.key])
                         if not n or n <= 0 or n > 65535 then
-                            validation = " \27[1;31m✖ Valid port required (1-65535)\27[0m"
+                            validation =
+                                " \27[1;31m✖ Valid port required (1-65535)\27[0m"
                         else
                             validation = " \27[1;32m✔ Valid port\27[0m"
                         end
@@ -1423,21 +1660,29 @@ function TUI.edit_profile_modal(existing_profile)
                     end
 
                     row_content = string.format("%s \27[1;33m%s\27[0m %s %s%s",
-                        marker, fld_label, badge_str, input_container, validation)
+                        marker, fld_label, badge_str, input_container,
+                        validation)
                 else
-                    -- Idle editable container: clearly framed with visible boundaries and placeholder
+                    -- Idle editable container: clearly framed with visible
+                    -- boundaries and placeholder
                     local padded_val = pad_right(val_raw, box_width)
-                    local input_container = "\27[2;37m│   " .. padded_val .. " │\27[0m"
+                    local input_container = "\27[2;37m│   " .. padded_val
+                        .. " │\27[0m"
                     local validation = ""
                     if fld.key == "local_port" then
                         validation = " " .. port_probe_res
                     end
                     row_content = string.format("%s %s %s %s%s",
-                        marker, fld_label, badge_str, input_container, validation)
+                        marker, fld_label, badge_str, input_container,
+                        validation)
                 end
             end
 
-            emit(string.format("║ %s ║\27[K\n", pad_right(row_content, inner_w - 2)))
+            emit(
+                string.format(
+                    "║ %s ║\27[K\n", pad_right(row_content, inner_w - 2)
+                )
+            )
         end
 
         emit("\27[1;35m╠" .. box_mid .. "╣\27[0m\27[K\n")
@@ -1446,14 +1691,21 @@ function TUI.edit_profile_modal(existing_profile)
         local cmd = command_parts_to_string(build_ssh_command(p))
         local wrapped = wrap_command_lines(cmd, inner_w - 24)
         for line_idx, line_txt in ipairs(wrapped) do
-            local prefix = (line_idx == 1) and "  ⚡ Generated SSH Command : \27[0;36m" or "                            \27[0;36m"
+            local prefix = (line_idx == 1)
+                and "  ⚡ Generated SSH Command : \27[0;36m"
+                or "                            \27[0;36m"
             local suffix = (line_idx < #wrapped) and " \\" or ""
-            local display_txt = pad_right(prefix .. line_txt .. suffix, inner_w - 2)
+            local display_txt = pad_right(
+                prefix .. line_txt .. suffix, inner_w - 2
+            )
             emit(string.format("║ %s\27[0m ║\27[K\n", display_txt))
         end
 
         emit("\27[1;35m╠" .. box_mid .. "╣\27[0m\27[K\n")
-        local help_line = pad_right("  \27[1;32m[Tab/↓]\27[0m Next  \27[1;32m[Shift-Tab/↑]\27[0m Prev  \27[1;32m[Space]\27[0m Cycle  \27[1;32m[Ctrl+U]\27[0m Clear  \27[1;32m[Enter/Ctrl+S]\27[0m Save  \27[1;31m[Esc]\27[0m Cancel", inner_w - 2)
+        local help_line = pad_right(
+            "  \27[1;32m[Tab/↓]\27[0m Next  \27[1;32m[Shift-Tab/↑]\27[0m Prev  \27[1;32m[Space]\27[0m Cycle  \27[1;32m[Ctrl+U]\27[0m Clear  \27[1;32m[Enter/Ctrl+S]\27[0m Save  \27[1;31m[Esc]\27[0m Cancel",
+            inner_w - 2
+        )
         emit(string.format("║ %s ║\27[K\n", help_line))
         emit("\27[1;35m╚" .. box_top .. "╝\27[0m\27[K\n")
         emit("\27[J")
@@ -1477,7 +1729,8 @@ function TUI.edit_profile_modal(existing_profile)
             if field_idx < 1 then field_idx = #fields end
             col_pos = nil
         elseif key == "ENTER" or key == "CTRL_S" then
-            -- If user pressed enter on last field or used Ctrl+S, save; if earlier field, advance to next
+            -- If user pressed enter on last field or used Ctrl+S, save; if
+            -- earlier field, advance to next
             if key == "CTRL_S" or field_idx == #fields then
                 p.local_port = tonumber(p.local_port) or 8080
                 p.remote_port = tonumber(p.remote_port) or 8080
@@ -1515,7 +1768,10 @@ function TUI.edit_profile_modal(existing_profile)
                 p[cur_fld.key] = before .. after
                 col_pos = pos - 1
             end
-        elseif key and #key == 1 and string.byte(key) >= 32 and string.byte(key) <= 126 then
+        elseif key
+            and #key == 1
+            and string.byte(key) >= 32
+            and string.byte(key) <= 126 then
             if cur_fld.type ~= "number" or key:match("%d") then
                 local cur_val = tostring(p[cur_fld.key] or "")
                 local pos = col_pos or #cur_val
@@ -1577,7 +1833,9 @@ local function run_tui()
     TUI.hide_cursor()
     local ok, err = pcall(function()
         while true do
-            if cursor > #data.profiles then cursor = math.max(1, #data.profiles) end
+            if cursor > #data.profiles then
+                cursor = math.max(1, #data.profiles)
+            end
             TUI.render_dashboard(data.profiles, cursor, status_msg)
             status_msg = ""
 
@@ -1596,7 +1854,9 @@ local function run_tui()
                     local st = get_tunnel_status(sel)
                     if st.is_up then
                         stop_tunnel(sel)
-                        status_msg = string.format("Stopped tunnel '%s'.", sel.name)
+                        status_msg = string.format(
+                            "Stopped tunnel '%s'.", sel.name
+                        )
                     else
                         local success, msg = start_tunnel(sel)
                         status_msg = msg
@@ -1608,7 +1868,9 @@ local function run_tui()
                     table.insert(data.profiles, new_p)
                     save_profiles(data)
                     cursor = #data.profiles
-                    status_msg = string.format("Added profile '%s'.", new_p.name)
+                    status_msg = string.format(
+                        "Added profile '%s'.", new_p.name
+                    )
                 end
             elseif key == "e" then
                 local sel = data.profiles[cursor]
@@ -1617,7 +1879,9 @@ local function run_tui()
                     if updated then
                         data.profiles[cursor] = updated
                         save_profiles(data)
-                        status_msg = string.format("Updated profile '%s'.", updated.name)
+                        status_msg = string.format(
+                            "Updated profile '%s'.", updated.name
+                        )
                     end
                 end
             elseif key == "d" then
@@ -1626,14 +1890,20 @@ local function run_tui()
                     stop_tunnel(sel)
                     table.remove(data.profiles, cursor)
                     save_profiles(data)
-                    status_msg = string.format("Deleted profile '%s'.", sel.name)
+                    status_msg = string.format(
+                        "Deleted profile '%s'.", sel.name
+                    )
                 end
             elseif key == "c" then
                 local sel = data.profiles[cursor]
                 if sel then
                     local port = tonumber(sel.local_port) or 8080
                     local free, res = probe_port_available(port, sel.local_bind)
-                    status_msg = string.format("Port %d on %s: %s", port, sel.local_bind or "127.0.0.1", res)
+                    status_msg = string.format(
+                        "Port %d on %s: %s", port,
+                        sel.local_bind or "127.0.0.1",
+                        res
+                    )
                 end
             elseif key == "s" then
                 local sel = data.profiles[cursor]
@@ -1643,7 +1913,10 @@ local function run_tui()
                     TUI.set_raw_mode(false)
                     TUI.show_cursor()
                     TUI.clear()
-                    print("\27[1;36m=== Connecting to '" .. sel.name .. "' ===\27[0m")
+                    print(
+                        "\27[1;36m=== Connecting to '" .. sel.name
+                            .. "' ===\27[0m"
+                    )
                     print("\27[2mExecuting: " .. cmd .. "\27[0m\n")
                     os.execute(cmd)
                     print("\n\27[1;33m[Session closed. Press any key to return to dashboard...]\27[0m")
@@ -1651,7 +1924,11 @@ local function run_tui()
                     TUI.hide_cursor()
                     TUI.read_key()
                     local post_st = get_tunnel_status(sel)
-                    status_msg = string.format("Exited SSH session '%s'. Tunnel status: %s", sel.name, post_st.is_up and "● UP" or "○ DOWN")
+                    status_msg = string.format(
+                        "Exited SSH session '%s'. Tunnel status: %s",
+                        sel.name,
+                        post_st.is_up and "● UP" or "○ DOWN"
+                    )
                 end
             elseif key == "k" then
                 local sel = data.profiles[cursor]
@@ -1660,7 +1937,11 @@ local function run_tui()
                     local ok, msg = release_port(port, sel.local_bind)
                     sleep_ms(200)
                     local post_st = get_tunnel_status(sel)
-                    status_msg = msg .. string.format(" (Tunnel: %s)", post_st.is_up and "● UP" or "○ DOWN")
+                    status_msg = msg
+                        .. string.format(
+                            " (Tunnel: %s)",
+                            post_st.is_up and "● UP" or "○ DOWN"
+                        )
                 else
                     status_msg = "No profile selected to release port."
                 end
@@ -1670,7 +1951,12 @@ local function run_tui()
                     local cmd = command_parts_to_string(build_ssh_command(sel))
                     TUI.clear()
                     print("\27[1;36m╔══════════════════════════════════════════════════════════════════════════════╗\27[0m")
-                    print(string.format("\27[1;36m║\27[1;37m %-76s \27[1;36m║\27[0m", "📋 Complete SSH Command for Profile: " .. sel.name))
+                    print(
+                        string.format(
+                            "\27[1;36m║\27[1;37m %-76s \27[1;36m║\27[0m",
+                            "📋 Complete SSH Command for Profile: " .. sel.name
+                        )
+                    )
                     print("\27[1;36m╠══════════════════════════════════════════════════════════════════════════════╣\27[0m")
                     print("\n\27[1;32m" .. cmd .. "\27[0m\n")
                     print("\27[1;36m╚══════════════════════════════════════════════════════════════════════════════╝\27[0m")
@@ -1682,7 +1968,9 @@ local function run_tui()
                 local exp = export_ssh_config(data.profiles)
                 TUI.clear()
                 print(exp)
-                io.write("\n\27[1;33mPress any key to return to dashboard...\27[0m")
+                io.write(
+                    "\n\27[1;33mPress any key to return to dashboard...\27[0m"
+                )
                 io.flush()
                 TUI.read_key()
             end
@@ -1713,7 +2001,12 @@ local function run_self_tests()
             print(string.format("  [PASS] %s", desc))
             passed = passed + 1
         else
-            print(string.format("  [FAIL] %s: expected '%s', got '%s'", desc, tostring(expected), tostring(actual)))
+            print(
+                string.format(
+                    "  [FAIL] %s: expected '%s', got '%s'",
+                    desc, tostring(expected), tostring(actual)
+                )
+            )
             failed = failed + 1
         end
     end
@@ -1764,11 +2057,23 @@ local function run_self_tests()
     }
     local cmd_parts = build_ssh_command(p_local)
     local cmd_str = command_parts_to_string(cmd_parts)
-    assert_true("Command contains -L forward", cmd_str:find("%-L 127%.0%.0%.1:5432:db%.internal:5432") ~= nil)
-    assert_true("Command contains -J ProxyJump", cmd_str:find("%-J jump1%.corp%.com,jump2%.corp%.com") ~= nil)
+    assert_true(
+        "Command contains -L forward",
+        cmd_str:find("%-L 127%.0%.0%.1:5432:db%.internal:5432") ~= nil
+    )
+    assert_true(
+        "Command contains -J ProxyJump",
+        cmd_str:find("%-J jump1%.corp%.com,jump2%.corp%.com") ~= nil
+    )
     assert_true("Command contains -p 2222", cmd_str:find("%-p 2222") ~= nil)
-    assert_true("Command contains -i identity", cmd_str:find("%-i /home/user/%.ssh/id_rsa") ~= nil)
-    assert_true("Command ends with admin@gateway.corp.com", cmd_str:find("admin@gateway%.corp%.com") ~= nil)
+    assert_true(
+        "Command contains -i identity",
+        cmd_str:find("%-i /home/user/%.ssh/id_rsa") ~= nil
+    )
+    assert_true(
+        "Command ends with admin@gateway.corp.com",
+        cmd_str:find("admin@gateway%.corp%.com") ~= nil
+    )
 
     -- 4. SSH Command Generation: Dynamic SOCKS5 (-D)
     local p_socks = {
@@ -1781,31 +2086,53 @@ local function run_self_tests()
     }
     local s_parts = build_ssh_command(p_socks)
     local s_str = command_parts_to_string(s_parts)
-    assert_true("Command contains -D forward", s_str:find("%-D 0%.0%.0%.0:1080") ~= nil)
+    assert_true(
+        "Command contains -D forward", s_str:find("%-D 0%.0%.0%.0:1080") ~= nil
+    )
 
     -- 5. Interactive SSH Command Generation (Direct & with remote command)
     local conn_parts = build_interactive_ssh_command(p_local)
     local conn_str = command_parts_to_string(conn_parts)
-    assert_true("Interactive command uses ssh binary", conn_str:find("^ssh") ~= nil)
-    assert_true("Interactive command includes -J ProxyJump", conn_str:find("%-J jump1%.corp%.com,jump2%.corp%.com") ~= nil)
-    assert_true("Interactive command includes -p 2222", conn_str:find("%-p 2222") ~= nil)
-    assert_true("Interactive command target host", conn_str:find("admin@gateway%.corp%.com$") ~= nil)
+    assert_true(
+        "Interactive command uses ssh binary", conn_str:find("^ssh") ~= nil
+    )
+    assert_true(
+        "Interactive command includes -J ProxyJump",
+        conn_str:find("%-J jump1%.corp%.com,jump2%.corp%.com") ~= nil
+    )
+    assert_true(
+        "Interactive command includes -p 2222", conn_str:find("%-p 2222") ~= nil
+    )
+    assert_true(
+        "Interactive command target host",
+        conn_str:find("admin@gateway%.corp%.com$") ~= nil
+    )
 
     local conn_with_cmd = build_interactive_ssh_command(p_local, {"uptime"})
     local conn_cmd_str = command_parts_to_string(conn_with_cmd)
-    assert_true("Interactive command appends remote command", conn_cmd_str:find("admin@gateway%.corp%.com uptime$") ~= nil)
+    assert_true(
+        "Interactive command appends remote command",
+        conn_cmd_str:find("admin@gateway%.corp%.com uptime$") ~= nil
+    )
 
     -- 6. Socket Port Probing via FFI
-    -- Bind an ephemeral listening socket, verify probe detects OCCUPIED, then close and verify AVAILABLE
+    -- Bind an ephemeral listening socket, verify probe detects OCCUPIED, then
+    -- close and verify AVAILABLE
     local sock_api = get_sock_api()
     assert_true("Socket subsystem initialized", sock_api ~= nil)
     local test_fd = sock_api.socket(AF_INET, SOCK_STREAM, 0)
-    assert_true("Created test socket", test_fd ~= INVALID_SOCKET and test_fd >= 0)
+    assert_true(
+        "Created test socket", test_fd ~= INVALID_SOCKET and test_fd >= 0
+    )
     local test_addr = ffi.new("struct sockaddr_in")
     test_addr.sin_family = AF_INET
     test_addr.sin_port = htons(0) -- ephemeral port
     test_addr.sin_addr.s_addr = sock_api.inet_addr("127.0.0.1")
-    local b_res = sock_api.bind(test_fd, ffi.cast("const void*", test_addr), ffi.sizeof("struct sockaddr_in"))
+    local b_res = sock_api.bind(
+        test_fd,
+        ffi.cast("const void*", test_addr),
+        ffi.sizeof("struct sockaddr_in")
+    )
     assert_eq("Ephemeral socket bind success", b_res, 0)
     sock_api.listen(test_fd, 1)
 
@@ -1830,18 +2157,39 @@ local function run_self_tests()
 
     -- 6. OpenSSH Config Export
     local exported = export_ssh_config({p_local, p_socks})
-    assert_true("Export contains Host tunnel-pg-tunnel", exported:find("Host tunnel%-pg%-tunnel") ~= nil)
-    assert_true("Export contains LocalForward", exported:find("LocalForward 127%.0%.0%.1:5432 db%.internal:5432") ~= nil)
-    assert_true("Export contains DynamicForward", exported:find("DynamicForward 0%.0%.0%.0:1080") ~= nil)
+    assert_true(
+        "Export contains Host tunnel-pg-tunnel",
+        exported:find("Host tunnel%-pg%-tunnel") ~= nil
+    )
+    assert_true(
+        "Export contains LocalForward",
+        exported:find("LocalForward 127%.0%.0%.1:5432 db%.internal:5432") ~= nil
+    )
+    assert_true(
+        "Export contains DynamicForward",
+        exported:find("DynamicForward 0%.0%.0%.0:1080") ~= nil
+    )
 
     -- 7. Cross-Platform File Exists Verification
-    assert_true("file_exists on current script", file_exists("ffi_ssh_tunnel.lua"))
-    assert_true("file_exists returns false on nonexistent", not file_exists("/nonexistent_dummy_file_path_12345"))
+    assert_true(
+        "file_exists on current script", file_exists("ffi_ssh_tunnel.lua")
+    )
+    assert_true(
+        "file_exists returns false on nonexistent",
+        not file_exists("/nonexistent_dummy_file_path_12345")
+    )
 
     print("--------------------------------------------------------------------------------")
-    print(string.format("Total: %d | Passed: %d | Failed: %d", passed + failed, passed, failed))
+    print(
+        string.format(
+            "Total: %d | Passed: %d | Failed: %d",
+            passed + failed, passed, failed
+        )
+    )
     if failed == 0 then
-        print("\27[1;32mAll ffi_ssh_tunnel unit tests passed successfully!\27[0m")
+        print(
+            "\27[1;32mAll ffi_ssh_tunnel unit tests passed successfully!\27[0m"
+        )
         return true
     else
         print("\27[1;31mSome tests failed!\27[0m")
@@ -1877,18 +2225,29 @@ local function main(args)
         print(string.rep("─", 102))
         for _, p in ipairs(data.profiles) do
             local st = get_tunnel_status(p)
-            local status_str = st.is_up and (st.pid and string.format("UP (PID %d)", st.pid) or "UP") or "DOWN"
+            local status_str = st.is_up
+                and (st.pid and string.format("UP (PID %d)", st.pid) or "UP")
+                or "DOWN"
 
             local type_str = (p.type or "local"):upper()
-            local local_ep = string.format("%s:%s", p.local_bind or "127.0.0.1", tostring(p.local_port or "8080"))
-            local target_ep = string.format("%s:%s", p.remote_host or "-", tostring(p.remote_port or "-"))
+            local local_ep = string.format(
+                "%s:%s",
+                p.local_bind or "127.0.0.1",
+                tostring(p.local_port or "8080")
+            )
+            local target_ep = string.format(
+                "%s:%s", p.remote_host or "-", tostring(p.remote_port or "-")
+            )
             if type_str == "SOCKS" or type_str == "DYNAMIC" then
                 target_ep = "[Dynamic SOCKS5]"
             end
-            local via_str = (p.proxy_jump and #p.proxy_jump > 0) and p.proxy_jump or "-"
+            local via_str = (p.proxy_jump and #p.proxy_jump > 0)
+                and p.proxy_jump
+                or "-"
 
             print(string.format("%-18s %-8s %-18s %-24s %-22s %-8s",
-                p.name:sub(1, 18), type_str:sub(1, 8), local_ep:sub(1, 18), target_ep:sub(1, 24), via_str:sub(1, 22), status_str))
+                p.name:sub(1, 18), type_str:sub(1, 8), local_ep:sub(1, 18),
+                target_ep:sub(1, 24), via_str:sub(1, 22), status_str))
         end
     elseif cmd == "up" or cmd == "start" then
         local name = args[2]
@@ -1920,7 +2279,9 @@ local function main(args)
             if p.name == name then found = p; break end
         end
         local out = stop_tunnel(found or name)
-        print(string.format("Tunnel '%s' stopped. %s", name, out:gsub("%s+", " ")))
+        print(
+            string.format("Tunnel '%s' stopped. %s", name, out:gsub("%s+", " "))
+        )
     elseif cmd == "restart" then
         local name = args[2]
         if not name then
@@ -1976,9 +2337,18 @@ local function main(args)
         local host = args[3] or "127.0.0.1"
         local ok, reason = probe_port_available(port, host)
         if ok then
-            print(string.format("[CHECK] Port %d on %s is AVAILABLE (Free to bind)", port, host))
+            print(
+                string.format(
+                    "[CHECK] Port %d on %s is AVAILABLE (Free to bind)",
+                    port, host
+                )
+            )
         else
-            print(string.format("[CHECK] Port %d on %s is OCCUPIED (%s)", port, host, reason))
+            print(
+                string.format(
+                    "[CHECK] Port %d on %s is OCCUPIED (%s)", port, host, reason
+                )
+            )
         end
     elseif cmd == "release" or cmd == "kill-port" then
         local port = tonumber(args[2])

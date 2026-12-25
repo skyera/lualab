@@ -61,7 +61,8 @@ ffi.cdef[[
 ]]
 
 if not is_windows then
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -163,12 +164,20 @@ end
 -- 2. Library Loading & Constants
 --------------------------------------------------------------------------------
 local function load_sqlite_lib()
-    local candidates = { "sqlite3", "libsqlite3.so.0", "libsqlite3.so", "sqlite3.dll", "libsqlite3.dylib" }
+    local candidates = {
+        "sqlite3",
+        "libsqlite3.so.0",
+        "libsqlite3.so",
+        "sqlite3.dll",
+        "libsqlite3.dylib"
+    }
     for _, name in ipairs(candidates) do
         local ok, lib = pcall(ffi.load, name)
         if ok and lib then return lib end
     end
-    error("Could not load SQLite3 shared library. Ensure libsqlite3 is installed.")
+    error(
+        "Could not load SQLite3 shared library. Ensure libsqlite3 is installed."
+    )
 end
 
 local sqlite
@@ -192,33 +201,54 @@ local VT_PROCESSING     = 0x0004 -- ENABLE_VIRTUAL_TERMINAL_PROCESSING
 -- user's imported dictionary, so plans work offline after dictionary setup.
 local STUDY_TRACKS = {
     { id = "common", name = "Common English", words = {
-        "ability", "accept", "achieve", "active", "actual", "advice", "affect", "allow",
-        "almost", "amount", "appear", "approach", "area", "avoid", "balance", "behavior",
-        "benefit", "certain", "change", "choice", "common", "community", "compare", "complete",
-        "consider", "continue", "create", "decide", "develop", "difference", "discover", "effect",
-        "effort", "encourage", "enough", "environment", "especially", "experience", "familiar", "famous",
-        "feature", "follow", "government", "happen", "improve", "include", "interest", "knowledge",
-        "language", "likely", "meaning", "necessary", "opportunity", "perhaps", "possible", "problem",
+        "ability", "accept", "achieve", "active", "actual", "advice", "affect",
+        "allow",
+        "almost", "amount", "appear", "approach", "area", "avoid", "balance",
+        "behavior",
+        "benefit", "certain", "change", "choice", "common", "community",
+        "compare", "complete",
+        "consider", "continue", "create", "decide", "develop", "difference",
+        "discover", "effect",
+        "effort", "encourage", "enough", "environment", "especially",
+        "experience", "familiar", "famous",
+        "feature", "follow", "government", "happen", "improve", "include",
+        "interest", "knowledge",
+        "language", "likely", "meaning", "necessary", "opportunity", "perhaps",
+        "possible", "problem",
         "provide", "reason", "result", "support", "though", "understand",
     } },
     { id = "academic", name = "Academic", words = {
-        "abstract", "accurate", "adapt", "adequate", "analyze", "approach", "assess", "assume",
-        "authority", "available", "benefit", "concept", "consistent", "constitutional", "context", "data",
-        "define", "derive", "distribute", "economy", "establish", "estimate", "evidence", "export",
-        "factor", "finance", "formula", "function", "identify", "indicate", "individual", "interpret",
-        "involve", "issue", "method", "occur", "percent", "period", "policy", "principle", "proceed",
-        "process", "require", "research", "respond", "role", "section", "significant", "similar",
+        "abstract", "accurate", "adapt", "adequate", "analyze", "approach",
+        "assess", "assume",
+        "authority", "available", "benefit", "concept", "consistent",
+        "constitutional", "context", "data",
+        "define", "derive", "distribute", "economy", "establish", "estimate",
+        "evidence", "export",
+        "factor", "finance", "formula", "function", "identify", "indicate",
+        "individual", "interpret",
+        "involve", "issue", "method", "occur", "percent", "period", "policy",
+        "principle", "proceed",
+        "process", "require", "research", "respond", "role", "section",
+        "significant", "similar",
         "source", "specific", "structure", "theory", "vary",
     } },
     { id = "exam", name = "Exam Prep", words = {
-        "abate", "aberrant", "abjure", "abscond", "abstain", "acumen", "admonish", "adulterate",
-        "aesthetic", "aggregate", "alacrity", "alleviate", "ambiguous", "ameliorate", "amenable", "anachronism",
-        "analogous", "anomaly", "antipathy", "appease", "arbitrary", "arduous", "articulate", "ascetic",
-        "assiduous", "astute", "auspicious", "belligerent", "bolster", "brevity", "candid", "censure",
-        "circumspect", "coherent", "complacent", "concise", "conundrum", "corroborate", "decorum", "delineate",
-        "deride", "didactic", "diffident", "discern", "eclectic", "eloquent", "enigma", "ephemeral",
-        "equivocal", "erudite", "exacerbate", "fastidious", "gregarious", "immutable", "lucid", "mitigate",
-        "obsolete", "pragmatic", "scrutinize", "tenuous", "ubiquitous", "venerate",
+        "abate", "aberrant", "abjure", "abscond", "abstain", "acumen",
+        "admonish", "adulterate",
+        "aesthetic", "aggregate", "alacrity", "alleviate", "ambiguous",
+        "ameliorate", "amenable", "anachronism",
+        "analogous", "anomaly", "antipathy", "appease", "arbitrary", "arduous",
+        "articulate", "ascetic",
+        "assiduous", "astute", "auspicious", "belligerent", "bolster",
+        "brevity", "candid", "censure",
+        "circumspect", "coherent", "complacent", "concise", "conundrum",
+        "corroborate", "decorum", "delineate",
+        "deride", "didactic", "diffident", "discern", "eclectic", "eloquent",
+        "enigma", "ephemeral",
+        "equivocal", "erudite", "exacerbate", "fastidious", "gregarious",
+        "immutable", "lucid", "mitigate",
+        "obsolete", "pragmatic", "scrutinize", "tenuous", "ubiquitous",
+        "venerate",
     } },
 }
 
@@ -272,13 +302,19 @@ do
                     i = i + 2
                 elseif e == "u" then
                     local hex = s:sub(i + 2, i + 5)
-                    if not hex:match("^%x%x%x%x$") then error("JSON: bad \\u escape") end
+                    if not hex:match("^%x%x%x%x$") then
+                        error("JSON: bad \\u escape")
+                    end
                     local code = tonumber(hex, 16)
                     i = i + 6
-                    if code >= 0xD800 and code <= 0xDBFF and s:sub(i, i + 1) == "\\u" then
+                    if code >= 0xD800
+                        and code <= 0xDBFF
+                        and s:sub(i, i + 1) == "\\u" then
                         local lo = tonumber(s:sub(i + 2, i + 5), 16)
                         if lo and lo >= 0xDC00 and lo <= 0xDFFF then
-                            code = 0x10000 + (code - 0xD800) * 0x400 + (lo - 0xDC00)
+                            code = 0x10000 + (
+                                code - 0xD800
+                            ) * 0x400 + (lo - 0xDC00)
                             i = i + 6
                         end
                     end
@@ -301,11 +337,15 @@ do
             i = ws(s, i + 1)
             if s:sub(i, i) == "}" then return obj, i + 1 end
             while true do
-                if s:sub(i, i) ~= '"' then error("JSON: expected string key at " .. i) end
+                if s:sub(i, i) ~= '"' then
+                    error("JSON: expected string key at " .. i)
+                end
                 local k
                 k, i = parse_string(s, i)
                 i = ws(s, i)
-                if s:sub(i, i) ~= ":" then error("JSON: expected ':' at " .. i) end
+                if s:sub(i, i) ~= ":" then
+                    error("JSON: expected ':' at " .. i)
+                end
                 local v
                 v, i = parse_value(s, i + 1)
                 obj[k] = v
@@ -380,9 +420,13 @@ function SM2.new_state()
     return { ease = 2.5, interval_days = 0, due_at = 0, reps = 0, lapses = 0 }
 end
 
--- state: { ease, interval_days, due_at, reps, lapses }, grade: 0..3, now: unix seconds
+-- state: { ease, interval_days, due_at, reps, lapses }, grade: 0..3, now: unix
+-- seconds
 function SM2.schedule(state, grade, now)
-    if type(grade) ~= "number" or grade < 0 or grade > 3 or math.floor(grade) ~= grade then
+    if type(grade) ~= "number"
+        or grade < 0
+        or grade > 3
+        or math.floor(grade) ~= grade then
         return nil, "invalid grade: " .. tostring(grade)
     end
     local s = {
@@ -493,7 +537,8 @@ function Database:_prep(sql)
     local stmt = self._stmts[sql]
     if stmt then return stmt end
     local stmt_p = ffi.new("sqlite3_stmt*[1]")
-    if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil) ~= SQLITE_OK then
+    if sqlite.sqlite3_prepare_v2(self.db, sql, #sql, stmt_p, nil)
+        ~= SQLITE_OK then
         return nil
     end
     self._stmts[sql] = stmt_p[0]
@@ -663,12 +708,26 @@ function Database:dict_replace_word(word, senses, defer_fts)
     for _, s in ipairs(senses) do
         local ok = self:run(
             "INSERT INTO dict (word, pos, definition, example, syn, ant) VALUES (?, ?, ?, ?, ?, ?);",
-            { word, s.pos or "", s.definition or "", s.example or "", s.syn or "", s.ant or "" })
+            {
+                word,
+                s.pos or "",
+                s.definition or "",
+                s.example or "",
+                s.syn or "",
+                s.ant or ""
+            })
         if ok then
             if not defer_fts then
                 local id = self:scalar("SELECT last_insert_rowid();")
-                self:run("INSERT INTO dict_fts (rowid, word, definition, example, syn) VALUES (?, ?, ?, ?, ?);",
-                    { id, word, s.definition or "", s.example or "", s.syn or "" })
+                self:run(
+                    "INSERT INTO dict_fts (rowid, word, definition, example, syn) VALUES (?, ?, ?, ?, ?);",
+                    {
+                        id,
+                        word,
+                        s.definition or "",
+                        s.example or "",
+                        s.syn or ""
+                    })
             end
             inserted = inserted + 1
         end
@@ -719,7 +778,9 @@ function Database:deck_add(f, now)
     local word = f.word and f.word:match("^%s*(.-)%s*$") or ""
     if #word == 0 then return nil, "word required" end
 
-    local dup = self:query("SELECT word FROM words WHERE lower(word) = lower(?)", { word })
+    local dup = self:query(
+        "SELECT word FROM words WHERE lower(word) = lower(?)", { word }
+    )
     if dup and #dup > 0 then
         return nil, string.format("'%s' is already in your deck", word)
     end
@@ -727,13 +788,18 @@ function Database:deck_add(f, now)
     if not f.definition or #f.definition == 0 then
         local senses = self:dict_lookup(word)
         if #senses == 0 then
-            return nil, string.format("'%s' not found in the imported dictionary — provide --def", word)
+            return nil, string.format(
+                "'%s' not found in the imported dictionary — provide --def",
+                word
+            )
         end
         local defs, syns, ants = {}, {}, {}
         for i, s in ipairs(senses) do
             defs[#defs + 1] = string.format("%d. %s", i, s.definition or "")
             if not f.pos and s.pos and #s.pos > 0 then f.pos = s.pos end
-            if not f.example and s.example and #s.example > 0 then f.example = s.example end
+            if not f.example and s.example and #s.example > 0 then
+                f.example = s.example
+            end
             if s.syn and #s.syn > 0 then syns[#syns + 1] = s.syn end
             if s.ant and #s.ant > 0 then ants[#ants + 1] = s.ant end
         end
@@ -788,7 +854,8 @@ function Database:deck_sample(limit)
 end
 
 function Database:study_plan_get()
-    local rows = self:query("SELECT track, daily_new AS batch_size, updated_at FROM study_plan WHERE id = 1;")
+    local rows =
+        self:query("SELECT track, daily_new AS batch_size, updated_at FROM study_plan WHERE id = 1;")
     return rows and rows[1] or nil
 end
 
@@ -796,17 +863,22 @@ function Database:study_plan_set(track, batch_size, now)
     if track ~= "mixed" and not STUDY_TRACK_BY_ID[track] then
         return false, "unknown study track: " .. tostring(track)
     end
-    if type(batch_size) ~= "number" or batch_size < 1 or batch_size > 50 or math.floor(batch_size) ~= batch_size then
+    if type(batch_size) ~= "number"
+        or batch_size < 1
+        or batch_size > 50
+        or math.floor(batch_size) ~= batch_size then
         return false, "new-word batch size must be an integer from 1 to 50"
     end
-    -- Keep the existing column name so existing user databases need no migration.
+    -- Keep the existing column name so existing user databases need no
+    -- migration.
     return self:run([[
         INSERT OR REPLACE INTO study_plan (id, track, daily_new, updated_at)
         VALUES (1, ?, ?, ?);]], { track, batch_size, now or os.time() })
 end
 
 function Database:study_plan_today_count(date)
-    return self:scalar("SELECT COUNT(*) FROM study_plan_words WHERE plan_date = ?;",
+    return self:scalar(
+        "SELECT COUNT(*) FROM study_plan_words WHERE plan_date = ?;",
         { date or os.date("%Y-%m-%d") }) or 0
 end
 
@@ -835,8 +907,16 @@ function Database:study_plan_candidates(track_id, limit)
         end
     else
         local track = STUDY_TRACK_BY_ID[track_id]
-        if not track then return nil, "unknown study track: " .. tostring(track_id) end
-        tracks[1] = { track = track, words = {}, cursor = 1, weight = 1, current_weight = 0 }
+        if not track then
+            return nil, "unknown study track: " .. tostring(track_id)
+        end
+        tracks[1] = {
+            track = track,
+            words = {},
+            cursor = 1,
+            weight = 1,
+            current_weight = 0
+        }
     end
 
     local deck_rows = self:query("SELECT lower(word) AS word FROM words;") or {}
@@ -859,8 +939,10 @@ function Database:study_plan_candidates(track_id, limit)
                 local senses = self:dict_lookup(word)
                 if #senses > 0 then
                     state.words[#state.words + 1] = {
-                        word = word, pos = senses[1].pos, definition = senses[1].definition,
-                        example = senses[1].example, source_track = state.track.id,
+                        word = word, pos = senses[1].pos,
+                        definition = senses[1].definition,
+                        example = senses[1].example,
+                        source_track = state.track.id,
                     }
                     in_deck[key] = true -- avoid duplicates across mixed tracks
                 end
@@ -875,7 +957,8 @@ function Database:study_plan_candidates(track_id, limit)
             if state.words[state.cursor] then
                 total_weight = total_weight + state.weight
                 state.current_weight = state.current_weight + state.weight
-                if not chosen or state.current_weight > chosen.current_weight then
+                if not chosen
+                    or state.current_weight > chosen.current_weight then
                     chosen = state
                 end
             end
@@ -897,7 +980,8 @@ function Database:study_plan_candidates(track_id, limit)
         end
         local exclude_tracks = ""
         if #placeholders > 0 then
-            exclude_tracks = " AND lower(d.word) NOT IN (" .. table.concat(placeholders, ", ") .. ")"
+            exclude_tracks = " AND lower(d.word) NOT IN ("
+                .. table.concat(placeholders, ", ") .. ")"
         end
         params[#params + 1] = remaining
         local general = self:query([[
@@ -909,7 +993,8 @@ function Database:study_plan_candidates(track_id, limit)
                   AND length(trim(coalesce(d2.definition, ''))) > 0
             )
             AND NOT EXISTS (SELECT 1 FROM words w WHERE lower(w.word) = lower(d.word))]] ..
-            exclude_tracks .. " ORDER BY lower(d.word), d.id LIMIT ?;", params) or {}
+            exclude_tracks .. " ORDER BY lower(d.word), d.id LIMIT ?;", params)
+                or {}
         for _, row in ipairs(general) do
             candidates[#candidates + 1] = {
                 word = row.word, pos = row.pos, definition = row.definition,
@@ -927,9 +1012,13 @@ function Database:study_plan_start_today(now, selected_words)
     local today = os.date("%Y-%m-%d", now)
 
     -- The saved target is a per-session batch size, not a daily quota.
-    local candidates, candidate_err = self:study_plan_candidates(plan.track, plan.batch_size)
+    local candidates, candidate_err = self:study_plan_candidates(
+        plan.track, plan.batch_size
+    )
     if not candidates then return nil, candidate_err end
-    if #candidates == 0 then return {}, "no unused words remain in the imported dictionary" end
+    if #candidates == 0 then
+        return {}, "no unused words remain in the imported dictionary"
+    end
     if selected_words then
         local selected = {}
         for word, value in pairs(selected_words) do
@@ -937,7 +1026,9 @@ function Database:study_plan_start_today(now, selected_words)
         end
         local chosen = {}
         for _, candidate in ipairs(candidates) do
-            if selected[candidate.word:lower()] then chosen[#chosen + 1] = candidate end
+            if selected[candidate.word:lower()] then
+                chosen[#chosen + 1] = candidate
+            end
         end
         candidates = chosen
         if #candidates == 0 then return {}, "no words selected" end
@@ -972,7 +1063,8 @@ end
 
 function Database:srs_state(word_id)
     local rows = self:query(
-        "SELECT ease, interval_days, due_at, reps, lapses FROM srs WHERE word_id = ?;", { word_id })
+        "SELECT ease, interval_days, due_at, reps, lapses FROM srs WHERE word_id = ?;",
+        { word_id })
     return rows and rows[1] or nil
 end
 
@@ -980,7 +1072,9 @@ end
 function Database:srs_apply(word_id, grade, now)
     now = now or os.time()
     local st = self:srs_state(word_id)
-    if not st then return nil, "no srs state for word_id " .. tostring(word_id) end
+    if not st then
+        return nil, "no srs state for word_id " .. tostring(word_id)
+    end
     local ns, err = SM2.schedule(st, grade, now)
     if not ns then return nil, err end
     local ok, uerr = self:run([[
@@ -1021,7 +1115,8 @@ function Database:review_day_counts(now, days)
     for i = days - 1, 1, -1 do
         dates[#dates + 1] = os.date("%Y-%m-%d", now - i * SECONDS_PER_DAY)
     end
-    dates[#dates + 1] = os.date("%Y-%m-%d", now) -- last slot is today (total = days)
+    -- last slot is today (total = days)
+    dates[#dates + 1] = os.date("%Y-%m-%d", now)
     local rows = self:query([[
         SELECT date(rated_at, 'unixepoch', 'localtime') AS d, COUNT(*) AS n
         FROM reviews GROUP BY d;]]) or {}
@@ -1048,7 +1143,12 @@ function Database:streak(now)
     while seen[cursor] do
         streak = streak + 1
         local y, m, d = cursor:match("^(%d+)-(%d+)-(%d+)$")
-        cursor = os.date("%Y-%m-%d", os.time({ year = y, month = m, day = d, hour = 12 }) - SECONDS_PER_DAY)
+        cursor = os.date(
+            "%Y-%m-%d",
+            os.time(
+                { year = y, month = m, day = d, hour = 12 }
+            ) - SECONDS_PER_DAY
+        )
     end
     return streak
 end
@@ -1057,16 +1157,24 @@ function Database:stats(now)
     now = now or os.time()
     local total = self:scalar("SELECT COUNT(*) FROM words;") or 0
     local learned = self:scalar(
-        "SELECT COUNT(*) FROM words w JOIN srs s ON s.word_id = w.id WHERE s.interval_days >= 21;") or 0
+        "SELECT COUNT(*) FROM words w JOIN srs s ON s.word_id = w.id WHERE s.interval_days >= 21;")
+            or 0
     local learning = self:scalar([[
         SELECT COUNT(*) FROM words w JOIN srs s ON s.word_id = w.id
         WHERE s.interval_days < 21 AND (s.reps > 0 OR s.lapses > 0);]]) or 0
-    local due = self:scalar("SELECT COUNT(*) FROM srs WHERE due_at <= ?;", { now }) or 0
+    local due = self:scalar(
+        "SELECT COUNT(*) FROM srs WHERE due_at <= ?;", { now }
+    )
+        or 0
     local n_reviews = self:scalar("SELECT COUNT(*) FROM reviews;") or 0
-    local n_correct = self:scalar("SELECT COUNT(*) FROM reviews WHERE grade > 0;") or 0
+    local n_correct = self:scalar(
+        "SELECT COUNT(*) FROM reviews WHERE grade > 0;"
+    )
+        or 0
     local avg_grade = self:scalar("SELECT AVG(grade) FROM reviews;")
     local dict_senses = self:scalar("SELECT COUNT(*) FROM dict;") or 0
-    local dict_words = self:scalar("SELECT COUNT(DISTINCT word) FROM dict;") or 0
+    local dict_words = self:scalar("SELECT COUNT(DISTINCT word) FROM dict;")
+        or 0
     return {
         total = total,
         learned = learned,
@@ -1131,7 +1239,8 @@ local function normalize_meaning(m)
     }
 end
 
--- Wordset format: { ["word"] = { word=..., meanings = { {def=..., speech_part=..., example=..., synonyms={...}}, ... } } }
+-- Wordset format: { ["word"] = { word=..., meanings = { {def=...,
+-- speech_part=..., example=..., synonyms={...}}, ... } } }
 function Importer.ingest_wordset(db, obj, defer_fts)
     local words, senses = 0, 0
     -- Wordset has aliases/case variants that resolve to the same stored word.
@@ -1141,7 +1250,8 @@ function Importer.ingest_wordset(db, obj, defer_fts)
     table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
     for _, w in ipairs(keys) do
         local entry = obj[w]
-        local meanings = type(entry) == "table" and (entry.meanings or entry) or nil
+        local meanings = type(entry) == "table" and (entry.meanings or entry)
+            or nil
         local list = {}
         if type(meanings) == "table" then
             for _, m in ipairs(meanings) do
@@ -1152,7 +1262,9 @@ function Importer.ingest_wordset(db, obj, defer_fts)
             end
         end
         if #list > 0 then
-            senses = senses + db:dict_replace_word(entry.word or w, list, defer_fts)
+            senses = senses + db:dict_replace_word(
+                entry.word or w, list, defer_fts
+            )
             words = words + 1
         end
     end
@@ -1308,12 +1420,18 @@ function Importer.import_path(db, fmt, path, on_progress)
 
     local function ingest_transaction(ingest, input)
         local begun, begin_err = db:begin()
-        if not begun then return nil, nil, "could not begin transaction: " .. tostring(begin_err) end
+        if not begun then
+            return nil, nil, "could not begin transaction: "
+                .. tostring(begin_err)
+        end
 
-        local after_id, query_err = db:scalar("SELECT COALESCE(MAX(id), 0) FROM dict;")
+        local after_id, query_err = db:scalar(
+            "SELECT COALESCE(MAX(id), 0) FROM dict;"
+        )
         if after_id == nil then
             db:rollback()
-            return nil, nil, "could not read existing dictionary ids: " .. tostring(query_err)
+            return nil, nil, "could not read existing dictionary ids: "
+                .. tostring(query_err)
         end
 
         local ok, words, senses = pcall(ingest, db, input, true)
@@ -1325,13 +1443,15 @@ function Importer.import_path(db, fmt, path, on_progress)
         local indexed, index_err = index_imported_rows(db, after_id)
         if not indexed then
             db:rollback()
-            return nil, nil, "could not update full-text index: " .. tostring(index_err)
+            return nil, nil, "could not update full-text index: "
+                .. tostring(index_err)
         end
 
         local committed, commit_err = db:commit()
         if not committed then
             db:rollback()
-            return nil, nil, "could not commit transaction: " .. tostring(commit_err)
+            return nil, nil, "could not commit transaction: "
+                .. tostring(commit_err)
         end
         return words, senses
     end
@@ -1364,7 +1484,8 @@ function Importer.import_path(db, fmt, path, on_progress)
             elseif type(obj) ~= "table" then
                 status, message = "skip", "JSON root must be an object or array"
             else
-                local ingest = fmt == "webster" and Importer.ingest_webster or Importer.ingest_wordset
+                local ingest = fmt == "webster" and Importer.ingest_webster
+                    or Importer.ingest_wordset
                 local w, s, err = ingest_transaction(ingest, obj)
                 if err then
                     status, message = "skip", err
@@ -1377,7 +1498,9 @@ function Importer.import_path(db, fmt, path, on_progress)
         total_senses = total_senses + file_senses
         local elapsed_seconds = os.time() - import_started
         local remaining_files = #files - i
-        local eta_seconds = i > 0 and math.ceil(elapsed_seconds / i * remaining_files) or 0
+        local eta_seconds = i > 0
+            and math.ceil(elapsed_seconds / i * remaining_files)
+            or 0
         report({
             type = status, file = file, index = i, total = #files,
             words = file_words, senses = file_senses,
@@ -1401,7 +1524,8 @@ local function lower_index_map(text)
     return text:lower()
 end
 
--- Replace whole-word occurrences of `word` in `text` with "____" (case-insensitive)
+-- Replace whole-word occurrences of `word` in `text` with "____"
+-- (case-insensitive)
 function Quiz.mask_example(text, word)
     if not text or not word or #word == 0 then return text, 0 end
     local lw = word:lower()
@@ -1413,7 +1537,8 @@ function Quiz.mask_example(text, word)
         local before = s > 1 and ltext:sub(s - 1, s - 1) or ""
         local after = ltext:sub(e + 1, e + 1)
         local word_char = "[%w_]"
-        if (before == "" or not before:match(word_char)) and (after == "" or not after:match(word_char)) then
+        if (before == "" or not before:match(word_char))
+            and (after == "" or not after:match(word_char)) then
             out[#out + 1] = text:sub(pos, s - 1)
             out[#out + 1] = "____"
             count = count + 1
@@ -1436,8 +1561,8 @@ function Quiz.lcg_rng(seed)
     end
 end
 
--- entry: { word=, pos=, definition=, example= }; pool: array of other word strings
--- rng(n) -> integer in [1..n]; returns question table or nil, err
+-- entry: { word=, pos=, definition=, example= }; pool: array of other word
+-- strings rng(n) -> integer in [1..n]; returns question table or nil, err
 function Quiz.build(entry, pool, rng)
     rng = rng or function(n) return math.random(n) end
     if not entry or not entry.word then return nil, "entry required" end
@@ -1497,7 +1622,8 @@ local function make_theme(plain, ascii)
     local t = {
         plain = plain,
         ascii = ascii or false,
-        box = ascii and { "+", "-", "+", "|", "+", "+", "+", "+", "+", "+", "+" }
+        box = ascii
+            and { "+", "-", "+", "|", "+", "+", "+", "+", "+", "+", "+" }
              or { "┌", "─", "┐", "│", "└", "┘", "├", "┤", "┬", "┴", "┼" },
     }
     function t.c(code, s)
@@ -1554,7 +1680,10 @@ local Renderer = {}
 Renderer.__index = Renderer
 
 function Renderer.new(cols, rows, plain)
-    return setmetatable({ cols = cols, rows = rows, cur = {}, prev = {}, plain = plain }, Renderer)
+    return setmetatable(
+        { cols = cols, rows = rows, cur = {}, prev = {}, plain = plain },
+        Renderer
+    )
 end
 
 function Renderer:begin()
@@ -1563,7 +1692,8 @@ end
 
 function Renderer:set(y, text)
     if y < 1 or y > self.rows then return end
-    self.cur[y] = fit(text, self.cols - 1) -- clamp to raw_cols - 1 (prevents wrap shift)
+    -- clamp to raw_cols - 1 (prevents wrap shift)
+    self.cur[y] = fit(text, self.cols - 1)
 end
 
 function Renderer:force_full()
@@ -1579,7 +1709,8 @@ function Renderer:flush()
         end
     end
     if #parts > 0 then
-        -- Atomic synchronized frame emission: single io.write, no piecemeal output
+        -- Atomic synchronized frame emission: single io.write, no piecemeal
+        -- output
         io.write("\27[?2026h" .. table.concat(parts) .. "\27[?2026l")
         io.flush()
         self.prev = {}
@@ -1596,14 +1727,24 @@ Term.make_theme = make_theme
 function Term.size()
     if is_windows then
         local csbi = ffi.new("CONSOLE_SCREEN_BUFFER_INFO")
-        if kernel32.GetConsoleScreenBufferInfo(kernel32.GetStdHandle(STD_OUTPUT_HANDLE), csbi) ~= 0 then
-            local w = tonumber(csbi.srWindow.Right) - tonumber(csbi.srWindow.Left) + 1
-            local h = tonumber(csbi.srWindow.Bottom) - tonumber(csbi.srWindow.Top) + 1
+        if kernel32.GetConsoleScreenBufferInfo(
+            kernel32.GetStdHandle(STD_OUTPUT_HANDLE), csbi
+        ) ~= 0 then
+            local w = tonumber(
+                csbi.srWindow.Right
+            ) - tonumber(csbi.srWindow.Left) + 1
+            local h = tonumber(
+                csbi.srWindow.Bottom
+            ) - tonumber(csbi.srWindow.Top) + 1
             if w > 0 and h > 0 then return w, h end
         end
     else
         local ws = ffi.new("struct winsize")
-        if ffi.C.ioctl(1, (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413, ws) == 0 and ws.ws_col > 0 and ws.ws_row > 0 then
+        if ffi.C.ioctl(
+            1, (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413, ws
+        ) == 0
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
     end
@@ -1613,8 +1754,12 @@ end
 function Term.is_tty()
     if is_windows then
         local mode = ffi.new("uint32_t[1]")
-        return kernel32.GetConsoleMode(kernel32.GetStdHandle(STD_INPUT_HANDLE), mode) ~= 0
-           and kernel32.GetConsoleMode(kernel32.GetStdHandle(STD_OUTPUT_HANDLE), mode) ~= 0
+        return kernel32.GetConsoleMode(
+            kernel32.GetStdHandle(STD_INPUT_HANDLE), mode
+        ) ~= 0
+           and kernel32.GetConsoleMode(
+               kernel32.GetStdHandle(STD_OUTPUT_HANDLE), mode
+           ) ~= 0
     end
     return ffi.C.isatty(0) == 1 and ffi.C.isatty(1) == 1
 end
@@ -1649,7 +1794,9 @@ function Term.enable_raw()
     local raw = ffi.new("struct termios")
     ffi.copy(raw, orig, ffi.sizeof("struct termios"))
     -- Disable ICANON (0x0002), ECHO (0x0008), ISIG (0x0001)
-    raw.c_lflag = bit.band(raw.c_lflag, bit.bnot(bit.bor(0x0002, 0x0008, 0x0001)))
+    raw.c_lflag = bit.band(
+        raw.c_lflag, bit.bnot(bit.bor(0x0002, 0x0008, 0x0001))
+    )
     if ffi.C.tcsetattr(0, 0, raw) ~= 0 then return false end
     raw_state.orig = orig
     raw_state.active = true
@@ -1665,10 +1812,14 @@ function Term.disable_raw()
     io.flush()
     if is_windows then
         if raw_state.win_in then
-            kernel32.SetConsoleMode(kernel32.GetStdHandle(STD_INPUT_HANDLE), raw_state.win_in)
+            kernel32.SetConsoleMode(
+                kernel32.GetStdHandle(STD_INPUT_HANDLE), raw_state.win_in
+            )
         end
         if raw_state.win_out then
-            kernel32.SetConsoleMode(kernel32.GetStdHandle(STD_OUTPUT_HANDLE), raw_state.win_out)
+            kernel32.SetConsoleMode(
+                kernel32.GetStdHandle(STD_OUTPUT_HANDLE), raw_state.win_out
+            )
         end
     elseif raw_state.orig then
         ffi.C.tcsetattr(0, 0, raw_state.orig)
@@ -1723,8 +1874,10 @@ function Term.read_key(timeout_ms)
                     elseif c2 == 66 then key_queue[#key_queue + 1] = "DOWN"
                     elseif c2 == 67 then key_queue[#key_queue + 1] = "RIGHT"
                     elseif c2 == 68 then key_queue[#key_queue + 1] = "LEFT"
-                    elseif c2 == 53 and idx + 3 < n and buf[idx + 3] == 126 then key_queue[#key_queue + 1] = "PAGE_UP"
-                    elseif c2 == 54 and idx + 3 < n and buf[idx + 3] == 126 then key_queue[#key_queue + 1] = "PAGE_DOWN"
+                    elseif c2 == 53 and idx + 3 < n and buf[idx + 3] == 126 then
+                        key_queue[#key_queue + 1] = "PAGE_UP"
+                    elseif c2 == 54 and idx + 3 < n and buf[idx + 3] == 126 then
+                        key_queue[#key_queue + 1] = "PAGE_DOWN"
                     else key_queue[#key_queue + 1] = "ESC" end
                     idx = idx + 3
                 elseif c0 == 27 then
@@ -1764,7 +1917,9 @@ end
 local function framed_row(theme, content, width, color)
     local body = content
     if color then body = theme.c(color, content) end
-    return theme.box[4] .. " " .. fit(body, width - 2) .. string.rep(" ", math.max(0, width - 2 - vlen(fit(body, width - 2)))) .. " " .. theme.box[4]
+    return theme.box[4] .. " " .. fit(body, width - 2)
+        .. string.rep(" ", math.max(0, width - 2 - vlen(fit(body, width - 2))))
+        .. " " .. theme.box[4]
 end
 
 local function pad_row(theme, text, width, color)
@@ -1773,69 +1928,127 @@ local function pad_row(theme, text, width, color)
     return theme.box[4] .. body .. string.rep(" ", pad) .. theme.box[4]
 end
 
--- Build the review card frame as an array of plain strings (theme = colors/ascii)
+-- Build the review card frame as an array of plain strings (theme =
+-- colors/ascii)
 function UI.review_frame(card, session, theme, cols, rows)
     local width = math.max(40, cols - 1)
     local out = {}
     local date = os.date("%Y-%m-%d")
     local dash = theme.box[2]
-    out[#out + 1] = theme.c("1;36", theme.box[1] .. dash .. " dict " .. theme.box[4] .. " review " .. dash .. dash .. " " .. date .. " ") ..
-                    string.rep(dash, math.max(0, width - 24 - #date)) .. theme.box[3]
-    local head = string.format("  card %d/%d   learned %d %s learning %d   streak %d",
-        session.idx, #session.queue, session.learned, theme.box[4], session.learning, session.streak)
+    out[#out + 1] = theme.c(
+        "1;36",
+        theme.box[1] .. dash .. " dict " .. theme.box[4] .. " review " .. dash
+            .. dash .. " " .. date .. " "
+    )
+        ..
+                    string.rep(dash, math.max(0, width - 24 - #date))
+                        .. theme.box[3]
+    local head = string.format(
+        "  card %d/%d   learned %d %s learning %d   streak %d",
+        session.idx, #session.queue, session.learned, theme.box[4],
+        session.learning, session.streak)
     out[#out + 1] = pad_row(theme, fit(head, width - 2), width, "1;30;47")
-    out[#out + 1] = theme.c("90", hline(theme, theme.box[7], theme.box[2], theme.box[8], width))
+    out[#out + 1] = theme.c(
+        "90", hline(theme, theme.box[7], theme.box[2], theme.box[8], width)
+    )
 
     local body_rows = math.max(6, rows - 5)
     for i = 1, body_rows do out[#out + 1] = pad_row(theme, "", width) end
 
     if not card then
-        out[4] = pad_row(theme, center("no cards due — come back later!", width - 2), width, "32")
-        out[#out + 1] = theme.c("90", hline(theme, theme.box[5], theme.box[2], theme.box[6], width))
+        out[4] = pad_row(
+            theme,
+            center("no cards due — come back later!", width - 2),
+            width, "32"
+        )
+        out[#out + 1] = theme.c(
+            "90", hline(theme, theme.box[5], theme.box[2], theme.box[6], width)
+        )
         return out
     end
 
     if not session.revealed then
         -- FRONT: word + pos
         out[4] = pad_row(theme, "", width)
-        out[5] = pad_row(theme, center(theme.c("1;33", card.word), width - 2), width)
+        out[5] = pad_row(
+            theme, center(theme.c("1;33", card.word), width - 2), width
+        )
         if card.pos and #card.pos > 0 then
-            out[6] = pad_row(theme, center(theme.c("90", card.pos), width - 2), width)
+            out[6] = pad_row(
+                theme, center(theme.c("90", card.pos), width - 2), width
+            )
         end
-        out[#out] = pad_row(theme, center(theme.c("36", "[Space] reveal    [s] skip    [q] quit"), width - 2), width)
+        out[#out] = pad_row(
+            theme,
+            center(
+                theme.c("36", "[Space] reveal    [s] skip    [q] quit"),
+                width - 2
+            ),
+            width
+        )
     else
         -- BACK: definition + example + syn/ant/mnemonic + grading
         local y = 4
-        out[y] = pad_row(theme, center(theme.c("1;33", card.word), width - 2), width)
+        out[y] = pad_row(
+            theme, center(theme.c("1;33", card.word), width - 2), width
+        )
         y = y + 1
         if card.pos and #card.pos > 0 then
-            out[y] = pad_row(theme, center(theme.c("90", card.pos), width - 2), width)
+            out[y] = pad_row(
+                theme, center(theme.c("90", card.pos), width - 2), width
+            )
             y = y + 1
         end
         out[y] = pad_row(theme, "", width)
         y = y + 1
-        out[y] = pad_row(theme, "  " .. fit(card.definition or "", width - 4), width, "1;37")
+        out[y] = pad_row(
+            theme, "  " .. fit(card.definition or "", width - 4), width, "1;37"
+        )
         y = y + 1
         if card.example and #card.example > 0 then
-            out[y] = pad_row(theme, "  " .. fit('"' .. card.example .. '"', width - 4), width, "90")
+            out[y] = pad_row(
+                theme,
+                "  " .. fit('"' .. card.example .. '"', width - 4),
+                width, "90"
+            )
             y = y + 1
         end
         if card.syn and #card.syn > 0 then
-            out[y] = pad_row(theme, "  " .. fit("syn: " .. card.syn, width - 4), width, "32")
+            out[y] = pad_row(
+                theme, "  " .. fit("syn: " .. card.syn, width - 4), width, "32"
+            )
             y = y + 1
         end
         if card.ant and #card.ant > 0 then
-            out[y] = pad_row(theme, "  " .. fit("ant: " .. card.ant, width - 4), width, "31")
+            out[y] = pad_row(
+                theme, "  " .. fit("ant: " .. card.ant, width - 4), width, "31"
+            )
             y = y + 1
         end
         if card.mnem and #card.mnem > 0 then
-            out[y] = pad_row(theme, "  " .. fit("mnemonic: " .. card.mnem, width - 4), width, "35")
+            out[y] = pad_row(
+                theme,
+                "  " .. fit("mnemonic: " .. card.mnem, width - 4),
+                width, "35"
+            )
             y = y + 1
         end
-        out[#out] = pad_row(theme, center(theme.c("1;36", "Again [1]   Hard [2]   Good [3]   Easy [4]   [s] skip   [q] quit"), width - 2), width)
+        out[#out] = pad_row(
+            theme,
+            center(
+                theme.c(
+                    "1;36",
+                    "Again [1]   Hard [2]   Good [3]   Easy [4]   [s] skip   [q] quit"
+                ),
+                width - 2
+            ),
+            width
+        )
     end
 
-    out[#out + 1] = theme.c("90", hline(theme, theme.box[5], theme.box[2], theme.box[6], width))
+    out[#out + 1] = theme.c(
+        "90", hline(theme, theme.box[5], theme.box[2], theme.box[6], width)
+    )
     return out
 end
 
@@ -1844,47 +2057,96 @@ function UI.quiz_frame(state, theme, cols, rows)
     local width = math.max(40, cols - 1)
     local out = {}
     local dash = theme.box[2]
-    out[#out + 1] = theme.c("1;35", theme.box[1] .. dash .. " dict " .. theme.box[4] .. " quiz " .. dash .. dash .. " multiple choice ") ..
+    out[#out + 1] = theme.c(
+        "1;35",
+        theme.box[1] .. dash .. " dict " .. theme.box[4] .. " quiz " .. dash
+            .. dash .. " multiple choice "
+    )
+        ..
                     string.rep(dash, math.max(0, width - 34)) .. theme.box[3]
-    local head = string.format("  Q%d/%d   score %d/%d", state.idx, state.total, state.score, state.idx - 1)
+    local head = string.format(
+        "  Q%d/%d   score %d/%d", state.idx, state.total, state.score,
+        state.idx - 1
+    )
     out[#out + 1] = pad_row(theme, fit(head, width - 2), width, "1;30;47")
-    out[#out + 1] = theme.c("90", hline(theme, theme.box[7], theme.box[2], theme.box[8], width))
+    out[#out + 1] = theme.c(
+        "90", hline(theme, theme.box[7], theme.box[2], theme.box[8], width)
+    )
 
     local body_rows = math.max(6, rows - 5)
     for i = 1, body_rows do out[#out + 1] = pad_row(theme, "", width) end
 
     if not state.q then
-        out[4] = pad_row(theme, center("no cards available for quiz — add words first", width - 2), width, "32")
-        out[#out + 1] = theme.c("90", hline(theme, theme.box[5], theme.box[2], theme.box[6], width))
+        out[4] = pad_row(
+            theme,
+            center("no cards available for quiz — add words first", width - 2),
+            width, "32"
+        )
+        out[#out + 1] = theme.c(
+            "90", hline(theme, theme.box[5], theme.box[2], theme.box[6], width)
+        )
         return out
     end
 
     local y = 4
-    out[y] = pad_row(theme, "  " .. fit(state.q.prompt, width - 4), width, "1;37")
+    out[y] = pad_row(
+        theme, "  " .. fit(state.q.prompt, width - 4), width, "1;37"
+    )
     y = y + 1
     out[y] = pad_row(theme, "", width)
     y = y + 1
 
     if state.feedback then
-        local mark = state.feedback.correct and theme.c("1;32", "✔ correct!") or theme.c("1;31", "✘ wrong")
+        local mark = state.feedback.correct and theme.c("1;32", "✔ correct!")
+            or theme.c("1;31", "✘ wrong")
         out[y] = pad_row(theme, center(mark, width - 2), width)
         y = y + 1
-        out[y] = pad_row(theme, center("answer: " .. state.q.word, width - 2), width, "1;33")
+        out[y] = pad_row(
+            theme, center("answer: " .. state.q.word, width - 2), width, "1;33"
+        )
         y = y + 1
         if state.q.feedback_definition and #state.q.feedback_definition > 0 then
-            out[y] = pad_row(theme, "  " .. fit(state.q.feedback_definition, width - 4), width, "90")
+            out[y] = pad_row(
+                theme,
+                "  " .. fit(state.q.feedback_definition, width - 4),
+                width, "90"
+            )
             y = y + 1
         end
-        out[#out] = pad_row(theme, center(theme.c("36", "any key next    [q] quit"), width - 2), width)
+        out[#out] = pad_row(
+            theme,
+            center(theme.c("36", "any key next    [q] quit"), width - 2),
+            width
+        )
     else
         local c = state.q.choices
-        out[y] = pad_row(theme, string.format("   %d. %-24s %d. %s", 1, fit(c[1], 22), 2, fit(c[2], 22)), width)
+        out[y] = pad_row(
+            theme,
+            string.format(
+                "   %d. %-24s %d. %s", 1, fit(c[1], 22), 2, fit(c[2], 22)
+            ),
+            width
+        )
         y = y + 1
-        out[y] = pad_row(theme, string.format("   %d. %-24s %d. %s", 3, fit(c[3], 22), 4, fit(c[4], 22)), width)
-        out[#out] = pad_row(theme, center(theme.c("36", "press 1-4    [s] skip    [q] quit"), width - 2), width)
+        out[y] = pad_row(
+            theme,
+            string.format(
+                "   %d. %-24s %d. %s", 3, fit(c[3], 22), 4, fit(c[4], 22)
+            ),
+            width
+        )
+        out[#out] = pad_row(
+            theme,
+            center(
+                theme.c("36", "press 1-4    [s] skip    [q] quit"), width - 2
+            ),
+            width
+        )
     end
 
-    out[#out + 1] = theme.c("90", hline(theme, theme.box[5], theme.box[2], theme.box[6], width))
+    out[#out + 1] = theme.c(
+        "90", hline(theme, theme.box[5], theme.box[2], theme.box[6], width)
+    )
     return out
 end
 
@@ -1892,9 +2154,19 @@ function UI.study_plan_frame(state, theme, cols, rows)
     local width = math.max(40, cols - 1)
     local dash = theme.box[2]
     local out = {
-        theme.c("1;36", theme.box[1] .. dash .. " dict " .. theme.box[4] .. " study plan " .. dash .. theme.box[3]),
-        pad_row(theme, fit(state.heading or "Choose a track and daily goal", width - 2), width, "1;30;47"),
-        theme.c("90", hline(theme, theme.box[7], theme.box[2], theme.box[8], width)),
+        theme.c(
+            "1;36",
+            theme.box[1] .. dash .. " dict " .. theme.box[4] .. " study plan "
+                .. dash .. theme.box[3]
+        ),
+        pad_row(
+            theme,
+            fit(state.heading or "Choose a track and daily goal", width - 2),
+            width, "1;30;47"
+        ),
+        theme.c(
+            "90", hline(theme, theme.box[7], theme.box[2], theme.box[8], width)
+        ),
     }
     local body_rows = math.max(12, rows - 5)
     for _ = 1, body_rows do out[#out + 1] = pad_row(theme, "", width) end
@@ -1903,23 +2175,47 @@ function UI.study_plan_frame(state, theme, cols, rows)
         out[4] = pad_row(theme, "  Select a vocabulary track:", width)
         for i, track in ipairs(STUDY_TRACKS) do
             local marker = state.track_idx == i and ">" or " "
-            out[4 + i] = pad_row(theme, string.format("  %s %s", marker, track.name), width,
+            out[4 + i] = pad_row(
+                theme, string.format("  %s %s", marker, track.name), width,
                 state.track_idx == i and "1;33" or nil)
         end
         local mixed_idx = #STUDY_TRACKS + 1
         out[4 + mixed_idx] = pad_row(theme,
-            string.format("  %s Mixed / adaptive", state.track_idx == mixed_idx and ">" or " "), width,
+            string.format(
+                "  %s Mixed / adaptive",
+                state.track_idx == mixed_idx and ">" or " "
+            ),
+            width,
             state.track_idx == mixed_idx and "1;33" or nil)
-        out[10] = pad_row(theme, string.format("  New words per session: %d   (%d due for review)", state.batch_size, state.due), width)
-        out[11] = pad_row(theme, string.format("  New words added today: %d", state.plan_today or 0), width, "32")
-        if state.message then out[12] = pad_row(theme, "  " .. state.message, width, "33") end
-        out[#out] = pad_row(theme, "↑/↓ track  +/- session batch  Enter preview  [q] quit", width, "36")
+        out[10] = pad_row(
+            theme,
+            string.format(
+                "  New words per session: %d   (%d due for review)",
+                state.batch_size, state.due
+            ),
+            width
+        )
+        out[11] = pad_row(
+            theme,
+            string.format("  New words added today: %d", state.plan_today or 0),
+            width, "32"
+        )
+        if state.message then
+            out[12] = pad_row(theme, "  " .. state.message, width, "33")
+        end
+        out[#out] = pad_row(
+            theme,
+            "↑/↓ track  +/- session batch  Enter preview  [q] quit",
+            width, "36"
+        )
     elseif state.screen == "preview" then
         local preview = state.preview or {}
         local first = state.preview_offset or 1
         local visible = math.max(1, #out - 8)
         local selected_count = 0
-        for _, entry in ipairs(preview) do if entry.selected then selected_count = selected_count + 1 end end
+        for _, entry in ipairs(preview) do
+            if entry.selected then selected_count = selected_count + 1 end
+        end
         out[4] = pad_row(theme, string.format("  Preview: %s (%d/%d selected)",
             state.track_name, selected_count, #preview), width, "1;33")
         for i = 1, visible do
@@ -1928,26 +2224,71 @@ function UI.study_plan_frame(state, theme, cols, rows)
             if not entry then break end
             local marker = entry.selected and "[x] " or "[ ] "
             local def = entry.definition or "(definition unavailable)"
-            local source = entry.source_track == "general" and "General dictionary"
-                or (STUDY_TRACK_BY_ID[entry.source_track] and STUDY_TRACK_BY_ID[entry.source_track].name or entry.source_track or "")
+            local source = entry.source_track == "general"
+                and "General dictionary"
+                or (
+                    STUDY_TRACK_BY_ID[entry.source_track]
+                        and STUDY_TRACK_BY_ID[entry.source_track].name
+                        or entry.source_track
+                        or ""
+                )
             local color = idx == state.preview_idx and "1;33" or nil
-            out[4 + i] = pad_row(theme, "  " .. marker .. entry.word .. " — " .. def .. " [" .. source .. "]", width, color)
+            out[4 + i] = pad_row(
+                theme,
+                "  " .. marker .. entry.word .. " — " .. def .. " [" .. source
+                    .. "]",
+                width, color
+            )
         end
         local footer_row = #out - 1
         if #preview > visible then
             out[footer_row] = pad_row(theme,
-                string.format("  Showing %d-%d of %d words", first, math.min(first + visible - 1, #preview), #preview),
+                string.format(
+                    "  Showing %d-%d of %d words",
+                    first,
+                    math.min(first + visible - 1, #preview),
+                    #preview
+                ),
                 width, "90")
             footer_row = footer_row - 1
         end
-        if state.message then out[footer_row] = pad_row(theme, "  " .. state.message, width, "33") end
-        out[#out] = pad_row(theme, "↑/↓ move  Space toggle  Enter add selected  [b] back  [q] quit", width, "36")
+        if state.message then
+            out[footer_row] = pad_row(theme, "  " .. state.message, width, "33")
+        end
+        out[#out] = pad_row(
+            theme,
+            "↑/↓ move  Space toggle  Enter add selected  [b] back  [q] quit",
+            width, "36"
+        )
     else
-        out[4] = pad_row(theme, center(state.message or "Today's words are ready.", width - 2), width, "1;32")
-        out[5] = pad_row(theme, center(string.format("New words added today: %d", state.plan_today or 0), width - 2), width)
-        out[7] = pad_row(theme, center("[n] add another new-word batch", width - 2), width, "36")
-        out[8] = pad_row(theme, center("[r] review due cards now", width - 2), width, "36")
-        out[#out] = pad_row(theme, "[n] next batch  [r] review  Enter plan settings  [q] quit", width, "36")
+        out[4] = pad_row(
+            theme,
+            center(state.message or "Today's words are ready.", width - 2),
+            width, "1;32"
+        )
+        out[5] = pad_row(
+            theme,
+            center(
+                string.format(
+                    "New words added today: %d", state.plan_today or 0
+                ),
+                width - 2
+            ),
+            width
+        )
+        out[7] = pad_row(
+            theme,
+            center("[n] add another new-word batch", width - 2),
+            width, "36"
+        )
+        out[8] = pad_row(
+            theme, center("[r] review due cards now", width - 2), width, "36"
+        )
+        out[#out] = pad_row(
+            theme,
+            "[n] next batch  [r] review  Enter plan settings  [q] quit",
+            width, "36"
+        )
     end
     return out
 end
@@ -1969,12 +2310,24 @@ local function quiz_pool_for(db, entry)
         end
     end
     -- prefer deck words, then dictionary words with matching part of speech
-    add(db:query("SELECT word FROM words WHERE lower(word) != lower(?) LIMIT 50;", { entry.word }))
+    add(
+        db:query(
+            "SELECT word FROM words WHERE lower(word) != lower(?) LIMIT 50;",
+            { entry.word }
+        )
+    )
     if entry.pos and #entry.pos > 0 then
-        add(db:query("SELECT DISTINCT word FROM dict WHERE lower(word) != lower(?) AND pos = ? LIMIT 50;",
+        add(
+            db:query(
+                "SELECT DISTINCT word FROM dict WHERE lower(word) != lower(?) AND pos = ? LIMIT 50;",
             { entry.word, entry.pos }))
     end
-    add(db:query("SELECT DISTINCT word FROM dict WHERE lower(word) != lower(?) LIMIT 50;", { entry.word }))
+    add(
+        db:query(
+            "SELECT DISTINCT word FROM dict WHERE lower(word) != lower(?) LIMIT 50;",
+            { entry.word }
+        )
+    )
     return pool
 end
 
@@ -2014,40 +2367,62 @@ function TUI.study_plan_text(db, opts)
         local due = #db:get_due(os.time(), 100000)
         io.write("\n  dict ▸ study plan\n")
         for i, track in ipairs(STUDY_TRACKS) do
-            io.write(string.format("   [%d] %s%s\n", i, track.name, i == selected and "  ←" or ""))
+            io.write(
+                string.format(
+                    "   [%d] %s%s\n", i, track.name,
+                    i == selected and "  ←" or ""
+                )
+            )
         end
-        io.write(string.format("   [%d] Mixed / adaptive%s\n", #STUDY_TRACKS + 1,
+        io.write(
+            string.format("   [%d] Mixed / adaptive%s\n", #STUDY_TRACKS + 1,
             selected == #STUDY_TRACKS + 1 and "  ←" or ""))
-        io.write(string.format("\n  due for review: %d    new words added today: %d\n",
+        io.write(
+            string.format(
+                "\n  due for review: %d    new words added today: %d\n",
             due, db:study_plan_today_count(os.date("%Y-%m-%d"))))
 
         local answer = prompt(string.format(
-            "Select track [1-%d] (Enter = keep %s, q = quit): ", #STUDY_TRACKS + 1,
-            selected_track_id(selected) == "mixed" and "Mixed" or STUDY_TRACK_BY_ID[selected_track_id(selected)].name))
+            "Select track [1-%d] (Enter = keep %s, q = quit): ",
+            #STUDY_TRACKS + 1,
+            selected_track_id(selected) == "mixed" and "Mixed"
+                or STUDY_TRACK_BY_ID[selected_track_id(selected)].name))
         if not answer or answer == "q" or answer == "Q" then return true end
         if answer ~= "" then
             local choice = tonumber(answer)
             if choice and choice >= 1 and choice <= #STUDY_TRACKS + 1 then
                 selected = choice
             else
-                io.write("  Please enter a number between 1 and " .. (#STUDY_TRACKS + 1) .. ".\n")
+                io.write(
+                    "  Please enter a number between 1 and "
+                        .. (#STUDY_TRACKS + 1) .. ".\n"
+                )
             end
         end
 
-        answer = prompt(string.format("New words per session [1-50] (Enter = %d): ", batch_size))
+        answer = prompt(
+            string.format(
+                "New words per session [1-50] (Enter = %d): ", batch_size
+            )
+        )
         if not answer then return true end
         if answer ~= "" then
             local n = tonumber(answer)
             if n and n >= 1 and n <= 50 and math.floor(n) == n then
                 batch_size = n
             else
-                io.write("  Invalid batch size; keeping " .. batch_size .. ".\n")
+                io.write(
+                    "  Invalid batch size; keeping " .. batch_size .. ".\n"
+                )
             end
         end
 
         local track_id = selected_track_id(selected)
-        local track_name = track_id == "mixed" and "Mixed / adaptive" or STUDY_TRACK_BY_ID[track_id].name
-        local candidates, candidate_err = db:study_plan_candidates(track_id, batch_size)
+        local track_name = track_id == "mixed" and "Mixed / adaptive"
+            or STUDY_TRACK_BY_ID[track_id].name
+        local candidates, candidate_err = db:study_plan_candidates(
+            track_id, batch_size
+        )
         if not candidates then
             io.write("\27[31m✘ " .. tostring(candidate_err) .. "\27[0m\n")
             return false
@@ -2063,12 +2438,21 @@ function TUI.study_plan_text(db, opts)
         while true do
             local count = 0
             for _, on in ipairs(flags) do if on then count = count + 1 end end
-            io.write(string.format("\nPreview: %s (%d/%d selected)\n", track_name, count, #candidates))
+            io.write(
+                string.format(
+                    "\nPreview: %s (%d/%d selected)\n",
+                    track_name, count, #candidates
+                )
+            )
             for i, c in ipairs(candidates) do
-                io.write(string.format("   [%s] %2d. %s — %s\n", flags[i] and "x" or " ", i, c.word,
+                io.write(
+                    string.format(
+                        "   [%s] %2d. %s — %s\n", flags[i] and "x" or " ", i,
+                        c.word,
                     c.definition or "(definition unavailable)"))
             end
-            answer = prompt("Enter = add selected   [a]ll   [n]one   numbers to toggle   [b]ack   q = quit: ")
+            answer =
+                prompt("Enter = add selected   [a]ll   [n]one   numbers to toggle   [b]ack   q = quit: ")
             if not answer or answer == "q" or answer == "Q" then return true end
             if answer == "" then break
             elseif answer == "a" or answer == "A" then
@@ -2081,7 +2465,9 @@ function TUI.study_plan_text(db, opts)
             else
                 for num in answer:gmatch("%d+") do
                     local idx = tonumber(num)
-                    if idx and idx >= 1 and idx <= #candidates then flags[idx] = not flags[idx] end
+                    if idx and idx >= 1 and idx <= #candidates then
+                        flags[idx] = not flags[idx]
+                    end
                 end
             end
         end
@@ -2089,21 +2475,32 @@ function TUI.study_plan_text(db, opts)
             -- fall through to the track chooser again
         else
             local selection = {}
-            for i, c in ipairs(candidates) do if flags[i] then selection[c.word] = true end end
-            local saved, save_err = db:study_plan_set(track_id, batch_size, os.time())
+            for i, c in ipairs(candidates) do
+                if flags[i] then selection[c.word] = true end
+            end
+            local saved, save_err = db:study_plan_set(
+                track_id, batch_size, os.time()
+            )
             if not saved then
                 io.write("\27[31m✘ " .. tostring(save_err) .. "\27[0m\n")
                 return false
             end
-            local added, add_err = db:study_plan_start_today(os.time(), selection)
+            local added, add_err = db:study_plan_start_today(
+                os.time(), selection
+            )
             if not added then
                 io.write("\27[31m✘ " .. tostring(add_err) .. "\27[0m\n")
                 return false
             end
-            io.write(string.format("\n\27[32m✔ added %d new word(s)\27[0m — %d plan word(s) today. Saved plan: %s, batch %d.\n",
-                #added, db:study_plan_today_count(os.date("%Y-%m-%d")), track_name, batch_size))
+            io.write(
+                string.format(
+                    "\n\27[32m✔ added %d new word(s)\27[0m — %d plan word(s) today. Saved plan: %s, batch %d.\n",
+                #added, db:study_plan_today_count(os.date("%Y-%m-%d")),
+                track_name, batch_size))
             answer = prompt("Press Enter to finish, [n] for another batch: ")
-            if not answer or (answer ~= "n" and answer ~= "N") then return true end
+            if not answer or (answer ~= "n" and answer ~= "N") then
+                return true
+            end
         end
     end
 end
@@ -2149,7 +2546,9 @@ function TUI.study_plan(db, opts)
                 renderer:force_full()
             end
             renderer:begin()
-            local lines = UI.study_plan_frame(state, make_theme(false, opts.ascii), cols, rows)
+            local lines = UI.study_plan_frame(
+                state, make_theme(false, opts.ascii), cols, rows
+            )
             for i, line in ipairs(lines) do renderer:set(i, line) end
             renderer:flush()
 
@@ -2159,24 +2558,37 @@ function TUI.study_plan(db, opts)
                     running = false
                 elseif state.screen == "choose" then
                     if key == "UP" then
-                        state.track_idx = ((state.track_idx - 2) % (#STUDY_TRACKS + 1)) + 1
+                        state.track_idx = (
+                            (state.track_idx - 2) % (#STUDY_TRACKS + 1)
+                        ) + 1
                     elseif key == "DOWN" then
-                        state.track_idx = (state.track_idx % (#STUDY_TRACKS + 1)) + 1
+                        state.track_idx = (
+                            state.track_idx % (#STUDY_TRACKS + 1)
+                        ) + 1
                     elseif key == "+" or key == "=" then
                         state.batch_size = math.min(50, state.batch_size + 1)
                     elseif key == "-" then
                         state.batch_size = math.max(1, state.batch_size - 1)
                     elseif key == "ENTER" then
                         local track_id = selected_track_id(state.track_idx)
-                        local candidates, candidate_err = db:study_plan_candidates(track_id, state.batch_size)
+                        local candidates,
+                            candidate_err = db:study_plan_candidates(
+                            track_id, state.batch_size
+                        )
                         if candidates then
                             state.preview = candidates
-                            for _, candidate in ipairs(candidates) do candidate.selected = true end
+                            for _, candidate in ipairs(candidates) do
+                                candidate.selected = true
+                            end
                             state.preview_idx = 1
                             state.preview_offset = 1
-                            state.track_name = track_id == "mixed" and "Mixed / adaptive" or STUDY_TRACK_BY_ID[track_id].name
+                            state.track_name = track_id == "mixed"
+                                and "Mixed / adaptive"
+                                or STUDY_TRACK_BY_ID[track_id].name
                             state.screen = "preview"
-                            state.message = #candidates == 0 and "No unused words found; import a dictionary." or nil
+                            state.message = #candidates == 0
+                                and "No unused words found; import a dictionary."
+                                or nil
                         else
                             state.message = candidate_err
                         end
@@ -2188,34 +2600,54 @@ function TUI.study_plan(db, opts)
                             state.preview_offset = state.preview_idx
                         end
                     elseif key == "DOWN" and #(state.preview or {}) > 0 then
-                        state.preview_idx = math.min(#state.preview, state.preview_idx + 1)
+                        state.preview_idx = math.min(
+                            #state.preview, state.preview_idx + 1
+                        )
                         local visible = math.max(1, rows - 13)
-                        if state.preview_idx >= state.preview_offset + visible then
-                            state.preview_offset = state.preview_idx - visible + 1
+                        if state.preview_idx
+                            >= state.preview_offset + visible then
+                            state.preview_offset = state.preview_idx - visible
+                                + 1
                         end
                     elseif key == " " and state.preview[state.preview_idx] then
-                        state.preview[state.preview_idx].selected = not state.preview[state.preview_idx].selected
+                        state.preview[
+                            state.preview_idx
+                        ].selected = not state.preview[
+                            state.preview_idx
+                        ].selected
                         state.message = nil
                     elseif key == "b" then
                         state.screen = "choose"
                         state.message = nil
                     elseif key == "ENTER" then
                         local track_id = selected_track_id(state.track_idx)
-                        local saved, save_err = db:study_plan_set(track_id, state.batch_size, os.time())
+                        local saved, save_err = db:study_plan_set(
+                            track_id, state.batch_size, os.time()
+                        )
                         if not saved then
                             state.message = save_err
                         else
                             local selection = {}
                             for _, candidate in ipairs(state.preview) do
-                                if candidate.selected then selection[candidate.word] = true end
+                                if candidate.selected then
+                                    selection[candidate.word] = true
+                                end
                             end
-                            local added, add_err = db:study_plan_start_today(os.time(), selection)
+                            local added, add_err = db:study_plan_start_today(
+                                os.time(), selection
+                            )
                             if not added then
                                 state.message = add_err
                             else
-                                state.plan_today = db:study_plan_today_count(os.date("%Y-%m-%d"))
+                                state.plan_today = db:study_plan_today_count(
+                                    os.date("%Y-%m-%d")
+                                )
                                 state.last_batch_size = #added
-                                state.message = #added > 0 and string.format("Added %d new word(s) to your deck.", #added)
+                                state.message = #added > 0
+                                    and string.format(
+                                        "Added %d new word(s) to your deck.",
+                                        #added
+                                    )
                                     or (add_err or "No new words added.")
                                 state.screen = "done"
                             end
@@ -2227,17 +2659,25 @@ function TUI.study_plan(db, opts)
                         start_review = true
                     elseif key == "n" then
                         local track_id = selected_track_id(state.track_idx)
-                        local candidates, candidate_err = db:study_plan_candidates(track_id, state.batch_size)
+                        local candidates,
+                            candidate_err = db:study_plan_candidates(
+                            track_id, state.batch_size
+                        )
                         if candidates and #candidates > 0 then
                             state.preview = candidates
-                            for _, candidate in ipairs(candidates) do candidate.selected = true end
+                            for _, candidate in ipairs(candidates) do
+                                candidate.selected = true
+                            end
                             state.preview_idx = 1
                             state.preview_offset = 1
-                            state.track_name = track_id == "mixed" and "Mixed / adaptive" or STUDY_TRACK_BY_ID[track_id].name
+                            state.track_name = track_id == "mixed"
+                                and "Mixed / adaptive"
+                                or STUDY_TRACK_BY_ID[track_id].name
                             state.screen = "preview"
                             state.message = nil
                         else
-                            state.message = candidate_err or "No unused words remain in the imported dictionary."
+                            state.message = candidate_err
+                                or "No unused words remain in the imported dictionary."
                         end
                     elseif key == "ENTER" then
                         state.screen = "choose"
@@ -2266,20 +2706,29 @@ function TUI.review(db, opts)
     local theme = make_theme(opts.snapshot and true or false, opts.ascii)
 
     if #queue == 0 then
-        io.write("No cards due for review. Add words with: ffi_dict.lua add <word>\n")
+        io.write(
+            "No cards due for review. Add words with: ffi_dict.lua add <word>\n"
+        )
         return true
     end
 
     local stats = db:stats(now)
     local session = {
         idx = 1, revealed = false, queue = queue,
-        learned = stats.learned, learning = stats.learning, streak = stats.streak,
+        learned = stats.learned, learning = stats.learning,
+        streak = stats.streak,
         grades = { 0, 0, 0, 0 }, reviewed = 0,
     }
 
     if opts.snapshot then
         local cols, rows = Term.size()
-        io.write(render_lines(UI.review_frame(queue[1], session, theme, math.min(cols, 100), 14)))
+        io.write(
+            render_lines(
+                UI.review_frame(
+                    queue[1], session, theme, math.min(cols, 100), 14
+                )
+            )
+        )
         return true
     end
 
@@ -2348,8 +2797,11 @@ function TUI.review(db, opts)
         return false
     end
 
-    io.write(string.format("✔ review session complete — %d cards graded (Again %d · Hard %d · Good %d · Easy %d)\n",
-        session.reviewed, session.grades[1], session.grades[2], session.grades[3], session.grades[4]))
+    io.write(
+        string.format(
+            "✔ review session complete — %d cards graded (Again %d · Hard %d · Good %d · Easy %d)\n",
+        session.reviewed, session.grades[1], session.grades[2],
+        session.grades[3], session.grades[4]))
     return true
 end
 
@@ -2357,7 +2809,9 @@ function TUI.quiz(db, opts)
     opts = opts or {}
     local now = os.time()
     local limit = opts.limit or 10
-    local rng = opts.seed and Quiz.lcg_rng(opts.seed) or function(n) return math.random(n) end
+    local rng = opts.seed and Quiz.lcg_rng(opts.seed) or function(n)
+        return math.random(n)
+    end
     local queue = opts.any and db:deck_sample(limit) or db:get_due(now, limit)
     local theme = make_theme(opts.snapshot and true or false, opts.ascii)
 
@@ -2377,7 +2831,13 @@ function TUI.quiz(db, opts)
         end
     end
 
-    local state = { idx = 1, total = #questions, score = 0, q = questions[1], feedback = nil }
+    local state = {
+        idx = 1,
+        total = #questions,
+        score = 0,
+        q = questions[1],
+        feedback = nil
+    }
 
     if opts.snapshot then
         if not state.q then
@@ -2385,12 +2845,16 @@ function TUI.quiz(db, opts)
             return true
         end
         local cols = Term.size()
-        io.write(render_lines(UI.quiz_frame(state, theme, math.min(cols, 100), 14)))
+        io.write(
+            render_lines(UI.quiz_frame(state, theme, math.min(cols, 100), 14))
+        )
         return true
     end
 
     if #questions == 0 then
-        io.write("No quiz questions could be built (need at least 4 known words).\n")
+        io.write(
+            "No quiz questions could be built (need at least 4 known words).\n"
+        )
         return true
     end
 
@@ -2439,7 +2903,11 @@ function TUI.quiz(db, opts)
                         end
                         local card = queue[state.idx]
                         if card then
-                            db:srs_apply(card.id, correct and SM2.GRADE_GOOD or SM2.GRADE_AGAIN, os.time())
+                            db:srs_apply(
+                                card.id,
+                                correct and SM2.GRADE_GOOD or SM2.GRADE_AGAIN,
+                                os.time()
+                            )
                         end
                         state.feedback = { correct = correct }
                     elseif key == "s" or key == " " then
@@ -2460,7 +2928,13 @@ function TUI.quiz(db, opts)
         return false
     end
 
-    io.write(string.format("✔ quiz complete — score %d/%d\n", state.score, math.max(state.idx - 1, state.score)))
+    io.write(
+        string.format(
+            "✔ quiz complete — score %d/%d\n",
+            state.score,
+            math.max(state.idx - 1, state.score)
+        )
+    )
     return true
 end
 
@@ -2541,7 +3015,9 @@ local function run_self_tests()
     print("\27[32m✔ PASSED\27[0m")
 
     io.write("Test 2:  JSON decoder (objects, arrays, escapes, numbers)... ")
-    local obj = JSON.decode('{"a": [1, 2.5, true, "x\\u0041\\n"], "b": {"c": "d"}, "n": null}')
+    local obj = JSON.decode(
+        '{"a": [1, 2.5, true, "x\\u0041\\n"], "b": {"c": "d"}, "n": null}'
+    )
     assert(obj.a[1] == 1 and obj.a[2] == 2.5 and obj.a[3] == true)
     assert(obj.a[4] == "xA\n" and obj.b.c == "d")
     assert(obj.n == nil, "null decodes to nil")
@@ -2568,7 +3044,10 @@ local function run_self_tests()
 
     io.write("Test 4:  FTS5 search over imported dictionary... ")
     local hits = db:dict_search("stubbornly")
-    assert(#hits >= 1 and hits[1].word == "obstinate", "FTS search should find obstinate")
+    assert(
+        #hits >= 1 and hits[1].word == "obstinate",
+        "FTS search should find obstinate"
+    )
     print("\27[32m✔ PASSED\27[0m")
 
     io.write("Test 5:  Deck add with auto-fill and explicit fields... ")
@@ -2577,12 +3056,20 @@ local function run_self_tests()
     assert(card.definition:find("very short time"), "auto-filled definition")
     assert(card.pos == "adjective", "auto-filled pos")
     assert(card.example:find("Fame"), "auto-filled example")
-    local id2 = assert(db:deck_add({ word = "taciturn", definition = "reserved", pos = "adjective" }, 1000))
+    local id2 = assert(
+        db:deck_add(
+            { word = "taciturn", definition = "reserved", pos = "adjective" },
+            1000
+        )
+    )
     assert(id2 ~= id)
     local _, derr = db:deck_add({ word = "ephemeral" }, 1000)
     assert(derr and derr:find("already"), "duplicate must be rejected")
     local _, nferr = db:deck_add({ word = "zzzunknown" }, 1000)
-    assert(nferr and nferr:find("not found"), "unknown word without --def must be rejected")
+    assert(
+        nferr and nferr:find("not found"),
+        "unknown word without --def must be rejected"
+    )
     print("\27[32m✔ PASSED\27[0m")
 
     io.write("Test 6:  SM-2 scheduling math... ")
@@ -2598,9 +3085,20 @@ local function run_self_tests()
     local h1 = assert(SM2.schedule(st, SM2.GRADE_HARD, 1000))
     assert(h1.interval_days == 0.5 and math.abs(h1.ease - 2.35) < 1e-9)
     local a1 = assert(SM2.schedule(s3, SM2.GRADE_AGAIN, 1000))
-    assert(a1.reps == 0 and a1.lapses == 1 and a1.due_at == 1600 and a1.interval_days == 0)
+    assert(
+        a1.reps == 0
+            and a1.lapses == 1
+            and a1.due_at == 1600
+            and a1.interval_days == 0
+    )
     assert(math.abs(a1.ease - 2.3) < 1e-9)
-    local floor_st = { ease = 1.35, interval_days = 5, due_at = 0, reps = 2, lapses = 0 }
+    local floor_st = {
+        ease = 1.35,
+        interval_days = 5,
+        due_at = 0,
+        reps = 2,
+        lapses = 0
+    }
     local f1 = assert(SM2.schedule(floor_st, SM2.GRADE_AGAIN, 0))
     assert(f1.ease == 1.3, "ease floor 1.3")
     local bad, err = SM2.schedule(st, 7, 0)
@@ -2618,37 +3116,63 @@ local function run_self_tests()
     print("\27[32m✔ PASSED\27[0m")
 
     io.write("Test 8:  Quiz builder (cloze, distractors, determinism)... ")
-    local entry = { word = "ephemeral", pos = "adjective", definition = "lasting for a very short time",
+    local entry = {
+        word = "ephemeral",
+        pos = "adjective",
+        definition = "lasting for a very short time",
                     example = "Fame in the world of art is ephemeral." }
-    local pool = { "obstinate", "taciturn", "magnanimous", "laconic", "ebullient" }
+    local pool = {
+        "obstinate", "taciturn", "magnanimous", "laconic", "ebullient"
+    }
     local q1 = assert(Quiz.build(entry, pool, Quiz.lcg_rng(42)))
     local q2 = assert(Quiz.build(entry, pool, Quiz.lcg_rng(42)))
-    assert(q1.prompt == q2.prompt and table.concat(q1.choices) == table.concat(q2.choices), "seeded determinism")
+    assert(
+        q1.prompt == q2.prompt
+            and table.concat(q1.choices) == table.concat(q2.choices),
+        "seeded determinism"
+    )
     assert(q1.kind == "cloze" and q1.prompt:find("____"), "example masked")
     assert(#q1.choices == 4, "4 choices")
     local seen = {}
-    for _, c in ipairs(q1.choices) do assert(not seen[c], "choices unique"); seen[c] = true end
+    for _, c in ipairs(q1.choices) do
+        assert(not seen[c], "choices unique"); seen[c] = true
+    end
     assert(seen["ephemeral"], "answer present")
     assert(Quiz.check(q1, q1.answer_idx), "check() validates correct index")
-    assert(not Quiz.check(q1, (q1.answer_idx % 4) + 1), "check() rejects wrong index")
-    local masked, n = Quiz.mask_example("The Ephemeral mayfly; ephemeral.", "ephemeral")
-    assert(n == 2 and masked:find("____"), "case-insensitive whole-word masking")
+    assert(
+        not Quiz.check(q1, (q1.answer_idx % 4) + 1),
+        "check() rejects wrong index"
+    )
+    local masked, n = Quiz.mask_example(
+        "The Ephemeral mayfly; ephemeral.", "ephemeral"
+    )
+    assert(
+        n == 2 and masked:find("____"), "case-insensitive whole-word masking"
+    )
     local qe, qerr = Quiz.build(entry, { "only-one" }, Quiz.lcg_rng(1))
     assert(qe == nil and qerr, "insufficient distractors rejected")
     print("\27[32m✔ PASSED\27[0m")
 
     io.write("Test 9:  CSV import parsing... ")
-    local cw, cs = Importer.ingest_csv(db, 'word,pos,definition,example,syn,ant\nlaconic,adj,"using very few words","a laconic reply",brief,verbose\n')
+    local cw, cs = Importer.ingest_csv(
+        db,
+        'word,pos,definition,example,syn,ant\nlaconic,adj,"using very few words","a laconic reply",brief,verbose\n'
+    )
     assert(cw == 1 and cs == 1, "csv import counts")
     local lc = db:dict_lookup("laconic")
-    assert(#lc == 1 and lc[1].definition == "using very few words", "quoted field parsed")
+    assert(
+        #lc == 1 and lc[1].definition == "using very few words",
+        "quoted field parsed"
+    )
     assert(lc[1].example == "a laconic reply")
     print("\27[32m✔ PASSED\27[0m")
 
     io.write("Test 10: Statistics, streak and word of the day... ")
     local stats = db:stats(1000)
     assert(stats.total == 2, "deck size")
-    assert(stats.reviews == 1 and stats.retention == 100, "retention from 1 review")
+    assert(
+        stats.reviews == 1 and stats.retention == 100, "retention from 1 review"
+    )
     assert(type(stats.streak) == "number" and #stats.day_counts == 14)
     local wotd, src = db:wotd(1000)
     assert(wotd and (src == "deck"), "wotd from deck")
@@ -2682,7 +3206,8 @@ local function parse_args(args)
     local field_flags = {
         ["--def"] = "definition", ["--definition"] = "definition",
         ["--example"] = "example", ["--pos"] = "pos",
-        ["--syn"] = "syn", ["--ant"] = "ant", ["--mnem"] = "mnem", ["--tags"] = "tags",
+        ["--syn"] = "syn", ["--ant"] = "ant", ["--mnem"] = "mnem",
+        ["--tags"] = "tags",
     }
     local i = 1
     while i <= #args do
@@ -2736,8 +3261,12 @@ local function format_entry(e, theme_plain)
     local head = e.word
     if e.pos and #e.pos > 0 then head = head .. "  (" .. e.pos .. ")" end
     lines[#lines + 1] = "  " .. head
-    if e.definition and #e.definition > 0 then lines[#lines + 1] = "    " .. e.definition end
-    if e.example and #e.example > 0 then lines[#lines + 1] = '    "' .. e.example .. '"' end
+    if e.definition and #e.definition > 0 then
+        lines[#lines + 1] = "    " .. e.definition
+    end
+    if e.example and #e.example > 0 then
+        lines[#lines + 1] = '    "' .. e.example .. '"'
+    end
     if e.syn and #e.syn > 0 then lines[#lines + 1] = "    syn: " .. e.syn end
     if e.ant and #e.ant > 0 then lines[#lines + 1] = "    ant: " .. e.ant end
     return table.concat(lines, "\n")
@@ -2757,13 +3286,16 @@ local function cmd_lookup(db, opts)
         WHERE lower(w.word) LIKE lower(?) OR lower(w.definition) LIKE lower(?)
         LIMIT 10;]], { "%" .. q .. "%", "%" .. q .. "%" }) or {}
 
-    print(string.format("\27[1;36m🔍 '%s'\27[0m — %d dictionary sense(s), %d in your deck\n",
+    print(
+        string.format(
+            "\27[1;36m🔍 '%s'\27[0m — %d dictionary sense(s), %d in your deck\n",
         q, #dict_hits, #deck_hits))
     for _, e in ipairs(dict_hits) do
         print("\27[90m[dict]\27[0m" .. format_entry(e))
     end
     for _, e in ipairs(deck_hits) do
-        local status = e.reps == 0 and "new" or (e.interval_days >= 21 and "learned" or "learning")
+        local status = e.reps == 0 and "new"
+            or (e.interval_days >= 21 and "learned" or "learning")
         print(string.format("\27[35m[deck · %s · due %s]\27[0m%s",
             status, format_date(e.due_at), format_entry(e)))
     end
@@ -2775,11 +3307,18 @@ local function cmd_stats(db, opts)
     local dash = opts.ascii and "-" or "─"
     local pipe = opts.ascii and "|" or "│"
     print()
-    print("\27[1;36m  " .. dash .. dash .. " dict ▸ stats " .. string.rep(dash, 40) .. "\27[0m")
-    print(string.format("  deck        %d words   (\27[32mlearned %d\27[0m %s \27[33mlearning %d\27[0m %s new %d)",
+    print(
+        "\27[1;36m  " .. dash .. dash .. " dict ▸ stats "
+            .. string.rep(dash, 40) .. "\27[0m"
+    )
+    print(
+        string.format(
+            "  deck        %d words   (\27[32mlearned %d\27[0m %s \27[33mlearning %d\27[0m %s new %d)",
         s.total, s.learned, pipe, s.learning, pipe, s.new))
     print(string.format("  due today   %d", s.due))
-    print(string.format("  reviews     %d total   retention %.1f%%   avg grade %.1f",
+    print(
+        string.format(
+            "  reviews     %d total   retention %.1f%%   avg grade %.1f",
         s.reviews, s.retention, s.avg_grade))
     print(string.format("  streak      🔥 %d day(s)", s.streak))
     print(string.format("  last 14 days  %s", (function()
@@ -2789,11 +3328,20 @@ local function cmd_stats(db, opts)
         local SP = { "▁", "▂", "▃", "▄", "▅", "▆", "▇", "█" }
         local out = {}
         for i, c in ipairs(counts) do
-            out[i] = c == 0 and "▁" or SP[math.max(1, math.min(8, math.ceil(c / math.max(1, maxv) * 8)))]
+            out[i] = c == 0 and "▁"
+                or SP[
+                    math.max(
+                        1, math.min(8, math.ceil(c / math.max(1, maxv) * 8))
+                    )
+                ]
         end
         return table.concat(out)
     end)()))
-    print(string.format("  dictionary  %d words (%d senses)", s.dict_words, s.dict_senses))
+    print(
+        string.format(
+            "  dictionary  %d words (%d senses)", s.dict_words, s.dict_senses
+        )
+    )
     print()
     return true
 end
@@ -2804,7 +3352,10 @@ local function cmd_wotd(db, opts)
         print("Dictionary and deck are both empty — add words first.")
         return true
     end
-    print("\n\27[1;33m  ★ word of the day\27[0m  \27[90m(" .. (src or "deck") .. ")\27[0m")
+    print(
+        "\n\27[1;33m  ★ word of the day\27[0m  \27[90m(" .. (src or "deck")
+            .. ")\27[0m"
+    )
     print(format_entry(e))
     print()
     return true
@@ -2815,7 +3366,9 @@ local function format_duration(seconds)
     local hours = math.floor(seconds / 3600)
     local minutes = math.floor((seconds % 3600) / 60)
     local secs = seconds % 60
-    if hours > 0 then return string.format("%02d:%02d:%02d", hours, minutes, secs) end
+    if hours > 0 then
+        return string.format("%02d:%02d:%02d", hours, minutes, secs)
+    end
     return string.format("%02d:%02d", minutes, secs)
 end
 
@@ -2834,32 +3387,55 @@ local function cmd_import(db, opts)
     for _, path in ipairs(opts.positional) do
         local w, s, n = Importer.import_path(db, fmt, path, function(event)
             if event.type == "scan" then
-                io.write(string.format("Scanning %s... found %d candidate file(s)\n", event.path, event.files))
+                io.write(
+                    string.format(
+                        "Scanning %s... found %d candidate file(s)\n",
+                        event.path, event.files
+                    )
+                )
                 if event.files == 0 then
                     io.write("  No matching files found. Check the path and expected extension.\n")
                 end
                 io.flush()
             elseif event.type == "start" then
-                io.write(string.format("[%d/%d] Importing %s...\n", event.index, event.total, event.file))
+                io.write(
+                    string.format(
+                        "[%d/%d] Importing %s...\n",
+                        event.index, event.total, event.file
+                    )
+                )
                 io.flush()
             elseif event.type == "done" then
-                io.write(string.format("       done: %d words / %d senses | elapsed %s | ETA ~%s (total %d words / %d senses)\n",
+                io.write(
+                    string.format(
+                        "       done: %d words / %d senses | elapsed %s | ETA ~%s (total %d words / %d senses)\n",
                     event.words, event.senses,
-                    format_duration(event.elapsed_seconds), format_duration(event.eta_seconds),
+                    format_duration(event.elapsed_seconds),
+                    format_duration(event.eta_seconds),
                     event.total_words, event.total_senses))
                 io.flush()
             elseif event.type == "skip" then
-                io.write(string.format("       skipped: %s (%s) | elapsed %s | ETA ~%s\n",
+                io.write(
+                    string.format(
+                        "       skipped: %s (%s) | elapsed %s | ETA ~%s\n",
                     event.file, event.message or "unknown reason",
-                    format_duration(event.elapsed_seconds), format_duration(event.eta_seconds)))
+                    format_duration(event.elapsed_seconds),
+                    format_duration(event.eta_seconds)))
                 io.flush()
             end
         end)
         words = words + w; senses = senses + s; files = files + n
     end
     local elapsed = os.time() - t0
-    db:run("INSERT OR REPLACE INTO meta (key, value) VALUES ('last_import', ?);",
-        { string.format("%s %d words / %d senses / %d files @ %s", fmt, words, senses, files, os.date("!%Y-%m-%dT%H:%M:%SZ")) })
+    db:run(
+        "INSERT OR REPLACE INTO meta (key, value) VALUES ('last_import', ?);",
+        {
+            string.format(
+                "%s %d words / %d senses / %d files @ %s",
+                fmt, words, senses, files,
+                os.date("!%Y-%m-%dT%H:%M:%SZ")
+            )
+        })
     print(string.format("✔ imported %d words (%d senses) from %d file(s) in %s",
         words, senses, files, format_duration(elapsed)))
     return true
@@ -2878,7 +3454,13 @@ local function cmd_add(db, opts)
         return false
     end
     local card = db:deck_get(word)
-    print(string.format("\27[32m✔ added '%s'\27[0m  (deck size: %d)", word, db:scalar("SELECT COUNT(*) FROM words;")))
+    print(
+        string.format(
+            "\27[32m✔ added '%s'\27[0m  (deck size: %d)",
+            word,
+            db:scalar("SELECT COUNT(*) FROM words;")
+        )
+    )
     if card and card.definition and #card.definition > 0 then
         print("    " .. card.definition:sub(1, 120))
     end
@@ -2911,13 +3493,18 @@ local function main(args)
     end
 
     if opts.force_import or (opts.auto_import and opts.command ~= "import") then
-        local script_root = debug.getinfo(1, "S").source:sub(2):match("^(.*)/") or "."
+        local script_root = debug.getinfo(1, "S").source:sub(2):match("^(.*)/")
+            or "."
         package.path = script_root .. "/?.lua;" .. package.path
         local ready, setup_err = pcall(function()
-            require("download_dict").ensure({ db = opts.db_path, force = opts.force_import })
+            require("download_dict").ensure(
+                { db = opts.db_path, force = opts.force_import }
+            )
         end)
         if not ready then
-            io.stderr:write("Dictionary setup failed: " .. tostring(setup_err) .. "\n")
+            io.stderr:write(
+                "Dictionary setup failed: " .. tostring(setup_err) .. "\n"
+            )
             os.exit(1)
         end
     end
@@ -2934,9 +3521,17 @@ local function main(args)
     if opts.command == "add" then
         ok = cmd_add(db, opts)
     elseif opts.command == "review" then
-        ok = TUI.review(db, { limit = opts.limit or 20, snapshot = opts.snapshot, ascii = opts.ascii })
+        ok = TUI.review(
+            db,
+            {
+                limit = opts.limit or 20,
+                snapshot = opts.snapshot,
+                ascii = opts.ascii
+            }
+        )
     elseif opts.command == "quiz" then
-        ok = TUI.quiz(db, { limit = opts.limit or 10, seed = opts.seed, any = opts.any,
+        ok = TUI.quiz(
+            db, { limit = opts.limit or 10, seed = opts.seed, any = opts.any,
                             snapshot = opts.snapshot, ascii = opts.ascii })
     elseif opts.command == "lookup" then
         ok = cmd_lookup(db, opts)

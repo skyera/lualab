@@ -44,10 +44,17 @@ function TestRunner.summary()
     print("\n--------------------------------------------------")
     local total = TestRunner.passed + TestRunner.failed
     if TestRunner.failed == 0 then
-        print(string.format("\27[1;32mALL TESTS PASSED (%d/%d)\27[0m", TestRunner.passed, total))
+        print(
+            string.format(
+                "\27[1;32mALL TESTS PASSED (%d/%d)\27[0m",
+                TestRunner.passed, total
+            )
+        )
         return 0
     else
-        print(string.format("\27[1;31mSOME TESTS FAILED: %d passed, %d failed (Total: %d)\27[0m",
+        print(
+            string.format(
+                "\27[1;31mSOME TESTS FAILED: %d passed, %d failed (Total: %d)\27[0m",
             TestRunner.passed, TestRunner.failed, total))
         return 1
     end
@@ -56,7 +63,13 @@ end
 -- Assertions
 local function assert_eq(actual, expected, msg)
     if actual ~= expected then
-        error(string.format("%s: expected '%s', got '%s'", msg or "Assertion failed", tostring(expected), tostring(actual)), 2)
+        error(
+            string.format(
+                "%s: expected '%s', got '%s'",
+                msg or "Assertion failed", tostring(expected), tostring(actual)
+            ),
+            2
+        )
     end
 end
 
@@ -87,7 +100,8 @@ ffi.cdef[[
 -- =============================================================================
 
 TestRunner.describe("1. FFI Struct Layout and Type Verification", function()
-    TestRunner.it("should match expected struct size including C padding", function()
+    TestRunner.it(
+        "should match expected struct size including C padding", function()
         -- id (4) + tag (4) + double value (8) = 16 bytes
         assert_eq(ffi.sizeof("SampleRecord"), 16, "SampleRecord size mismatch")
     end)
@@ -98,7 +112,8 @@ TestRunner.describe("1. FFI Struct Layout and Type Verification", function()
         assert_eq(ffi.offsetof("SampleRecord", "value"), 8, "offset of value")
     end)
 
-    TestRunner.it("should allow creating and accessing struct instances", function()
+    TestRunner.it(
+        "should allow creating and accessing struct instances", function()
         local rec = ffi.new("SampleRecord")
         rec.id = 101
         ffi.copy(rec.tag, "ABC", 3)
@@ -106,7 +121,9 @@ TestRunner.describe("1. FFI Struct Layout and Type Verification", function()
 
         assert_eq(rec.id, 101)
         assert_eq(ffi.string(rec.tag, 3), "ABC")
-        assert_true(math.abs(rec.value - 3.1415) < 1e-6, "double precision check")
+        assert_true(
+            math.abs(rec.value - 3.1415) < 1e-6, "double precision check"
+        )
     end)
 end)
 
@@ -117,28 +134,36 @@ TestRunner.describe("2. FFI Standard C Library Functions", function()
         assert_eq(ffi.C.abs(0), 0)
     end)
 
-    TestRunner.it("ffi.C.strlen should correctly count C string length", function()
+    TestRunner.it(
+        "ffi.C.strlen should correctly count C string length", function()
         assert_eq(tonumber(ffi.C.strlen("hello")), 5)
         assert_eq(tonumber(ffi.C.strlen("")), 0)
     end)
 
-    TestRunner.it("ffi.C.memset and memcmp should clear and compare memory buffers", function()
+    TestRunner.it(
+        "ffi.C.memset and memcmp should clear and compare memory buffers",
+        function()
         local buf1 = ffi.new("uint8_t[128]")
         local buf2 = ffi.new("uint8_t[128]")
 
         ffi.C.memset(buf1, 0xAA, 128)
         ffi.C.memset(buf2, 0xAA, 128)
 
-        assert_eq(ffi.C.memcmp(buf1, buf2, 128), 0, "buffers should be identical")
+        assert_eq(
+            ffi.C.memcmp(buf1, buf2, 128), 0, "buffers should be identical"
+        )
 
         buf2[64] = 0xBB
         assert_true(ffi.C.memcmp(buf1, buf2, 128) ~= 0, "buffers should differ")
     end)
 end)
 
-TestRunner.describe("3. Dynamic Library FFI (libsqlite3 integration)", function()
+TestRunner.describe(
+    "3. Dynamic Library FFI (libsqlite3 integration)", function()
     local function load_sqlite3()
-        local candidates = { "sqlite3", "libsqlite3.so.0", "libsqlite3.so", "sqlite3.dll" }
+        local candidates = {
+            "sqlite3", "libsqlite3.so.0", "libsqlite3.so", "sqlite3.dll"
+        }
         for _, name in ipairs(candidates) do
             local ok, lib = pcall(ffi.load, name)
             if ok and lib then return lib end
@@ -151,7 +176,9 @@ TestRunner.describe("3. Dynamic Library FFI (libsqlite3 integration)", function(
         assert_true(sqlite ~= nil, "libsqlite3 should load")
     end)
 
-    TestRunner.it("should create and close an in-memory database without errors", function()
+    TestRunner.it(
+        "should create and close an in-memory database without errors",
+        function()
         ffi.cdef[[
             typedef struct sqlite3_test sqlite3_test;
             int sqlite3_open(const char *filename, sqlite3_test **ppDb);
@@ -170,14 +197,16 @@ TestRunner.describe("3. Dynamic Library FFI (libsqlite3 integration)", function(
 end)
 
 TestRunner.describe("4. Error Safety and Boundary Checks", function()
-    TestRunner.it("should catch ffi.cdef syntax errors safely via pcall", function()
+    TestRunner.it(
+        "should catch ffi.cdef syntax errors safely via pcall", function()
         local ok, err = pcall(function()
             ffi.cdef[[ invalid_c_syntax @#$%; ]]
         end)
         assert_eq(ok, false, "syntax error in cdef should be caught by pcall")
     end)
 
-    TestRunner.it("should catch missing library errors safely via pcall", function()
+    TestRunner.it(
+        "should catch missing library errors safely via pcall", function()
         local ok, err = pcall(function()
             ffi.load("non_existent_lib_12345")
         end)
@@ -188,7 +217,8 @@ end)
 TestRunner.describe("5. FFI Metatype and Operator Overloading", function()
     local Vec = require("ffi_metatype_vector")
 
-    TestRunner.it("should create vec2 instances with operator overloading", function()
+    TestRunner.it(
+        "should create vec2 instances with operator overloading", function()
         local v1 = Vec.vec2(3, 4)
         local v2 = Vec.vec2(1, 2)
 
@@ -209,7 +239,8 @@ TestRunner.describe("5. FFI Metatype and Operator Overloading", function()
         assert_eq(v_scale_left.y, 8)
     end)
 
-    TestRunner.it("should compute vector methods (dot, length, normalized)", function()
+    TestRunner.it(
+        "should compute vector methods (dot, length, normalized)", function()
         local v = Vec.vec2(3, 4)
         assert_eq(v:length_sq(), 25)
         assert_eq(v:length(), 5)

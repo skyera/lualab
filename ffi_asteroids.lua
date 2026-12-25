@@ -1,5 +1,6 @@
 #!/usr/bin/env luajit
--- Terminal Asteroids. Linux and Windows console backends; mechanics/rendering are headless.
+-- Terminal Asteroids. Linux and Windows console backends; mechanics/rendering
+-- are headless.
 local ffi = require('ffi')
 local bit = require('bit')
 local M, Game = {}, {}
@@ -34,14 +35,19 @@ function Game:wave_start()
 end
 function Game.new(seed)
     local g=setmetatable({seed=(seed or 42)%2147483646+1,score=0,lives=3,wave=1,
-        bullets={},particles={},paused=false,game_over=false,cooldown=0,thrust=0},Game)
+        bullets={},particles={},paused=false,game_over=false,cooldown=0,
+        thrust=0},
+        Game)
     g:reset_ship(); g:wave_start()
     return g
 end
 function Game:fire()
     if self.paused or self.game_over or self.cooldown>0 then return end
     local c,s=math.cos(self.angle),math.sin(self.angle)
-    local b=body((self.ship.x+c*2)%W,(self.ship.y+s*2)%H,self.ship.vx+c*65,self.ship.vy+s*65)
+    local b=body(
+        (self.ship.x+c*2)%W,(self.ship.y+s*2)%H,self.ship.vx+c*65,
+        self.ship.vy+s*65
+    )
     b.life=0.85
     self.bullets[#self.bullets+1]=b
     self.cooldown=0.15
@@ -55,7 +61,8 @@ function Game:key(key)
     elseif key=='p' or key=='P' then self.paused=not self.paused
     elseif not self.paused and not self.game_over then
         if key=='a' or key=='A' or key=='LEFT' then self.angle=self.angle-0.18
-        elseif key=='d' or key=='D' or key=='RIGHT' then self.angle=self.angle+0.18
+        elseif key=='d' or key=='D' or key=='RIGHT' then
+            self.angle=self.angle+0.18
         elseif key=='w' or key=='W' or key=='UP' then self.thrust=0.18
         elseif key=='SPACE' or key==' ' then self:fire() end
     end
@@ -99,7 +106,10 @@ function Game:update(dt)
             self.thrust=math.max(0,self.thrust-dt)
         end
         local speed=math.sqrt(self.ship.vx^2+self.ship.vy^2)
-        if speed>30 then self.ship.vx,self.ship.vy=self.ship.vx*30/speed,self.ship.vy*30/speed end
+        if speed>30 then
+            self.ship.vx,self.ship.vy=self.ship.vx*30/speed,
+                self.ship.vy*30/speed
+        end
         move(self.ship,dt)
         for _,a in ipairs(self.asteroids) do move(a,dt) end
         for i=#self.bullets,1,-1 do
@@ -107,7 +117,8 @@ function Game:update(dt)
             if b.life<=0 then table.remove(self.bullets,i)
             else
                 for j=#self.asteroids,1,-1 do
-                    if distance(b,self.asteroids[j])<=self.asteroids[j].size*1.7 then
+                    if distance(b,self.asteroids[j])
+                        <=self.asteroids[j].size*1.7 then
                         self:hit(j); table.remove(self.bullets,i); break
                     end
                 end
@@ -120,7 +131,9 @@ function Game:update(dt)
         if self.shield<=0 then
             for _,a in ipairs(self.asteroids) do
                 if distance(self.ship,a)<=a.size*1.7+0.7 then
-                    self:explode(self.ship); self.lives=self.lives-1; self.bullets={}
+                    self:explode(self.ship)
+                    self.lives=self.lives-1
+                    self.bullets={}
                     if self.lives==0 then self.game_over=true; return end
                     self:reset_ship(); self.thrust=0; break
                 end
@@ -134,7 +147,9 @@ end
 function M.render_frame(g,cols,rows)
     cols,rows=math.max(2,cols or 80),math.max(1,rows or 28)
     local width=cols-1
-    local function fit(s) return s:sub(1,width)..string.rep(' ',math.max(0,width-#s)) end
+    local function fit(s)
+        return s:sub(1,width)..string.rep(' ',math.max(0,width-#s))
+    end
     if width<40 or rows<12 then
         local out={fit('Resize terminal: minimum 41 x 12')}
         for i=2,rows do out[i]=fit(i==2 and 'Q quit' or '') end
@@ -160,20 +175,33 @@ function M.render_frame(g,cols,rows)
     if not g.game_over and (g.shield==0 or math.floor(g.shield*8)%2==0) then
         local symbols={'>','\\','v','/','<','\\','^','/'}
         plot(g.ship.x,g.ship.y,symbols[math.floor((g.angle%TAU)/TAU*8+0.5)%8+1])
-        if g.thrust>0 then plot(g.ship.x-math.cos(g.angle)*2,g.ship.y-math.sin(g.angle)*2,'+') end
+        if g.thrust>0 then
+            plot(g.ship.x-math.cos(g.angle)*2,g.ship.y-math.sin(g.angle)*2,'+')
+        end
     end
-    local status=g.game_over and 'GAME OVER - R restart' or (g.paused and 'PAUSED' or '')
-    local out={fit(string.format('ASTEROIDS  Score: %d  Lives: %d  Wave: %d  %s',g.score,g.lives,g.wave,status)),
+    local status=g.game_over and 'GAME OVER - R restart'
+        or (g.paused and 'PAUSED' or '')
+    local out={
+        fit(
+            string.format(
+                'ASTEROIDS  Score: %d  Lives: %d  Wave: %d  %s',
+                g.score,g.lives,g.wave,status
+            )
+        ),
         '+'..string.rep('-',bw)..'+'}
     for y=1,bh do out[#out+1]='|'..table.concat(grid[y])..'|' end
     out[#out+1]='+'..string.rep('-',bw)..'+'
-    out[#out+1]=fit('A/D rotate  W thrust  SPACE fire  P pause  R restart  Q quit')
+    out[#out+1]=fit(
+        'A/D rotate  W thrust  SPACE fire  P pause  R restart  Q quit'
+    )
     return out
 end
 function M.frame_diff(lines,old)
     local out={'\27[?2026h'}
     for i,line in ipairs(lines) do
-        if not old or old[i]~=line then out[#out+1]=string.format('\27[%d;1H%s\27[K',i,line) end
+        if not old or old[i]~=line then
+            out[#out+1]=string.format('\27[%d;1H%s\27[K',i,line)
+        end
     end
     out[#out+1]='\27[?2026l'
     return table.concat(out)
@@ -189,13 +217,21 @@ function M.decoder()
                 if (#pending==1 or pending=='\27[') and not eof then break end
                 local seq=pending:match('^\27%[[0-9;]*[A-Za-z~]')
                 if seq then
-                    local key=({['\27[A']='UP',['\27[B']='DOWN',['\27[C']='RIGHT',['\27[D']='LEFT'})[seq]
+                    local key=(
+                        {
+                            ['\27[A']='UP',
+                            ['\27[B']='DOWN',
+                            ['\27[C']='RIGHT',
+                            ['\27[D']='LEFT'
+                        }
+                    )[seq]
                     if key then keys[#keys+1]=key end
                     pending=pending:sub(#seq+1)
                 else keys[#keys+1]='ESC'; pending=pending:sub(2) end
             else
                 local ch=pending:sub(1,1)
-                keys[#keys+1]=ch==' ' and 'SPACE' or (ch=='\3' and 'CTRL_C' or ch)
+                keys[#keys+1]=ch==' ' and 'SPACE'
+                    or (ch=='\3' and 'CTRL_C' or ch)
                 pending=pending:sub(2)
             end
         end
@@ -223,8 +259,9 @@ local VK_BYTES = {
     [0x28] = '\27[B',
 }
 
---- Translate a Win32 key-down event into the VT bytes the shared decoder expects.
---- vk is the virtual key code, ch the ASCII character (0 for non-character keys).
+--- Translate a Win32 key-down event into the VT bytes the shared decoder
+--- expects. vk is the virtual key code, ch the ASCII character (0 for
+--- non-character keys).
 function M.console_key_bytes(vk, ch)
     local bytes = VK_BYTES[vk]
     if bytes then
@@ -271,7 +308,9 @@ local function posix_backend()
     end
 
     function backend.open()
-        assert(ffi.C.tcgetattr(0, original) == 0, 'Cannot read terminal settings')
+        assert(
+            ffi.C.tcgetattr(0, original) == 0, 'Cannot read terminal settings'
+        )
         local raw = ffi.new('struct AstTermios')
         ffi.copy(raw, original, ffi.sizeof(raw))
         raw.c_lflag = bit.band(raw.c_lflag, bit.bnot(11))
@@ -359,8 +398,10 @@ local function windows_backend()
         int QueryPerformanceCounter(int64_t *count);
         int QueryPerformanceFrequency(int64_t *freq);
     ]]
-    local STD_INPUT, STD_OUTPUT = 0xFFFFFFF6, 0xFFFFFFF5 -- (DWORD)-10, (DWORD)-11
-    local ENABLE_EXTENDED_FLAGS = 0x0080 -- also drops QuickEdit, which freezes output on click
+    -- (DWORD)-10, (DWORD)-11
+    local STD_INPUT, STD_OUTPUT = 0xFFFFFFF6, 0xFFFFFFF5
+    -- also drops QuickEdit, which freezes output on click
+    local ENABLE_EXTENDED_FLAGS = 0x0080
     local ENABLE_PROCESSED_OUTPUT, ENABLE_VT_PROCESSING = 0x0001, 0x0004
     local EVENT_KEY = 0x0001
 
@@ -376,20 +417,32 @@ local function windows_backend()
     local orig_in, orig_out
 
     function backend.is_interactive()
-        return ffi.C.GetConsoleMode(h_in, count) ~= 0 and ffi.C.GetConsoleMode(h_out, count) ~= 0
+        return ffi.C.GetConsoleMode(h_in, count) ~= 0
+            and ffi.C.GetConsoleMode(h_out, count) ~= 0
     end
 
     function backend.open()
         local mode = ffi.new('AstDword[1]')
-        assert(ffi.C.GetConsoleMode(h_in, mode) ~= 0, 'Cannot read console input mode')
+        assert(
+            ffi.C.GetConsoleMode(h_in, mode) ~= 0,
+            'Cannot read console input mode'
+        )
         local saved_in = mode[0]
-        assert(ffi.C.GetConsoleMode(h_out, mode) ~= 0, 'Cannot read console output mode')
+        assert(
+            ffi.C.GetConsoleMode(h_out, mode) ~= 0,
+            'Cannot read console output mode'
+        )
         local saved_out = mode[0]
-        local out_mode = bit.bor(saved_out, ENABLE_PROCESSED_OUTPUT, ENABLE_VT_PROCESSING)
+        local out_mode = bit.bor(
+            saved_out, ENABLE_PROCESSED_OUTPUT, ENABLE_VT_PROCESSING
+        )
         assert(ffi.C.SetConsoleMode(h_out, out_mode) ~= 0,
             'Console does not support ANSI escapes; use Windows Terminal')
         orig_out = saved_out
-        assert(ffi.C.SetConsoleMode(h_in, ENABLE_EXTENDED_FLAGS) ~= 0, 'Cannot enable raw console input')
+        assert(
+            ffi.C.SetConsoleMode(h_in, ENABLE_EXTENDED_FLAGS) ~= 0,
+            'Cannot enable raw console input'
+        )
         orig_in = saved_in
         assert(ffi.C.QueryPerformanceFrequency(frequency) ~= 0, 'Clock failed')
     end
@@ -409,17 +462,25 @@ local function windows_backend()
         if ffi.C.WaitForSingleObject(h_in, READ_TIMEOUT_MS) ~= 0 then
             return nil
         end
-        assert(ffi.C.GetNumberOfConsoleInputEvents(h_in, count) ~= 0, 'Cannot query console input')
+        assert(
+            ffi.C.GetNumberOfConsoleInputEvents(h_in, count) ~= 0,
+            'Cannot query console input'
+        )
         local want = math.min(tonumber(count[0]), CONSOLE_READ_BATCH)
         if want == 0 then
             return nil
         end
-        assert(ffi.C.ReadConsoleInputA(h_in, records, want, nread) ~= 0, 'Cannot read console input')
+        assert(
+            ffi.C.ReadConsoleInputA(h_in, records, want, nread) ~= 0,
+            'Cannot read console input'
+        )
         local parts = {}
         for i = 0, tonumber(nread[0]) - 1 do
             local rec = records[i]
             if rec.event_type == EVENT_KEY and rec.key_down ~= 0 then
-                parts[#parts + 1] = M.console_key_bytes(rec.vk, bit.band(rec.unicode_char, 0xFF))
+                parts[#parts + 1] = M.console_key_bytes(
+                    rec.vk, bit.band(rec.unicode_char, 0xFF)
+                )
             end
         end
         local bytes = table.concat(parts)
@@ -429,7 +490,8 @@ local function windows_backend()
         return bytes
     end
 
-    -- Raw mode disables Ctrl-C processing, so it arrives as the key '\3' instead.
+    -- Raw mode disables Ctrl-C processing, so it arrives as the key '\3'
+    -- instead.
     function backend.interrupted()
         return false
     end
@@ -459,7 +521,10 @@ local function create_backend()
     elseif ffi.os == 'Windows' then
         return windows_backend()
     end
-    error('Interactive Asteroids supports Linux and Windows; --snapshot works headlessly on ' .. ffi.os)
+    error(
+        'Interactive Asteroids supports Linux and Windows; --snapshot works headlessly on '
+            .. ffi.os
+    )
 end
 
 -- =============================================================================
@@ -527,7 +592,8 @@ if ...=='ffi_asteroids' then return M end
 local mode=arg[1]
 if mode=='--help' or mode=='-h' then
     print('Usage: luajit ffi_asteroids.lua [--help|--snapshot|--test]\nTerminal Asteroids (Linux, Windows): A/D or arrows rotate, W/Up thrust, Space fire.\nP pause, R restart, Q/Ctrl-C quit. Hold movement keys for keyboard repeat.')
-elseif mode=='--snapshot' then print(table.concat(M.render_frame(Game.new(),80,24),'\n'))
+elseif mode=='--snapshot' then
+    print(table.concat(M.render_frame(Game.new(),80,24),'\n'))
 elseif mode=='--test' then dofile('test_ffi_asteroids.lua')
 elseif mode then io.stderr:write('Unknown option: '..mode..'\n'); os.exit(1)
 else launch() end

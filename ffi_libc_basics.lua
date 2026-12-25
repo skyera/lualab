@@ -41,35 +41,63 @@ typedef struct {
 ]]
 
 -- Header Banner
-print("\n" .. C.bold .. C.cyan .. "╭──────────────────────────────────────────────────────────────────────────╮" .. C.reset)
-print(C.bold .. C.cyan .. "│            LuaJIT FFI Basics: C Standard Library & Structs               │" .. C.reset)
-print(C.bold .. C.cyan .. "╰──────────────────────────────────────────────────────────────────────────╯" .. C.reset)
+print(
+    "\n" .. C.bold .. C.cyan
+        .. "╭──────────────────────────────────────────────────────────────────────────╮"
+        .. C.reset
+)
+print(
+    C.bold .. C.cyan
+        .. "│            LuaJIT FFI Basics: C Standard Library & Structs               │"
+        .. C.reset
+)
+print(
+    C.bold .. C.cyan
+        .. "╰──────────────────────────────────────────────────────────────────────────╯"
+        .. C.reset
+)
 
 -- 1. C Standard Library Functions (libc via ffi.C)
-print("\n" .. C.bold .. C.white .. "1. C Standard Library Functions (libc via ffi.C):" .. C.reset)
+print(
+    "\n" .. C.bold .. C.white
+        .. "1. C Standard Library Functions (libc via ffi.C):" .. C.reset
+)
 
 local rand_nums = {}
 for i = 1, 4 do
     table.insert(rand_nums, tostring(ffi.C.rand()))
 end
-print(string.format("   %s•%s %sffi.C.rand()%s   -> Generated 4 numbers: %s%s%s",
-    C.cyan, C.reset, C.bold, C.reset, C.yellow, table.concat(rand_nums, ", "), C.reset))
+print(
+    string.format("   %s•%s %sffi.C.rand()%s   -> Generated 4 numbers: %s%s%s",
+    C.cyan, C.reset, C.bold, C.reset, C.yellow, table.concat(rand_nums, ", "),
+    C.reset))
 
 local atoi_str = "12"
 local parsed_int = ffi.C.atoi(atoi_str)
-print(string.format("   %s•%s %sffi.C.atoi()%s   -> Parsed string \"%s\" to integer: %s%d%s",
+print(
+    string.format(
+        "   %s•%s %sffi.C.atoi()%s   -> Parsed string \"%s\" to integer: %s%d%s",
     C.cyan, C.reset, C.bold, C.reset, atoi_str, C.green, parsed_int, C.reset))
 
-io.write(string.format("   %s•%s %sffi.C.printf()%s -> ", C.cyan, C.reset, C.bold, C.reset))
+io.write(
+    string.format(
+        "   %s•%s %sffi.C.printf()%s -> ", C.cyan, C.reset, C.bold, C.reset
+    )
+)
 ffi.C.printf("Hello, %s\n", "world")
 
 -- 2. C Struct Instantiation
-print("\n" .. C.bold .. C.white .. "2. C Struct Instantiation (Point via ffi.new):" .. C.reset)
+print(
+    "\n" .. C.bold .. C.white
+        .. "2. C Struct Instantiation (Point via ffi.new):" .. C.reset
+)
 local p = ffi.new("Point")
 p.x = 10
 p.y = 20
 local pt_size = ffi.sizeof("Point")
-print(string.format("   %s•%s Struct layout : %sstruct Point { int x; int y; }%s (sizeof: %s%d bytes%s)",
+print(
+    string.format(
+        "   %s•%s Struct layout : %sstruct Point { int x; int y; }%s (sizeof: %s%d bytes%s)",
     C.cyan, C.reset, C.dim, C.reset, C.yellow, pt_size, C.reset))
 print(string.format("   %s•%s Field access  : Point(x = %s%d%s, y = %s%d%s)\n",
     C.cyan, C.reset, C.yellow, p.x, C.reset, C.yellow, p.y, C.reset))
@@ -111,15 +139,23 @@ local function make_bar(ratio, color, bar_len)
     bar_len = bar_len or 34
     local filled = math.max(1, math.min(bar_len, math.floor(ratio * bar_len)))
     local empty = bar_len - filled
-    return color .. string.rep("█", filled) .. C.dim .. string.rep("░", empty) .. C.reset
+    return color .. string.rep("█", filled) .. C.dim .. string.rep("░", empty)
+        .. C.reset
 end
 
 local function print_box_banner(title, subtitle)
     local w = 74
-    print("\n" .. C.bold .. C.cyan .. "╭" .. string.rep("─", w) .. "╮" .. C.reset)
-    print(C.bold .. C.cyan .. "│" .. pad_string(title, w, "center") .. "│" .. C.reset)
+    print(
+        "\n" .. C.bold .. C.cyan .. "╭" .. string.rep("─", w) .. "╮" .. C.reset
+    )
+    print(
+        C.bold .. C.cyan .. "│" .. pad_string(title, w, "center") .. "│"
+            .. C.reset
+    )
     if subtitle then
-        print(C.cyan .. "│" .. pad_string(subtitle, w, "center") .. "│" .. C.reset)
+        print(
+            C.cyan .. "│" .. pad_string(subtitle, w, "center") .. "│" .. C.reset
+        )
     end
     print(C.bold .. C.cyan .. "╰" .. string.rep("─", w) .. "╯" .. C.reset)
 end
@@ -133,7 +169,8 @@ local function render_bench_table(time_lua, tp_lua, ram_lua, ram_lua_lbl,
     local btm = "  " .. make_border("└", "┴", "┘", "─", table_cols)
 
     local function row(c1, c2, c3, c4, c5, a1, a2, a3, a4, a5)
-        return string.format("  %s│%s %s %s│%s %s %s│%s %s %s│%s %s %s│%s %s %s│%s",
+        return string.format(
+            "  %s│%s %s %s│%s %s %s│%s %s %s│%s %s %s│%s %s %s│%s",
             C.border, C.reset, pad_string(c1, table_cols[1], a1),
             C.border, C.reset, pad_string(c2, table_cols[2], a2),
             C.border, C.reset, pad_string(c3, table_cols[3], a3),
@@ -143,7 +180,12 @@ local function render_bench_table(time_lua, tp_lua, ram_lua, ram_lua_lbl,
     end
 
     print(top)
-    print(row(C.bold .. "Implementation", C.bold .. "Time (s)", C.bold .. "Throughput", C.bold .. "Memory Footprint", C.bold .. "Speedup",
+    print(
+        row(
+            C.bold .. "Implementation",
+            C.bold .. "Time (s)", C.bold .. "Throughput",
+            C.bold .. "Memory Footprint",
+            C.bold .. "Speedup",
               "left", "center", "center", "center", "center"))
     print(mid)
     print(row("Pure Lua Tables",
@@ -155,7 +197,8 @@ local function render_bench_table(time_lua, tp_lua, ram_lua, ram_lua_lbl,
     print(row(C.bold .. C.green .. "LuaJIT FFI Struct" .. C.reset,
               C.green .. string.format("%.4f s", time_ffi) .. C.reset,
               C.yellow .. string.format("%.1f %s", tp_ffi, tp_unit) .. C.reset,
-              C.cyan .. string.format("%.2f MB (%s)", ram_ffi, ram_ffi_lbl) .. C.reset,
+              C.cyan .. string.format("%.2f MB (%s)", ram_ffi, ram_ffi_lbl)
+                  .. C.reset,
               C.bold .. C.green .. string.format("%.2fx ⚡", speedup) .. C.reset,
               "left", "right", "right", "right", "center"))
     print(btm)
@@ -170,12 +213,18 @@ print_box_banner("COMPREHENSIVE A/B BENCHMARK SUITE: Pure Lua vs. LuaJIT FFI",
 --------------------------------------------------------------------------------
 -- Benchmark 1: 2D Image Grayscale (Array of Structs & Cache Locality)
 --------------------------------------------------------------------------------
-print("\n" .. C.bold .. C.yellow .. "▶ BENCHMARK 1: 2D Image Grayscale (Array-of-Structs & Cache Locality)" .. C.reset)
+print(
+    "\n" .. C.bold .. C.yellow
+        .. "▶ BENCHMARK 1: 2D Image Grayscale (Array-of-Structs & Cache Locality)"
+        .. C.reset
+)
 local N1 = 400 * 400
 local ITERS1 = 200
 local TOTAL_PIXELS = (N1 * ITERS1) / 1e6
 local floor = math.floor
-print(string.format("  Workload: 400x400 (%s160,000 pixels%s) x %d passes = %s%.1f MPixels%s\n",
+print(
+    string.format(
+        "  Workload: 400x400 (%s160,000 pixels%s) x %d passes = %s%.1f MPixels%s\n",
     C.cyan, C.reset, ITERS1, C.cyan, TOTAL_PIXELS, C.reset))
 
 -- Pure Lua table setup & run
@@ -184,7 +233,9 @@ local m0_1 = collectgarbage("count")
 local function image_ramp_green(n)
     local img = {}
     local f = 255 / (n - 1)
-    for i = 1, n do img[i] = { red = 0, green = floor((i - 1) * f), blue = 0, alpha = 255 } end
+    for i = 1, n do
+        img[i] = { red = 0, green = floor((i - 1) * f), blue = 0, alpha = 255 }
+    end
     return img
 end
 local img_lua = image_ramp_green(N1)
@@ -227,19 +278,42 @@ render_bench_table(time_lua_1, tp_lua_1, ram_lua_1, "160k tables",
                    time_ffi_1, tp_ffi_1, ram_ffi_1, "packed raw",
                    speedup_1, "MP/s")
 
-print("  Execution Time: Pure Lua [" .. make_bar(1.0, C.slate, 28) .. "] " .. string.format("%.4fs", time_lua_1))
-print("                  FFI      [" .. make_bar(time_ffi_1 / time_lua_1, C.green, 28) .. "] " .. C.green .. string.format("%.4fs", time_ffi_1) .. C.reset .. " (" .. C.bold .. C.green .. string.format("%.2fx faster", speedup_1) .. C.reset .. ")")
-print("  Memory Footprint: Pure Lua [" .. make_bar(1.0, C.slate, 28) .. "] " .. string.format("%.2f MB", ram_lua_1))
-print("                    FFI      [" .. make_bar(ram_ffi_1 / ram_lua_1, C.cyan, 28) .. "] " .. C.cyan .. string.format("%.2f MB", ram_ffi_1) .. C.reset .. " (" .. C.bold .. C.cyan .. string.format("%.1fx less RAM", ram_ratio_1) .. C.reset .. ")")
+print(
+    "  Execution Time: Pure Lua [" .. make_bar(1.0, C.slate, 28) .. "] "
+        .. string.format("%.4fs", time_lua_1)
+)
+print(
+    "                  FFI      ["
+        .. make_bar(time_ffi_1 / time_lua_1, C.green, 28) .. "] " .. C.green
+        .. string.format("%.4fs", time_ffi_1) .. C.reset .. " (" .. C.bold
+        .. C.green .. string.format("%.2fx faster", speedup_1) .. C.reset .. ")"
+)
+print(
+    "  Memory Footprint: Pure Lua [" .. make_bar(1.0, C.slate, 28) .. "] "
+        .. string.format("%.2f MB", ram_lua_1)
+)
+print(
+    "                    FFI      ["
+        .. make_bar(ram_ffi_1 / ram_lua_1, C.cyan, 28) .. "] " .. C.cyan
+        .. string.format("%.2f MB", ram_ffi_1) .. C.reset .. " (" .. C.bold
+        .. C.cyan .. string.format("%.1fx less RAM", ram_ratio_1) .. C.reset
+        .. ")"
+)
 
 --------------------------------------------------------------------------------
 -- Benchmark 2: 3D Particle Kinematics (6-DOF Float Physics Simulation)
 --------------------------------------------------------------------------------
-print("\n" .. C.bold .. C.yellow .. "▶ BENCHMARK 2: 3D Particle Kinematics (6-DOF Float Physics)" .. C.reset)
+print(
+    "\n" .. C.bold .. C.yellow
+        .. "▶ BENCHMARK 2: 3D Particle Kinematics (6-DOF Float Physics)"
+        .. C.reset
+)
 local N2 = 100000
 local ITERS2 = 100
 local TOTAL_PARTS = (N2 * ITERS2) / 1e6
-print(string.format("  Workload: 100,000 particles (x, y, z, vx, vy, vz) x %d steps = %s%.1f M updates%s\n",
+print(
+    string.format(
+        "  Workload: 100,000 particles (x, y, z, vx, vy, vz) x %d steps = %s%.1f M updates%s\n",
     ITERS2, C.cyan, TOTAL_PARTS, C.reset))
 
 -- Pure Lua table setup & run
@@ -247,7 +321,14 @@ collectgarbage("collect")
 local m0_2 = collectgarbage("count")
 local part_lua = {}
 for i = 1, N2 do
-    part_lua[i] = { x = i * 0.1, y = i * 0.2, z = i * 0.3, vx = 0.5, vy = -0.5, vz = 1.0 }
+    part_lua[i] = {
+        x = i * 0.1,
+        y = i * 0.2,
+        z = i * 0.3,
+        vx = 0.5,
+        vy = -0.5,
+        vz = 1.0
+    }
 end
 local ram_lua_2 = (collectgarbage("count") - m0_2) / 1024
 
@@ -289,20 +370,43 @@ render_bench_table(time_lua_2, tp_lua_2, ram_lua_2, "100k tables",
                    time_ffi_2, tp_ffi_2, ram_ffi_2, "packed floats",
                    speedup_2, "M/s")
 
-print("  Execution Time: Pure Lua [" .. make_bar(1.0, C.slate, 28) .. "] " .. string.format("%.4fs", time_lua_2))
-print("                  FFI      [" .. make_bar(time_ffi_2 / time_lua_2, C.green, 28) .. "] " .. C.green .. string.format("%.4fs", time_ffi_2) .. C.reset .. " (" .. C.bold .. C.green .. string.format("%.2fx faster", speedup_2) .. C.reset .. ")")
-print("  Memory Footprint: Pure Lua [" .. make_bar(1.0, C.slate, 28) .. "] " .. string.format("%.2f MB", ram_lua_2))
-print("                    FFI      [" .. make_bar(ram_ffi_2 / ram_lua_2, C.cyan, 28) .. "] " .. C.cyan .. string.format("%.2f MB", ram_ffi_2) .. C.reset .. " (" .. C.bold .. C.cyan .. string.format("%.1fx less RAM", ram_ratio_2) .. C.reset .. ")")
+print(
+    "  Execution Time: Pure Lua [" .. make_bar(1.0, C.slate, 28) .. "] "
+        .. string.format("%.4fs", time_lua_2)
+)
+print(
+    "                  FFI      ["
+        .. make_bar(time_ffi_2 / time_lua_2, C.green, 28) .. "] " .. C.green
+        .. string.format("%.4fs", time_ffi_2) .. C.reset .. " (" .. C.bold
+        .. C.green .. string.format("%.2fx faster", speedup_2) .. C.reset .. ")"
+)
+print(
+    "  Memory Footprint: Pure Lua [" .. make_bar(1.0, C.slate, 28) .. "] "
+        .. string.format("%.2f MB", ram_lua_2)
+)
+print(
+    "                    FFI      ["
+        .. make_bar(ram_ffi_2 / ram_lua_2, C.cyan, 28) .. "] " .. C.cyan
+        .. string.format("%.2f MB", ram_ffi_2) .. C.reset .. " (" .. C.bold
+        .. C.cyan .. string.format("%.1fx less RAM", ram_ratio_2) .. C.reset
+        .. ")"
+)
 
 --------------------------------------------------------------------------------
 -- Benchmark 3: Bulk Memory Block Transfer (Hardware memcpy vs Table Loop)
 --------------------------------------------------------------------------------
-print("\n" .. C.bold .. C.yellow .. "▶ BENCHMARK 3: Bulk Memory Block Transfer (Hardware memcpy vs Table Loop)" .. C.reset)
+print(
+    "\n" .. C.bold .. C.yellow
+        .. "▶ BENCHMARK 3: Bulk Memory Block Transfer (Hardware memcpy vs Table Loop)"
+        .. C.reset
+)
 local N3 = 4 * 1024 * 1024
 local ITERS3 = 80
 local TOTAL_MB = (N3 * ITERS3) / (1024 * 1024)
 local TOTAL_GB = TOTAL_MB / 1024
-print(string.format("  Workload: 4 MB buffer x %d passes = %s%.1f MB (%.2f GB) transferred%s\n",
+print(
+    string.format(
+        "  Workload: 4 MB buffer x %d passes = %s%.1f MB (%.2f GB) transferred%s\n",
     ITERS3, C.cyan, TOTAL_MB, TOTAL_GB, C.reset))
 
 -- Pure Lua table copy & run
@@ -339,10 +443,27 @@ render_bench_table(time_lua_3, bw_lua, ram_lua_3, "4M hash/arr",
                    time_ffi_3, bw_ffi, ram_ffi_3, "raw bytes",
                    speedup_3, "GB/s")
 
-print("  Execution Time: Pure Lua [" .. make_bar(1.0, C.slate, 28) .. "] " .. string.format("%.4fs", time_lua_3))
-print("                  FFI      [" .. make_bar(time_ffi_3 / time_lua_3, C.green, 28) .. "] " .. C.green .. string.format("%.4fs", time_ffi_3) .. C.reset .. " (" .. C.bold .. C.green .. string.format("%.2fx faster", speedup_3) .. C.reset .. ")")
-print("  Memory Footprint: Pure Lua [" .. make_bar(1.0, C.slate, 28) .. "] " .. string.format("%.2f MB", ram_lua_3))
-print("                    FFI      [" .. make_bar(ram_ffi_3 / ram_lua_3, C.cyan, 28) .. "] " .. C.cyan .. string.format("%.2f MB", ram_ffi_3) .. C.reset .. " (" .. C.bold .. C.cyan .. string.format("%.1fx less RAM", ram_ratio_3) .. C.reset .. ")")
+print(
+    "  Execution Time: Pure Lua [" .. make_bar(1.0, C.slate, 28) .. "] "
+        .. string.format("%.4fs", time_lua_3)
+)
+print(
+    "                  FFI      ["
+        .. make_bar(time_ffi_3 / time_lua_3, C.green, 28) .. "] " .. C.green
+        .. string.format("%.4fs", time_ffi_3) .. C.reset .. " (" .. C.bold
+        .. C.green .. string.format("%.2fx faster", speedup_3) .. C.reset .. ")"
+)
+print(
+    "  Memory Footprint: Pure Lua [" .. make_bar(1.0, C.slate, 28) .. "] "
+        .. string.format("%.2f MB", ram_lua_3)
+)
+print(
+    "                    FFI      ["
+        .. make_bar(ram_ffi_3 / ram_lua_3, C.cyan, 28) .. "] " .. C.cyan
+        .. string.format("%.2f MB", ram_ffi_3) .. C.reset .. " (" .. C.bold
+        .. C.cyan .. string.format("%.1fx less RAM", ram_ratio_3) .. C.reset
+        .. ")"
+)
 
 -- =============================================================================
 -- Part 3: Executive Summary Scorecard
@@ -366,7 +487,11 @@ print_box_banner("BENCHMARK SUITE SUMMARY SCORECARD",
                  "Multi-Domain Speedup & RAM Reduction Comparison")
 
 print(top_sc)
-print(sc_row(C.bold .. "Benchmark Domain", C.bold .. "Pure Lua (s)", C.bold .. "FFI Cdata(s)", C.bold .. "RAM Savings", C.bold .. "Speedup",
+print(
+    sc_row(
+        C.bold .. "Benchmark Domain",
+        C.bold .. "Pure Lua (s)", C.bold .. "FFI Cdata(s)",
+        C.bold .. "RAM Savings", C.bold .. "Speedup",
              "left", "center", "center", "center", "center"))
 print(mid_sc)
 
@@ -397,10 +522,18 @@ print(sc_row(
 print(mid_sc)
 
 -- Geometric Mean Calculations
-local geo_speedup = math.exp((math.log(speedup_1) + math.log(speedup_2) + math.log(speedup_3)) / 3)
-local geo_ram = math.exp((math.log(ram_ratio_1) + math.log(ram_ratio_2) + math.log(ram_ratio_3)) / 3)
-local geo_lua = math.exp((math.log(time_lua_1) + math.log(time_lua_2) + math.log(time_lua_3)) / 3)
-local geo_ffi = math.exp((math.log(time_ffi_1) + math.log(time_ffi_2) + math.log(time_ffi_3)) / 3)
+local geo_speedup = math.exp(
+    (math.log(speedup_1) + math.log(speedup_2) + math.log(speedup_3)) / 3
+)
+local geo_ram = math.exp(
+    (math.log(ram_ratio_1) + math.log(ram_ratio_2) + math.log(ram_ratio_3)) / 3
+)
+local geo_lua = math.exp(
+    (math.log(time_lua_1) + math.log(time_lua_2) + math.log(time_lua_3)) / 3
+)
+local geo_ffi = math.exp(
+    (math.log(time_ffi_1) + math.log(time_ffi_2) + math.log(time_ffi_3)) / 3
+)
 
 print(sc_row(
     C.bold .. C.yellow .. "OVERALL GEOMETRIC MEAN" .. C.reset,
@@ -415,7 +548,24 @@ print(btm_sc)
 -- =============================================================================
 -- Part 4: Architectural Takeaways
 -- =============================================================================
-print("\n  " .. C.bold .. C.white .. "✦ Key Architectural Takeaways:" .. C.reset)
-print(string.format("    %s•%s %sContiguous Packed Memory:%s Flat C structs avoid pointer indirection and saturate CPU cache lines.", C.cyan, C.reset, C.bold, C.reset))
-print(string.format("    %s•%s %sZero GC Pressure:%s Replaces hundreds of thousands of heap-tracked Lua tables with single raw allocations.", C.cyan, C.reset, C.bold, C.reset))
-print(string.format("    %s•%s %sDirect Hardware Primitives:%s FFI loops leverage SIMD instructions, vectorization, and kernel memcpy/memset.\n", C.cyan, C.reset, C.bold, C.reset))
+print(
+    "\n  " .. C.bold .. C.white .. "✦ Key Architectural Takeaways:" .. C.reset
+)
+print(
+    string.format(
+        "    %s•%s %sContiguous Packed Memory:%s Flat C structs avoid pointer indirection and saturate CPU cache lines.",
+        C.cyan, C.reset, C.bold, C.reset
+    )
+)
+print(
+    string.format(
+        "    %s•%s %sZero GC Pressure:%s Replaces hundreds of thousands of heap-tracked Lua tables with single raw allocations.",
+        C.cyan, C.reset, C.bold, C.reset
+    )
+)
+print(
+    string.format(
+        "    %s•%s %sDirect Hardware Primitives:%s FFI loops leverage SIMD instructions, vectorization, and kernel memcpy/memset.\n",
+        C.cyan, C.reset, C.bold, C.reset
+    )
+)

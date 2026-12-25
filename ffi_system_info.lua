@@ -505,8 +505,12 @@ local function format_uptime(sec)
     local secs = sec % 60
     local parts = {}
     if days > 0 then parts[#parts + 1] = string.format("%dd", days) end
-    if hours > 0 or days > 0 then parts[#parts + 1] = string.format("%dh", hours) end
-    if mins > 0 or hours > 0 or days > 0 then parts[#parts + 1] = string.format("%dm", mins) end
+    if hours > 0 or days > 0 then
+        parts[#parts + 1] = string.format("%dh", hours)
+    end
+    if mins > 0 or hours > 0 or days > 0 then
+        parts[#parts + 1] = string.format("%dm", mins)
+    end
     parts[#parts + 1] = string.format("%ds", secs)
     return table.concat(parts, " ")
 end
@@ -590,7 +594,9 @@ function SysInfo.get_os_info()
         local vi = ffi.new("OSVERSIONINFOW")
         vi.dwOSVersionInfoSize = ffi.sizeof(vi)
         ntdll.RtlGetVersion(vi)
-        local release = string.format("%d.%d.%d", vi.dwMajorVersion, vi.dwMinorVersion, vi.dwBuildNumber)
+        local release = string.format(
+            "%d.%d.%d", vi.dwMajorVersion, vi.dwMinorVersion, vi.dwBuildNumber
+        )
         local version = string.format("Build %d", vi.dwBuildNumber)
 
         local si = ffi.new("SYSTEM_INFO")
@@ -738,13 +744,21 @@ end
 --- 3. Get CPU and Hardware Architecture
 function SysInfo.get_cpu_info()
     if is_windows then
-        local cpu_model = os.getenv("PROCESSOR_IDENTIFIER") or "Windows Processor"
+        local cpu_model = os.getenv("PROCESSOR_IDENTIFIER")
+            or "Windows Processor"
         local HKEY_LOCAL_MACHINE = ffi.cast("HKEY", 0x80000002)
         local hk = ffi.new("HKEY[1]")
-        if advapi32.RegOpenKeyExA(HKEY_LOCAL_MACHINE, "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", 0, 0x20019, hk) == 0 then
+        if advapi32.RegOpenKeyExA(
+            HKEY_LOCAL_MACHINE,
+            "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
+            0, 0x20019, hk
+        ) == 0 then
             local buf = ffi.new("char[256]")
             local sz = ffi.new("DWORD[1]", 256)
-            if advapi32.RegQueryValueExA(hk[0], "ProcessorNameString", nil, nil, ffi.cast("BYTE*", buf), sz) == 0 then
+            if advapi32.RegQueryValueExA(
+                hk[0], "ProcessorNameString", nil, nil, ffi.cast("BYTE*", buf),
+                sz
+            ) == 0 then
                 local model = ffi.string(buf):gsub("^%s+", ""):gsub("%s+$", "")
                 if #model > 0 then cpu_model = model end
             end
@@ -760,7 +774,9 @@ function SysInfo.get_cpu_info()
             model           = cpu_model,
             online_cpus     = cpus,
             configured_cpus = cpus,
-            page_size_bytes = tonumber(si.dwPageSize) > 0 and tonumber(si.dwPageSize) or 4096,
+            page_size_bytes = tonumber(si.dwPageSize) > 0
+                and tonumber(si.dwPageSize)
+                or 4096,
             clock_ticks_hz  = 1000
         }
     end
@@ -778,7 +794,8 @@ function SysInfo.get_cpu_info()
         end
     end
 
-    -- _SC_NPROCESSORS_ONLN = 84, _SC_NPROCESSORS_CONF = 83, _SC_PAGESIZE = 30, _SC_CLK_TCK = 2
+    -- _SC_NPROCESSORS_ONLN = 84, _SC_NPROCESSORS_CONF = 83, _SC_PAGESIZE = 30,
+    -- _SC_CLK_TCK = 2
     local online_cpus = tonumber(ffi.C.sysconf(84))
     if online_cpus <= 0 then online_cpus = 1 end
     local conf_cpus = tonumber(ffi.C.sysconf(83))
@@ -811,7 +828,8 @@ function SysInfo.get_memory_info()
         local used_ram  = math.max(0, total_ram - free_ram)
         local total_page = tonumber(st.ullTotalPageFile)
         local avail_page = tonumber(st.ullAvailPageFile)
-        local total_swap = total_page > total_ram and (total_page - total_ram) or total_page
+        local total_swap = total_page > total_ram and (total_page - total_ram)
+            or total_page
         local free_swap  = math.min(avail_page, total_swap)
         local used_swap  = math.max(0, total_swap - free_swap)
 
@@ -876,7 +894,9 @@ function SysInfo.get_storage_info(path)
         local free_avail = ffi.new("uint64_t[1]")
         local total_bytes = ffi.new("uint64_t[1]")
         local total_free = ffi.new("uint64_t[1]")
-        if kernel32.GetDiskFreeSpaceExA(path, free_avail, total_bytes, total_free) == 0 then
+        if kernel32.GetDiskFreeSpaceExA(
+            path, free_avail, total_bytes, total_free
+        ) == 0 then
             return nil, "GetDiskFreeSpaceExA failed for: " .. path
         end
 
@@ -1043,11 +1063,16 @@ function SysInfo.get_process_info()
         end
 
         local hProc = kernel32.GetCurrentProcess()
-        local ftC, ftE, ftK, ftU = ffi.new("FILETIME"), ffi.new("FILETIME"), ffi.new("FILETIME"), ffi.new("FILETIME")
+        local ftC, ftE, ftK, ftU = ffi.new("FILETIME"), ffi.new("FILETIME"),
+            ffi.new("FILETIME"), ffi.new("FILETIME")
         local sys_time, user_time = 0, 0
         if kernel32.GetProcessTimes(hProc, ftC, ftE, ftK, ftU) ~= 0 then
-            sys_time = (ftK.dwHighDateTime * 4294967296 + ftK.dwLowDateTime) * 1e-7
-            user_time = (ftU.dwHighDateTime * 4294967296 + ftU.dwLowDateTime) * 1e-7
+            sys_time = (
+                ftK.dwHighDateTime * 4294967296 + ftK.dwLowDateTime
+            ) * 1e-7
+            user_time = (
+                ftU.dwHighDateTime * 4294967296 + ftU.dwLowDateTime
+            ) * 1e-7
         end
 
         local pmc = ffi.new("PROCESS_MEMORY_COUNTERS")
@@ -1087,8 +1112,16 @@ function SysInfo.get_process_info()
     local ru = ffi.new("struct rusage")
     local rusage_ok = (ffi.C.getrusage(0, ru) == 0) -- RUSAGE_SELF = 0
 
-    local user_time = rusage_ok and (tonumber(ru.ru_utime.tv_sec) + tonumber(ru.ru_utime.tv_usec) * 1e-6) or 0
-    local sys_time  = rusage_ok and (tonumber(ru.ru_stime.tv_sec) + tonumber(ru.ru_stime.tv_usec) * 1e-6) or 0
+    local user_time = rusage_ok
+        and (
+            tonumber(ru.ru_utime.tv_sec) + tonumber(ru.ru_utime.tv_usec) * 1e-6
+        )
+        or 0
+    local sys_time  = rusage_ok
+        and (
+            tonumber(ru.ru_stime.tv_sec) + tonumber(ru.ru_stime.tv_usec) * 1e-6
+        )
+        or 0
     local max_rss_kb = rusage_ok and tonumber(ru.ru_maxrss) or 0
 
     -- RLIMIT_NOFILE = 7, RLIMIT_STACK = 3
@@ -1111,9 +1144,12 @@ function SysInfo.get_process_info()
         major_page_faults       = rusage_ok and tonumber(ru.ru_majflt) or 0,
         voluntary_ctx_switches  = rusage_ok and tonumber(ru.ru_nvcsw) or 0,
         involuntary_ctx_switches= rusage_ok and tonumber(ru.ru_nivcsw) or 0,
-        rlimit_nofile_cur       = nofile_ok and tonumber(rlim_nofile.rlim_cur) or 0,
-        rlimit_nofile_max       = nofile_ok and tonumber(rlim_nofile.rlim_max) or 0,
-        rlimit_stack_cur        = stack_ok and tonumber(rlim_stack.rlim_cur) or 0,
+        rlimit_nofile_cur       = nofile_ok and tonumber(rlim_nofile.rlim_cur)
+            or 0,
+        rlimit_nofile_max       = nofile_ok and tonumber(rlim_nofile.rlim_max)
+            or 0,
+        rlimit_stack_cur        = stack_ok and tonumber(rlim_stack.rlim_cur)
+            or 0,
     }
 end
 
@@ -1122,14 +1158,18 @@ function SysInfo.get_network_info()
     if is_windows then
         local size = ffi.new("ULONG[1]", 32768)
         local buf = ffi.new("char[?]", 32768)
-        local ret = iphlpapi.GetAdaptersAddresses(0, 0, nil, ffi.cast("IP_ADAPTER_ADDRESSES*", buf), size)
+        local ret = iphlpapi.GetAdaptersAddresses(
+            0, 0, nil, ffi.cast("IP_ADAPTER_ADDRESSES*", buf), size
+        )
         if ret ~= 0 then return {} end
 
         local result = {}
         local curr = ffi.cast("IP_ADAPTER_ADDRESSES*", buf)
         while curr ~= nil do
             local name_buf = ffi.new("char[256]")
-            kernel32.WideCharToMultiByte(65001, 0, curr.FriendlyName, -1, name_buf, 256, nil, nil)
+            kernel32.WideCharToMultiByte(
+                65001, 0, curr.FriendlyName, -1, name_buf, 256, nil, nil
+            )
             local name = ffi.string(name_buf)
             local is_loopback = (curr.IfType == 24)
             local is_up = (curr.OperStatus == 1)
@@ -1147,8 +1187,10 @@ function SysInfo.get_network_info()
 
             if curr.PhysicalAddressLength == 6 then
                 item.mac = string.format("%02x:%02x:%02x:%02x:%02x:%02x",
-                    curr.PhysicalAddress[0], curr.PhysicalAddress[1], curr.PhysicalAddress[2],
-                    curr.PhysicalAddress[3], curr.PhysicalAddress[4], curr.PhysicalAddress[5])
+                    curr.PhysicalAddress[0], curr.PhysicalAddress[1],
+                    curr.PhysicalAddress[2],
+                    curr.PhysicalAddress[3], curr.PhysicalAddress[4],
+                    curr.PhysicalAddress[5])
             end
 
             local uni = curr.FirstUnicastAddress
@@ -1157,13 +1199,19 @@ function SysInfo.get_network_info()
                     local fam = uni.Address.lpSockaddr.sa_family
                     local ipbuf = ffi.new("char[128]")
                     if fam == 2 then -- AF_INET
-                        local sin = ffi.cast("struct sockaddr_in*", uni.Address.lpSockaddr)
-                        if ws2_32.inet_ntop(2, sin.sin_addr, ipbuf, 128) ~= nil then
+                        local sin = ffi.cast(
+                            "struct sockaddr_in*", uni.Address.lpSockaddr
+                        )
+                        if ws2_32.inet_ntop(2, sin.sin_addr, ipbuf, 128)
+                            ~= nil then
                             item.ipv4[#item.ipv4 + 1] = ffi.string(ipbuf)
                         end
                     elseif fam == 23 then -- AF_INET6 on Windows
-                        local sin6 = ffi.cast("struct sockaddr_in6*", uni.Address.lpSockaddr)
-                        if ws2_32.inet_ntop(23, sin6.sin6_addr, ipbuf, 128) ~= nil then
+                        local sin6 = ffi.cast(
+                            "struct sockaddr_in6*", uni.Address.lpSockaddr
+                        )
+                        if ws2_32.inet_ntop(23, sin6.sin6_addr, ipbuf, 128)
+                            ~= nil then
                             item.ipv6[#item.ipv6 + 1] = ffi.string(ipbuf)
                         end
                     end
@@ -1348,7 +1396,9 @@ function SysInfo.to_json(data)
             else
                 local items = {}
                 for k, v in pairs(val) do
-                    items[#items + 1] = string.format("%q:%s", tostring(k), serialize(v))
+                    items[#items + 1] = string.format(
+                        "%q:%s", tostring(k), serialize(v)
+                    )
                 end
                 return "{" .. table.concat(items, ",") .. "}"
             end
@@ -1367,16 +1417,24 @@ local function card_box(title, badge, lines, width)
     width = width or 78
     local inner_width = width - 4
 
-    local title_str = string.format(" %s%s%s %s[%s]%s ", C.bold, title, C.reset, C.cyan, badge, C.reset)
+    local title_str = string.format(
+        " %s%s%s %s[%s]%s ", C.bold, title, C.reset, C.cyan, badge, C.reset
+    )
     local top_fill = inner_width - visual_length(title_str)
     if top_fill < 0 then top_fill = 0 end
 
-    print(C.border .. "╭─" .. C.reset .. title_str .. C.border .. string.rep("─", top_fill) .. "╮" .. C.reset)
+    print(
+        C.border .. "╭─" .. C.reset .. title_str .. C.border
+            .. string.rep("─", top_fill) .. "╮" .. C.reset
+    )
 
     for _, line in ipairs(lines) do
         local line_vis = visual_length(line)
         local pad = math.max(0, inner_width - line_vis)
-        print(C.border .. "│ " .. C.reset .. line .. string.rep(" ", pad) .. C.border .. " │" .. C.reset)
+        print(
+            C.border .. "│ " .. C.reset .. line .. string.rep(" ", pad)
+                .. C.border .. " │" .. C.reset
+        )
     end
 
     print(C.border .. "╰" .. string.rep("─", width - 2) .. "╯" .. C.reset)
@@ -1398,23 +1456,61 @@ function SysInfo.print_report(opts)
     local bench     = SysInfo.benchmark_memory(16, 15)
 
     -- Header Banner
-    print("\n" .. C.border .. "╭────────────────────────────────────────────────────────────────────────────╮" .. C.reset)
-    print(C.border .. "│ " .. C.bold .. C.cyan .. "🚀 LuaJIT FFI System Information & POSIX Runtime Diagnostics" .. C.reset ..
+    print(
+        "\n" .. C.border
+            .. "╭────────────────────────────────────────────────────────────────────────────╮"
+            .. C.reset
+    )
+    print(
+        C.border .. "│ " .. C.bold .. C.cyan
+            .. "🚀 LuaJIT FFI System Information & POSIX Runtime Diagnostics"
+            .. C.reset ..
           string.rep(" ", 14) .. C.border .. "│" .. C.reset)
-    print(C.border .. "│ " .. C.dim .. C.slate .. string.format("Generated: %s | Target Host: %s", os.date("%Y-%m-%d %H:%M:%S"), os_info.hostname) ..
-          C.reset .. string.rep(" ", math.max(0, 75 - visual_length("Generated: " .. os.date("%Y-%m-%d %H:%M:%S") .. " | Target Host: " .. os_info.hostname))) .. C.border .. "│" .. C.reset)
-    print(C.border .. "╰────────────────────────────────────────────────────────────────────────────╯" .. C.reset)
+    print(
+        C.border .. "│ " .. C.dim .. C.slate
+            .. string.format(
+                "Generated: %s | Target Host: %s",
+                os.date("%Y-%m-%d %H:%M:%S"),
+                os_info.hostname
+            )
+            ..
+          C.reset
+              .. string.rep(
+                  " ",
+                  math.max(
+                      0,
+                      75 - visual_length(
+                          "Generated: " .. os.date("%Y-%m-%d %H:%M:%S")
+                              .. " | Target Host: " .. os_info.hostname
+                      )
+                  )
+              )
+              .. C.border .. "│" .. C.reset)
+    print(
+        C.border
+            .. "╰────────────────────────────────────────────────────────────────────────────╯"
+            .. C.reset
+    )
 
     -- 1. Host & OS
     local os_lines = {
         string.format("%sHostname%s      : %s%-20s%s %sDomain%s   : %s%s%s",
-            C.slate, C.reset, C.bold, os_info.hostname, C.reset, C.slate, C.reset, C.amber, os_info.domainname ~= "" and os_info.domainname or "(none)", C.reset),
+            C.slate, C.reset, C.bold, os_info.hostname, C.reset, C.slate,
+            C.reset, C.amber,
+            os_info.domainname ~= "" and os_info.domainname or "(none)",
+            C.reset),
         string.format("%sOS & Kernel%s   : %s%s %s (%s)%s",
-            C.slate, C.reset, C.bold .. C.cyan, os_info.sysname, os_info.release, os_info.machine, C.reset),
-        string.format("%sSystem Uptime%s : %s%-20s%s %sTasks%s    : %s%d running%s",
-            C.slate, C.reset, C.emerald, os_info.uptime_formatted, C.reset, C.slate, C.reset, C.blue, os_info.processes_count, C.reset),
-        string.format("%sLoad Averages%s : 1m: %s%.2f%s,  5m: %s%.2f%s,  15m: %s%.2f%s",
-            C.slate, C.reset, C.bold, os_info.loadavg.load_1m, C.reset, C.bold, os_info.loadavg.load_5m, C.reset, C.bold, os_info.loadavg.load_15m, C.reset)
+            C.slate, C.reset, C.bold .. C.cyan, os_info.sysname,
+            os_info.release, os_info.machine, C.reset),
+        string.format(
+            "%sSystem Uptime%s : %s%-20s%s %sTasks%s    : %s%d running%s",
+            C.slate, C.reset, C.emerald, os_info.uptime_formatted, C.reset,
+            C.slate, C.reset, C.blue, os_info.processes_count, C.reset),
+        string.format(
+            "%sLoad Averages%s : 1m: %s%.2f%s,  5m: %s%.2f%s,  15m: %s%.2f%s",
+            C.slate, C.reset, C.bold, os_info.loadavg.load_1m, C.reset, C.bold,
+            os_info.loadavg.load_5m, C.reset, C.bold, os_info.loadavg.load_15m,
+            C.reset)
     }
     card_box("HOST & OPERATING SYSTEM", "OS", os_lines)
 
@@ -1423,9 +1519,13 @@ function SysInfo.print_report(opts)
         string.format("%sProcessor%s     : %s%s%s",
             C.slate, C.reset, C.bold .. C.purple, cpu_info.model, C.reset),
         string.format("%sCPU Cores%s     : %s%d Online%s / %s%d Configured%s",
-            C.slate, C.reset, C.emerald, cpu_info.online_cpus, C.reset, C.slate, cpu_info.configured_cpus, C.reset),
-        string.format("%sArchitecture%s  : %s%-16s%s %sPage Size%s: %s%s (%d B)%s",
-            C.slate, C.reset, C.bold, os_info.machine, C.reset, C.slate, C.reset, C.cyan, format_bytes(cpu_info.page_size_bytes), cpu_info.page_size_bytes, C.reset),
+            C.slate, C.reset, C.emerald, cpu_info.online_cpus, C.reset, C.slate,
+            cpu_info.configured_cpus, C.reset),
+        string.format(
+            "%sArchitecture%s  : %s%-16s%s %sPage Size%s: %s%s (%d B)%s",
+            C.slate, C.reset, C.bold, os_info.machine, C.reset, C.slate,
+            C.reset, C.cyan, format_bytes(cpu_info.page_size_bytes),
+            cpu_info.page_size_bytes, C.reset),
         string.format("%sClock Frequency%s: %s%d Hz (ticks/sec)%s",
             C.slate, C.reset, C.amber, cpu_info.clock_ticks_hz, C.reset)
     }
@@ -1436,14 +1536,17 @@ function SysInfo.print_report(opts)
     local swap_bar = render_bar(mem_info.swap_ratio, 24)
     local mem_lines = {
         string.format("%sPhysical RAM%s  : %s%s%s / %s%s%s  %s",
-            C.slate, C.reset, C.bold .. C.white, format_bytes(mem_info.used_ram), C.reset,
+            C.slate, C.reset, C.bold .. C.white,
+            format_bytes(mem_info.used_ram), C.reset,
             C.dim, format_bytes(mem_info.total_ram), C.reset, ram_bar),
         string.format("  %s├─ Free RAM%s   : %-14s %s├─ Buffers/Cache%s: %s",
-            C.slate, C.reset, format_bytes(mem_info.free_ram), C.slate, C.reset, format_bytes(mem_info.buffer_ram)),
+            C.slate, C.reset, format_bytes(mem_info.free_ram), C.slate, C.reset,
+            format_bytes(mem_info.buffer_ram)),
         string.format("  %s└─ Shared RAM%s : %-14s",
             C.slate, C.reset, format_bytes(mem_info.shared_ram)),
         string.format("%sSwap Storage%s  : %s%s%s / %s%s%s  %s",
-            C.slate, C.reset, C.bold .. C.white, format_bytes(mem_info.used_swap), C.reset,
+            C.slate, C.reset, C.bold .. C.white,
+            format_bytes(mem_info.used_swap), C.reset,
             C.dim, format_bytes(mem_info.total_swap), C.reset, swap_bar)
     }
     card_box("MEMORY & SWAP UTILIZATION", "MEM", mem_lines)
@@ -1452,31 +1555,47 @@ function SysInfo.print_report(opts)
     local disk_bar = render_bar(disk_info.used_ratio, 24)
     local storage_lines = {
         string.format("%sFilesystem Path%s: %s%s%s (block size: %s)",
-            C.slate, C.reset, C.bold .. C.cyan, disk_info.path, C.reset, format_bytes(disk_info.block_size)),
+            C.slate, C.reset, C.bold .. C.cyan, disk_info.path, C.reset,
+            format_bytes(disk_info.block_size)),
         string.format("%sDisk Capacity%s  : %s%s%s / %s%s%s  %s",
-            C.slate, C.reset, C.bold .. C.white, format_bytes(disk_info.used_bytes), C.reset,
+            C.slate, C.reset, C.bold .. C.white,
+            format_bytes(disk_info.used_bytes), C.reset,
             C.dim, format_bytes(disk_info.total_bytes), C.reset, disk_bar),
         string.format("  %s├─ Avail to User%s: %-14s %s├─ Inodes Total%s : %d",
-            C.slate, C.reset, format_bytes(disk_info.avail_bytes), C.slate, C.reset, disk_info.total_inodes),
-        string.format("  %s└─ Free Space%s   : %-14s %s└─ Inodes Free%s  : %d (%.1f%% used)",
-            C.slate, C.reset, format_bytes(disk_info.free_bytes), C.slate, C.reset, disk_info.free_inodes, disk_info.inode_percent)
+            C.slate, C.reset, format_bytes(disk_info.avail_bytes), C.slate,
+            C.reset, disk_info.total_inodes),
+        string.format(
+            "  %s└─ Free Space%s   : %-14s %s└─ Inodes Free%s  : %d (%.1f%% used)",
+            C.slate, C.reset, format_bytes(disk_info.free_bytes), C.slate,
+            C.reset, disk_info.free_inodes, disk_info.inode_percent)
     }
     card_box("STORAGE & FILESYSTEM (STATVFS)", "DISK", storage_lines)
 
     -- 5. Process & User Context
     local proc_lines = {
-        string.format("%sCurrent Process%s: PID: %s%d%s  |  PPID: %s%d%s  |  PGRP: %s%d%s",
-            C.slate, C.reset, C.bold .. C.amber, proc_info.pid, C.reset, C.dim, proc_info.ppid, C.reset, C.dim, proc_info.pgrp, C.reset),
-        string.format("%sUser & Shell%s   : %s%s%s (UID: %d, GID: %d)  |  Shell: %s%s%s",
-            C.slate, C.reset, C.bold .. C.emerald, user_info.username, C.reset, user_info.uid, user_info.gid, C.dim, user_info.shell, C.reset),
+        string.format(
+            "%sCurrent Process%s: PID: %s%d%s  |  PPID: %s%d%s  |  PGRP: %s%d%s",
+            C.slate, C.reset, C.bold .. C.amber, proc_info.pid, C.reset, C.dim,
+            proc_info.ppid, C.reset, C.dim, proc_info.pgrp, C.reset),
+        string.format(
+            "%sUser & Shell%s   : %s%s%s (UID: %d, GID: %d)  |  Shell: %s%s%s",
+            C.slate, C.reset, C.bold .. C.emerald, user_info.username, C.reset,
+            user_info.uid, user_info.gid, C.dim, user_info.shell, C.reset),
         string.format("%sWorking Dir%s    : %s%s%s",
             C.slate, C.reset, C.cyan, user_info.cwd, C.reset),
-        string.format("%sCPU Time Used%s  : User: %s%.3fs%s  |  Sys: %s%.3fs%s  |  Total: %s%.3fs%s",
-            C.slate, C.reset, C.bold, proc_info.user_time_sec, C.reset, C.bold, proc_info.sys_time_sec, C.reset, C.bold .. C.green, proc_info.total_cpu_time_sec, C.reset),
+        string.format(
+            "%sCPU Time Used%s  : User: %s%.3fs%s  |  Sys: %s%.3fs%s  |  Total: %s%.3fs%s",
+            C.slate, C.reset, C.bold, proc_info.user_time_sec, C.reset, C.bold,
+            proc_info.sys_time_sec, C.reset, C.bold .. C.green,
+            proc_info.total_cpu_time_sec, C.reset),
         string.format("%sMemory Peak%s    : Max RSS: %s%s%s (%d KB)",
-            C.slate, C.reset, C.bold .. C.purple, format_bytes(proc_info.max_rss_bytes), C.reset, proc_info.max_rss_kb),
-        string.format("%sResource Limits%s: File Descriptors: %s%d%s soft / %s%d%s hard",
-            C.slate, C.reset, C.emerald, proc_info.rlimit_nofile_cur, C.reset, C.dim, proc_info.rlimit_nofile_max, C.reset)
+            C.slate, C.reset, C.bold .. C.purple,
+            format_bytes(proc_info.max_rss_bytes), C.reset,
+            proc_info.max_rss_kb),
+        string.format(
+            "%sResource Limits%s: File Descriptors: %s%d%s soft / %s%d%s hard",
+            C.slate, C.reset, C.emerald, proc_info.rlimit_nofile_cur, C.reset,
+            C.dim, proc_info.rlimit_nofile_max, C.reset)
     }
     card_box("PROCESS & USER CONTEXT", "PROC", proc_lines)
 
@@ -1487,9 +1606,13 @@ function SysInfo.print_report(opts)
             string.format("%sInspected File%s : %s%s%s",
                 C.slate, C.reset, C.bold .. C.white, file_info.path, C.reset),
             string.format("%sFile Size%s      : %s%d bytes%s (%s)",
-                C.slate, C.reset, C.bold .. C.green, file_info.size_bytes, C.reset, format_bytes(file_info.size_bytes)),
-            string.format("%sPOSIX Mode%s     : %s%s%s (Octal: %s%s%s, Inode: %d, Links: %d)",
-                C.slate, C.reset, C.cyan, file_info.permissions, C.reset, C.amber, file_info.mode_octal, C.reset, file_info.inode, file_info.hard_links),
+                C.slate, C.reset, C.bold .. C.green, file_info.size_bytes,
+                C.reset, format_bytes(file_info.size_bytes)),
+            string.format(
+                "%sPOSIX Mode%s     : %s%s%s (Octal: %s%s%s, Inode: %d, Links: %d)",
+                C.slate, C.reset, C.cyan, file_info.permissions, C.reset,
+                C.amber, file_info.mode_octal, C.reset, file_info.inode,
+                file_info.hard_links),
             string.format("%sOwnership%s      : UID: %d  |  GID: %d",
                 C.slate, C.reset, file_info.uid, file_info.gid),
             string.format("%sLast Modified%s  : %s%s%s",
@@ -1497,7 +1620,8 @@ function SysInfo.print_report(opts)
         }
     else
         file_lines = {
-            string.format("%sTarget File%s    : %s%s%s (Not found or inaccessible)",
+            string.format(
+                "%sTarget File%s    : %s%s%s (Not found or inaccessible)",
                 C.slate, C.reset, C.red, target_file, C.reset)
         }
     end
@@ -1509,15 +1633,25 @@ function SysInfo.print_report(opts)
         net_lines[1] = C.dim .. "No network interfaces discovered" .. C.reset
     else
         for _, iface in ipairs(net_info) do
-            local state = iface.is_up and (C.green .. "UP" .. C.reset) or (C.red .. "DOWN" .. C.reset)
-            if iface.is_running then state = state .. C.dim .. ",RUNNING" .. C.reset end
-            if iface.is_loopback then state = state .. C.dim .. ",LOOPBACK" .. C.reset end
+            local state = iface.is_up and (C.green .. "UP" .. C.reset)
+                or (C.red .. "DOWN" .. C.reset)
+            if iface.is_running then
+                state = state .. C.dim .. ",RUNNING" .. C.reset
+            end
+            if iface.is_loopback then
+                state = state .. C.dim .. ",LOOPBACK" .. C.reset
+            end
 
-            local ip4_str = #iface.ipv4 > 0 and table.concat(iface.ipv4, ", ") or "(no IPv4)"
-            local mac_str = iface.mac and (" | MAC: " .. C.dim .. iface.mac .. C.reset) or ""
+            local ip4_str = #iface.ipv4 > 0 and table.concat(iface.ipv4, ", ")
+                or "(no IPv4)"
+            local mac_str = iface.mac
+                and (" | MAC: " .. C.dim .. iface.mac .. C.reset)
+                or ""
 
-            net_lines[#net_lines + 1] = string.format("%s%-10s%s [%s] -> IPv4: %s%s%s%s",
-                C.bold .. C.cyan, iface.name, C.reset, state, C.bold, ip4_str, C.reset, mac_str)
+            net_lines[#net_lines + 1] = string.format(
+                "%s%-10s%s [%s] -> IPv4: %s%s%s%s",
+                C.bold .. C.cyan, iface.name, C.reset, state, C.bold, ip4_str,
+                C.reset, mac_str)
 
             if #iface.ipv6 > 0 then
                 net_lines[#net_lines + 1] = string.format("  %s└─ IPv6: %s%s%s",
@@ -1529,20 +1663,35 @@ function SysInfo.print_report(opts)
 
     -- 8. FFI Memory Benchmark
     local bench_lines = {
-        string.format("%sC memset Clear%s : %s%d MB%s buffer cleared %d times in %s%.4fs%s",
-            C.slate, C.reset, C.bold, bench.buffer_size_mb, C.reset, bench.iterations, C.amber, bench.memset_duration_sec, C.reset),
-        string.format("%sThroughput%s     : %s%s%.2f GB/s%s (Direct SIMD / libc bandwidth)",
-            C.slate, C.reset, C.bold, C.emerald, bench.memset_gb_per_sec, C.reset),
-        string.format("%sPointer Write%s  : 1,000,000 typed uint32_t writes in %s%.4f ms%s",
+        string.format(
+            "%sC memset Clear%s : %s%d MB%s buffer cleared %d times in %s%.4fs%s",
+            C.slate, C.reset, C.bold, bench.buffer_size_mb, C.reset,
+            bench.iterations, C.amber, bench.memset_duration_sec, C.reset),
+        string.format(
+            "%sThroughput%s     : %s%s%.2f GB/s%s (Direct SIMD / libc bandwidth)",
+            C.slate, C.reset, C.bold, C.emerald, bench.memset_gb_per_sec,
+            C.reset),
+        string.format(
+            "%sPointer Write%s  : 1,000,000 typed uint32_t writes in %s%.4f ms%s",
             C.slate, C.reset, C.cyan, bench.c_ptr_duration_sec * 1000, C.reset),
-        string.format("%sLua vs C Speed%s  : Lua table allocation: %s%.2f ms%s (%s~%.1fx faster in C%s)",
-            C.slate, C.reset, C.slate, bench.lua_tbl_duration_sec * 1000, C.reset,
-            C.bold .. C.green, bench.lua_tbl_duration_sec / math.max(1e-9, bench.c_ptr_duration_sec), C.reset)
+        string.format(
+            "%sLua vs C Speed%s  : Lua table allocation: %s%.2f ms%s (%s~%.1fx faster in C%s)",
+            C.slate, C.reset, C.slate, bench.lua_tbl_duration_sec * 1000,
+            C.reset,
+            C.bold .. C.green,
+            bench.lua_tbl_duration_sec / math.max(
+                1e-9, bench.c_ptr_duration_sec
+            ),
+            C.reset)
     }
     card_box("FFI HIGH-SPEED MEMORY BENCHMARK", "BENCH", bench_lines)
 
     -- Footer
-    print("\n" .. C.emerald .. C.bold .. "✔ All FFI diagnostics and system queries executed successfully!" .. C.reset .. "\n")
+    print(
+        "\n" .. C.emerald .. C.bold
+            .. "✔ All FFI diagnostics and system queries executed successfully!"
+            .. C.reset .. "\n"
+    )
 end
 
 --- Compact Neofetch-style badge summary
@@ -1567,13 +1716,41 @@ function SysInfo.print_compact()
     local disk_bar = render_bar(disk_info.used_ratio, 16)
 
     print("")
-    print(C.cyan .. "    _        " .. C.slate .. "Host   : " .. C.bold .. C.white .. os_info.hostname .. C.reset)
-    print(C.cyan .. "  /   \\      " .. C.slate .. "OS     : " .. C.bold .. os_info.sysname .. " " .. os_info.release .. " (" .. os_info.machine .. ")" .. C.reset)
-    print(C.cyan .. " |  O  |     " .. C.slate .. "CPU    : " .. C.purple .. cpu_info.model .. " (" .. cpu_info.online_cpus .. " cores)" .. C.reset)
-    print(C.cyan .. "  \\ _ /      " .. C.slate .. "RAM    : " .. format_bytes(mem_info.used_ram) .. " / " .. format_bytes(mem_info.total_ram) .. "  " .. ram_bar .. C.reset)
-    print(C.blue .. "  LuaJIT     " .. C.slate .. "Disk   : " .. format_bytes(disk_info.used_bytes) .. " / " .. format_bytes(disk_info.total_bytes) .. "  " .. disk_bar .. C.reset)
-    print(C.blue .. "   FFI       " .. C.slate .. "Uptime : " .. C.emerald .. os_info.uptime_formatted .. C.reset .. C.dim .. " | Procs: " .. os_info.processes_count .. C.reset)
-    print(C.blue .. "  v" .. SysInfo._VERSION .. "     " .. C.slate .. "Context: " .. C.amber .. user_info.username .. C.reset .. " (PID: " .. proc_info.pid .. ") | Net: " .. C.cyan .. active_ip .. C.reset)
+    print(
+        C.cyan .. "    _        " .. C.slate .. "Host   : " .. C.bold .. C.white
+            .. os_info.hostname .. C.reset
+    )
+    print(
+        C.cyan .. "  /   \\      " .. C.slate .. "OS     : " .. C.bold
+            .. os_info.sysname .. " " .. os_info.release .. " ("
+            .. os_info.machine .. ")" .. C.reset
+    )
+    print(
+        C.cyan .. " |  O  |     " .. C.slate .. "CPU    : " .. C.purple
+            .. cpu_info.model .. " (" .. cpu_info.online_cpus .. " cores)"
+            .. C.reset
+    )
+    print(
+        C.cyan .. "  \\ _ /      " .. C.slate .. "RAM    : "
+            .. format_bytes(mem_info.used_ram) .. " / "
+            .. format_bytes(mem_info.total_ram) .. "  " .. ram_bar .. C.reset
+    )
+    print(
+        C.blue .. "  LuaJIT     " .. C.slate .. "Disk   : "
+            .. format_bytes(disk_info.used_bytes) .. " / "
+            .. format_bytes(disk_info.total_bytes) .. "  " .. disk_bar
+            .. C.reset
+    )
+    print(
+        C.blue .. "   FFI       " .. C.slate .. "Uptime : " .. C.emerald
+            .. os_info.uptime_formatted .. C.reset .. C.dim .. " | Procs: "
+            .. os_info.processes_count .. C.reset
+    )
+    print(
+        C.blue .. "  v" .. SysInfo._VERSION .. "     " .. C.slate .. "Context: "
+            .. C.amber .. user_info.username .. C.reset .. " (PID: "
+            .. proc_info.pid .. ") | Net: " .. C.cyan .. active_ip .. C.reset
+    )
     print("")
 end
 
@@ -1602,25 +1779,50 @@ function SysInfo.run_tests()
 
     -- 4. File sizing via stat
     local fstat = SysInfo.get_file_stat("Makefile")
-    assert(fstat and fstat.size_bytes == size, "stat size should match fopen size")
-    assert(#fstat.permissions == 10, "POSIX permissions string should be 10 chars")
-    print(string.format("  ✔ POSIX stat verified: %s, mode: %s", fstat.permissions, fstat.mode_octal))
+    assert(
+        fstat and fstat.size_bytes == size, "stat size should match fopen size"
+    )
+    assert(
+        #fstat.permissions == 10, "POSIX permissions string should be 10 chars"
+    )
+    print(
+        string.format(
+            "  ✔ POSIX stat verified: %s, mode: %s",
+            fstat.permissions, fstat.mode_octal
+        )
+    )
 
     -- 5. Fast memory clearing via memset
     local large_array = ffi.new("uint8_t[1000000]")
     ffi.C.memset(large_array, 0, 1000000)
-    assert(large_array[0] == 0 and large_array[999999] == 0, "Memset failed to clear array")
+    assert(
+        large_array[0] == 0 and large_array[999999] == 0,
+        "Memset failed to clear array"
+    )
     print("  ✔ Cleared 1MB array using C memset.")
 
     -- 6. Sysinfo verification
     local mem = SysInfo.get_memory_info()
     assert(mem and mem.total_ram > 0, "RAM total must be greater than 0")
-    print(string.format("  ✔ Memory verified: %.2f GB Total, %.2f GB Used", mem.total_ram / (1024^3), mem.used_ram / (1024^3)))
+    print(
+        string.format(
+            "  ✔ Memory verified: %.2f GB Total, %.2f GB Used",
+            mem.total_ram / (1024^3), mem.used_ram / (1024^3)
+        )
+    )
 
     -- 7. Storage verification
     local disk = SysInfo.get_storage_info(".")
-    assert(disk and disk.total_bytes > 0, "Disk capacity must be greater than 0")
-    print(string.format("  ✔ Storage verified: %.2f GB Total, %.2f GB Avail", disk.total_bytes / (1024^3), disk.avail_bytes / (1024^3)))
+    assert(
+        disk and disk.total_bytes > 0, "Disk capacity must be greater than 0"
+    )
+    print(
+        string.format(
+            "  ✔ Storage verified: %.2f GB Total, %.2f GB Avail",
+            disk.total_bytes / (1024^3),
+            disk.avail_bytes / (1024^3)
+        )
+    )
 
     -- 8. Network verification
     local net = SysInfo.get_network_info()
@@ -1694,11 +1896,18 @@ local function main(args)
     elseif opts.compact then
         SysInfo.print_compact()
     elseif opts.bench then
-        print(C.bold .. C.cyan .. "\n--- Running Extended FFI Memory & Throughput Benchmark ---" .. C.reset)
+        print(
+            C.bold .. C.cyan
+                .. "\n--- Running Extended FFI Memory & Throughput Benchmark ---"
+                .. C.reset
+        )
         for _, mb in ipairs({1, 4, 16, 64}) do
             local res = SysInfo.benchmark_memory(mb, 20)
-            print(string.format("  [%2d MB] Throughput: %s%6.2f GB/s%s (time: %.4fs, C ptr write: %.3f ms)",
-                mb, C.green .. C.bold, res.memset_gb_per_sec, C.reset, res.memset_duration_sec, res.c_ptr_duration_sec * 1000))
+            print(
+                string.format(
+                    "  [%2d MB] Throughput: %s%6.2f GB/s%s (time: %.4fs, C ptr write: %.3f ms)",
+                mb, C.green .. C.bold, res.memset_gb_per_sec, C.reset,
+                res.memset_duration_sec, res.c_ptr_duration_sec * 1000))
         end
         print(C.emerald .. "✔ Benchmark completed successfully!\n" .. C.reset)
     else
@@ -1707,7 +1916,12 @@ local function main(args)
 end
 
 -- If executed directly as a script from CLI, invoke main
-if arg and arg[0] and (arg[0] == "ffi_system_info.lua" or arg[0]:match("[/\\]ffi_system_info%.lua$")) then
+if arg
+    and arg[0]
+    and (
+        arg[0] == "ffi_system_info.lua"
+            or arg[0]:match("[/\\]ffi_system_info%.lua$")
+    ) then
     main(arg)
 end
 

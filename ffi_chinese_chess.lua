@@ -88,7 +88,9 @@ if is_windows then
         local out_mode = ffi.new("uint32_t[1]")
         if ffi.C.GetConsoleMode(hOut, out_mode) ~= 0 then
             local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-            ffi.C.SetConsoleMode(hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            ffi.C.SetConsoleMode(
+                hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            )
         end
     end)
 
@@ -116,7 +118,10 @@ if is_windows then
 
         local ENABLE_LINE_INPUT = 0x0002
         local ENABLE_ECHO_INPUT = 0x0004
-        local new_mode = bit.band(orig_in_mode[0], bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT)))
+        local new_mode = bit.band(
+            orig_in_mode[0],
+            bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT))
+        )
         ffi.C.SetConsoleMode(hIn, new_mode)
         in_raw_mode = true
 
@@ -178,7 +183,8 @@ if is_windows then
         ffi.C.Sleep(ms)
     end
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -233,7 +239,8 @@ ffi.cdef(posix_termios_cdef[[
 ]])
 
 
-    local TIOCGWINSZ   = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+    local TIOCGWINSZ   = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+        or 0x5413
     local STDIN_FILENO = 0
     local TCSANOW      = 0
     local ICANON       = 2
@@ -251,7 +258,9 @@ ffi.cdef(posix_termios_cdef[[
 
     get_terminal_size = function()
         local ws = ffi.new("struct winsize")
-        if pcall(function() return ffi.C.ioctl(1, TIOCGWINSZ, ws) end) and ws.ws_col > 0 and ws.ws_row > 0 then
+        if pcall(function() return ffi.C.ioctl(1, TIOCGWINSZ, ws) end)
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
         return 80, 25
@@ -261,7 +270,9 @@ ffi.cdef(posix_termios_cdef[[
         if not is_stdin_tty() then return false end
         ffi.C.tcgetattr(STDIN_FILENO, orig_termios)
         ffi.C.tcgetattr(STDIN_FILENO, raw_termios)
-        raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO)))
+        raw_termios.c_lflag = bit.band(
+            raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO))
+        )
         ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios)
         in_raw_mode = true
 
@@ -279,7 +290,9 @@ ffi.cdef(posix_termios_cdef[[
         end
     end
 
-    local pfd = ffi.new("struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 })
+    local pfd = ffi.new(
+        "struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 }
+    )
     local key_buf = ffi.new("char[16]")
 
     read_key = function(timeout_ms)
@@ -416,7 +429,9 @@ local function utf8_visible_width(s)
             local b2 = string.byte(clean, i + 1)
             local b3 = string.byte(clean, i + 2)
             local cp = (b1 - 0xE0) * 4096 + (b2 - 0x80) * 64 + (b3 - 0x80)
-            if (cp >= 0x4E00 and cp <= 0x9FFF) or (cp >= 0x3400 and cp <= 0x4DBF) or (cp >= 0xFF01 and cp <= 0xFF60) then
+            if (cp >= 0x4E00 and cp <= 0x9FFF)
+                or (cp >= 0x3400 and cp <= 0x4DBF)
+                or (cp >= 0xFF01 and cp <= 0xFF60) then
                 w = w + 2
             else
                 w = w + 1
@@ -464,7 +479,8 @@ function XiangqiGame.new(options)
     self.selected_x = nil
     self.selected_y = nil
 
-    self.game_mode = options.game_mode or "pve" -- "pve" (Player vs AI), "pvp" (2-Player), "eve" (AI vs AI)
+    -- "pve" (Player vs AI), "pvp" (2-Player), "eve" (AI vs AI)
+    self.game_mode = options.game_mode or "pve"
     self.ai_side = options.ai_side or SIDE_BLACK
     self.ai_depth = options.ai_depth or 3
 
@@ -502,14 +518,20 @@ function XiangqiGame:reset()
     ffi.fill(self.board, ffi.sizeof("BoardPoint") * TOTAL_POINTS, 0)
 
     -- Red back rank (rank 1)
-    local red_back = { PIECE_CHARIOT, PIECE_HORSE, PIECE_ELEPHANT, PIECE_ADVISOR, PIECE_GENERAL, PIECE_ADVISOR, PIECE_ELEPHANT, PIECE_HORSE, PIECE_CHARIOT }
+    local red_back = {
+        PIECE_CHARIOT, PIECE_HORSE, PIECE_ELEPHANT, PIECE_ADVISOR,
+        PIECE_GENERAL, PIECE_ADVISOR, PIECE_ELEPHANT, PIECE_HORSE, PIECE_CHARIOT
+    }
     for x = 1, 9 do self:set_point(x, 1, red_back[x], SIDE_RED) end
     self:set_point(2, 3, PIECE_CANNON, SIDE_RED)
     self:set_point(8, 3, PIECE_CANNON, SIDE_RED)
     for x = 1, 9, 2 do self:set_point(x, 4, PIECE_SOLDIER, SIDE_RED) end
 
     -- Black back rank (rank 10)
-    local black_back = { PIECE_CHARIOT, PIECE_HORSE, PIECE_ELEPHANT, PIECE_ADVISOR, PIECE_GENERAL, PIECE_ADVISOR, PIECE_ELEPHANT, PIECE_HORSE, PIECE_CHARIOT }
+    local black_back = {
+        PIECE_CHARIOT, PIECE_HORSE, PIECE_ELEPHANT, PIECE_ADVISOR,
+        PIECE_GENERAL, PIECE_ADVISOR, PIECE_ELEPHANT, PIECE_HORSE, PIECE_CHARIOT
+    }
     for x = 1, 9 do self:set_point(x, 10, black_back[x], SIDE_BLACK) end
     self:set_point(2, 8, PIECE_CANNON, SIDE_BLACK)
     self:set_point(8, 8, PIECE_CANNON, SIDE_BLACK)
@@ -549,7 +571,9 @@ function XiangqiGame:generate_piece_moves(x, y, moves_list)
             if nx >= 4 and nx <= 6 and ny >= y_min and ny <= y_max then
                 local tp = self:get_point(nx, ny)
                 if tp.side ~= side then
-                    table.insert(moves_list, {from_x=x, from_y=y, to_x=nx, to_y=ny})
+                    table.insert(
+                        moves_list, {from_x=x, from_y=y, to_x=nx, to_y=ny}
+                    )
                 end
             end
         end
@@ -562,7 +586,9 @@ function XiangqiGame:generate_piece_moves(x, y, moves_list)
             if nx >= 4 and nx <= 6 and ny >= y_min and ny <= y_max then
                 local tp = self:get_point(nx, ny)
                 if tp.side ~= side then
-                    table.insert(moves_list, {from_x=x, from_y=y, to_x=nx, to_y=ny})
+                    table.insert(
+                        moves_list, {from_x=x, from_y=y, to_x=nx, to_y=ny}
+                    )
                 end
             end
         end
@@ -577,7 +603,9 @@ function XiangqiGame:generate_piece_moves(x, y, moves_list)
                 if eye.piece_type == PIECE_EMPTY then
                     local tp = self:get_point(nx, ny)
                     if tp.side ~= side then
-                        table.insert(moves_list, {from_x=x, from_y=y, to_x=nx, to_y=ny})
+                        table.insert(
+                            moves_list, {from_x=x, from_y=y, to_x=nx, to_y=ny}
+                        )
                     end
                 end
             end
@@ -600,7 +628,9 @@ function XiangqiGame:generate_piece_moves(x, y, moves_list)
                 if leg.piece_type == PIECE_EMPTY then
                     local tp = self:get_point(nx, ny)
                     if tp.side ~= side then
-                        table.insert(moves_list, {from_x=x, from_y=y, to_x=nx, to_y=ny})
+                        table.insert(
+                            moves_list, {from_x=x, from_y=y, to_x=nx, to_y=ny}
+                        )
                     end
                 end
             end
@@ -612,10 +642,14 @@ function XiangqiGame:generate_piece_moves(x, y, moves_list)
             while nx >= 1 and nx <= 9 and ny >= 1 and ny <= 10 do
                 local tp = self:get_point(nx, ny)
                 if tp.piece_type == PIECE_EMPTY then
-                    table.insert(moves_list, {from_x=x, from_y=y, to_x=nx, to_y=ny})
+                    table.insert(
+                        moves_list, {from_x=x, from_y=y, to_x=nx, to_y=ny}
+                    )
                 else
                     if tp.side ~= side then
-                        table.insert(moves_list, {from_x=x, from_y=y, to_x=nx, to_y=ny})
+                        table.insert(
+                            moves_list, {from_x=x, from_y=y, to_x=nx, to_y=ny}
+                        )
                     end
                     break
                 end
@@ -632,14 +666,19 @@ function XiangqiGame:generate_piece_moves(x, y, moves_list)
                 local tp = self:get_point(nx, ny)
                 if not screen then
                     if tp.piece_type == PIECE_EMPTY then
-                        table.insert(moves_list, {from_x=x, from_y=y, to_x=nx, to_y=ny})
+                        table.insert(
+                            moves_list, {from_x=x, from_y=y, to_x=nx, to_y=ny}
+                        )
                     else
                         screen = true
                     end
                 else
                     if tp.piece_type ~= PIECE_EMPTY then
                         if tp.side ~= side then
-                            table.insert(moves_list, {from_x=x, from_y=y, to_x=nx, to_y=ny})
+                            table.insert(
+                                moves_list,
+                                {from_x=x, from_y=y, to_x=nx, to_y=ny}
+                            )
                         end
                         break
                     end
@@ -653,17 +692,22 @@ function XiangqiGame:generate_piece_moves(x, y, moves_list)
         if fwd_y >= 1 and fwd_y <= 10 then
             local tp = self:get_point(x, fwd_y)
             if tp.side ~= side then
-                table.insert(moves_list, {from_x=x, from_y=y, to_x=x, to_y=fwd_y})
+                table.insert(
+                    moves_list, {from_x=x, from_y=y, to_x=x, to_y=fwd_y}
+                )
             end
         end
-        local crossed = (side == SIDE_RED and y >= 6) or (side == SIDE_BLACK and y <= 5)
+        local crossed = (side == SIDE_RED and y >= 6)
+            or (side == SIDE_BLACK and y <= 5)
         if crossed then
             for _, dx in ipairs({-1, 1}) do
                 local nx = x + dx
                 if nx >= 1 and nx <= 9 then
                     local tp = self:get_point(nx, y)
                     if tp.side ~= side then
-                        table.insert(moves_list, {from_x=x, from_y=y, to_x=nx, to_y=y})
+                        table.insert(
+                            moves_list, {from_x=x, from_y=y, to_x=nx, to_y=y}
+                        )
                     end
                 end
             end
@@ -746,12 +790,14 @@ function XiangqiGame:is_in_check(side)
             local p = self:get_point(cx, cy)
             if p.piece_type ~= PIECE_EMPTY then
                 if not screen then
-                    if p.side == enemy_side and p.piece_type == PIECE_CHARIOT then
+                    if p.side == enemy_side
+                        and p.piece_type == PIECE_CHARIOT then
                         return true
                     end
                     screen = true
                 else
-                    if p.side == enemy_side and p.piece_type == PIECE_CANNON then
+                    if p.side == enemy_side
+                        and p.piece_type == PIECE_CANNON then
                         return true
                     end
                     break
@@ -868,7 +914,10 @@ function XiangqiGame:move_to_notation(move)
         local names = { "K", "A", "E", "H", "R", "C", "S" }
         local p_char = names[pt] or "?"
         local side_char = (side == SIDE_RED) and "R" or "B"
-        return string.format("%s%s(%d,%d)-(%d,%d)", side_char, p_char, move.from_x, move.from_y, move.to_x, move.to_y)
+        return string.format(
+            "%s%s(%d,%d)-(%d,%d)", side_char, p_char, move.from_x, move.from_y,
+            move.to_x, move.to_y
+        )
     end
 
     local name = PIECE_CHARS.unicode[side][pt] or "?"
@@ -880,7 +929,9 @@ function XiangqiGame:move_to_notation(move)
 
         if move.to_y > move.from_y then
             motion = "進"
-            if pt == PIECE_HORSE or pt == PIECE_ELEPHANT or pt == PIECE_ADVISOR then
+            if pt == PIECE_HORSE
+                or pt == PIECE_ELEPHANT
+                or pt == PIECE_ADVISOR then
                 s_to = CHINESE_DIGITS[f_to]
             else
                 local dist = move.to_y - move.from_y
@@ -888,7 +939,9 @@ function XiangqiGame:move_to_notation(move)
             end
         elseif move.to_y < move.from_y then
             motion = "退"
-            if pt == PIECE_HORSE or pt == PIECE_ELEPHANT or pt == PIECE_ADVISOR then
+            if pt == PIECE_HORSE
+                or pt == PIECE_ELEPHANT
+                or pt == PIECE_ADVISOR then
                 s_to = CHINESE_DIGITS[f_to]
             else
                 local dist = move.from_y - move.to_y
@@ -906,7 +959,9 @@ function XiangqiGame:move_to_notation(move)
 
         if move.to_y < move.from_y then
             motion = "進"
-            if pt == PIECE_HORSE or pt == PIECE_ELEPHANT or pt == PIECE_ADVISOR then
+            if pt == PIECE_HORSE
+                or pt == PIECE_ELEPHANT
+                or pt == PIECE_ADVISOR then
                 s_to = tostring(f_to)
             else
                 local dist = move.from_y - move.to_y
@@ -914,7 +969,9 @@ function XiangqiGame:move_to_notation(move)
             end
         elseif move.to_y > move.from_y then
             motion = "退"
-            if pt == PIECE_HORSE or pt == PIECE_ELEPHANT or pt == PIECE_ADVISOR then
+            if pt == PIECE_HORSE
+                or pt == PIECE_ELEPHANT
+                or pt == PIECE_ADVISOR then
                 s_to = tostring(f_to)
             else
                 local dist = move.to_y - move.from_y
@@ -961,7 +1018,12 @@ function XiangqiGame:execute_move(move)
     self:set_point(move.to_x, move.to_y, from_p.piece_type, from_p.side)
     self:set_point(move.from_x, move.from_y, PIECE_EMPTY, SIDE_EMPTY)
 
-    self.last_move = { from_x = move.from_x, from_y = move.from_y, to_x = move.to_x, to_y = move.to_y }
+    self.last_move = {
+        from_x = move.from_x,
+        from_y = move.from_y,
+        to_x = move.to_x,
+        to_y = move.to_y
+    }
     self.selected_x = nil
     self.selected_y = nil
 
@@ -980,18 +1042,29 @@ function XiangqiGame:execute_move(move)
     if #next_moves == 0 then
         self.game_over = true
         self.winner = (self.turn == SIDE_RED) and SIDE_BLACK or SIDE_RED
-        local winner_str = (self.winner == SIDE_RED) and "RED WINS" or "BLACK WINS"
+        local winner_str = (self.winner == SIDE_RED) and "RED WINS"
+            or "BLACK WINS"
         if in_check then
             self.game_state_msg = string.format("CHECKMATE! %s", winner_str)
-            self.status_message = string.format("Checkmate! %s wins the match!", (self.winner == SIDE_RED) and "Red" or "Black")
+            self.status_message = string.format(
+                "Checkmate! %s wins the match!",
+                (self.winner == SIDE_RED) and "Red" or "Black"
+            )
         else
             self.game_state_msg = string.format("STALEMATE! %s", winner_str)
-            self.status_message = string.format("Stalemate (困毙)! %s has no legal moves.", (self.turn == SIDE_RED) and "Red" or "Black")
+            self.status_message = string.format(
+                "Stalemate (困毙)! %s has no legal moves.",
+                (self.turn == SIDE_RED) and "Red" or "Black"
+            )
         end
     else
         if in_check then
-            self.game_state_msg = (self.turn == SIDE_RED) and "RED IN CHECK!" or "BLACK IN CHECK!"
-            self.status_message = string.format("Check! %s must defend General!", (self.turn == SIDE_RED) and "Red" or "Black")
+            self.game_state_msg = (self.turn == SIDE_RED) and "RED IN CHECK!"
+                or "BLACK IN CHECK!"
+            self.status_message = string.format(
+                "Check! %s must defend General!",
+                (self.turn == SIDE_RED) and "Red" or "Black"
+            )
         else
             self.game_state_msg = "PLAYING"
             self.status_message = string.format("%s to move (%s).",
@@ -1026,7 +1099,12 @@ function XiangqiGame:undo_move()
 
     local prev = self.move_history[#self.move_history]
     if prev then
-        self.last_move = { from_x = prev.from_x, from_y = prev.from_y, to_x = prev.to_x, to_y = prev.to_y }
+        self.last_move = {
+            from_x = prev.from_x,
+            from_y = prev.from_y,
+            to_x = prev.to_x,
+            to_y = prev.to_y
+        }
     else
         self.last_move = nil
     end
@@ -1074,7 +1152,8 @@ local SOLDIER_PST = {
     { 60, 80, 90,100,100,100, 90, 80, 60 },
     { 70, 90,100,110,110,110,100, 90, 70 },
     { 80,100,110,120,120,120,110,100, 80 },
-    { 10, 20, 30, 40, 40, 40, 30, 20, 10 }, -- Back rank pawn loses forward mobility
+    -- Back rank pawn loses forward mobility
+    { 10, 20, 30, 40, 40, 40, 30, 20, 10 },
 }
 
 function XiangqiGame:evaluate_board()
@@ -1127,8 +1206,16 @@ function XiangqiGame:find_best_move(depth)
 
     -- Move ordering: captures first (MVV-LVA)
     table.sort(moves, function(a, b)
-        local va = (a.captured_type ~= PIECE_EMPTY) and (PIECE_VALUES[a.captured_type] * 10 - PIECE_VALUES[a.piece_type]) or 0
-        local vb = (b.captured_type ~= PIECE_EMPTY) and (PIECE_VALUES[b.captured_type] * 10 - PIECE_VALUES[b.piece_type]) or 0
+        local va = (a.captured_type ~= PIECE_EMPTY)
+            and (
+                PIECE_VALUES[a.captured_type] * 10 - PIECE_VALUES[a.piece_type]
+            )
+            or 0
+        local vb = (b.captured_type ~= PIECE_EMPTY)
+            and (
+                PIECE_VALUES[b.captured_type] * 10 - PIECE_VALUES[b.piece_type]
+            )
+            or 0
         return va > vb
     end)
 
@@ -1179,8 +1266,16 @@ function XiangqiGame:alpha_beta(depth, alpha, beta, side)
     end
 
     table.sort(moves, function(a, b)
-        local va = (a.captured_type ~= PIECE_EMPTY) and (PIECE_VALUES[a.captured_type] * 10 - PIECE_VALUES[a.piece_type]) or 0
-        local vb = (b.captured_type ~= PIECE_EMPTY) and (PIECE_VALUES[b.captured_type] * 10 - PIECE_VALUES[b.piece_type]) or 0
+        local va = (a.captured_type ~= PIECE_EMPTY)
+            and (
+                PIECE_VALUES[a.captured_type] * 10 - PIECE_VALUES[a.piece_type]
+            )
+            or 0
+        local vb = (b.captured_type ~= PIECE_EMPTY)
+            and (
+                PIECE_VALUES[b.captured_type] * 10 - PIECE_VALUES[b.piece_type]
+            )
+            or 0
         return va > vb
     end)
 
@@ -1232,21 +1327,35 @@ function XiangqiGame:render_frame()
     local U = self.ascii_mode and UI.ascii or UI.unicode
     local out = { "\27[H" }
 
-    -- Header Banner (Exact width: 79 columns = 1 space + 1 corner + 77 hl + 1 corner)
-    table.insert(out, " \27[1;36m" .. U.tl .. string.rep(U.hl, 77) .. U.tr .. "\27[0m\n")
+    -- Header Banner (Exact width: 79 columns = 1 space + 1 corner + 77 hl + 1
+    -- corner)
+    table.insert(
+        out, " \27[1;36m" .. U.tl .. string.rep(U.hl, 77) .. U.tr .. "\27[0m\n"
+    )
     local title_str
     if self.ascii_mode then
-        title_str = "                 CHINESE CHESS (XIANGQI) - LUAJIT FFI ENGINE                 "
+        title_str =
+            "                 CHINESE CHESS (XIANGQI) - LUAJIT FFI ENGINE                 "
     else
-        title_str = "            🎮  CHINESE CHESS (中国象棋) - LUAJIT FFI ENGINE  🎮             "
+        title_str =
+            "            🎮  CHINESE CHESS (中国象棋) - LUAJIT FFI ENGINE  🎮             "
     end
-    table.insert(out, string.format(" \27[1;36m%s\27[1;33m%s\27[1;36m%s\27[0m\n", U.vl, title_str, U.vl))
-    table.insert(out, " \27[1;36m" .. U.bl .. string.rep(U.hl, 77) .. U.br .. "\27[0m\n")
+    table.insert(
+        out,
+        string.format(
+            " \27[1;36m%s\27[1;33m%s\27[1;36m%s\27[0m\n", U.vl, title_str, U.vl
+        )
+    )
+    table.insert(
+        out, " \27[1;36m" .. U.bl .. string.rep(U.hl, 77) .. U.br .. "\27[0m\n"
+    )
 
     -- Calculate valid destination set if a piece is selected
     local valid_map = {}
     if self.selected_x and self.selected_y then
-        local moves = self:get_legal_moves_for_piece(self.selected_x, self.selected_y)
+        local moves = self:get_legal_moves_for_piece(
+            self.selected_x, self.selected_y
+        )
         for _, m in ipairs(moves) do
             valid_map[m.to_x .. ":" .. m.to_y] = true
         end
@@ -1266,16 +1375,29 @@ function XiangqiGame:render_frame()
         for x = 1, 9 do
             local p = self:get_point(x, rank_num)
             local is_cursor = (x == self.cursor_x and rank_num == self.cursor_y)
-            local is_selected = (x == self.selected_x and rank_num == self.selected_y)
+            local is_selected = (
+                x == self.selected_x and rank_num == self.selected_y
+            )
             local is_target = valid_map[x .. ":" .. rank_num]
-            local is_last = self.last_move and ((x == self.last_move.from_x and rank_num == self.last_move.from_y) or (x == self.last_move.to_x and rank_num == self.last_move.to_y))
+            local is_last = self.last_move
+                and (
+                    (
+                        x == self.last_move.from_x
+                            and rank_num == self.last_move.from_y
+                    )
+                        or (
+                            x == self.last_move.to_x
+                                and rank_num == self.last_move.to_y
+                        )
+                )
 
             local token_str
             if p.piece_type ~= PIECE_EMPTY then
                 local raw_char = self.ascii_mode
                     and PIECE_CHARS.ascii[p.side][p.piece_type]
                     or  PIECE_CHARS.unicode[p.side][p.piece_type]
-                local color_code = (p.side == SIDE_RED) and "\27[1;31m" or "\27[1;36m"
+                local color_code = (p.side == SIDE_RED) and "\27[1;31m"
+                    or "\27[1;36m"
 
                 if is_selected then
                     token_str = string.format("\27[1;30;43m%s\27[0m", raw_char)
@@ -1284,9 +1406,13 @@ function XiangqiGame:render_frame()
                 elseif is_target then
                     token_str = string.format("\27[1;37;41m%s\27[0m", raw_char)
                 elseif is_last then
-                    token_str = string.format("\27[4m%s%s\27[0m", color_code, raw_char)
+                    token_str = string.format(
+                        "\27[4m%s%s\27[0m", color_code, raw_char
+                    )
                 else
-                    token_str = string.format("%s%s\27[0m", color_code, raw_char)
+                    token_str = string.format(
+                        "%s%s\27[0m", color_code, raw_char
+                    )
                 end
             else
                 local empty_sym = self.ascii_mode and "++" or "十"
@@ -1295,7 +1421,8 @@ function XiangqiGame:render_frame()
                 elseif is_cursor then
                     token_str = "\27[1;37;44m" .. empty_sym .. "\27[0m"
                 elseif is_target then
-                    token_str = self.ascii_mode and "\27[1;32m::\27[0m" or "\27[1;32;7m十\27[0m"
+                    token_str = self.ascii_mode and "\27[1;32m::\27[0m"
+                        or "\27[1;32;7m十\27[0m"
                 elseif is_last then
                     token_str = "\27[4;90m" .. empty_sym .. "\27[0m"
                 else
@@ -1307,7 +1434,10 @@ function XiangqiGame:render_frame()
 
         local h_wire = self.ascii_mode and "--" or "──"
         local row_content = table.concat(cells, "\27[90m" .. h_wire .. "\27[0m")
-        table.insert(board_lines, string.format(" %2d   %s   %2d", rank_num, row_content, rank_num))
+        table.insert(
+            board_lines,
+            string.format(" %2d   %s   %2d", rank_num, row_content, rank_num)
+        )
 
         -- Add connecting lines between ranks
         if r == 1 then
@@ -1343,7 +1473,9 @@ function XiangqiGame:render_frame()
 
     -- Row 20: Bottom file numbers
     if self.ascii_mode then
-        table.insert(board_lines, "      9   8   7   6   5   4   3   2   1      ")
+        table.insert(
+            board_lines, "      9   8   7   6   5   4   3   2   1      "
+        )
     else
         table.insert(board_lines, "      九  八  七  六  五  四  三  二  一     ")
     end
@@ -1357,11 +1489,20 @@ function XiangqiGame:render_frame()
         local top
         if t_len > 0 then
             top = string.format("%s%s%s %s %s%s\27[0m",
-                color_ansi, U.b_tl, string.rep(U.b_hl, 2), title, string.rep(U.b_hl, inner_w - 4 - t_len), U.b_tr)
+                color_ansi, U.b_tl, string.rep(U.b_hl, 2), title,
+                string.rep(U.b_hl, inner_w - 4 - t_len), U.b_tr)
         else
-            top = string.format("%s%s%s%s\27[0m", color_ansi, U.b_tl, string.rep(U.b_hl, inner_w), U.b_tr)
+            top = string.format(
+                "%s%s%s%s\27[0m", color_ansi, U.b_tl,
+                string.rep(U.b_hl, inner_w),
+                U.b_tr
+            )
         end
-        local bot = string.format("%s%s%s%s\27[0m", color_ansi, U.b_bl, string.rep(U.b_hl, inner_w), U.b_br)
+        local bot = string.format(
+            "%s%s%s%s\27[0m", color_ansi, U.b_bl,
+            string.rep(U.b_hl, inner_w),
+            U.b_br
+        )
 
         table.insert(panel_lines, top)
         for _, l in ipairs(lines) do
@@ -1369,7 +1510,8 @@ function XiangqiGame:render_frame()
             local pad = inner_w - lw - 1
             if pad < 0 then pad = 0 end
             table.insert(panel_lines, string.format("%s%s\27[0m %s%s%s%s\27[0m",
-                color_ansi, U.b_vl, l, string.rep(" ", pad), color_ansi, U.b_vl))
+                color_ansi, U.b_vl, l, string.rep(" ", pad), color_ansi,
+                U.b_vl))
         end
         table.insert(panel_lines, bot)
     end
@@ -1379,9 +1521,18 @@ function XiangqiGame:render_frame()
     local turn_name = self.ascii_mode
         and ((self.turn == SIDE_RED) and "RED" or "BLACK")
         or  ((self.turn == SIDE_RED) and "RED (红方)" or "BLACK (黑方)")
-    local state_color = (self.game_state_msg:find("CHECK") or self.game_state_msg:find("STALEMATE")) and "\27[1;33;41m" or "\27[1;32m"
+    local state_color = (
+        self.game_state_msg:find("CHECK")
+            or self.game_state_msg:find("STALEMATE")
+    )
+        and "\27[1;33;41m"
+        or "\27[1;32m"
     local eval_val = self:evaluate_board()
-    local eval_str = string.format("Eval: %s%+d\27[0m", (eval_val >= 0) and "\27[31m" or "\27[36m", eval_val)
+    local eval_str = string.format(
+        "Eval: %s%+d\27[0m",
+        (eval_val >= 0) and "\27[31m" or "\27[36m",
+        eval_val
+    )
 
     make_panel_box("STATUS", {
         string.format("Turn : %s%s\27[0m", turn_color, turn_name),
@@ -1394,8 +1545,12 @@ function XiangqiGame:render_frame()
     local start_idx = math.max(1, #self.move_history - 3)
     for i = start_idx, #self.move_history do
         local m = self.move_history[i]
-        local side_str = (m.side == SIDE_RED) and "\27[31mR\27[0m" or "\27[36mB\27[0m"
-        table.insert(hist_lines, string.format("%s %2d. %-14s", side_str, m.round, m.notation))
+        local side_str = (m.side == SIDE_RED) and "\27[31mR\27[0m"
+            or "\27[36mB\27[0m"
+        table.insert(
+            hist_lines,
+            string.format("%s %2d. %-14s", side_str, m.round, m.notation)
+        )
     end
     while #hist_lines < 4 do
         table.insert(hist_lines, "\27[90m(no moves yet)\27[0m")
@@ -1405,17 +1560,23 @@ function XiangqiGame:render_frame()
     -- Box 3: Captured Pieces (4 lines)
     local red_caps = {}
     for _, pt in ipairs(self.captured_red) do
-        local sym = self.ascii_mode and PIECE_CHARS.ascii[SIDE_RED][pt] or PIECE_CHARS.unicode[SIDE_RED][pt]
+        local sym = self.ascii_mode and PIECE_CHARS.ascii[SIDE_RED][pt]
+            or PIECE_CHARS.unicode[SIDE_RED][pt]
         table.insert(red_caps, sym)
     end
     local black_caps = {}
     for _, pt in ipairs(self.captured_black) do
-        local sym = self.ascii_mode and PIECE_CHARS.ascii[SIDE_BLACK][pt] or PIECE_CHARS.unicode[SIDE_BLACK][pt]
+        local sym = self.ascii_mode and PIECE_CHARS.ascii[SIDE_BLACK][pt]
+            or PIECE_CHARS.unicode[SIDE_BLACK][pt]
         table.insert(black_caps, sym)
     end
     make_panel_box("CAPTURED", {
-        string.format("Red   : \27[1;31m%-18s\27[0m", table.concat(red_caps, " ")),
-        string.format("Black : \27[1;36m%-18s\27[0m", table.concat(black_caps, " "))
+        string.format(
+            "Red   : \27[1;31m%-18s\27[0m", table.concat(red_caps, " ")
+        ),
+        string.format(
+            "Black : \27[1;36m%-18s\27[0m", table.concat(black_caps, " ")
+        )
     }, "\27[1;34m")
 
     -- Box 4: Controls Help (6 lines)
@@ -1435,11 +1596,18 @@ function XiangqiGame:render_frame()
     for i = 1, 21 do
         local b_line = board_lines[i] or string.rep(" ", 45)
         local p_line = panel_lines[i] or string.rep(" ", 32)
-        table.insert(out, string.format(" %s  %s\n", pad_right(b_line, 45), pad_right(p_line, 32)))
+        table.insert(
+            out,
+            string.format(
+                " %s  %s\n", pad_right(b_line, 45), pad_right(p_line, 32)
+            )
+        )
     end
 
     -- Status Message Bar (width: 80 columns)
-    local msg_bar = string.format(" \27[1;37;44m >> %s\27[0m\n", pad_right(self.status_message, 75))
+    local msg_bar = string.format(
+        " \27[1;37;44m >> %s\27[0m\n", pad_right(self.status_message, 75)
+    )
     table.insert(out, msg_bar)
 
     return table.concat(out)
@@ -1462,7 +1630,9 @@ local function run_interactive_game(options)
             io.flush()
 
             -- Check AI turn in PvE mode
-            if not game.game_over and game.game_mode == "pve" and game.turn == game.ai_side then
+            if not game.game_over
+                and game.game_mode == "pve"
+                and game.turn == game.ai_side then
                 game.status_message = "AI is calculating best move..."
                 io.write(game:render_frame())
                 io.flush()
@@ -1489,19 +1659,36 @@ local function run_interactive_game(options)
                     local hint_m = game:find_best_move(game.ai_depth)
                     if hint_m then
                         local notat = game:move_to_notation(hint_m)
-                        game.status_message = string.format("AI Hint: %s (%d,%d to %d,%d)", notat, hint_m.from_x, hint_m.from_y, hint_m.to_x, hint_m.to_y)
+                        game.status_message = string.format(
+                            "AI Hint: %s (%d,%d to %d,%d)",
+                            notat, hint_m.from_x, hint_m.from_y, hint_m.to_x,
+                            hint_m.to_y
+                        )
                     end
                 elseif key == "m" then
-                    game.game_mode = (game.game_mode == "pve") and "pvp" or "pve"
-                    game.status_message = string.format("Switched mode to %s", (game.game_mode == "pve") and "Player vs AI" or "2-Player Pass-and-Play")
+                    game.game_mode = (game.game_mode == "pve") and "pvp"
+                        or "pve"
+                    game.status_message = string.format(
+                        "Switched mode to %s",
+                        (game.game_mode == "pve") and "Player vs AI"
+                            or "2-Player Pass-and-Play"
+                    )
                 elseif key == "UP" or key == "w" or key == "k" then
-                    if game.cursor_y < 10 then game.cursor_y = game.cursor_y + 1 end
+                    if game.cursor_y < 10 then
+                        game.cursor_y = game.cursor_y + 1
+                    end
                 elseif key == "DOWN" or key == "s" or key == "j" then
-                    if game.cursor_y > 1 then game.cursor_y = game.cursor_y - 1 end
+                    if game.cursor_y > 1 then
+                        game.cursor_y = game.cursor_y - 1
+                    end
                 elseif key == "LEFT" or key == "a" or key == "h_key" then
-                    if game.cursor_x > 1 then game.cursor_x = game.cursor_x - 1 end
+                    if game.cursor_x > 1 then
+                        game.cursor_x = game.cursor_x - 1
+                    end
                 elseif key == "RIGHT" or key == "d" or key == "l" then
-                    if game.cursor_x < 9 then game.cursor_x = game.cursor_x + 1 end
+                    if game.cursor_x < 9 then
+                        game.cursor_x = game.cursor_x + 1
+                    end
                 elseif key == "ESC" then
                     game.selected_x = nil
                     game.selected_y = nil
@@ -1509,18 +1696,28 @@ local function run_interactive_game(options)
                 elseif key == "ENTER" or key == "SPACE" then
                     local cur_p = game:get_point(game.cursor_x, game.cursor_y)
                     if not game.selected_x then
-                        if cur_p and cur_p.piece_type ~= PIECE_EMPTY and cur_p.side == game.turn then
+                        if cur_p
+                            and cur_p.piece_type ~= PIECE_EMPTY
+                            and cur_p.side == game.turn then
                             game.selected_x = game.cursor_x
                             game.selected_y = game.cursor_y
-                            local moves = game:get_legal_moves_for_piece(game.cursor_x, game.cursor_y)
-                            game.status_message = string.format("Selected %s. %d valid moves.",
-                                PIECE_CHARS.unicode[cur_p.side][cur_p.piece_type], #moves)
+                            local moves = game:get_legal_moves_for_piece(
+                                game.cursor_x, game.cursor_y
+                            )
+                            game.status_message = string.format(
+                                "Selected %s. %d valid moves.",
+                                PIECE_CHARS.unicode[cur_p.side][
+                                    cur_p.piece_type
+                                ],
+                                #moves)
                         else
-                            game.status_message = "Please select a friendly piece."
+                            game.status_message =
+                                "Please select a friendly piece."
                         end
                     else
                         -- Attempt to move to cursor
-                        if game.cursor_x == game.selected_x and game.cursor_y == game.selected_y then
+                        if game.cursor_x == game.selected_x
+                            and game.cursor_y == game.selected_y then
                             game.selected_x = nil
                             game.selected_y = nil
                             game.status_message = "Selection canceled."
@@ -1528,14 +1725,23 @@ local function run_interactive_game(options)
                             -- Switch selection to another friendly piece
                             game.selected_x = game.cursor_x
                             game.selected_y = game.cursor_y
-                            local moves = game:get_legal_moves_for_piece(game.cursor_x, game.cursor_y)
-                            game.status_message = string.format("Switched selection to %s. %d valid moves.",
-                                PIECE_CHARS.unicode[cur_p.side][cur_p.piece_type], #moves)
+                            local moves = game:get_legal_moves_for_piece(
+                                game.cursor_x, game.cursor_y
+                            )
+                            game.status_message = string.format(
+                                "Switched selection to %s. %d valid moves.",
+                                PIECE_CHARS.unicode[cur_p.side][
+                                    cur_p.piece_type
+                                ],
+                                #moves)
                         else
-                            local moves = game:get_legal_moves_for_piece(game.selected_x, game.selected_y)
+                            local moves = game:get_legal_moves_for_piece(
+                                game.selected_x, game.selected_y
+                            )
                             local target_move = nil
                             for _, m in ipairs(moves) do
-                                if m.to_x == game.cursor_x and m.to_y == game.cursor_y then
+                                if m.to_x == game.cursor_x
+                                    and m.to_y == game.cursor_y then
                                     target_move = m
                                     break
                                 end
@@ -1543,7 +1749,8 @@ local function run_interactive_game(options)
                             if target_move then
                                 game:execute_move(target_move)
                             else
-                                game.status_message = "Invalid destination for selected piece!"
+                                game.status_message =
+                                    "Invalid destination for selected piece!"
                             end
                         end
                     end
@@ -1555,7 +1762,9 @@ local function run_interactive_game(options)
 
     disable_raw_mode()
     if not ok then
-        io.stderr:write("\n\27[31mFatal error in game loop:\27[0m " .. tostring(err) .. "\n")
+        io.stderr:write(
+            "\n\27[31mFatal error in game loop:\27[0m " .. tostring(err) .. "\n"
+        )
     else
         print("\n\27[1;32mThanks for playing Chinese Chess (Xiangqi)!\27[0m\n")
     end
@@ -1621,8 +1830,16 @@ local function run_self_tests()
 
     -- 2. Board initialization
     local g = XiangqiGame.new()
-    check("Red General placed at (5, 1)", g:get_point(5, 1).piece_type == PIECE_GENERAL and g:get_point(5, 1).side == SIDE_RED)
-    check("Black General placed at (5, 10)", g:get_point(5, 10).piece_type == PIECE_GENERAL and g:get_point(5, 10).side == SIDE_BLACK)
+    check(
+        "Red General placed at (5, 1)",
+        g:get_point(5, 1).piece_type == PIECE_GENERAL
+            and g:get_point(5, 1).side == SIDE_RED
+    )
+    check(
+        "Black General placed at (5, 10)",
+        g:get_point(5, 10).piece_type == PIECE_GENERAL
+            and g:get_point(5, 10).side == SIDE_BLACK
+    )
     check("Initial turn is Red", g.turn == SIDE_RED)
 
     -- 3. Initial move count
@@ -1634,9 +1851,15 @@ local function run_self_tests()
     ffi.fill(g.board, ffi.sizeof("BoardPoint") * TOTAL_POINTS, 0)
     g:set_point(5, 1, PIECE_GENERAL, SIDE_RED)
     g:set_point(5, 10, PIECE_GENERAL, SIDE_BLACK)
-    check("Directly facing Generals detected as Flying Generals", g:is_flying_generals() == true)
+    check(
+        "Directly facing Generals detected as Flying Generals",
+        g:is_flying_generals() == true
+    )
     g:set_point(5, 5, PIECE_SOLDIER, SIDE_RED)
-    check("Obstacle blocks Flying Generals condition", g:is_flying_generals() == false)
+    check(
+        "Obstacle blocks Flying Generals condition",
+        g:is_flying_generals() == false
+    )
 
     -- 5. Horse hobbling (蹩马腿)
     g:reset()
@@ -1648,7 +1871,9 @@ local function run_self_tests()
     check("Free horse in center has 8 legal jumps", #unhobbled_moves == 8)
     g:set_point(5, 6, PIECE_SOLDIER, SIDE_RED) -- Hobble upward jump
     local hobbled_moves = g:get_legal_moves_for_piece(5, 5)
-    check("Hobbled horse loses 2 upward jumps (6 moves left)", #hobbled_moves == 6)
+    check(
+        "Hobbled horse loses 2 upward jumps (6 moves left)", #hobbled_moves == 6
+    )
 
     -- 6. Elephant eye blocking (塞象眼)
     g:reset()
@@ -1657,10 +1882,15 @@ local function run_self_tests()
     g:set_point(5, 1, PIECE_GENERAL, SIDE_RED)
     g:set_point(4, 10, PIECE_GENERAL, SIDE_BLACK) -- Not on column 5
     local free_elephant = g:get_legal_moves_for_piece(3, 1)
-    check("Free elephant has 2 valid jumps inside territory", #free_elephant == 2)
+    check(
+        "Free elephant has 2 valid jumps inside territory", #free_elephant == 2
+    )
     g:set_point(4, 2, PIECE_SOLDIER, SIDE_RED) -- Block eye to (5, 3)
     local blocked_elephant = g:get_legal_moves_for_piece(3, 1)
-    check("Blocked elephant eye prevents jump (1 move left)", #blocked_elephant == 1)
+    check(
+        "Blocked elephant eye prevents jump (1 move left)",
+        #blocked_elephant == 1
+    )
 
     -- 7. Cannon screen mechanics (炮架)
     g:reset()
@@ -1683,17 +1913,32 @@ local function run_self_tests()
     g:set_point(5, 1, PIECE_GENERAL, SIDE_RED)
     g:set_point(5, 10, PIECE_GENERAL, SIDE_BLACK)
     g:set_point(5, 8, PIECE_CHARIOT, SIDE_RED)
-    check("Chariot attacks General: Black is in check", g:is_in_check(SIDE_BLACK) == true)
+    check(
+        "Chariot attacks General: Black is in check",
+        g:is_in_check(SIDE_BLACK) == true
+    )
 
     -- 9. Traditional notation generation
     g:reset()
-    local notat = g:move_to_notation({from_x=8, from_y=3, to_x=5, to_y=3, piece_type=PIECE_CANNON, side=SIDE_RED})
+    local notat = g:move_to_notation(
+        {
+            from_x=8,
+            from_y=3,
+            to_x=5,
+            to_y=3,
+            piece_type=PIECE_CANNON,
+            side=SIDE_RED
+        }
+    )
     check("Red central cannon notation matches '炮二平五'", notat == "炮二平五")
 
     -- 10. AI best move generation
     g:reset()
     local best_m, score = g:find_best_move(2)
-    check("AI evaluates and returns valid opening move", best_m ~= nil and score ~= nil)
+    check(
+        "AI evaluates and returns valid opening move",
+        best_m ~= nil and score ~= nil
+    )
 
     -- 11. Layout width uniformity (80 columns in Unicode and ASCII)
     local function check_layout_uniformity(game_inst)
@@ -1704,11 +1949,21 @@ local function run_self_tests()
         end
         return true
     end
-    check("Terminal UI layout width is uniformly 80 columns in Unicode", check_layout_uniformity(g))
+    check(
+        "Terminal UI layout width is uniformly 80 columns in Unicode",
+        check_layout_uniformity(g)
+    )
     local g_ascii = XiangqiGame.new({ ascii_mode = true })
-    check("Terminal UI layout width is uniformly 80 columns in ASCII", check_layout_uniformity(g_ascii))
+    check(
+        "Terminal UI layout width is uniformly 80 columns in ASCII",
+        check_layout_uniformity(g_ascii)
+    )
 
-    print(string.format("\nSelf-Test Summary: %d / %d tests passed.", passed, total))
+    print(
+        string.format(
+            "\nSelf-Test Summary: %d / %d tests passed.", passed, total
+        )
+    )
     if passed == total then
         print("\27[1;32mALL CHINESE CHESS TESTS PASSED SUCCESSFULLY!\27[0m\n")
         return true

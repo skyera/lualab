@@ -106,7 +106,9 @@ if is_windows then
         local out_mode = ffi.new("uint32_t[1]")
         if ffi.C.GetConsoleMode(hOut, out_mode) ~= 0 then
             local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-            ffi.C.SetConsoleMode(hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            ffi.C.SetConsoleMode(
+                hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            )
         end
     end)
 
@@ -136,7 +138,10 @@ if is_windows then
 
         local ENABLE_LINE_INPUT = 0x0002
         local ENABLE_ECHO_INPUT = 0x0004
-        local new_mode = bit.band(orig_in_mode[0], bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT)))
+        local new_mode = bit.band(
+            orig_in_mode[0],
+            bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT))
+        )
         ffi.C.SetConsoleMode(hIn, new_mode)
         raw_mode_enabled = true
 
@@ -196,7 +201,8 @@ if is_windows then
     end
 else
     -- POSIX / Linux / macOS
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -250,7 +256,8 @@ ffi.cdef(posix_termios_cdef[[
 ]])
 
 
-    local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+    local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+        or 0x5413
     local STDIN_FILENO = 0
     local TCSANOW = 0
     local ICANON = 2
@@ -270,7 +277,9 @@ ffi.cdef(posix_termios_cdef[[
 
     get_terminal_size = function()
         local ws = ffi.new("struct winsize")
-        if pcall(function() return ffi.C.ioctl(1, TIOCGWINSZ, ws) end) and ws.ws_col > 0 and ws.ws_row > 0 then
+        if pcall(function() return ffi.C.ioctl(1, TIOCGWINSZ, ws) end)
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
         return 80, 24
@@ -285,7 +294,9 @@ ffi.cdef(posix_termios_cdef[[
         ffi.C.tcgetattr(STDIN_FILENO, orig_termios)
         ffi.C.tcgetattr(STDIN_FILENO, raw_termios)
 
-        raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO)))
+        raw_termios.c_lflag = bit.band(
+            raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO))
+        )
         ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios)
         raw_mode_enabled = true
 
@@ -303,7 +314,9 @@ ffi.cdef(posix_termios_cdef[[
         end
     end
 
-    local pfd = ffi.new("struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 })
+    local pfd = ffi.new(
+        "struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 }
+    )
     local key_buf = ffi.new("char[16]")
 
     read_key = function(timeout_ms)
@@ -320,8 +333,12 @@ ffi.cdef(posix_termios_cdef[[
                         if c2 == 66 then return "DOWN" end
                         if c2 == 67 then return "RIGHT" end
                         if c2 == 68 then return "LEFT" end
-                        if c2 == 53 and n >= 4 and key_buf[3] == 126 then return "PAGE_UP" end
-                        if c2 == 54 and n >= 4 and key_buf[3] == 126 then return "PAGE_DOWN" end
+                        if c2 == 53 and n >= 4 and key_buf[3] == 126 then
+                            return "PAGE_UP"
+                        end
+                        if c2 == 54 and n >= 4 and key_buf[3] == 126 then
+                            return "PAGE_DOWN"
+                        end
                     end
                     return "ESC"
                 elseif c0 == 10 or c0 == 13 then
@@ -542,9 +559,13 @@ local function create_cylinder(segs)
         table.insert(tris, {v = {b0, b1, t1}, color = side_col})
 
         -- Top fan
-        table.insert(tris, {v = {1, t0, t1}, color = {r = 100, g = 230, b = 120}})
+        table.insert(
+            tris, {v = {1, t0, t1}, color = {r = 100, g = 230, b = 120}}
+        )
         -- Bottom fan
-        table.insert(tris, {v = {2, b1, b0}, color = {r = 240, g = 100, b = 120}})
+        table.insert(
+            tris, {v = {2, b1, b0}, color = {r = 240, g = 100, b = 120}}
+        )
     end
 
     return {name = "Cylinder Prism", verts = verts, tris = tris, scale = 0.9}
@@ -565,7 +586,8 @@ local function create_milky_way_galaxy()
         local x = r * math.cos(theta)
         local y = r * math.sin(theta)
 
-        table.insert(verts, vec3(x, z, y)) -- Lay flat on X-Z plane, Y is thickness
+        -- Lay flat on X-Z plane, Y is thickness
+        table.insert(verts, vec3(x, z, y))
         local brightness = math.floor(200 + math.random() * 55)
         table.insert(star_colors, {
             r = brightness,
@@ -574,21 +596,27 @@ local function create_milky_way_galaxy()
         })
     end
 
-    -- 2. Spiral Arms (Milky Way logarithmic spiral with bluish-white & magenta star-forming nebulae)
+    -- 2. Spiral Arms (Milky Way logarithmic spiral with bluish-white & magenta
+    -- star-forming nebulae)
     for arm = 0, arms - 1 do
         local arm_offset = arm * math.pi
         for _ = 1, math.floor(num_stars * 0.38) do
             local dist = 0.3 + math.random() * 1.55
-            local spiral_angle = arm_offset + dist * 2.6 + (math.random() - 0.5) * arm_spread
+            local spiral_angle = arm_offset + dist * 2.6 + (
+                math.random() - 0.5
+            ) * arm_spread
             local spread_dist = (math.random() - 0.5) * (0.15 + dist * 0.12)
 
             local x = (dist + spread_dist) * math.cos(spiral_angle)
             local y = (dist + spread_dist) * math.sin(spiral_angle)
-            local z = (math.random() - 0.5) * 0.16 * math.max(0.2, 1.4 - dist * 0.6)
+            local z = (math.random() - 0.5) * 0.16 * math.max(
+                0.2, 1.4 - dist * 0.6
+            )
 
             table.insert(verts, vec3(x, z, y))
 
-            -- Star colors: young hot blue stars in outer arms, pink/violet HII regions, white stars
+            -- Star colors: young hot blue stars in outer arms, pink/violet HII
+            -- regions, white stars
             local star_type = math.random()
             if star_type < 0.55 then
                 -- Hot blue/cyan stars
@@ -694,8 +722,12 @@ function Framebuffer:draw_triangle(p0, p1, p2, r, g, b)
             local fx = px + 0.5
 
             -- Barycentric weights w0, w1, w2
-            local w0 = ((p1.x - fx) * (p2.y - fy) - (p1.y - fy) * (p2.x - fx)) * inv_area
-            local w1 = ((p2.x - fx) * (p0.y - fy) - (p2.y - fy) * (p0.x - fx)) * inv_area
+            local w0 = (
+                (p1.x - fx) * (p2.y - fy) - (p1.y - fy) * (p2.x - fx)
+            ) * inv_area
+            local w1 = (
+                (p2.x - fx) * (p0.y - fy) - (p2.y - fy) * (p0.x - fx)
+            ) * inv_area
             local w2 = 1.0 - w0 - w1
 
             if w0 >= -0.001 and w1 >= -0.001 and w2 >= -0.001 then
@@ -778,9 +810,15 @@ function Framebuffer:draw_point(x, y, z, r, g, b, is_core)
                 local nidx = ny * w + nx
                 if z < self.zbuffer[nidx] + 0.1 then
                     -- Soft additive blend
-                    self.pixels[nidx].r = math.min(255, self.pixels[nidx].r + math.floor(r * 0.25))
-                    self.pixels[nidx].g = math.min(255, self.pixels[nidx].g + math.floor(g * 0.25))
-                    self.pixels[nidx].b = math.min(255, self.pixels[nidx].b + math.floor(b * 0.25))
+                    self.pixels[nidx].r = math.min(
+                        255, self.pixels[nidx].r + math.floor(r * 0.25)
+                    )
+                    self.pixels[nidx].g = math.min(
+                        255, self.pixels[nidx].g + math.floor(g * 0.25)
+                    )
+                    self.pixels[nidx].b = math.min(
+                        255, self.pixels[nidx].b + math.floor(b * 0.25)
+                    )
                 end
             end
         end
@@ -808,7 +846,8 @@ function Framebuffer:render_ansi_screen(title_str, stat_str, term_w)
             local top = px[y * w + x]
             local bot = (y + 1 < h) and px[(y + 1) * w + x] or top
 
-            table.insert(line, string.format("\27[48;2;%d;%d;%dm\27[38;2;%d;%d;%dm▄",
+            table.insert(
+                line, string.format("\27[48;2;%d;%d;%dm\27[38;2;%d;%d;%dm▄",
                 top.r, top.g, top.b,
                 bot.r, bot.g, bot.b
             ))
@@ -846,7 +885,9 @@ local function main()
         elseif a == "-h" or a == "--help" then
             print("\27[1;36mTerminal 3D Mesh Renderer (LuaJIT FFI Truecolor)\27[0m")
             print("Usage:")
-            print("  ./LuaJIT/src/luajit ffi_3d_viewer.lua [model 1-6] [options]")
+            print(
+                "  ./LuaJIT/src/luajit ffi_3d_viewer.lua [model 1-6] [options]"
+            )
             print("\nModels:")
             print("  1: Cube")
             print("  2: Torus (3D Donut)")
@@ -906,7 +947,9 @@ local function main()
                 cam_dist = math.max(1.8, cam_dist - 0.3)
             elseif k == "PAGE_DOWN" or k == "-" or k == "_" then
                 cam_dist = math.min(7.0, cam_dist + 0.3)
-            elseif tonumber(k) and tonumber(k) >= 1 and tonumber(k) <= #MESHES then
+            elseif tonumber(k)
+                and tonumber(k) >= 1
+                and tonumber(k) <= #MESHES then
                 mesh_idx = tonumber(k)
             end
         end
@@ -1002,7 +1045,8 @@ local function main()
                 local p2 = proj_verts[tri.v[3]]
 
                 -- Backface culling: calculate screen-space cross product
-                local cross_z = (p1.x - p0.x) * (p2.y - p0.y) - (p1.y - p0.y) * (p2.x - p0.x)
+                local cross_z = (p1.x - p0.x) * (p2.y - p0.y)
+                    - (p1.y - p0.y) * (p2.x - p0.x)
 
                 if cross_z < 0 then -- Facing camera
                     tris_drawn = tris_drawn + 1
@@ -1019,14 +1063,32 @@ local function main()
 
                     -- Compute final pixel RGB
                     local base_c = tri.color
-                    local r = math.min(255, math.floor(base_c.r * light_intensity))
-                    local g = math.min(255, math.floor(base_c.g * light_intensity))
-                    local b = math.min(255, math.floor(base_c.b * light_intensity))
+                    local r = math.min(
+                        255, math.floor(base_c.r * light_intensity)
+                    )
+                    local g = math.min(
+                        255, math.floor(base_c.g * light_intensity)
+                    )
+                    local b = math.min(
+                        255, math.floor(base_c.b * light_intensity)
+                    )
 
                     if wireframe_mode then
-                        fb:draw_line(math.floor(p0.x), math.floor(p0.y), p0.z, math.floor(p1.x), math.floor(p1.y), p1.z, 50, 240, 255)
-                        fb:draw_line(math.floor(p1.x), math.floor(p1.y), p1.z, math.floor(p2.x), math.floor(p2.y), p2.z, 50, 240, 255)
-                        fb:draw_line(math.floor(p2.x), math.floor(p2.y), p2.z, math.floor(p0.x), math.floor(p0.y), p0.z, 50, 240, 255)
+                        fb:draw_line(
+                            math.floor(p0.x), math.floor(p0.y), p0.z,
+                            math.floor(p1.x), math.floor(p1.y), p1.z, 50, 240,
+                            255
+                        )
+                        fb:draw_line(
+                            math.floor(p1.x), math.floor(p1.y), p1.z,
+                            math.floor(p2.x), math.floor(p2.y), p2.z, 50, 240,
+                            255
+                        )
+                        fb:draw_line(
+                            math.floor(p2.x), math.floor(p2.y), p2.z,
+                            math.floor(p0.x), math.floor(p0.y), p0.z, 50, 240,
+                            255
+                        )
                     else
                         fb:draw_triangle(p0, p1, p2, r, g, b)
                     end
@@ -1044,7 +1106,8 @@ local function main()
 
         -- Top Header Banner
         local bar = string.rep("═", math.min(term_w - 2, 78))
-        local render_mode_label = mesh.is_particle_system and "Particle Stars" or (wireframe_mode and "Wireframe" or "Shaded Z-Buffer")
+        local render_mode_label = mesh.is_particle_system and "Particle Stars"
+            or (wireframe_mode and "Wireframe" or "Shaded Z-Buffer")
         local title_str = string.format(
             "\27[1;35m%s\27[0m\n  \27[1;37m3D TERMINAL GRAPHICS ENGINE\27[0m  \27[90m| Model: \27[1;93m[%d] %s\27[0m  \27[90m| Mode: \27[96m%s\27[0m\n  \27[90mControls: [1-6] Model  [Space] Pause  [←/→/↑/↓] Rotate  [W] Wireframe  [Q] Quit\27[0m\n\27[90m%s\27[0m",
             bar, mesh_idx, mesh.name, render_mode_label, bar
@@ -1052,8 +1115,12 @@ local function main()
 
         -- Bottom Stat Line
         local element_info = mesh.is_particle_system
-            and string.format("Visible Stars: \27[33m%d/%d\27[0m", stars_drawn, #mesh.verts)
-            or string.format("Visible Faces: \27[32m%d/%d\27[0m", tris_drawn, #mesh.tris)
+            and string.format(
+                "Visible Stars: \27[33m%d/%d\27[0m", stars_drawn, #mesh.verts
+            )
+            or string.format(
+                "Visible Faces: \27[32m%d/%d\27[0m", tris_drawn, #mesh.tris
+            )
 
         local stat_str = string.format(
             "  \27[90mResolution: \27[37m%dx%d px\27[0m | \27[90m%s | \27[90mFramerate: \27[1;33m%.1f FPS\27[0m | \27[90mZoom: \27[36m%.1f\27[0m\n",
@@ -1074,7 +1141,9 @@ local function main()
 
     if interactive and not run_once then
         disable_raw_mode()
-        print("\n\27[1;36mExited 3D Terminal Renderer. Thanks for watching!\27[0m")
+        print(
+            "\n\27[1;36mExited 3D Terminal Renderer. Thanks for watching!\27[0m"
+        )
     end
 end
 

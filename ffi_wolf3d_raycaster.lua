@@ -94,7 +94,8 @@ if is_windows then
         void Sleep(DWORD dwMilliseconds);
     ]]
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -205,13 +206,21 @@ function Terminal:enable_raw_mode()
         local mode = ffi.new("DWORD[1]")
         if ffi.C.GetConsoleMode(self.hIn, mode) ~= 0 then
             self.orig_mode = mode[0]
-            local new_mode = bit.band(self.orig_mode, bit.bnot(bit.bor(0x0002, 0x0004)))
+            local new_mode = bit.band(
+                self.orig_mode, bit.bnot(bit.bor(0x0002, 0x0004))
+            )
             ffi.C.SetConsoleMode(self.hIn, new_mode)
         end
     else
         if ffi.C.tcgetattr(0, self.orig_termios) == 0 then
-            ffi.copy(self.raw_termios, self.orig_termios, ffi.sizeof("struct termios"))
-            self.raw_termios.c_lflag = bit.band(self.raw_termios.c_lflag, bit.bnot(bit.bor(0x0002, 0x0008, 0x0001)))
+            ffi.copy(
+                self.raw_termios, self.orig_termios,
+                ffi.sizeof("struct termios")
+            )
+            self.raw_termios.c_lflag = bit.band(
+                self.raw_termios.c_lflag,
+                bit.bnot(bit.bor(0x0002, 0x0008, 0x0001))
+            )
             self.raw_termios.c_cc[5] = 0
             self.raw_termios.c_cc[6] = 0
             ffi.C.tcsetattr(0, 0, self.raw_termios)
@@ -227,7 +236,9 @@ function Terminal:disable_raw_mode()
     io.write("\27[?25h\27[0m")
     io.flush()
     if self.is_windows then
-        if self.orig_mode then ffi.C.SetConsoleMode(self.hIn, self.orig_mode) end
+        if self.orig_mode then
+            ffi.C.SetConsoleMode(self.hIn, self.orig_mode)
+        end
     else
         if self.orig_termios then ffi.C.tcsetattr(0, 0, self.orig_termios) end
     end
@@ -237,11 +248,14 @@ end
 function Terminal:read_key()
     if self.is_windows then
         local num_events = ffi.new("DWORD[1]")
-        if ffi.C.GetNumberOfConsoleInputEvents(self.hIn, num_events) ~= 0 and num_events[0] > 0 then
+        if ffi.C.GetNumberOfConsoleInputEvents(self.hIn, num_events) ~= 0
+            and num_events[0] > 0 then
             local record = ffi.new("INPUT_RECORD[1]")
             local read_count = ffi.new("DWORD[1]")
-            if ffi.C.ReadConsoleInputA(self.hIn, record, 1, read_count) ~= 0 and read_count[0] > 0 then
-                if record[0].EventType == 0x0001 and record[0].Event.KeyEvent.bKeyDown ~= 0 then
+            if ffi.C.ReadConsoleInputA(self.hIn, record, 1, read_count) ~= 0
+                and read_count[0] > 0 then
+                if record[0].EventType == 0x0001
+                    and record[0].Event.KeyEvent.bKeyDown ~= 0 then
                     local c = record[0].Event.KeyEvent.uChar.AsciiChar
                     if c ~= 0 then return string.char(c) end
                 end
@@ -318,14 +332,25 @@ local function create_texture_atlas()
                 set_pixel(wall_tex, TEX_STONE, x, y, 45, 45, 50)
             else
                 local noise = ((x * 17 + y * 31) % 19) - 9
-                local is_bevel = (y % 8 == 1) or ((brick_row % 2 == 0) and (x % 16 == 1))
-                local is_shadow = (y % 8 == 7) or ((brick_row % 2 == 0) and (x % 16 == 15))
+                local is_bevel = (y % 8 == 1)
+                    or ((brick_row % 2 == 0) and (x % 16 == 1))
+                local is_shadow = (y % 8 == 7)
+                    or ((brick_row % 2 == 0) and (x % 16 == 15))
                 if is_bevel then
-                    set_pixel(wall_tex, TEX_STONE, x, y, 160 + noise, 160 + noise, 165 + noise)
+                    set_pixel(
+                        wall_tex, TEX_STONE, x, y, 160 + noise, 160 + noise,
+                        165 + noise
+                    )
                 elseif is_shadow then
-                    set_pixel(wall_tex, TEX_STONE, x, y, 90 + noise, 90 + noise, 95 + noise)
+                    set_pixel(
+                        wall_tex, TEX_STONE, x, y, 90 + noise, 90 + noise,
+                        95 + noise
+                    )
                 else
-                    set_pixel(wall_tex, TEX_STONE, x, y, 125 + noise, 125 + noise, 130 + noise)
+                    set_pixel(
+                        wall_tex, TEX_STONE, x, y, 125 + noise, 125 + noise,
+                        130 + noise
+                    )
                 end
             end
         end
@@ -334,7 +359,9 @@ local function create_texture_atlas()
     -- Texture 2: Castle Blue Stone with Gold Trim
     for y = 0, 31 do
         for x = 0, 31 do
-            local is_mortar = (y % 8 == 0) or ((math.floor(y / 8) % 2 == 0) and (x % 16 == 0)) or ((math.floor(y / 8) % 2 == 1) and ((x + 8) % 16 == 0))
+            local is_mortar = (y % 8 == 0)
+                or ((math.floor(y / 8) % 2 == 0) and (x % 16 == 0))
+                or ((math.floor(y / 8) % 2 == 1) and ((x + 8) % 16 == 0))
             if is_mortar then
                 set_pixel(wall_tex, TEX_BLUE, x, y, 20, 35, 75)
             else
@@ -347,7 +374,10 @@ local function create_texture_atlas()
                 elseif (dx + dy) < 4.0 then
                     set_pixel(wall_tex, TEX_BLUE, x, y, 170, 140, 25)
                 else
-                    set_pixel(wall_tex, TEX_BLUE, x, y, 45 + noise, 80 + noise, 160 + noise)
+                    set_pixel(
+                        wall_tex, TEX_BLUE, x, y, 45 + noise, 80 + noise,
+                        160 + noise
+                    )
                 end
             end
         end
@@ -369,7 +399,10 @@ local function create_texture_atlas()
                 set_pixel(wall_tex, TEX_WOOD, x, y, 40, 20, 10)
             else
                 local grain = ((y * 7 + x * 3) % 13) - 6
-                set_pixel(wall_tex, TEX_WOOD, x, y, 145 + grain, 78 + grain, 32 + grain)
+                set_pixel(
+                    wall_tex, TEX_WOOD, x, y, 145 + grain, 78 + grain,
+                    32 + grain
+                )
             end
         end
     end
@@ -377,16 +410,27 @@ local function create_texture_atlas()
     -- Texture 4: Mossy Dungeon Stone
     for y = 0, 31 do
         for x = 0, 31 do
-            local is_mortar = (y % 8 == 0) or ((math.floor(y / 8) % 2 == 0) and (x % 16 == 0)) or ((math.floor(y / 8) % 2 == 1) and ((x + 8) % 16 == 0))
+            local is_mortar = (y % 8 == 0)
+                or ((math.floor(y / 8) % 2 == 0) and (x % 16 == 0))
+                or ((math.floor(y / 8) % 2 == 1) and ((x + 8) % 16 == 0))
             if is_mortar then
                 set_pixel(wall_tex, TEX_MOSS, x, y, 30, 45, 30)
             else
                 local noise = ((x * 19 + y * 23) % 17) - 8
-                local moss_val = math.sin(x * 0.4) * math.cos(y * 0.3) + math.sin((x + y) * 0.25)
+                local moss_val = math.sin(x * 0.4) * math.cos(y * 0.3)
+                    + math.sin(
+                    (x + y) * 0.25
+                )
                 if moss_val > 0.3 then
-                    set_pixel(wall_tex, TEX_MOSS, x, y, 35 + noise, 145 + noise, 45 + noise)
+                    set_pixel(
+                        wall_tex, TEX_MOSS, x, y, 35 + noise, 145 + noise,
+                        45 + noise
+                    )
                 else
-                    set_pixel(wall_tex, TEX_MOSS, x, y, 85 + noise, 100 + noise, 80 + noise)
+                    set_pixel(
+                        wall_tex, TEX_MOSS, x, y, 85 + noise, 100 + noise,
+                        80 + noise
+                    )
                 end
             end
         end
@@ -402,10 +446,12 @@ local function create_texture_atlas()
                 if x == 24 and (y == 15 or y == 16) then
                     set_pixel(wall_tex, TEX_DOOR, x, y, 15, 15, 15) -- Keyhole
                 else
-                    set_pixel(wall_tex, TEX_DOOR, x, y, 225, 195, 50) -- Brass plate
+                    -- Brass plate
+                    set_pixel(wall_tex, TEX_DOOR, x, y, 225, 195, 50)
                 end
             elseif is_border or is_cross then
-                local is_rivet = ((x == 1 or x == 30) and (y % 6 == 0)) or ((y == 1 or y == 30) and (x % 6 == 0))
+                local is_rivet = ((x == 1 or x == 30) and (y % 6 == 0))
+                    or ((y == 1 or y == 30) and (x % 6 == 0))
                 if is_rivet then
                     set_pixel(wall_tex, TEX_DOOR, x, y, 230, 235, 245)
                 else
@@ -413,7 +459,10 @@ local function create_texture_atlas()
                 end
             else
                 local panel_noise = ((x * 11 + y * 13) % 11) - 5
-                set_pixel(wall_tex, TEX_DOOR, x, y, 120 + panel_noise, 125 + panel_noise, 130 + panel_noise)
+                set_pixel(
+                    wall_tex, TEX_DOOR, x, y, 120 + panel_noise,
+                    125 + panel_noise, 130 + panel_noise
+                )
             end
         end
     end
@@ -425,17 +474,24 @@ local function create_texture_atlas()
             if is_window then
                 local is_bar = (x % 3 == 0) or (y == 8 or y == 23)
                 if is_bar then
-                    set_pixel(wall_tex, TEX_PRISON, x, y, 75, 80, 85) -- Iron bars
+                    -- Iron bars
+                    set_pixel(wall_tex, TEX_PRISON, x, y, 75, 80, 85)
                 else
-                    set_pixel(wall_tex, TEX_PRISON, x, y, 10, 12, 16) -- Dark cell interior
+                    -- Dark cell interior
+                    set_pixel(wall_tex, TEX_PRISON, x, y, 10, 12, 16)
                 end
             else
-                local is_mortar = (y % 8 == 0) or ((math.floor(y / 8) % 2 == 0) and (x % 16 == 0)) or ((math.floor(y / 8) % 2 == 1) and ((x + 8) % 16 == 0))
+                local is_mortar = (y % 8 == 0)
+                    or ((math.floor(y / 8) % 2 == 0) and (x % 16 == 0))
+                    or ((math.floor(y / 8) % 2 == 1) and ((x + 8) % 16 == 0))
                 if is_mortar then
                     set_pixel(wall_tex, TEX_PRISON, x, y, 65, 65, 70)
                 else
                     local noise = ((x * 23 + y * 17) % 15) - 7
-                    set_pixel(wall_tex, TEX_PRISON, x, y, 160 + noise, 55 + noise, 45 + noise)
+                    set_pixel(
+                        wall_tex, TEX_PRISON, x, y, 160 + noise, 55 + noise,
+                        45 + noise
+                    )
                 end
             end
         end
@@ -447,9 +503,11 @@ local function create_texture_atlas()
             -- Helmet & Head
             if y >= 4 and y <= 7 and x >= 12 and x <= 19 then
                 if y <= 5 then
-                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 90, 75, 45) -- Helmet
+                    -- Helmet
+                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 90, 75, 45)
                 else
-                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 220, 175, 135) -- Face
+                    -- Face
+                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 220, 175, 135)
                 end
             -- Eyes
             elseif y == 6 and (x == 14 or x == 17) then
@@ -457,25 +515,34 @@ local function create_texture_atlas()
             -- Uniform Torso
             elseif y >= 8 and y <= 18 and x >= 10 and x <= 21 then
                 if x == 15 or x == 16 then
-                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 220, 190, 60) -- Brass buttons
+                    -- Brass buttons
+                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 220, 190, 60)
                 elseif y == 18 then
-                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 50, 35, 20) -- Belt
+                    -- Belt
+                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 50, 35, 20)
                 else
-                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 135, 110, 65) -- Uniform
+                    -- Uniform
+                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 135, 110, 65)
                 end
             -- Rifle
             elseif y >= 11 and y <= 14 and x >= 17 and x <= 27 then
                 if x >= 23 then
-                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 180, 185, 195) -- Gun barrel
+                    -- Gun barrel
+                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 180, 185, 195)
                 else
-                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 95, 55, 30) -- Wooden stock
+                    -- Wooden stock
+                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 95, 55, 30)
                 end
             -- Legs & Boots
-            elseif y >= 19 and y <= 28 and ((x >= 11 and x <= 14) or (x >= 17 and x <= 20)) then
+            elseif y >= 19
+                and y <= 28
+                and ((x >= 11 and x <= 14) or (x >= 17 and x <= 20)) then
                 if y >= 25 then
-                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 30, 25, 20) -- Boots
+                    -- Boots
+                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 30, 25, 20)
                 else
-                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 110, 90, 55) -- Trousers
+                    -- Trousers
+                    set_pixel(sprite_tex, SPRITE_GUARD, x, y, 110, 90, 55)
                 end
             end
         end
@@ -488,7 +555,10 @@ local function create_texture_atlas()
             -- Cup Rim & Bowl
             if y >= 10 and y <= 17 and dx <= (y - 9) * 0.8 and dx <= 6.5 then
                 local highlight = (x == 13 or x == 14) and 35 or 0
-                set_pixel(sprite_tex, SPRITE_CHALICE, x, y, 220 + highlight, 185 + highlight, 30)
+                set_pixel(
+                    sprite_tex, SPRITE_CHALICE, x, y, 220 + highlight,
+                    185 + highlight, 30
+                )
             -- Cup Stem
             elseif y >= 18 and y <= 22 and dx <= 1.5 then
                 set_pixel(sprite_tex, SPRITE_CHALICE, x, y, 200, 160, 20)
@@ -507,16 +577,23 @@ local function create_texture_atlas()
         for x = 0, 31 do
             if x >= 8 and x <= 23 and y >= 14 and y <= 26 then
                 -- Red Cross in center
-                local is_cross = (x >= 14 and x <= 17 and y >= 16 and y <= 24) or (x >= 11 and x <= 20 and y >= 18 and y <= 22)
+                local is_cross = (x >= 14 and x <= 17 and y >= 16 and y <= 24)
+                    or (x >= 11 and x <= 20 and y >= 18 and y <= 22)
                 if is_cross then
                     set_pixel(sprite_tex, SPRITE_MEDKIT, x, y, 225, 30, 30)
                 elseif x == 8 or x == 23 or y == 14 or y == 26 then
-                    set_pixel(sprite_tex, SPRITE_MEDKIT, x, y, 170, 175, 180) -- Metal border
+                    -- Metal border
+                    set_pixel(sprite_tex, SPRITE_MEDKIT, x, y, 170, 175, 180)
                 else
-                    set_pixel(sprite_tex, SPRITE_MEDKIT, x, y, 240, 245, 250) -- White casing
+                    -- White casing
+                    set_pixel(sprite_tex, SPRITE_MEDKIT, x, y, 240, 245, 250)
                 end
             -- Metal Handle
-            elseif y >= 11 and y <= 13 and (x == 13 or x == 18 or (y == 11 and x >= 13 and x <= 18)) then
+            elseif y >= 11
+                and y <= 13
+                and (
+                    x == 13 or x == 18 or (y == 11 and x >= 13 and x <= 18)
+                ) then
                 set_pixel(sprite_tex, SPRITE_MEDKIT, x, y, 140, 145, 150)
             end
         end
@@ -527,13 +604,16 @@ local function create_texture_atlas()
         for x = 0, 31 do
             if x >= 8 and x <= 23 and y >= 16 and y <= 27 then
                 -- Brass bullets stamped on front
-                local is_bullet = (y >= 18 and y <= 23) and (x == 11 or x == 14 or x == 17 or x == 20)
+                local is_bullet = (y >= 18 and y <= 23)
+                    and (x == 11 or x == 14 or x == 17 or x == 20)
                 if is_bullet then
                     set_pixel(sprite_tex, SPRITE_AMMO, x, y, 235, 205, 45)
                 elseif y == 16 or y == 17 then
-                    set_pixel(sprite_tex, SPRITE_AMMO, x, y, 55, 75, 40) -- Dark lid
+                    -- Dark lid
+                    set_pixel(sprite_tex, SPRITE_AMMO, x, y, 55, 75, 40)
                 else
-                    set_pixel(sprite_tex, SPRITE_AMMO, x, y, 75, 105, 55) -- Olive drab body
+                    -- Olive drab body
+                    set_pixel(sprite_tex, SPRITE_AMMO, x, y, 75, 105, 55)
                 end
             end
         end
@@ -546,14 +626,20 @@ local function create_texture_atlas()
             -- Flame
             if y >= 6 and y <= 14 and dx <= (14 - y) * 0.7 then
                 if dx <= 1.0 then
-                    set_pixel(sprite_tex, SPRITE_TORCH, x, y, 255, 245, 120) -- White-hot core
+                    -- White-hot core
+                    set_pixel(sprite_tex, SPRITE_TORCH, x, y, 255, 245, 120)
                 elseif dx <= 2.5 then
-                    set_pixel(sprite_tex, SPRITE_TORCH, x, y, 255, 160, 25)  -- Bright orange
+                    -- Bright orange
+                    set_pixel(sprite_tex, SPRITE_TORCH, x, y, 255, 160, 25)
                 else
-                    set_pixel(sprite_tex, SPRITE_TORCH, x, y, 220, 50, 15)   -- Deep red rim
+                    -- Deep red rim
+                    set_pixel(sprite_tex, SPRITE_TORCH, x, y, 220, 50, 15)
                 end
             -- Metal Bowl
-            elseif y >= 14 and y <= 17 and dx <= (y - 12) * 1.6 and dx <= 6.5 then
+            elseif y >= 14
+                and y <= 17
+                and dx <= (y - 12) * 1.6
+                and dx <= 6.5 then
                 set_pixel(sprite_tex, SPRITE_TORCH, x, y, 110, 115, 125)
             -- Stand Shaft
             elseif y >= 18 and y <= 27 and dx <= 1.0 then
@@ -853,8 +939,10 @@ function WolfEngine:render_walls()
         local map_x = math.floor(p.x)
         local map_y = math.floor(p.y)
 
-        local delta_dist_x = math.abs(ray_dir_x) < 1e-6 and 1e30 or math.abs(1.0 / ray_dir_x)
-        local delta_dist_y = math.abs(ray_dir_y) < 1e-6 and 1e30 or math.abs(1.0 / ray_dir_y)
+        local delta_dist_x = math.abs(ray_dir_x) < 1e-6 and 1e30
+            or math.abs(1.0 / ray_dir_x)
+        local delta_dist_y = math.abs(ray_dir_y) < 1e-6 and 1e30
+            or math.abs(1.0 / ray_dir_y)
 
         local step_x, step_y
         local side_dist_x, side_dist_y
@@ -950,8 +1038,12 @@ function WolfEngine:render_walls()
 
         -- Calculate slice height
         local line_height = math.floor(HEIGHT / perp_wall_dist)
-        local draw_start = math.max(0, math.floor(-line_height * 0.5 + HEIGHT * 0.5))
-        local draw_end   = math.min(HEIGHT - 1, math.floor(line_height * 0.5 + HEIGHT * 0.5))
+        local draw_start = math.max(
+            0, math.floor(-line_height * 0.5 + HEIGHT * 0.5)
+        )
+        local draw_end   = math.min(
+            HEIGHT - 1, math.floor(line_height * 0.5 + HEIGHT * 0.5)
+        )
 
         -- Texture X coordinate
         local tex_id = hit
@@ -964,8 +1056,12 @@ function WolfEngine:render_walls()
         tex_x = bit.band(tex_x, 31)
 
         -- Distance fog & directional shading
-        local fog = 1.0 / (1.0 + perp_wall_dist * 0.08 + perp_wall_dist * perp_wall_dist * 0.005)
-        if side == 1 and not is_door_hit then fog = fog * 0.72 end -- Side shading
+        local fog = 1.0 / (
+            1.0 + perp_wall_dist * 0.08
+                + perp_wall_dist * perp_wall_dist * 0.005
+        )
+        -- Side shading
+        if side == 1 and not is_door_hit then fog = fog * 0.72 end
 
         -- Render vertical wall strip
         local tex = self.wall_textures[tex_id]
@@ -1033,44 +1129,75 @@ function WolfEngine:render_sprites()
             local trans_y = inv_det * (-p.plane_y * sx + p.plane_x * sy)
 
             if trans_y > 0.2 then
-                local sprite_screen_x = math.floor((WIDTH * 0.5) * (1.0 + trans_x / trans_y))
+                local sprite_screen_x = math.floor(
+                    (WIDTH * 0.5) * (1.0 + trans_x / trans_y)
+                )
                 local sprite_h = math.abs(math.floor(HEIGHT / trans_y))
                 local sprite_w = sprite_h
 
-                local draw_start_y = math.max(0, math.floor(-sprite_h * 0.5 + HEIGHT * 0.5))
-                local draw_end_y   = math.min(HEIGHT - 1, math.floor(sprite_h * 0.5 + HEIGHT * 0.5))
-                local draw_start_x = math.max(0, math.floor(-sprite_w * 0.5 + sprite_screen_x))
-                local draw_end_x   = math.min(WIDTH - 1, math.floor(sprite_w * 0.5 + sprite_screen_x))
+                local draw_start_y = math.max(
+                    0, math.floor(-sprite_h * 0.5 + HEIGHT * 0.5)
+                )
+                local draw_end_y   = math.min(
+                    HEIGHT - 1, math.floor(sprite_h * 0.5 + HEIGHT * 0.5)
+                )
+                local draw_start_x = math.max(
+                    0, math.floor(-sprite_w * 0.5 + sprite_screen_x)
+                )
+                local draw_end_x   = math.min(
+                    WIDTH - 1, math.floor(sprite_w * 0.5 + sprite_screen_x)
+                )
 
                 local tex_id = sp.type
                 if tex_id < 1 or tex_id > NUM_SPRITE_TEX then tex_id = 1 end
                 local tex = self.sprite_textures[tex_id]
-                local fog = 1.0 / (1.0 + trans_y * 0.08 + trans_y * trans_y * 0.005)
+                local fog = 1.0 / (
+                    1.0 + trans_y * 0.08 + trans_y * trans_y * 0.005
+                )
 
                 -- Torch flame animation flicker
                 local flame_flicker = 1.0
                 if sp.type == SPRITE_TORCH then
-                    flame_flicker = 0.9 + 0.2 * math.sin(self.state.time_sec * 15.0 + sp.x * 7.0)
+                    flame_flicker = 0.9 + 0.2 * math.sin(
+                        self.state.time_sec * 15.0 + sp.x * 7.0
+                    )
                 end
 
                 for stripe = draw_start_x, draw_end_x do
-                    local tex_x = math.floor((stripe - (-sprite_w * 0.5 + sprite_screen_x)) * TEX_SZ / sprite_w)
+                    local tex_x = math.floor(
+                        (
+                            stripe - (-sprite_w * 0.5 + sprite_screen_x)
+                        ) * TEX_SZ / sprite_w
+                    )
                     tex_x = bit.band(math.max(0, math.min(31, tex_x)), 31)
 
                     -- Depth check against 1D Z-buffer
                     if trans_y > 0 and trans_y < z_buf[stripe] then
                         for y = draw_start_y, draw_end_y do
                             local d = y * 256 - HEIGHT * 128 + sprite_h * 128
-                            local tex_y = math.floor(((d * TEX_SZ) / sprite_h) / 256)
-                            tex_y = bit.band(math.max(0, math.min(31, tex_y)), 31)
+                            local tex_y = math.floor(
+                                ((d * TEX_SZ) / sprite_h) / 256
+                            )
+                            tex_y = bit.band(
+                                math.max(0, math.min(31, tex_y)), 31
+                            )
 
                             local src_p = tex.pixels[tex_y * 32 + tex_x]
                             -- Color key test (black 0,0,0 is transparent)
                             if src_p.r > 0 or src_p.g > 0 or src_p.b > 0 then
                                 local dst_p = fb[y * WIDTH + stripe]
-                                dst_p.r = math.min(255, math.floor(src_p.r * fog * flame_flicker))
-                                dst_p.g = math.min(255, math.floor(src_p.g * fog * flame_flicker))
-                                dst_p.b = math.min(255, math.floor(src_p.b * fog * flame_flicker))
+                                dst_p.r = math.min(
+                                    255,
+                                    math.floor(src_p.r * fog * flame_flicker)
+                                )
+                                dst_p.g = math.min(
+                                    255,
+                                    math.floor(src_p.g * fog * flame_flicker)
+                                )
+                                dst_p.b = math.min(
+                                    255,
+                                    math.floor(src_p.b * fog * flame_flicker)
+                                )
                             end
                         end
                     end
@@ -1102,7 +1229,8 @@ function WolfEngine:render_weapon()
                 if px >= 0 and px < WIDTH and py >= 0 and py < HEIGHT then
                     local dst = fb[py * WIDTH + px]
                     if dist <= 1 then
-                        dst.r = 255; dst.g = 250; dst.b = 200 -- Starburst center
+                        -- Starburst center
+                        dst.r = 255; dst.g = 250; dst.b = 200
                     elseif dist <= 3 then
                         dst.r = 255; dst.g = 180; dst.b = 40  -- Bright orange
                     else
@@ -1119,16 +1247,29 @@ function WolfEngine:render_weapon()
         -- Barrel & Sight
         { -1, -9, 85, 90, 95 }, { 0, -9, 140, 145, 155 }, { 1, -9, 85, 90, 95 },
         { -1, -8, 70, 75, 80 }, { 0, -8, 120, 125, 130 }, { 1, -8, 70, 75, 80 },
-        { -2, -7, 60, 65, 70 }, { -1, -7, 100, 105, 115 }, { 0, -7, 130, 135, 145 }, { 1, -7, 100, 105, 115 }, { 2, -7, 60, 65, 70 },
-        { -2, -6, 50, 55, 60 }, { -1, -6, 90, 95, 105 },   { 0, -6, 120, 125, 135 }, { 1, -6, 90, 95, 105 },   { 2, -6, 50, 55, 60 },
+        { -2, -7, 60, 65, 70 }, { -1, -7, 100, 105, 115 },
+        { 0, -7, 130, 135, 145 }, { 1, -7, 100, 105, 115 },
+        { 2, -7, 60, 65, 70 },
+        { -2, -6, 50, 55, 60 }, { -1, -6, 90, 95, 105 },
+        { 0, -6, 120, 125, 135 }, { 1, -6, 90, 95, 105 },
+        { 2, -6, 50, 55, 60 },
         -- Slide & Chamber
-        { -3, -5, 45, 45, 50 }, { -2, -5, 80, 85, 90 }, { -1, -5, 110, 115, 120 }, { 0, -5, 130, 135, 140 }, { 1, -5, 110, 115, 120 }, { 2, -5, 80, 85, 90 }, { 3, -5, 45, 45, 50 },
-        { -3, -4, 45, 45, 50 }, { -2, -4, 80, 85, 90 }, { -1, -4, 110, 115, 120 }, { 0, -4, 130, 135, 140 }, { 1, -4, 110, 115, 120 }, { 2, -4, 80, 85, 90 }, { 3, -4, 45, 45, 50 },
-        { -2, -3, 40, 40, 45 }, { -1, -3, 75, 80, 85 }, { 0, -3, 100, 105, 110 }, { 1, -3, 75, 80, 85 }, { 2, -3, 40, 40, 45 },
+        { -3, -5, 45, 45, 50 }, { -2, -5, 80, 85, 90 },
+        { -1, -5, 110, 115, 120 }, { 0, -5, 130, 135, 140 },
+        { 1, -5, 110, 115, 120 }, { 2, -5, 80, 85, 90 }, { 3, -5, 45, 45, 50 },
+        { -3, -4, 45, 45, 50 }, { -2, -4, 80, 85, 90 },
+        { -1, -4, 110, 115, 120 }, { 0, -4, 130, 135, 140 },
+        { 1, -4, 110, 115, 120 }, { 2, -4, 80, 85, 90 }, { 3, -4, 45, 45, 50 },
+        { -2, -3, 40, 40, 45 }, { -1, -3, 75, 80, 85 },
+        { 0, -3, 100, 105, 110 }, { 1, -3, 75, 80, 85 }, { 2, -3, 40, 40, 45 },
         -- Grip & Hands
         { -1, -2, 45, 30, 20 }, { 0, -2, 70, 45, 30 }, { 1, -2, 45, 30, 20 },
-        { -2, -1, 210, 160, 125 }, { -1, -1, 55, 35, 25 }, { 0, -1, 80, 50, 35 }, { 1, -1, 215, 165, 130 }, { 2, -1, 190, 145, 110 },
-        { -3, 0, 180, 135, 105 },  { -2, 0, 215, 165, 130 }, { -1, 0, 60, 40, 30 }, { 0, 0, 215, 165, 130 }, { 1, 0, 215, 165, 130 }, { 2, 0, 180, 135, 105 },
+        { -2, -1, 210, 160, 125 }, { -1, -1, 55, 35, 25 },
+        { 0, -1, 80, 50, 35 }, { 1, -1, 215, 165, 130 },
+        { 2, -1, 190, 145, 110 },
+        { -3, 0, 180, 135, 105 },  { -2, 0, 215, 165, 130 },
+        { -1, 0, 60, 40, 30 }, { 0, 0, 215, 165, 130 }, { 1, 0, 215, 165, 130 },
+        { 2, 0, 180, 135, 105 },
     }
 
     for _, wp in ipairs(weapon_pixels) do
@@ -1170,16 +1311,23 @@ function WolfEngine:render_minimap()
                 local world_mx = pl_mx + (rx - math.floor(rad_w * 0.5))
                 local world_my = pl_my + (ry - math.floor(rad_h * 0.5))
 
-                if world_mx < 0 or world_mx >= MAP_W or world_my < 0 or world_my >= MAP_H then
+                if world_mx < 0
+                    or world_mx >= MAP_W
+                    or world_my < 0
+                    or world_my >= MAP_H then
                     dst.r = 20; dst.g = 20; dst.b = 25
                 else
                     local cell = self.map[world_my * MAP_W + world_mx]
                     if cell == TEX_DOOR then
-                        local open_amt = self.door_open[world_my * MAP_W + world_mx]
+                        local open_amt = self.door_open[
+                            world_my * MAP_W + world_mx
+                        ]
                         if open_amt > 0.5 then
-                            dst.r = 40; dst.g = 180; dst.b = 100 -- Open door green
+                            -- Open door green
+                            dst.r = 40; dst.g = 180; dst.b = 100
                         else
-                            dst.r = 200; dst.g = 180; dst.b = 40 -- Closed door gold
+                            -- Closed door gold
+                            dst.r = 200; dst.g = 180; dst.b = 40
                         end
                     elseif cell > 0 then
                         dst.r = 80; dst.g = 85; dst.b = 95   -- Wall gray
@@ -1224,7 +1372,10 @@ function WolfEngine:render_minimap()
 
     local head_x = center_radar_x + math.floor(p.dir_x * 1.5 + 0.5)
     local head_y = center_radar_y + math.floor(p.dir_y * 1.5 + 0.5)
-    if head_x > origin_x and head_x < origin_x + rad_w - 1 and head_y > origin_y and head_y < origin_y + rad_h - 1 then
+    if head_x > origin_x
+        and head_x < origin_x + rad_w - 1
+        and head_y > origin_y
+        and head_y < origin_y + rad_h - 1 then
         local head_dst = fb[head_y * WIDTH + head_x]
         head_dst.r = 200; head_dst.g = 255; head_dst.b = 100
     end
@@ -1251,15 +1402,19 @@ function WolfEngine:step(dt)
                 -- Smoothly slide door open
                 self.door_open[i] = math.min(1.0, self.door_open[i] + dt * 2.0)
             else
-                -- If door timer expired, slide door closed unless player is inside
+                -- If door timer expired, slide door closed unless player is
+                -- inside
                 local mx = i % MAP_W
                 local my = math.floor(i / MAP_W)
                 local dx = math.abs(self.player.x - (mx + 0.5))
                 local dy = math.abs(self.player.y - (my + 0.5))
                 if dx < 0.6 and dy < 0.6 then
-                    self.door_timer[i] = 2.0 -- Keep open while player is standing in doorway
+                    -- Keep open while player is standing in doorway
+                    self.door_timer[i] = 2.0
                 else
-                    self.door_open[i] = math.max(0.0, self.door_open[i] - dt * 2.0)
+                    self.door_open[i] = math.max(
+                        0.0, self.door_open[i] - dt * 2.0
+                    )
                 end
             end
         end
@@ -1274,7 +1429,8 @@ function WolfEngine:step(dt)
                 if sp.type == SPRITE_CHALICE then
                     sp.active = 0
                     self.player.score = self.player.score + 500
-                elseif sp.type == SPRITE_MEDKIT and self.player.health < 100 then
+                elseif sp.type == SPRITE_MEDKIT
+                    and self.player.health < 100 then
                     sp.active = 0
                     self.player.health = math.min(100, self.player.health + 25)
                 elseif sp.type == SPRITE_AMMO and self.player.ammo < 99 then
@@ -1380,7 +1536,10 @@ function WolfEngine:interact_door()
     local target_mx = math.floor(p.x + p.dir_x * reach)
     local target_my = math.floor(p.y + p.dir_y * reach)
 
-    if target_mx >= 0 and target_mx < MAP_W and target_my >= 0 and target_my < MAP_H then
+    if target_mx >= 0
+        and target_mx < MAP_W
+        and target_my >= 0
+        and target_my < MAP_H then
         local cell = self.map[target_my * MAP_W + target_mx]
         if cell == TEX_DOOR then
             local idx = target_my * MAP_W + target_mx
@@ -1404,26 +1563,35 @@ function WolfEngine:render_frame()
 
     -- 1. Header Banner (80 columns)
     if self.use_ascii then
-        lines[#lines + 1] = " +============================================================================+ "
-        lines[#lines + 1] = " |       1990s WOLFENSTEIN 3D RAYCASTING ENGINE - LUAJIT FFI ENGINE           | "
-        lines[#lines + 1] = " +============================================================================+ "
+        lines[#lines + 1] =
+            " +============================================================================+ "
+        lines[#lines + 1] =
+            " |       1990s WOLFENSTEIN 3D RAYCASTING ENGINE - LUAJIT FFI ENGINE           | "
+        lines[#lines + 1] =
+            " +============================================================================+ "
     else
-        lines[#lines + 1] = " ╔════════════════════════════════════════════════════════════════════════════╗ "
-        lines[#lines + 1] = string.format(" ║           %s🐺  WOLFENSTEIN 3D RAYCASTING ENGINE - LUAJIT FFI  🐺%s            ║ ",
+        lines[#lines + 1] =
+            " ╔════════════════════════════════════════════════════════════════════════════╗ "
+        lines[#lines + 1] = string.format(
+            " ║           %s🐺  WOLFENSTEIN 3D RAYCASTING ENGINE - LUAJIT FFI  🐺%s            ║ ",
             "\27[1;33m", "\27[0m")
-        lines[#lines + 1] = " ╚════════════════════════════════════════════════════════════════════════════╝ "
+        lines[#lines + 1] =
+            " ╚════════════════════════════════════════════════════════════════════════════╝ "
     end
 
     -- 2. Canvas Top Border (80 cols)
     local map_title = string.format(" CANVAS [74x36] - %-26s ", self.map_name)
     local pad_len = 74 - #map_title
     if self.use_ascii then
-        lines[#lines + 1] = " +--" .. map_title .. string.rep("-", pad_len) .. "+ "
+        lines[#lines + 1] = " +--" .. map_title .. string.rep("-", pad_len)
+            .. "+ "
     else
-        lines[#lines + 1] = " ┌──" .. "\27[1;36m" .. map_title .. "\27[0m" .. string.rep("─", pad_len) .. "┐ "
+        lines[#lines + 1] = " ┌──" .. "\27[1;36m" .. map_title .. "\27[0m"
+            .. string.rep("─", pad_len) .. "┐ "
     end
 
-    -- 3. Canvas Body: 36 pixels vertically compressed into 18 terminal lines using half-blocks
+    -- 3. Canvas Body: 36 pixels vertically compressed into 18 terminal lines
+    -- using half-blocks
     for row = 0, 17 do
         local y_top = row * 2
         local y_bot = row * 2 + 1
@@ -1433,46 +1601,62 @@ function WolfEngine:render_frame()
             for col = 0, WIDTH - 1 do
                 local c_top = fb[y_top * WIDTH + col]
                 local c_bot = fb[y_bot * WIDTH + col]
-                local lum = (c_top.r * 0.299 + c_top.g * 0.587 + c_top.b * 0.114 +
-                             c_bot.r * 0.299 + c_bot.g * 0.587 + c_bot.b * 0.114) * 0.5
+                local lum = (
+                    c_top.r * 0.299 + c_top.g * 0.587 + c_top.b * 0.114 +
+                             c_bot.r * 0.299 + c_bot.g * 0.587
+                                 + c_bot.b * 0.114)
+                                 * 0.5
                 local idx = math.floor((lum / 255.0) * (#ASCII_RAMP - 1)) + 1
                 line_parts[#line_parts + 1] = ASCII_RAMP:sub(idx, idx)
             end
-            lines[#lines + 1] = string.format(" | %s | ", table.concat(line_parts))
+            lines[#lines + 1] = string.format(
+                " | %s | ", table.concat(line_parts)
+            )
         else
             for col = 0, WIDTH - 1 do
                 local top_c = fb[y_top * WIDTH + col]
                 local bot_c = fb[y_bot * WIDTH + col]
-                line_parts[#line_parts + 1] = string.format("\27[38;2;%d;%d;%dm\27[48;2;%d;%d;%dm▀",
+                line_parts[#line_parts + 1] = string.format(
+                    "\27[38;2;%d;%d;%dm\27[48;2;%d;%d;%dm▀",
                     top_c.r, top_c.g, top_c.b,
                     bot_c.r, bot_c.g, bot_c.b)
             end
-            lines[#lines + 1] = string.format(" │ %s%s │ ", table.concat(line_parts), "\27[0m")
+            lines[#lines + 1] = string.format(
+                " │ %s%s │ ", table.concat(line_parts), "\27[0m"
+            )
         end
     end
 
     -- 4. Canvas Bottom Border (80 cols)
     if self.use_ascii then
-        lines[#lines + 1] = " +----------------------------------------------------------------------------+ "
+        lines[#lines + 1] =
+            " +----------------------------------------------------------------------------+ "
     else
         lines[#lines + 1] = " └" .. string.rep("─", 76) .. "┘ "
     end
 
     -- 5. Status & Controls Panels (80 cols)
-    local stat1 = string.format("Health: %3d%% | Armor: %3d%% | Ammo: %2d | Score: %5d | Pos:(%4.1f,%4.1f)",
-        self.player.health, self.player.armor, self.player.ammo, self.player.score, self.player.x, self.player.y)
-    local stat2 = string.format("Map [%d/%d]: %-22s | Radar: %-3s [M] | Weapon: Pistol",
-        self.active_map_idx, #MAP_PRESETS, self.map_name, self.show_minimap and "ON" or "OFF")
-    local stat3 = "WASD:Move | Arrows:Turn | Space:Fire | E:Door | M:Radar | 1-3:Map | Q:Quit"
+    local stat1 = string.format(
+        "Health: %3d%% | Armor: %3d%% | Ammo: %2d | Score: %5d | Pos:(%4.1f,%4.1f)",
+        self.player.health, self.player.armor, self.player.ammo,
+        self.player.score, self.player.x, self.player.y)
+    local stat2 = string.format(
+        "Map [%d/%d]: %-22s | Radar: %-3s [M] | Weapon: Pistol",
+        self.active_map_idx, #MAP_PRESETS, self.map_name,
+        self.show_minimap and "ON" or "OFF")
+    local stat3 =
+        "WASD:Move | Arrows:Turn | Space:Fire | E:Door | M:Radar | 1-3:Map | Q:Quit"
 
     if self.use_ascii then
-        lines[#lines + 1] = " +-- STATUS & CONTROLS " .. string.rep("-", 55) .. "+ "
+        lines[#lines + 1] = " +-- STATUS & CONTROLS " .. string.rep("-", 55)
+            .. "+ "
         lines[#lines + 1] = string.format(" | %-74s | ", stat1)
         lines[#lines + 1] = string.format(" | %-74s | ", stat2)
         lines[#lines + 1] = string.format(" | %-74s | ", stat3)
         lines[#lines + 1] = " +" .. string.rep("-", 76) .. "+ "
     else
-        lines[#lines + 1] = " ┌── STATUS & CONTROLS " .. string.rep("─", 55) .. "┐ "
+        lines[#lines + 1] = " ┌── STATUS & CONTROLS " .. string.rep("─", 55)
+            .. "┐ "
         lines[#lines + 1] = string.format(" │ %-74s │ ", stat1)
         lines[#lines + 1] = string.format(" │ %-74s │ ", stat2)
         lines[#lines + 1] = string.format(" │ %-74s │ ", stat3)
@@ -1523,13 +1707,19 @@ function WolfEngine:run_interactive()
             elseif k == "w" or k == "W" or k == "up" then
                 self:move_player(self.player.dir_x, self.player.dir_y, dt * 1.5)
             elseif k == "s" or k == "S" or k == "down" then
-                self:move_player(-self.player.dir_x, -self.player.dir_y, dt * 1.5)
+                self:move_player(
+                    -self.player.dir_x, -self.player.dir_y, dt * 1.5
+                )
             elseif k == "a" or k == "A" then
                 -- Strafe left
-                self:move_player(-self.player.dir_y, self.player.dir_x, dt * 1.5)
+                self:move_player(
+                    -self.player.dir_y, self.player.dir_x, dt * 1.5
+                )
             elseif k == "d" or k == "D" then
                 -- Strafe right
-                self:move_player(self.player.dir_y, -self.player.dir_x, dt * 1.5)
+                self:move_player(
+                    self.player.dir_y, -self.player.dir_x, dt * 1.5
+                )
             -- Turning
             elseif k == "left" then
                 self:rotate_player(-self.player.rot_speed * dt * 2.0)
@@ -1568,13 +1758,19 @@ local function run_self_tests()
     assert(ffi.sizeof("RGBColor") == 3, "RGBColor sizeof == 3")
     assert(ffi.sizeof("PlayerState") >= 44, "PlayerState sizeof >= 44")
     assert(ffi.sizeof("SpriteEntity") == 24, "SpriteEntity sizeof == 24")
-    assert(ffi.sizeof("RaycasterState") >= 74 * 36 * 3 + 74 * 4, "RaycasterState bounds")
+    assert(
+        ffi.sizeof("RaycasterState") >= 74 * 36 * 3 + 74 * 4,
+        "RaycasterState bounds"
+    )
     print("  ✔ PASS: FFI struct layouts, alignment and data sizes")
 
     -- 2. Engine initialization
     local engine = WolfEngine.new()
     assert(engine.width == 74 and engine.height == 36, "Viewport 74x36")
-    assert(engine.player.health == 100 and engine.player.ammo == 32, "Player stats initialized")
+    assert(
+        engine.player.health == 100 and engine.player.ammo == 32,
+        "Player stats initialized"
+    )
     print("  ✔ PASS: Raycaster engine state & player setup")
 
     -- 3. Raycasting DDA math verification
@@ -1585,7 +1781,10 @@ local function run_self_tests()
         local d = engine.state.z_buffer[x]
         if d > 0.05 and d < 50.0 then valid_z = valid_z + 1 end
     end
-    assert(valid_z == WIDTH, "All 74 rays projected valid perpendicular depths without distortion")
+    assert(
+        valid_z == WIDTH,
+        "All 74 rays projected valid perpendicular depths without distortion"
+    )
     print("  ✔ PASS: 60+ FPS DDA raymarching depth buffer")
 
     -- 4. John Carmack recessed door mechanics
@@ -1597,7 +1796,10 @@ local function run_self_tests()
     assert(engine.door_open[door_idx] == 0.0, "Door starts closed")
     engine.door_timer[door_idx] = 2.0
     engine:step(0.1)
-    assert(engine.door_open[door_idx] > 0.0, "Door smoothly slides open on timer activation")
+    assert(
+        engine.door_open[door_idx] > 0.0,
+        "Door smoothly slides open on timer activation"
+    )
     print("  ✔ PASS: Recessed sliding door DDA collision & animation")
 
     -- 5. Billboarded 3D Sprites
@@ -1612,7 +1814,10 @@ local function run_self_tests()
     -- 6. Weapon combat hitscan
     local init_ammo = engine.player.ammo
     local fired = engine:fire_weapon()
-    assert(fired and engine.player.ammo == init_ammo - 1, "Weapon firing consumes ammo & triggers recoil")
+    assert(
+        fired and engine.player.ammo == init_ammo - 1,
+        "Weapon firing consumes ammo & triggers recoil"
+    )
     print("  ✔ PASS: First-person pistol recoil, muzzle flash & hitscan combat")
 
     -- 7. 80-Column terminal frame geometry across all maps
@@ -1644,7 +1849,9 @@ local function run_self_tests()
         verify_frame(false)
         verify_frame(true)
     end
-    print("  ✔ PASS: Uniform 80-column terminal frame geometry across all levels")
+    print(
+        "  ✔ PASS: Uniform 80-column terminal frame geometry across all levels"
+    )
 
     print("\nAll Wolfenstein 3D Raycaster self-tests completed successfully!\n")
     return true
@@ -1708,7 +1915,9 @@ local function main(args)
         elseif a:match("^%-%-demo=(%d+)$") then
             demo_frames = tonumber(a:match("^%-%-demo=(%d+)$"))
         elseif a == "--demo" then
-            demo_frames = (i + 1 <= #args and tonumber(args[i + 1])) and tonumber(args[i + 1]) or 30
+            demo_frames = (i + 1 <= #args and tonumber(args[i + 1]))
+                and tonumber(args[i + 1])
+                or 30
             if i + 1 <= #args and tonumber(args[i + 1]) then i = i + 1 end
         end
         i = i + 1
@@ -1719,13 +1928,20 @@ local function main(args)
     engine:load_map(initial_map)
 
     if demo_frames then
-        print(string.format("Running automated Wolfenstein 3D tour (%d frames)...", demo_frames))
+        print(
+            string.format(
+                "Running automated Wolfenstein 3D tour (%d frames)...",
+                demo_frames
+            )
+        )
         local step_per_map = math.max(1, math.floor(demo_frames / #MAP_PRESETS))
         for m = 1, #MAP_PRESETS do
             engine:load_map(m)
             for _ = 1, step_per_map do
                 engine:rotate_player(0.05)
-                engine:move_player(engine.player.dir_x, engine.player.dir_y, 0.03)
+                engine:move_player(
+                    engine.player.dir_x, engine.player.dir_y, 0.03
+                )
                 engine:step(0.016)
             end
         end
@@ -1747,7 +1963,12 @@ local function main(args)
 end
 
 local is_main = false
-if arg and arg[0] and (arg[0] == "ffi_wolf3d_raycaster.lua" or arg[0]:match("/ffi_wolf3d_raycaster%.lua$") ~= nil) then
+if arg
+    and arg[0]
+    and (
+        arg[0] == "ffi_wolf3d_raycaster.lua"
+            or arg[0]:match("/ffi_wolf3d_raycaster%.lua$") ~= nil
+    ) then
     is_main = true
 end
 

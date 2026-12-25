@@ -24,7 +24,9 @@ local atan2 = math.atan2
 if not atan2 then
     atan2 = function(y, x)
         if x > 0 then return math.atan(y / x) end
-        if x < 0 then return math.atan(y / x) + (y >= 0 and math.pi or -math.pi) end
+        if x < 0 then
+            return math.atan(y / x) + (y >= 0 and math.pi or -math.pi)
+        end
         if y > 0 then return math.pi / 2 end
         if y < 0 then return -math.pi / 2 end
         return 0
@@ -73,7 +75,10 @@ local function build_track()
     for i = 0, steps - 1 do
         local t = (i / steps) * TAU
         local wob = 1 + 0.07 * math.sin(2 * t + 0.5) + 0.03 * math.sin(4 * t)
-        pts[i + 1] = { x = cx + rx * wob * math.cos(t), y = cy + ry * wob * math.sin(t) }
+        pts[i + 1] = {
+            x = cx + rx * wob * math.cos(t),
+            y = cy + ry * wob * math.sin(t)
+        }
     end
 
     -- Cumulative arc length around the closed loop.
@@ -99,7 +104,10 @@ local function build_track()
         local seg_start = cum[seg]
         local seg_len = cum[seg + 1] - seg_start
         local f = (seg_len > 0) and ((target - seg_start) / seg_len) or 0
-        samples[j + 1] = { x = s1.x + (s2.x - s1.x) * f, y = s1.y + (s2.y - s1.y) * f }
+        samples[j + 1] = {
+            x = s1.x + (s2.x - s1.x) * f,
+            y = s1.y + (s2.y - s1.y) * f
+        }
     end
 
     -- Tangents and normals, used by AI lateral offsets and the start heading.
@@ -113,7 +121,9 @@ local function build_track()
         samples[i].tx, samples[i].ty = tx / len, ty / len
         samples[i].nx, samples[i].ny = -ty / len, tx / len
     end
-    local start_heading = atan2(samples[2].y - samples[1].y, samples[2].x - samples[1].x)
+    local start_heading = atan2(
+        samples[2].y - samples[1].y, samples[2].x - samples[1].x
+    )
 
     -- Rasterise: road within ROAD_HALF of the centreline, wall out to
     -- WALL_OUTER, everything else is void. Distance is measured from cell
@@ -154,7 +164,11 @@ local function build_track()
     local checkpoints = {}
     for c = 0, CHECK_COUNT - 1 do
         local idx = math.floor(c * n / CHECK_COUNT) + 1
-        checkpoints[#checkpoints + 1] = { x = samples[idx].x, y = samples[idx].y, idx = idx }
+        checkpoints[#checkpoints + 1] = {
+            x = samples[idx].x,
+            y = samples[idx].y,
+            idx = idx
+        }
     end
 
     return {
@@ -189,7 +203,9 @@ local function drivable(track, px, py)
     if not is_road(cell_value(track, px, py)) then return false end
     for i = 1, #DRIVE_OFFSETS do
         local o = DRIVE_OFFSETS[i]
-        if not is_road(cell_value(track, px + o[1], py + o[2])) then return false end
+        if not is_road(cell_value(track, px + o[1], py + o[2])) then
+            return false
+        end
     end
     return true
 end
@@ -321,9 +337,15 @@ function Game:player_distance()
 end
 
 function Game:standings()
-    local list = { { name = "YOU", distance = self:player_distance(), is_player = true } }
+    local list = {
+        { name = "YOU", distance = self:player_distance(), is_player = true }
+    }
     for i, ai in ipairs(self.ai) do
-        list[#list + 1] = { name = "CPU" .. i, distance = ai.travelled, is_player = false }
+        list[#list + 1] = {
+            name = "CPU" .. i,
+            distance = ai.travelled,
+            is_player = false
+        }
     end
     table.sort(list, function(a, b) return a.distance > b.distance end)
     return list
@@ -367,7 +389,9 @@ function Game:update_ai(dt)
     for _, ai in ipairs(self.ai) do
         -- Ease toward the target pace rather than snapping to it, so the AI
         -- accelerates off the line in step with the player.
-        local target = ai.base + math.sin(self.race_time * ai.wave + ai.phase) * ai.amp
+        local target = ai.base + math.sin(
+            self.race_time * ai.wave + ai.phase
+        ) * ai.amp
         if ai.speed < target then
             ai.speed = math.min(target, ai.speed + AI_ACCEL * dt)
         else
@@ -377,7 +401,9 @@ function Game:update_ai(dt)
         ai.prog = ai.start_prog + ai.travelled
         local x, y, nx, ny = sample_at(self.track, ai.prog)
         local lim = ROAD_HALF - 1
-        local off = ai.offset_base + math.sin(self.race_time * 0.7 + ai.phase) * 0.5
+        local off = ai.offset_base + math.sin(
+            self.race_time * 0.7 + ai.phase
+        ) * 0.5
         ai.offset = math.max(-lim, math.min(lim, off))
         ai.x = x + nx * ai.offset
         ai.y = y + ny * ai.offset
@@ -398,7 +424,8 @@ function Game:resolve_collisions()
             -- otherwise a side-by-side touch could squeeze them into a wall.
             if drivable(self.track, nx, ny) then p.x, p.y = nx, ny end
             -- Contact should cost the car behind far more than the one being
-            -- nudged, otherwise a chasing pack can pin the player to a standstill.
+            -- nudged, otherwise a chasing pack can pin the player to a
+            -- standstill.
             p.speed = p.speed * 0.95
             ai.speed = ai.speed * 0.6
             ai.travelled = ai.travelled - 3.0
@@ -458,7 +485,8 @@ function Game:autopilot_input()
     local idx = p.sample_idx or 1
 
     -- Look ahead and total the heading change that is coming up, so the car
-    -- slows for a corner instead of arriving at full speed and scraping the wall.
+    -- slows for a corner instead of arriving at full speed and scraping the
+    -- wall.
     local turn = 0
     local prev = samples[idx]
     for k = 1, 18 do
@@ -472,7 +500,9 @@ function Game:autopilot_input()
     local lookahead = 4 + p.speed * 0.20
     local arc = ((idx - 1) + lookahead) * self.track.spacing
     local tx, ty = sample_at(self.track, arc)
-    local diff = (atan2(ty - p.y, tx - p.x) - p.heading + math.pi) % TAU - math.pi
+    local diff = (
+        atan2(ty - p.y, tx - p.x) - p.heading + math.pi
+    ) % TAU - math.pi
     -- Proportional steering, not bang-bang: full lock every frame saws the car
     -- into the barriers on a circuit this curvy.
     local steer = math.max(-1, math.min(1, diff * 1.3))
@@ -554,8 +584,10 @@ local function render_frame(game, use_color, term_cols, term_rows)
     local hud = string.format(
         " TURBO CIRCUIT   LAP %d/%d   POS %d/%d   SPD %3d km/h   LAP %s   BEST %s ",
         game.lap, game.total_laps, pos, total,
-        math.floor(game.player.speed * KMH), fmt_time(game.lap_time), fmt_time(game.best_lap))
-    lines[#lines + 1] = use_color and (STYLES[6] .. fit(hud, vpw) .. STYLES[0]) or fit(hud, vpw)
+        math.floor(game.player.speed * KMH), fmt_time(game.lap_time),
+        fmt_time(game.best_lap))
+    lines[#lines + 1] = use_color and (STYLES[6] .. fit(hud, vpw) .. STYLES[0])
+        or fit(hud, vpw)
 
     local ents = {
         {
@@ -593,7 +625,8 @@ local function render_frame(game, use_color, term_cols, term_rows)
             local v = track.grid[gy * COLS + (cam_x + vc)] or VOID
             local col = vc + 1
             ch[col] = GLYPHS[v] or " "
-            st[col] = (v == START) and 3 or ((v == WALL) and 2 or (v == ROAD and 1 or 0))
+            st[col] = (v == START) and 3
+                or ((v == WALL) and 2 or (v == ROAD and 1 or 0))
         end
         for e = 1, #ents do
             local ent = ents[e]
@@ -611,15 +644,20 @@ local function render_frame(game, use_color, term_cols, term_rows)
         lines[#lines + 1] = row_to_string(ch, st, vpw, use_color)
     end
 
-    local ctl = " [A/D] Steer   [W/S] Throttle/Brake   [P] Pause   [R] Restart   [Q] Quit "
-    lines[#lines + 1] = use_color and (STYLES[7] .. fit(ctl, vpw) .. STYLES[0]) or fit(ctl, vpw)
+    local ctl =
+        " [A/D] Steer   [W/S] Throttle/Brake   [P] Pause   [R] Restart   [Q] Quit "
+    lines[#lines + 1] = use_color and (STYLES[7] .. fit(ctl, vpw) .. STYLES[0])
+        or fit(ctl, vpw)
 
     local prog = (game:player_distance() % track.length) / track.length
     local filled = math.max(0, math.min(20, math.floor(prog * 20)))
     local bar = string.rep("=", filled) .. ">" .. string.rep(".", 20 - filled)
-    local bot = string.format(" NEXT CP %d/%d   WALL HITS %d   LAP PROGRESS %s ",
-                              game.next_cp, #game.checkpoints, game.wall_hits, bar)
-    lines[#lines + 1] = use_color and (STYLES[7] .. fit(bot, vpw) .. STYLES[0]) or fit(bot, vpw)
+    local bot = string.format(
+        " NEXT CP %d/%d   WALL HITS %d   LAP PROGRESS %s ",
+                              game.next_cp, #game.checkpoints, game.wall_hits,
+                              bar)
+    lines[#lines + 1] = use_color and (STYLES[7] .. fit(bot, vpw) .. STYLES[0])
+        or fit(bot, vpw)
 
     return table.concat(lines, "\n")
 end
@@ -645,7 +683,10 @@ local function run_self_tests()
     end
     check("road band, wall border and start line all exist",
           road_cells > 500 and wall_cells > 100 and start_cells >= 1)
-    check("the start line sits on drivable tarmac", drivable(track, track.samples[1].x, track.samples[1].y))
+    check(
+        "the start line sits on drivable tarmac",
+        drivable(track, track.samples[1].x, track.samples[1].y)
+    )
     check("open ground is not drivable", not drivable(track, 1.5, 1.5))
 
     -- Walking the centreline in order must trip every gate and bank a lap.
@@ -662,7 +703,10 @@ local function run_self_tests()
           g.finished and g.laps_done == 3)
 
     local g2 = Game.new()
-    check("player starts ahead of the grid", g2:position() == 1 and select(2, g2:position()) == g2.ai_count + 1)
+    check(
+        "player starts ahead of the grid",
+        g2:position() == 1 and select(2, g2:position()) == g2.ai_count + 1
+    )
 
     -- Driving straight at a wall must never put the car off the road.
     local g3 = Game.new()
@@ -679,11 +723,15 @@ local function run_self_tests()
         g4:step(1 / 60, g4:autopilot_input())
         t = t + 1 / 60
     end
-    check("autopilot completes a lap within 90 simulated seconds", g4.laps_done >= 1)
+    check(
+        "autopilot completes a lap within 90 simulated seconds",
+        g4.laps_done >= 1
+    )
 
     local frame = render_frame(Game.new(), false, 80, 24)
     check("snapshot renderer produces the HUD and the circuit",
-          frame:find("TURBO CIRCUIT", 1, true) ~= nil and frame:find("#", 1, true) ~= nil)
+          frame:find("TURBO CIRCUIT", 1, true) ~= nil
+              and frame:find("#", 1, true) ~= nil)
     check("frames are rendered at the requested width",
           #(frame:match("[^\n]+")) == 78)
 
@@ -734,14 +782,20 @@ local function launch_game(use_color)
         kernel32 = ffi.load("kernel32")
         msvcrt = ffi.load("msvcrt")
     else
-                -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+                -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to
+                -- 20, while Linux
         -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
-        -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
+        -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef
+        -- time.
         -- On Linux the definition below passes through byte-for-byte unchanged.
         local function posix_termios_cdef(def)
             if ffi.os == "OSX" or ffi.os == "BSD" then
-                def = def:gsub("unsigned%s+int(%s+[%w_]*tcflag_t)", "unsigned long%1")
-                def = def:gsub("unsigned%s+int(%s+[%w_]*speed_t)", "unsigned long%1")
+                def = def:gsub(
+                    "unsigned%s+int(%s+[%w_]*tcflag_t)", "unsigned long%1"
+                )
+                def = def:gsub(
+                    "unsigned%s+int(%s+[%w_]*speed_t)", "unsigned long%1"
+                )
                 def = def:gsub("c_cc%[32%]", "c_cc[20]")
             end
             return def
@@ -779,10 +833,18 @@ ffi.cdef(posix_termios_cdef[[
     local function restore_terminal()
         if not raw_enabled then return end
         if is_windows then
-            if input_handle then kernel32.SetConsoleMode(input_handle, original_mode[0]) end
-            if output_handle then kernel32.SetConsoleMode(output_handle, original_output_mode[0]) end
-            if old_input_codepage and old_input_codepage ~= 0 then kernel32.SetConsoleCP(old_input_codepage) end
-            if old_output_codepage and old_output_codepage ~= 0 then kernel32.SetConsoleOutputCP(old_output_codepage) end
+            if input_handle then
+                kernel32.SetConsoleMode(input_handle, original_mode[0])
+            end
+            if output_handle then
+                kernel32.SetConsoleMode(output_handle, original_output_mode[0])
+            end
+            if old_input_codepage and old_input_codepage ~= 0 then
+                kernel32.SetConsoleCP(old_input_codepage)
+            end
+            if old_output_codepage and old_output_codepage ~= 0 then
+                kernel32.SetConsoleOutputCP(old_output_codepage)
+            end
         elseif original_termios then
             ffi.C.tcsetattr(0, 0, original_termios)
         end
@@ -796,30 +858,54 @@ ffi.cdef(posix_termios_cdef[[
         if is_windows then
             input_handle = kernel32.GetStdHandle(0xFFFFFFF6)
             output_handle = kernel32.GetStdHandle(0xFFFFFFF5)
-            original_mode, original_output_mode = ffi.new("uint32_t[1]"), ffi.new("uint32_t[1]")
-            assert(kernel32.GetConsoleMode(input_handle, original_mode) ~= 0, "stdin is not a Windows console")
-            assert(kernel32.GetConsoleMode(output_handle, original_output_mode) ~= 0, "stdout is not a Windows console")
+            original_mode, original_output_mode = ffi.new("uint32_t[1]"),
+                ffi.new("uint32_t[1]")
+            assert(
+                kernel32.GetConsoleMode(input_handle, original_mode) ~= 0,
+                "stdin is not a Windows console"
+            )
+            assert(
+                kernel32.GetConsoleMode(output_handle, original_output_mode)
+                    ~= 0,
+                "stdout is not a Windows console"
+            )
             old_input_codepage = kernel32.GetConsoleCP()
             old_output_codepage = kernel32.GetConsoleOutputCP()
             kernel32.SetConsoleOutputCP(65001)
             kernel32.SetConsoleCP(65001)
-            -- ENABLE_VIRTUAL_TERMINAL_PROCESSING, and strip line/echo/processed input.
-            kernel32.SetConsoleMode(output_handle, bit.bor(original_output_mode[0], 0x0004))
+            -- ENABLE_VIRTUAL_TERMINAL_PROCESSING, and strip line/echo/processed
+            -- input.
+            kernel32.SetConsoleMode(
+                output_handle, bit.bor(original_output_mode[0], 0x0004)
+            )
             kernel32.SetConsoleMode(input_handle,
                 bit.band(original_mode[0], bit.bnot(0x0001 + 0x0002 + 0x0004)))
             raw_enabled = true
         else
             original_termios = ffi.new("struct RacerTermios")
-            assert(ffi.C.tcgetattr(0, original_termios) == 0, "Turbo Circuit requires an interactive terminal")
+            assert(
+                ffi.C.tcgetattr(0, original_termios) == 0,
+                "Turbo Circuit requires an interactive terminal"
+            )
             local raw = ffi.new("struct RacerTermios")
             ffi.copy(raw, original_termios, ffi.sizeof("struct RacerTermios"))
-            -- No canonical input, echo or signal processing, and no flow control.
-            raw.c_lflag = bit.band(raw.c_lflag, bit.bnot(bit.bor(0x0002, 0x0008, 0x0001)))
-            raw.c_iflag = bit.band(raw.c_iflag, bit.bnot(bit.bor(0x0400, 0x0100)))
+            -- No canonical input, echo or signal processing, and no flow
+            -- control.
+            raw.c_lflag = bit.band(
+                raw.c_lflag, bit.bnot(bit.bor(0x0002, 0x0008, 0x0001))
+            )
+            raw.c_iflag = bit.band(
+                raw.c_iflag, bit.bnot(bit.bor(0x0400, 0x0100))
+            )
             raw.c_cc[5], raw.c_cc[6] = 0, 0
-            assert(ffi.C.tcsetattr(0, 0, raw) == 0, "could not enable raw terminal mode")
+            assert(
+                ffi.C.tcsetattr(0, 0, raw) == 0,
+                "could not enable raw terminal mode"
+            )
             raw_enabled = true
-            pollfd = ffi.new("struct RacerPollfd", { fd = 0, events = 1, revents = 0 })
+            pollfd = ffi.new(
+                "struct RacerPollfd", { fd = 0, events = 1, revents = 0 }
+            )
             input_buf = ffi.new("char[64]")
         end
         -- Alternate screen, hide cursor, disable auto-wrap, clear once.
@@ -836,20 +922,30 @@ ffi.cdef(posix_termios_cdef[[
 
     local function sleep_ms(ms)
         if ms <= 0 then return end
-        if is_windows then kernel32.Sleep(math.floor(ms)) else ffi.C.usleep(math.floor(ms * 1000)) end
+        if is_windows then
+            kernel32.Sleep(math.floor(ms))
+        else
+            ffi.C.usleep(math.floor(ms * 1000))
+        end
     end
 
     local function get_term_size()
         if is_windows and output_handle then
             local info = ffi.new("RacerConsoleInfo")
-            if kernel32.GetConsoleScreenBufferInfo(output_handle, info) ~= 0 then
+            if kernel32.GetConsoleScreenBufferInfo(output_handle, info)
+                ~= 0 then
                 return info.srWindow.Right - info.srWindow.Left + 1,
                        info.srWindow.Bottom - info.srWindow.Top + 1
             end
             return 80, 24
         end
-        local ws = ffi.new("struct { unsigned short rows, cols, xpixel, ypixel; }")
-        if ffi.C.ioctl(1, (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413, ws) == 0 and ws.cols > 0 then
+        local ws = ffi.new(
+            "struct { unsigned short rows, cols, xpixel, ypixel; }"
+        )
+        if ffi.C.ioctl(
+            1, (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413, ws
+        ) == 0
+            and ws.cols > 0 then
             return tonumber(ws.cols), tonumber(ws.rows)
         end
         return 80, 24
@@ -907,7 +1003,9 @@ ffi.cdef(posix_termios_cdef[[
     -- Signal traps must live in the FFI callbacks table, or the GC can collect
     -- them and the handler becomes a dangling pointer.
     if not is_windows then
-        local cb = ffi.cast("racer_sighandler_t", function() interrupted = true end)
+        local cb = ffi.cast("racer_sighandler_t", function()
+            interrupted = true
+        end)
         terminal_callbacks[#terminal_callbacks + 1] = cb
         ffi.C.signal(2, cb)   -- SIGINT
         ffi.C.signal(15, cb)  -- SIGTERM
@@ -955,8 +1053,11 @@ ffi.cdef(posix_termios_cdef[[
                 elseif key == "right" or key == "d" then act.right = 0.12
                 elseif key == "up" or key == "w" then act.throttle = 0.12
                 elseif key == "down" or key == "s" then act.brake = 0.12
-                elseif key == "p" and not game.finished then game.paused = not game.paused
-                elseif key == "r" then game = Game.new(); act = { throttle = 0, brake = 0, left = 0, right = 0 }
+                elseif key == "p" and not game.finished then
+                    game.paused = not game.paused
+                elseif key == "r" then
+                    game = Game.new()
+                    act = { throttle = 0, brake = 0, left = 0, right = 0 }
                 end
                 key = read_key(0)
             end
@@ -989,9 +1090,19 @@ ffi.cdef(posix_termios_cdef[[
 
     local pos, total = game:position()
     if game.finished then
-        print(string.format("Race finished — position %d/%d, best lap %s.", pos, total, fmt_time(game.best_lap)))
+        print(
+            string.format(
+                "Race finished — position %d/%d, best lap %s.",
+                pos, total, fmt_time(game.best_lap)
+            )
+        )
     else
-        print(string.format("Race abandoned — lap %d/%d, position %d/%d.", game.lap, game.total_laps, pos, total))
+        print(
+            string.format(
+                "Race abandoned — lap %d/%d, position %d/%d.",
+                game.lap, game.total_laps, pos, total
+            )
+        )
     end
 end
 

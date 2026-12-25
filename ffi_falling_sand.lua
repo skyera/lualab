@@ -93,14 +93,19 @@ if is_windows then
         BOOL SetConsoleOutputCP(unsigned int wCodePageID);
     ]]
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
     -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
     -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
     -- On Linux the definition below passes through byte-for-byte unchanged.
     local function posix_termios_cdef(def)
         if ffi.os == "OSX" or ffi.os == "BSD" then
-            def = def:gsub("unsigned%s+int(%s+[%w_]*tcflag_t)", "unsigned long%1")
-            def = def:gsub("unsigned%s+int(%s+[%w_]*speed_t)", "unsigned long%1")
+            def = def:gsub(
+                "unsigned%s+int(%s+[%w_]*tcflag_t)", "unsigned long%1"
+            )
+            def = def:gsub(
+                "unsigned%s+int(%s+[%w_]*speed_t)", "unsigned long%1"
+            )
             def = def:gsub("c_cc%[32%]", "c_cc[20]")
         end
         return def
@@ -150,7 +155,8 @@ else
     ]])
 end
 
--- Measure visual character width in terminal (accounting for multibyte UTF-8 and ANSI escapes)
+-- Measure visual character width in terminal (accounting for multibyte UTF-8
+-- and ANSI escapes)
 local function visual_len(str)
     local plain = str:gsub("\27%[[%d;]*[a-zA-Z]", "")
     local w = 0
@@ -248,7 +254,8 @@ local PALETTES = {
         { 45, 130, 240 }, { 35, 115, 225 }, { 55, 145, 255 }, { 25, 100, 210 }
     },
     [ELEM_FIRE] = {
-        { 255, 60, 0 }, { 255, 140, 0 }, { 255, 210, 0 }, { 230, 40, 0 }, { 255, 240, 80 }
+        { 255, 60, 0 }, { 255, 140, 0 }, { 255, 210, 0 }, { 230, 40, 0 },
+        { 255, 240, 80 }
     },
     [ELEM_OIL] = {
         { 90, 75, 45 }, { 80, 65, 38 }, { 100, 85, 52 }, { 70, 58, 32 }
@@ -263,7 +270,8 @@ local PALETTES = {
         { 139, 90, 43 }, { 125, 78, 35 }, { 150, 98, 48 }, { 110, 68, 30 }
     },
     [ELEM_STONE] = {
-        { 140, 145, 150 }, { 120, 125, 130 }, { 160, 165, 170 }, { 105, 110, 115 }
+        { 140, 145, 150 }, { 120, 125, 130 }, { 160, 165, 170 },
+        { 105, 110, 115 }
     },
     [ELEM_PLANT] = {
         { 40, 180, 50 }, { 30, 160, 40 }, { 55, 200, 65 }, { 25, 140, 35 }
@@ -272,7 +280,8 @@ local PALETTES = {
         { 90, 95, 100 }, { 110, 115, 120 }, { 75, 80, 85 }, { 60, 65, 70 }
     },
     [ELEM_STEAM] = {
-        { 180, 205, 230 }, { 160, 190, 220 }, { 200, 220, 240 }, { 150, 180, 210 }
+        { 180, 205, 230 }, { 160, 190, 220 }, { 200, 220, 240 },
+        { 150, 180, 210 }
     },
     [ELEM_BURNING_WOOD] = {
         { 255, 80, 10 }, { 220, 50, 0 }, { 255, 150, 20 }, { 180, 30, 0 }
@@ -338,7 +347,8 @@ function Terminal:setup_windows_output()
     return true
 end
 
---- Restore the console output mode and code page saved by setup_windows_output().
+--- Restore the console output mode and code page saved by
+--- setup_windows_output().
 function Terminal:restore_windows_output()
     if not self.out_saved then
         return
@@ -358,14 +368,22 @@ function Terminal:enable_raw_mode()
         local mode = ffi.new("DWORD[1]")
         if ffi.C.GetConsoleMode(self.hIn, mode) ~= 0 then
             self.orig_mode = mode[0]
-            local new_mode = bit.bor(0x0010, 0x0008) -- ENABLE_MOUSE_INPUT (0x10) | ENABLE_WINDOW_INPUT (0x8)
-            new_mode = bit.band(new_mode, bit.bnot(bit.bor(0x0002, 0x0004))) -- No line input or echo
+            -- ENABLE_MOUSE_INPUT (0x10) | ENABLE_WINDOW_INPUT (0x8)
+            local new_mode = bit.bor(0x0010, 0x0008)
+            -- No line input or echo
+            new_mode = bit.band(new_mode, bit.bnot(bit.bor(0x0002, 0x0004)))
             ffi.C.SetConsoleMode(self.hIn, new_mode)
         end
     else
         if ffi.C.tcgetattr(0, self.orig_termios) == 0 then
-            ffi.copy(self.raw_termios, self.orig_termios, ffi.sizeof("struct termios"))
-            self.raw_termios.c_lflag = bit.band(self.raw_termios.c_lflag, bit.bnot(bit.bor(0x0002, 0x0008, 0x0001)))
+            ffi.copy(
+                self.raw_termios, self.orig_termios,
+                ffi.sizeof("struct termios")
+            )
+            self.raw_termios.c_lflag = bit.band(
+                self.raw_termios.c_lflag,
+                bit.bnot(bit.bor(0x0002, 0x0008, 0x0001))
+            )
             self.raw_termios.c_cc[5] = 0
             self.raw_termios.c_cc[6] = 0
             ffi.C.tcsetattr(0, 0, self.raw_termios)
@@ -374,7 +392,8 @@ function Terminal:enable_raw_mode()
         io.write("\27[?1000h\27[?1002h\27[?1006h")
     end
     self.raw_enabled = true
-    io.write("\27[?1049h\27[?7l\27[?25l") -- Alternate buffer, disable auto-wrap, hide cursor
+    -- Alternate buffer, disable auto-wrap, hide cursor
+    io.write("\27[?1049h\27[?7l\27[?25l")
     io.flush()
 end
 
@@ -383,10 +402,13 @@ function Terminal:disable_raw_mode()
     if not self.is_windows then
         io.write("\27[?1006l\27[?1002l\27[?1000l") -- Disable mouse tracking
     end
-    io.write("\27[?25h\27[?7h\27[?1049l\27[0m") -- Show cursor, enable auto-wrap, exit alt buffer, reset styles
+    -- Show cursor, enable auto-wrap, exit alt buffer, reset styles
+    io.write("\27[?25h\27[?7h\27[?1049l\27[0m")
     io.flush()
     if self.is_windows then
-        if self.orig_mode then ffi.C.SetConsoleMode(self.hIn, self.orig_mode) end
+        if self.orig_mode then
+            ffi.C.SetConsoleMode(self.hIn, self.orig_mode)
+        end
         self:restore_windows_output()
     else
         if self.orig_termios then ffi.C.tcsetattr(0, 0, self.orig_termios) end
@@ -401,17 +423,27 @@ function Terminal:read_event()
     end
     if self.is_windows then
         local num_events = ffi.new("DWORD[1]")
-        if ffi.C.GetNumberOfConsoleInputEvents(self.hIn, num_events) ~= 0 and num_events[0] > 0 then
+        if ffi.C.GetNumberOfConsoleInputEvents(self.hIn, num_events) ~= 0
+            and num_events[0] > 0 then
             local record = ffi.new("INPUT_RECORD[1]")
             local read_count = ffi.new("DWORD[1]")
-            if ffi.C.ReadConsoleInputA(self.hIn, record, 1, read_count) ~= 0 and read_count[0] > 0 then
-                if record[0].EventType == 0x0001 and record[0].Event.KeyEvent.bKeyDown ~= 0 then
+            if ffi.C.ReadConsoleInputA(self.hIn, record, 1, read_count) ~= 0
+                and read_count[0] > 0 then
+                if record[0].EventType == 0x0001
+                    and record[0].Event.KeyEvent.bKeyDown ~= 0 then
                     local c = record[0].Event.KeyEvent.uChar.AsciiChar
-                    if c ~= 0 then return { type = "key", key = string.char(c) } end
+                    if c ~= 0 then
+                        return { type = "key", key = string.char(c) }
+                    end
                 elseif record[0].EventType == 0x0002 then -- Mouse event
                     local me = record[0].Event.MouseEvent
                     local down = (bit.band(me.dwButtonState, 0x01) ~= 0)
-                    return { type = "mouse", x = me.dwMousePosition.X + 1, y = me.dwMousePosition.Y + 1, down = down }
+                    return {
+                        type = "mouse",
+                        x = me.dwMousePosition.X + 1,
+                        y = me.dwMousePosition.Y + 1,
+                        down = down
+                    }
                 end
             end
         end
@@ -439,10 +471,14 @@ function Terminal:read_event()
             elseif s == "\27[C" then return { type = "key", key = "right" }
             elseif s == "\27[D" then return { type = "key", key = "left" }
             end
-            -- If multiple characters arrived in burst, queue the remaining tokens
+            -- If multiple characters arrived in burst, queue the remaining
+            -- tokens
             if #s > 1 then
                 for idx = 2, #s do
-                    self.key_queue[#self.key_queue + 1] = { type = "key", key = s:sub(idx, idx) }
+                    self.key_queue[#self.key_queue + 1] = {
+                        type = "key",
+                        key = s:sub(idx, idx)
+                    }
                 end
             end
             return { type = "key", key = s:sub(1, 1) }
@@ -461,8 +497,11 @@ function Terminal:get_terminal_size()
         end
     else
         local ws = ffi.new("struct winsize")
-        local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
-        if pcall(function() return ffi.C.ioctl(1, TIOCGWINSZ, ws) end) and ws.ws_col > 0 and ws.ws_row > 0 then
+        local TIOCGWINSZ = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+            or 0x5413
+        if pcall(function() return ffi.C.ioctl(1, TIOCGWINSZ, ws) end)
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
     end
@@ -528,7 +567,9 @@ function SandSim:resize(new_w, new_h)
 
     local old_w, old_h = self.width, self.height
     local old_grid = self.grid
-    local new_grid = (new_w == WIDTH and new_h == HEIGHT) and ffi.new("SandGrid") or ffi.new("DynamicSandGrid", new_w * new_h)
+    local new_grid = (new_w == WIDTH and new_h == HEIGHT)
+        and ffi.new("SandGrid")
+        or ffi.new("DynamicSandGrid", new_w * new_h)
     ffi.fill(new_grid.cells, ffi.sizeof("Cell") * new_w * new_h, 0)
     new_grid.active_particles = 0
     new_grid.frame_count = old_grid.frame_count
@@ -623,7 +664,10 @@ function SandSim:paint(cx, cy, elem_type, radius)
         for dx = -radius, radius do
             if dx * dx + dy * dy <= r2 then
                 local px, py = cx + dx, cy + dy
-                if px >= 0 and px < self.width and py >= 0 and py < self.height then
+                if px >= 0
+                    and px < self.width
+                    and py >= 0
+                    and py < self.height then
                     if elem_type == ELEM_EMPTY or math.random() > 0.15 then
                         self:set(px, py, elem_type)
                     end
@@ -642,11 +686,18 @@ function SandSim:explode(cx, cy, radius)
             local dist2 = dx * dx + dy * dy
             if dist2 <= r2 then
                 local px, py = cx + dx, cy + dy
-                if px >= 0 and px < self.width and py >= 0 and py < self.height then
+                if px >= 0
+                    and px < self.width
+                    and py >= 0
+                    and py < self.height then
                     local current = self:get(px, py)
                     if current ~= ELEM_STONE then
                         if dist2 <= (radius - 1) * (radius - 1) then
-                            self:set(px, py, (math.random() > 0.4) and ELEM_FIRE or ELEM_SMOKE)
+                            self:set(
+                                px, py,
+                                (math.random() > 0.4) and ELEM_FIRE
+                                    or ELEM_SMOKE
+                            )
                         else
                             if math.random() > 0.5 then
                                 self:set(px, py, ELEM_SMOKE)
@@ -691,15 +742,24 @@ function SandSim:step()
                 -- 1. SAND & GUNPOWDER (Granular solids)
                 if t == ELEM_SAND or t == ELEM_GUNPOWDER then
                     local below = self:get(x, y + 1)
-                    if below == ELEM_EMPTY or below == ELEM_WATER or below == ELEM_OIL or below == ELEM_ACID then
+                    if below == ELEM_EMPTY
+                        or below == ELEM_WATER
+                        or below == ELEM_OIL
+                        or below == ELEM_ACID then
                         self:swap(x, y, x, y + 1)
                     else
                         local dir = (math.random(0, 1) == 0) and -1 or 1
                         local d1 = self:get(x + dir, y + 1)
                         local d2 = self:get(x - dir, y + 1)
-                        if d1 == ELEM_EMPTY or d1 == ELEM_WATER or d1 == ELEM_OIL or d1 == ELEM_ACID then
+                        if d1 == ELEM_EMPTY
+                            or d1 == ELEM_WATER
+                            or d1 == ELEM_OIL
+                            or d1 == ELEM_ACID then
                             self:swap(x, y, x + dir, y + 1)
-                        elseif d2 == ELEM_EMPTY or d2 == ELEM_WATER or d2 == ELEM_OIL or d2 == ELEM_ACID then
+                        elseif d2 == ELEM_EMPTY
+                            or d2 == ELEM_WATER
+                            or d2 == ELEM_OIL
+                            or d2 == ELEM_ACID then
                             self:swap(x, y, x - dir, y + 1)
                         end
                     end
@@ -707,7 +767,9 @@ function SandSim:step()
                 -- 2. WATER (Dense liquid - sinks through lighter oil)
                 elseif t == ELEM_WATER then
                     local below = self:get(x, y + 1)
-                    if below == ELEM_EMPTY or below == ELEM_FIRE or below == ELEM_OIL then
+                    if below == ELEM_EMPTY
+                        or below == ELEM_FIRE
+                        or below == ELEM_OIL then
                         if below == ELEM_FIRE then
                             self:set(x, y + 1, ELEM_STEAM)
                             self:set(x, y, ELEM_EMPTY)
@@ -727,10 +789,14 @@ function SandSim:step()
                             local s1 = self:get(x + dir, y)
                             local s2 = self:get(x - dir, y)
                             if s1 == ELEM_EMPTY or s1 == ELEM_FIRE then
-                                if s1 == ELEM_FIRE then self:set(x + dir, y, ELEM_STEAM) end
+                                if s1 == ELEM_FIRE then
+                                    self:set(x + dir, y, ELEM_STEAM)
+                                end
                                 self:swap(x, y, x + dir, y)
                             elseif s2 == ELEM_EMPTY or s2 == ELEM_FIRE then
-                                if s2 == ELEM_FIRE then self:set(x - dir, y, ELEM_STEAM) end
+                                if s2 == ELEM_FIRE then
+                                    self:set(x - dir, y, ELEM_STEAM)
+                                end
                                 self:swap(x, y, x - dir, y)
                             end
                         end
@@ -765,7 +831,10 @@ function SandSim:step()
                     local below = self:get(x, y + 1)
                     if below == ELEM_EMPTY then
                         self:swap(x, y, x, y + 1)
-                    elseif below == ELEM_WOOD or below == ELEM_PLANT or below == ELEM_SAND or below == ELEM_GUNPOWDER then
+                    elseif below == ELEM_WOOD
+                        or below == ELEM_PLANT
+                        or below == ELEM_SAND
+                        or below == ELEM_GUNPOWDER then
                         -- Dissolve matter into smoke
                         self:set(x, y + 1, ELEM_SMOKE)
                         self:set(x, y, ELEM_EMPTY)
@@ -774,7 +843,9 @@ function SandSim:step()
                         local s1 = self:get(x + dir, y)
                         if s1 == ELEM_EMPTY then
                             self:swap(x, y, x + dir, y)
-                        elseif s1 == ELEM_WOOD or s1 == ELEM_PLANT or s1 == ELEM_SAND then
+                        elseif s1 == ELEM_WOOD
+                            or s1 == ELEM_PLANT
+                            or s1 == ELEM_SAND then
                             self:set(x + dir, y, ELEM_SMOKE)
                             self:set(x, y, ELEM_EMPTY)
                         end
@@ -785,7 +856,8 @@ function SandSim:step()
                     -- Grow when near water
                     for dy = -1, 1 do
                         for dx = -1, 1 do
-                            if self:get(x + dx, y + dy) == ELEM_WATER and math.random() > 0.85 then
+                            if self:get(x + dx, y + dy) == ELEM_WATER
+                                and math.random() > 0.85 then
                                 self:set(x + dx, y + dy, ELEM_PLANT)
                             end
                         end
@@ -795,14 +867,21 @@ function SandSim:step()
                 elseif t == ELEM_BURNING_WOOD then
                     cell.life = cell.life - 1
                     if cell.life <= 0 then
-                        self:set(x, y, (math.random() > 0.5) and ELEM_SMOKE or ELEM_EMPTY)
+                        self:set(
+                            x, y,
+                            (math.random() > 0.5) and ELEM_SMOKE or ELEM_EMPTY
+                        )
                     else
                         -- Ignite neighbors
                         for dy = -1, 1 do
                             for dx = -1, 1 do
                                 local nt = self:get(x + dx, y + dy)
                                 if nt == ELEM_WOOD then
-                                    if math.random() > 0.92 then self:set(x + dx, y + dy, ELEM_BURNING_WOOD) end
+                                    if math.random() > 0.92 then
+                                        self:set(
+                                            x + dx, y + dy, ELEM_BURNING_WOOD
+                                        )
+                                    end
                                 elseif nt == ELEM_OIL then
                                     self:set(x + dx, y + dy, ELEM_FIRE)
                                 elseif nt == ELEM_GUNPOWDER then
@@ -827,7 +906,10 @@ function SandSim:step()
                 if t == ELEM_FIRE then
                     cell.life = cell.life - 1
                     if cell.life <= 0 then
-                        self:set(x, y, (math.random() > 0.5) and ELEM_SMOKE or ELEM_EMPTY)
+                        self:set(
+                            x, y,
+                            (math.random() > 0.5) and ELEM_SMOKE or ELEM_EMPTY
+                        )
                     else
                         -- Burn neighbors
                         for dy = -1, 1 do
@@ -838,9 +920,15 @@ function SandSim:step()
                                 elseif nt == ELEM_GUNPOWDER then
                                     self:explode(x + dx, y + dy, 5)
                                 elseif nt == ELEM_WOOD then
-                                    if math.random() > 0.88 then self:set(x + dx, y + dy, ELEM_BURNING_WOOD) end
+                                    if math.random() > 0.88 then
+                                        self:set(
+                                            x + dx, y + dy, ELEM_BURNING_WOOD
+                                        )
+                                    end
                                 elseif nt == ELEM_PLANT then
-                                    if math.random() > 0.70 then self:set(x + dx, y + dy, ELEM_FIRE) end
+                                    if math.random() > 0.70 then
+                                        self:set(x + dx, y + dy, ELEM_FIRE)
+                                    end
                                 end
                             end
                         end
@@ -869,7 +957,9 @@ function SandSim:step()
                             self:swap(x, y, x, y - 1)
                         elseif up_d == ELEM_EMPTY then
                             self:swap(x, y, x + dir, y - 1)
-                        elseif y <= 1 and t == ELEM_STEAM and math.random() > 0.90 then
+                        elseif y <= 1
+                            and t == ELEM_STEAM
+                            and math.random() > 0.90 then
                             -- Steam condensing into water near ceiling
                             self:set(x, y, ELEM_WATER)
                         end
@@ -932,7 +1022,9 @@ function SandSim:load_preset(name)
         if w == WIDTH and h == HEIGHT then
             -- Stone dam
             for y = 14, h - 2 do self:set(36, y, ELEM_STONE) end
-            for y = 18, h - 2 do for x = 2, 35 do self:set(x, y, ELEM_WATER) end end
+            for y = 18, h - 2 do
+                for x = 2, 35 do self:set(x, y, ELEM_WATER) end
+            end
             for y = 15, 17 do for x = 2, 35 do self:set(x, y, ELEM_OIL) end end
             for x = 37, 56 do self:set(x, 22, ELEM_WOOD) end
             for y = 23, h - 2 do self:set(46, y, ELEM_WOOD) end
@@ -943,13 +1035,26 @@ function SandSim:load_preset(name)
             local water_top = math.floor(h * 0.50)
             local oil_top = math.max(2, water_top - 3)
             for y = oil_top - 1, h - 2 do self:set(dam_x, y, ELEM_STONE) end
-            for y = water_top, h - 2 do for x = 2, dam_x - 1 do self:set(x, y, ELEM_WATER) end end
-            for y = oil_top, water_top - 1 do for x = 2, dam_x - 1 do self:set(x, y, ELEM_OIL) end end
+            for y = water_top, h - 2 do
+                for x = 2, dam_x - 1 do self:set(x, y, ELEM_WATER) end
+            end
+            for y = oil_top, water_top - 1 do
+                for x = 2, dam_x - 1 do self:set(x, y, ELEM_OIL) end
+            end
             local pier_y = math.floor(h * 0.65)
-            for x = dam_x + 1, math.min(w - 2, dam_x + math.floor(w * 0.28)) do self:set(x, pier_y, ELEM_WOOD) end
-            for y = pier_y + 1, h - 2 do self:set(dam_x + math.floor(w * 0.14), y, ELEM_WOOD) end
-            self:set(math.floor(dam_x / 2), math.max(2, oil_top - 5), ELEM_STONE)
-            self:set(math.floor(dam_x / 2), math.max(1, oil_top - 6), ELEM_BURNING_WOOD)
+            for x = dam_x + 1, math.min(w - 2, dam_x + math.floor(w * 0.28)) do
+                self:set(x, pier_y, ELEM_WOOD)
+            end
+            for y = pier_y + 1, h - 2 do
+                self:set(dam_x + math.floor(w * 0.14), y, ELEM_WOOD)
+            end
+            self:set(
+                math.floor(dam_x / 2), math.max(2, oil_top - 5), ELEM_STONE
+            )
+            self:set(
+                math.floor(dam_x / 2), math.max(1, oil_top - 6),
+                ELEM_BURNING_WOOD
+            )
         end
 
     elseif name == "fireworks" then
@@ -969,11 +1074,17 @@ function SandSim:load_preset(name)
             for y = silo_top + 1, h - 2 do
                 self:set(silo_left, y, ELEM_STONE)
                 self:set(silo_right, y, ELEM_STONE)
-                for x = silo_left + 1, silo_right - 1 do self:set(x, y, ELEM_GUNPOWDER) end
+                for x = silo_left + 1, silo_right - 1 do
+                    self:set(x, y, ELEM_GUNPOWDER)
+                end
             end
-            for x = silo_left + 1, silo_right - 1 do self:set(x, silo_top, ELEM_OIL) end
+            for x = silo_left + 1, silo_right - 1 do
+                self:set(x, silo_top, ELEM_OIL)
+            end
             local mid_fuse = math.floor((silo_left + silo_right) / 2)
-            for y = math.max(3, silo_top - 8), silo_top - 1 do self:set(mid_fuse, y, ELEM_WOOD) end
+            for y = math.max(3, silo_top - 8), silo_top - 1 do
+                self:set(mid_fuse, y, ELEM_WOOD)
+            end
             self:set(mid_fuse, math.max(2, silo_top - 9), ELEM_BURNING_WOOD)
         end
 
@@ -990,12 +1101,22 @@ function SandSim:load_preset(name)
             local p1_y = math.floor(h * 0.35)
             local p2_y = math.floor(h * 0.50)
             local p3_y = math.floor(h * 0.72)
-            for x = math.floor(w * 0.10), math.floor(w * 0.40) do self:set(x, p1_y, ELEM_WOOD) end
-            for x = math.floor(w * 0.55), math.floor(w * 0.88) do self:set(x, p2_y, ELEM_WOOD) end
-            for x = math.floor(w * 0.25), math.floor(w * 0.70) do self:set(x, p3_y, ELEM_SAND) end
+            for x = math.floor(w * 0.10), math.floor(w * 0.40) do
+                self:set(x, p1_y, ELEM_WOOD)
+            end
+            for x = math.floor(w * 0.55), math.floor(w * 0.88) do
+                self:set(x, p2_y, ELEM_WOOD)
+            end
+            for x = math.floor(w * 0.25), math.floor(w * 0.70) do
+                self:set(x, p3_y, ELEM_SAND)
+            end
             for y = 2, math.max(3, p1_y - 6) do
-                for x = math.floor(w * 0.15), math.floor(w * 0.35) do self:set(x, y, ELEM_ACID) end
-                for x = math.floor(w * 0.65), math.floor(w * 0.85) do self:set(x, y, ELEM_ACID) end
+                for x = math.floor(w * 0.15), math.floor(w * 0.35) do
+                    self:set(x, y, ELEM_ACID)
+                end
+                for x = math.floor(w * 0.65), math.floor(w * 0.85) do
+                    self:set(x, y, ELEM_ACID)
+                end
             end
         end
     end
@@ -1015,30 +1136,40 @@ function SandSim:render_frame(term_cols, term_rows)
     -- 1. Header Banner
     if self.use_ascii then
         lines[#lines + 1] = " +" .. string.rep("=", inner_w) .. "+ "
-        local title = "FALLING SAND & CELLULAR AUTOMATA SANDBOX - LUAJIT FFI ENGINE"
+        local title =
+            "FALLING SAND & CELLULAR AUTOMATA SANDBOX - LUAJIT FFI ENGINE"
         local pad = math.max(0, math.floor((inner_w - #title) / 2))
         local pad_r = math.max(0, inner_w - #title - pad)
-        lines[#lines + 1] = " |" .. string.rep(" ", pad) .. title .. string.rep(" ", pad_r) .. "| "
+        lines[#lines + 1] = " |" .. string.rep(" ", pad) .. title
+            .. string.rep(" ", pad_r) .. "| "
         lines[#lines + 1] = " +" .. string.rep("=", inner_w) .. "+ "
     else
         lines[#lines + 1] = " ╔" .. string.rep("═", inner_w) .. "╗ "
-        local title = "⏳  FALLING SAND & CELLULAR PHYSICS SANDBOX - LUAJIT FFI  ⏳"
+        local title =
+            "⏳  FALLING SAND & CELLULAR PHYSICS SANDBOX - LUAJIT FFI  ⏳"
         local tlen = visual_len(title)
         local pad = math.max(0, math.floor((inner_w - tlen) / 2))
         local pad_r = math.max(0, inner_w - tlen - pad)
         lines[#lines + 1] = string.format(" ║%s%s%s%s%s║ ",
-            string.rep(" ", pad), "\27[1;33m", title, "\27[0m", string.rep(" ", pad_r))
+            string.rep(" ", pad), "\27[1;33m", title, "\27[0m",
+            string.rep(" ", pad_r))
         lines[#lines + 1] = " ╚" .. string.rep("═", inner_w) .. "╝ "
     end
 
     -- 2. Canvas Top Border
-    local preset_title = string.format(" CANVAS [%dx%d] - Preset: %-9s ", self.width, self.height, self.current_preset:upper())
+    local preset_title = string.format(
+        " CANVAS [%dx%d] - Preset: %-9s ",
+        self.width, self.height,
+        self.current_preset:upper()
+    )
     local pt_len = visual_len(preset_title)
     local pad_len = math.max(0, inner_w - pt_len - 2)
     if self.use_ascii then
-        lines[#lines + 1] = " +--" .. preset_title .. string.rep("-", pad_len) .. "+ "
+        lines[#lines + 1] = " +--" .. preset_title .. string.rep("-", pad_len)
+            .. "+ "
     else
-        lines[#lines + 1] = " ┌──" .. "\27[1;36m" .. preset_title .. "\27[0m" .. string.rep("─", pad_len) .. "┐ "
+        lines[#lines + 1] = " ┌──" .. "\27[1;36m" .. preset_title .. "\27[0m"
+            .. string.rep("─", pad_len) .. "┐ "
     end
 
     -- 3. Canvas Body: 2 vertical pixels per line using half-blocks
@@ -1058,12 +1189,15 @@ function SandSim:render_frame(term_cols, term_rows)
                 local ch = ASCII_CHARS[t_top]
                 if ch == " " then ch = ASCII_CHARS[t_bot] end
                 -- Cursor overlay
-                if col == self.cursor_x and (y_top == self.cursor_y or y_bot == self.cursor_y) then
+                if col == self.cursor_x
+                    and (y_top == self.cursor_y or y_bot == self.cursor_y) then
                     ch = "+"
                 end
                 line_parts[#line_parts + 1] = ch
             end
-            lines[#lines + 1] = string.format(" | %s | %s", table.concat(line_parts), right_pad)
+            lines[#lines + 1] = string.format(
+                " | %s | %s", table.concat(line_parts), right_pad
+            )
         else
             for col = 0, self.width - 1 do
                 local c_top = g.cells[y_top * self.width + col]
@@ -1076,17 +1210,25 @@ function SandSim:render_frame(term_cols, term_rows)
                 local rgb_bot = p_bot[c_bot.color_idx] or p_bot[1]
 
                 -- Cursor crosshair highlight
-                local is_cursor = (col == self.cursor_x and (y_top == self.cursor_y or y_bot == self.cursor_y))
+                local is_cursor = (
+                    col == self.cursor_x
+                        and (y_top == self.cursor_y or y_bot == self.cursor_y)
+                )
 
                 if is_cursor then
-                    line_parts[#line_parts + 1] = "\27[38;2;255;255;255m\27[48;2;255;0;100m▀"
+                    line_parts[
+                        #line_parts + 1
+                    ] = "\27[38;2;255;255;255m\27[48;2;255;0;100m▀"
                 else
-                    line_parts[#line_parts + 1] = string.format("\27[38;2;%d;%d;%dm\27[48;2;%d;%d;%dm▀",
+                    line_parts[#line_parts + 1] = string.format(
+                        "\27[38;2;%d;%d;%dm\27[48;2;%d;%d;%dm▀",
                         rgb_top[1], rgb_top[2], rgb_top[3],
                         rgb_bot[1], rgb_bot[2], rgb_bot[3])
                 end
             end
-            lines[#lines + 1] = string.format(" │ %s%s │ %s", table.concat(line_parts), "\27[0m", right_pad)
+            lines[#lines + 1] = string.format(
+                " │ %s%s │ %s", table.concat(line_parts), "\27[0m", right_pad
+            )
         end
     end
 
@@ -1103,19 +1245,24 @@ function SandSim:render_frame(term_cols, term_rows)
     local state_str = self.paused and "PAUSED" or "RUNNING"
 
     local content_w = math.max(60, term_cols - 6)
-    local stat_line1 = string.format("Brush: %-9s [Sz:%d] | Particles: %-5d | State: %-7s | Frame: %-5d",
+    local stat_line1 = string.format(
+        "Brush: %-9s [Sz:%d] | Particles: %-5d | State: %-7s | Frame: %-5d",
         elem_name:upper(), self.brush_size, p_count, state_str, g.frame_count)
-    local stat_line2 = "1:Sand 2:Water 3:Fire 4:Oil 5:Acid 6:Powder 7:Wood 8:Stone 9:Plant 0:Erase"
-    local stat_line3 = "Draw:Mouse | Pour:Space | Pause:R | Scene:P | Clear:C | Size:+/- | Q:Esc"
+    local stat_line2 =
+        "1:Sand 2:Water 3:Fire 4:Oil 5:Acid 6:Powder 7:Wood 8:Stone 9:Plant 0:Erase"
+    local stat_line3 =
+        "Draw:Mouse | Pour:Space | Pause:R | Scene:P | Clear:C | Size:+/- | Q:Esc"
 
     if self.use_ascii then
-        lines[#lines + 1] = " +-- STATUS & CONTROLS " .. string.rep("-", math.max(0, term_cols - 25)) .. "+ "
+        lines[#lines + 1] = " +-- STATUS & CONTROLS "
+            .. string.rep("-", math.max(0, term_cols - 25)) .. "+ "
         lines[#lines + 1] = " | " .. pad_to(stat_line1, content_w) .. " | "
         lines[#lines + 1] = " | " .. pad_to(stat_line2, content_w) .. " | "
         lines[#lines + 1] = " | " .. pad_to(stat_line3, content_w) .. " | "
         lines[#lines + 1] = " +" .. string.rep("-", inner_w) .. "+ "
     else
-        lines[#lines + 1] = " ┌── STATUS & PALETTE " .. string.rep("─", math.max(0, term_cols - 24)) .. "┐ "
+        lines[#lines + 1] = " ┌── STATUS & PALETTE "
+            .. string.rep("─", math.max(0, term_cols - 24)) .. "┐ "
         lines[#lines + 1] = " │ " .. pad_to(stat_line1, content_w) .. " │ "
         lines[#lines + 1] = " │ " .. pad_to(stat_line2, content_w) .. " │ "
         lines[#lines + 1] = " │ " .. pad_to(stat_line3, content_w) .. " │ "
@@ -1194,19 +1341,27 @@ function SandSim:run_interactive()
                     elseif k == "left" or k == "a" or k == "A" then
                         self.cursor_x = math.max(1, self.cursor_x - 1)
                     elseif k == "right" or k == "d" or k == "D" then
-                        self.cursor_x = math.min(self.width - 2, self.cursor_x + 1)
+                        self.cursor_x = math.min(
+                            self.width - 2, self.cursor_x + 1
+                        )
                     elseif k == "up" or k == "w" or k == "W" then
                         self.cursor_y = math.max(1, self.cursor_y - 1)
                     elseif k == "down" or k == "s" or k == "S" then
-                        self.cursor_y = math.min(self.height - 2, self.cursor_y + 1)
+                        self.cursor_y = math.min(
+                            self.height - 2, self.cursor_y + 1
+                        )
                     end
 
                 elseif ev.type == "mouse" then
                     -- Canvas column begins after ' │ ' (3 chars) -> column 4 is pixel x=0
-                    -- Canvas row begins after 3 header lines + 1 canvas top border -> line 5 is pixel y=0
+                    -- Canvas row begins after 3 header lines + 1 canvas top
+                    -- border -> line 5 is pixel y=0
                     local cx = ev.x - 4
                     local cy = (ev.y - 5) * 2
-                    if cx >= 0 and cx < self.width and cy >= 0 and cy < self.height then
+                    if cx >= 0
+                        and cx < self.width
+                        and cy >= 0
+                        and cy < self.height then
                         self.cursor_x = cx
                         self.cursor_y = cy
                         if ev.down then
@@ -1218,7 +1373,10 @@ function SandSim:run_interactive()
 
             -- Continuous pour when space is active
             if is_pouring then
-                self:paint(self.cursor_x, self.cursor_y, self.brush_elem, self.brush_size)
+                self:paint(
+                    self.cursor_x, self.cursor_y, self.brush_elem,
+                    self.brush_size
+                )
             end
 
             -- 3. Step physics simulation
@@ -1296,7 +1454,9 @@ local function run_self_tests()
 
     -- 1. Struct and memory layout
     assert(ffi.sizeof("Cell") == 4, "Cell sizeof != 4")
-    assert(ffi.sizeof("SandGrid") == 4 * 74 * 36 + 8, "SandGrid sizeof mismatch")
+    assert(
+        ffi.sizeof("SandGrid") == 4 * 74 * 36 + 8, "SandGrid sizeof mismatch"
+    )
     print("  ✔ PASS: FFI Cell & SandGrid memory layout")
 
     -- 2. Gravity & Sand falling
@@ -1304,7 +1464,10 @@ local function run_self_tests()
     sim:set(10, 5, ELEM_SAND)
     assert(sim:get(10, 5) == ELEM_SAND, "Sand placed at (10, 5)")
     sim:step()
-    assert(sim:get(10, 6) == ELEM_SAND and sim:get(10, 5) == ELEM_EMPTY, "Sand fell downward to (10, 6)")
+    assert(
+        sim:get(10, 6) == ELEM_SAND and sim:get(10, 5) == ELEM_EMPTY,
+        "Sand fell downward to (10, 6)"
+    )
     print("  ✔ PASS: Sand downward gravitational fall")
 
     -- 3. Angle of repose / slope rolling
@@ -1314,7 +1477,10 @@ local function run_self_tests()
     sim:step()
     local left = sim:get(9, 10)
     local right = sim:get(11, 10)
-    assert(left == ELEM_SAND or right == ELEM_SAND, "Sand rolled diagonally off obstacle")
+    assert(
+        left == ELEM_SAND or right == ELEM_SAND,
+        "Sand rolled diagonally off obstacle"
+    )
     print("  ✔ PASS: Sand angle-of-repose diagonal rolling")
 
     -- 4. Liquid dispersion (Water spreading on flat surface)
@@ -1326,7 +1492,10 @@ local function run_self_tests()
     sim:step()
     local w_left = sim:get(19, 14)
     local w_right = sim:get(21, 14)
-    assert(w_left == ELEM_WATER or w_right == ELEM_WATER, "Water dispersed horizontally on flat floor")
+    assert(
+        w_left == ELEM_WATER or w_right == ELEM_WATER,
+        "Water dispersed horizontally on flat floor"
+    )
     print("  ✔ PASS: Water fluid lateral dispersion")
 
     -- 5. Buoyancy: Sand sinks through liquid
@@ -1337,7 +1506,10 @@ local function run_self_tests()
     sim:set(15, 11, ELEM_WATER)
     sim:set(15, 10, ELEM_SAND)
     sim:step()
-    assert(sim:get(15, 11) == ELEM_SAND, "Sand sank through water to container bottom")
+    assert(
+        sim:get(15, 11) == ELEM_SAND,
+        "Sand sank through water to container bottom"
+    )
     print("  ✔ PASS: Buoyancy displacement (Sand sinks through water)")
 
     -- 6. Fire extinguishing by water -> Steam
@@ -1369,7 +1541,10 @@ local function run_self_tests()
     sim:set(40, 10, ELEM_ACID)
     sim:set(40, 11, ELEM_WOOD)
     sim:step()
-    assert(sim:get(40, 11) == ELEM_SMOKE and sim:get(40, 10) == ELEM_EMPTY, "Acid dissolved wood into smoke")
+    assert(
+        sim:get(40, 11) == ELEM_SMOKE and sim:get(40, 10) == ELEM_EMPTY,
+        "Acid dissolved wood into smoke"
+    )
     print("  ✔ PASS: Acid corrosive dissolution")
 
     -- 9. Presets loading
@@ -1397,7 +1572,12 @@ local function run_self_tests()
                 elseif b >= 240 then w = w + 2; i = i + 4
                 else i = i + 1 end
             end
-            assert(w == 80, string.format("Line %d width %d != 80: '%s'", line_num, w, plain))
+            assert(
+                w == 80,
+                string.format(
+                    "Line %d width %d != 80: '%s'", line_num, w, plain
+                )
+            )
         end
         assert(line_num == 28, "Expected 28 lines, got " .. line_num)
     end
@@ -1436,7 +1616,9 @@ local function main(args)
             i = i + 1
             preset_to_load = args[i]:lower()
         elseif a == "--demo" then
-            demo_frames = (i + 1 <= #args and tonumber(args[i + 1])) and tonumber(args[i + 1]) or 30
+            demo_frames = (i + 1 <= #args and tonumber(args[i + 1]))
+                and tonumber(args[i + 1])
+                or 30
             if i + 1 <= #args and tonumber(args[i + 1]) then i = i + 1 end
         end
         i = i + 1
@@ -1455,7 +1637,11 @@ local function main(args)
     end
 
     if demo_frames then
-        print(string.format("Running automated Falling Sand demo (%d steps)...", demo_frames))
+        print(
+            string.format(
+                "Running automated Falling Sand demo (%d steps)...", demo_frames
+            )
+        )
         for step_i = 1, demo_frames do
             -- Pour sand and water alternately
             sim:paint(37, 2, (step_i % 20 < 10) and ELEM_SAND or ELEM_WATER, 2)
@@ -1482,7 +1668,12 @@ local function main(args)
 end
 
 local is_main = false
-if arg and arg[0] and (arg[0] == "ffi_falling_sand.lua" or arg[0]:match("/ffi_falling_sand%.lua$") ~= nil) then
+if arg
+    and arg[0]
+    and (
+        arg[0] == "ffi_falling_sand.lua"
+            or arg[0]:match("/ffi_falling_sand%.lua$") ~= nil
+    ) then
     is_main = true
 end
 

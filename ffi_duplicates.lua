@@ -85,7 +85,8 @@ local function windows_backend(native, shell)
             return nil, err()
         end
         local out = ffi.new('char[?]', n)
-        if native.WideCharToMultiByte(65001, 0, s, -1, out, n, nil, nil) ~= n then
+        if native.WideCharToMultiByte(65001, 0, s, -1, out, n, nil, nil)
+            ~= n then
             return nil, err()
         end
         return ffi.string(out, n - 1)
@@ -93,9 +94,11 @@ local function windows_backend(native, shell)
 
     function M.path(path)
         path = path:gsub('/', '\\')
-        -- Only filesystem paths: reject device namespaces (including named pipes).
+        -- Only filesystem paths: reject device namespaces (including named
+        -- pipes).
         if path:sub(1, 4) == '\\\\?\\' then
-            if not path:match('^\\\\%?\\%a:\\') and path:sub(1, 8):upper() ~= '\\\\?\\UNC\\' then
+            if not path:match('^\\\\%?\\%a:\\')
+                and path:sub(1, 8):upper() ~= '\\\\?\\UNC\\' then
                 return nil, 'Unsupported Windows device path'
             end
             return M.wide(path)
@@ -134,7 +137,8 @@ local function windows_backend(native, shell)
         if not name then
             return nil, e
         end
-        -- OPEN_EXISTING, shared read/write/delete; inspect reparse points themselves.
+        -- OPEN_EXISTING, shared read/write/delete; inspect reparse points
+        -- themselves.
         local h = native.CreateFileW(name, access, 7, nil, 3, 0x02200000, nil)
         if h == invalid or h == nil then
             return nil, err()
@@ -210,10 +214,14 @@ local function windows_backend(native, shell)
         if info[0].size_high > 0x1fffff then
             return finish(nil, 'file size exceeds exact numeric range')
         end
-        local basic, identity = ffi.new('DupBasicInfo[1]'), ffi.new('DupIdInfo[1]')
+        local basic, identity = ffi.new('DupBasicInfo[1]'),
+            ffi.new('DupIdInfo[1]')
         if
-            native.GetFileInformationByHandleEx(h, 0, basic, ffi.sizeof(basic)) == 0
-            or native.GetFileInformationByHandleEx(h, 18, identity, ffi.sizeof(identity)) == 0
+            native.GetFileInformationByHandleEx(h, 0, basic, ffi.sizeof(basic))
+                == 0
+            or native.GetFileInformationByHandleEx(
+                h, 18, identity, ffi.sizeof(identity)
+            ) == 0
         then
             return finish(nil, err())
         end
@@ -222,7 +230,9 @@ local function windows_backend(native, shell)
             hex[#hex + 1] = string.format('%02x', identity[0].id[i])
         end
         local id = tostring(identity[0].volume) .. ':' .. table.concat(hex)
-        local size = tonumber(info[0].size_high) * 4294967296 + tonumber(info[0].size_low)
+        local size = tonumber(
+            info[0].size_high
+        ) * 4294967296 + tonumber(info[0].size_low)
         local signature = id
             .. ':'
             .. string.format('%.0f', size)
@@ -231,14 +241,17 @@ local function windows_backend(native, shell)
             .. ':'
             .. tostring(basic[0].change)
         local unix_sec = basic[0].write > 116444736000000000LL
-                and tonumber((basic[0].write - 116444736000000000LL) / 10000000LL)
+                and tonumber(
+                    (basic[0].write - 116444736000000000LL) / 10000000LL
+                )
             or 0
         return finish({
             id = id,
             signature = signature,
             size = size,
             mtime = unix_sec,
-            date = unix_sec > 0 and os.date('%Y-%m-%d %H:%M:%S', unix_sec) or nil,
+            date = unix_sec > 0 and os.date('%Y-%m-%d %H:%M:%S', unix_sec)
+                or nil,
             kind = bit.band(attr, 16) ~= 0 and 0x4000 or 0x8000,
         })
     end
@@ -307,8 +320,9 @@ local function windows_backend(native, shell)
             return nil, err()
         end
         local result, message = {}, nil
-        -- LuaJIT has already parsed interpreter/script arguments; replace only its
-        -- trailing script arguments, avoiding the CRT's lossy ANSI conversion.
+        -- LuaJIT has already parsed interpreter/script arguments; replace only
+        -- its trailing script arguments, avoiding the CRT's lossy ANSI
+        -- conversion.
         if count[0] < #args then
             message = 'Cannot decode Windows arguments'
         else
@@ -340,7 +354,10 @@ local function windows_backend(native, shell)
 end
 
 local function linux_backend()
-    assert(ffi.os == 'Linux' and ffi.abi('64bit'), 'ffi_duplicates requires 64-bit Linux')
+    assert(
+        ffi.os == 'Linux' and ffi.abi('64bit'),
+        'ffi_duplicates requires 64-bit Linux'
+    )
     ffi.cdef([[
         typedef struct {
             int64_t sec;
@@ -382,7 +399,8 @@ local function linux_backend()
 
     function M.metadata(path, fd)
         local s = ffi.new('dup_stat')
-        if C.statx(fd or -100, fd and '' or path, fd and 4096 or 256, 0x7ff, s) ~= 0 then
+        if C.statx(fd or -100, fd and '' or path, fd and 4096 or 256, 0x7ff, s)
+            ~= 0 then
             return nil, err()
         end
         if bit.band(s.mask, 0x3c3) ~= 0x3c3 then
@@ -423,7 +441,9 @@ local function linux_backend()
     end
 
     function M.write_new(path, text)
-        local fd = C.open(path, 0x80000 + 0x20000 + 0xc1, ffi.cast('unsigned int', 420))
+        local fd = C.open(
+            path, 0x80000 + 0x20000 + 0xc1, ffi.cast('unsigned int', 420)
+        )
         if fd < 0 then
             return nil, err()
         end
@@ -657,7 +677,8 @@ function TUI.fit(text, width)
     end
     return table.concat(out) .. string.rep(' ', math.max(0, width - used))
 end
--- Keep frame text separate from trusted SGR styling. Paths never become escape sequences.
+-- Keep frame text separate from trusted SGR styling. Paths never become escape
+-- sequences.
 local palette = {
     title = '1;36',
     border = '90',
@@ -781,7 +802,9 @@ local function human(bytes)
     while bytes >= 1024 and index < #units do
         bytes, index = bytes / 1024, index + 1
     end
-    return string.format(index == 1 and '%.0f %s' or '%.1f %s', bytes, units[index])
+    return string.format(
+        index == 1 and '%.0f %s' or '%.1f %s', bytes, units[index]
+    )
 end
 function TUI.decoder()
     local pending = ''
@@ -792,7 +815,11 @@ function TUI.decoder()
             if pending:sub(1, 1) == '\27' then
                 if
                     not flush
-                    and (pending == '\27' or pending:match('^\27%[[0-9;]*$') or pending == '\27O')
+                    and (
+                        pending == '\27'
+                            or pending:match('^\27%[[0-9;]*$')
+                            or pending == '\27O'
+                    )
                 then
                     break
                 end
@@ -899,17 +926,26 @@ function Model:clamp(cols, rows)
         selected = count == 0 and 0 or math.max(1, math.min(count, selected))
         scroll = math.max(0, math.min(scroll, math.max(0, count - height)))
         if selected > 0 then
-            scroll = math.max(0, math.min(selected - 1, math.max(scroll, selected - height)))
+            scroll = math.max(
+                0, math.min(selected - 1, math.max(scroll, selected - height))
+            )
         end
         return selected, scroll
     end
-    self.group, self.group_scroll = clamp(self.group, self.group_scroll, #self.visible)
+    self.group, self.group_scroll = clamp(
+        self.group, self.group_scroll, #self.visible
+    )
     local group = self:selected()
-    self.file, self.file_scroll = clamp(self.file, self.file_scroll, group and #group.paths or 0)
+    self.file, self.file_scroll = clamp(
+        self.file, self.file_scroll, group and #group.paths or 0
+    )
     if self.view ~= 'browse' then
         self.detail_scroll = math.min(
             self.detail_scroll,
-            math.max(0, #TUI.detail_lines(self, TUI.content_width(cols, rows)) - height)
+            math.max(
+                0,
+                #TUI.detail_lines(self, TUI.content_width(cols, rows)) - height
+            )
         )
     end
 end
@@ -930,7 +966,9 @@ function Model:export_result()
         result.groups[1] = self:selected()
     end
     for _, group in ipairs(result.groups) do
-        result.redundant_bytes = result.redundant_bytes + group.size * (#group.paths - 1)
+        result.redundant_bytes = result.redundant_bytes + group.size * (
+            #group.paths - 1
+        )
     end
     return result
 end
@@ -951,7 +989,10 @@ function Model:key(key)
                     self.status = 'Enter a new JSON filename'
                     return true
                 end
-                local effect = { path = self.input, result = self:export_result() }
+                local effect = {
+                    path = self.input,
+                    result = self:export_result()
+                }
                 self.prompt = nil
                 return true, effect
             end
@@ -973,9 +1014,11 @@ function Model:key(key)
     end
     if key == '?' then
         if self.view == 'help' then
-            self.view, self.detail_scroll = self.help_return_view, self.help_return_scroll
+            self.view, self.detail_scroll = self.help_return_view,
+                self.help_return_scroll
         else
-            self.help_return_view, self.help_return_scroll = self.view, self.detail_scroll
+            self.help_return_view, self.help_return_scroll = self.view,
+                self.detail_scroll
             self.view, self.detail_scroll = 'help', 0
         end
         self:clamp(self.cols, self.rows)
@@ -984,7 +1027,8 @@ function Model:key(key)
     if self.view ~= 'browse' then
         if key == 'ESC' or key == 'ENTER' or key == 'q' then
             if self.view == 'help' then
-                self.view, self.detail_scroll = self.help_return_view, self.help_return_scroll
+                self.view, self.detail_scroll = self.help_return_view,
+                    self.help_return_scroll
             else
                 self.view, self.detail_scroll = 'browse', 0
             end
@@ -1038,7 +1082,9 @@ function Model:key(key)
     else
         local field = self.pane == 'groups' and 'group' or 'file'
         local group = self:selected()
-        local count = field == 'group' and #self.visible or group and #group.paths or 0
+        local count = field == 'group' and #self.visible
+            or group and #group.paths
+            or 0
         local delta = ({
             UP = -1,
             DOWN = 1,
@@ -1071,7 +1117,9 @@ local function header(model)
 end
 local function header_row(frame, model, width)
     if width < 35 then
-        frame_row(frame, 1, model.color, { TUI.fit(header(model), width), 'title' })
+        frame_row(
+            frame, 1, model.color, { TUI.fit(header(model), width), 'title' }
+        )
         return
     end
     local summary = string.format(
@@ -1123,11 +1171,16 @@ function TUI.detail_lines(model, width)
                     human(group.size * (#group.paths - 1))
                 )
             )
-            add('Selected file: ' .. (group.paths[model.file] or group.paths[1]))
+            add(
+                'Selected file: ' .. (group.paths[model.file] or group.paths[1])
+            )
             add('')
             for i, path in ipairs(group.paths) do
-                local date_str = group.files and group.files[i] and group.files[i].date
-                local line = tostring(i) .. '. ' .. (date_str and ('[' .. date_str .. ']  ') or '') .. path
+                local date_str = group.files
+                    and group.files[i]
+                    and group.files[i].date
+                local line = tostring(i) .. '. '
+                    .. (date_str and ('[' .. date_str .. ']  ') or '') .. path
                 add(line)
                 add('')
             end
@@ -1139,7 +1192,9 @@ function TUI.render_details(model, cols, rows)
     local width, frame = math.max(0, cols - 1), {}
     local box = framed(cols, rows)
     local lines = TUI.detail_lines(model, TUI.content_width(cols, rows))
-    local offset = math.min(model.detail_scroll, math.max(0, #lines - math.max(1, rows - 4)))
+    local offset = math.min(
+        model.detail_scroll, math.max(0, #lines - math.max(1, rows - 4))
+    )
     for y = 1, rows do
         local text = ''
         local role = 'text'
@@ -1156,7 +1211,9 @@ function TUI.render_details(model, cols, rows)
                     and 'Up/Down Scroll | PgUp/PgDn Page | Home/End Jump | Enter/Esc Back | ? Help'
                 or 'Up/Down Scroll | Esc Back | ? Help'
         elseif y == rows - 1 then
-            text = string.format('Line %d of %d', #lines == 0 and 0 or offset + 1, #lines)
+            text = string.format(
+                'Line %d of %d', #lines == 0 and 0 or offset + 1, #lines
+            )
             role = 'muted'
         else
             text = lines[offset + y - 2] or ''
@@ -1213,7 +1270,8 @@ function TUI.render_browse(model, cols, rows)
             .. ' files'
         local size = human(g.size * (#g.paths - 1))
         if box then
-            return TUI.fit(label, group_width - 10) .. string.rep(' ', 10 - #size) .. size
+            return TUI.fit(label, group_width - 10)
+                .. string.rep(' ', 10 - #size) .. size
         end
         return label .. ' | ' .. size
     end
@@ -1226,15 +1284,20 @@ function TUI.render_browse(model, cols, rows)
         if date_str and file_width >= 45 then
             local short_date = date_str:sub(1, 16) .. '  '
             local remaining = math.max(0, file_width - 2 - #short_date)
-            return prefix .. short_date .. TUI.ellipsize(group.paths[i], remaining)
+            return prefix .. short_date
+                .. TUI.ellipsize(group.paths[i], remaining)
         end
-        return prefix .. TUI.ellipsize(group.paths[i], math.max(0, file_width - 2))
+        return prefix
+            .. TUI.ellipsize(group.paths[i], math.max(0, file_width - 2))
     end
     local function selection_role(pane, index)
-        if index == (pane == 'groups' and model.group or model.file) and index > 0 then
+        if index == (pane == 'groups' and model.group or model.file)
+            and index > 0 then
             return model.pane == pane and 'active' or 'passive'
         end
-        return pane == 'groups' and model.marked[model.visible[index]] and 'marked'
+        return pane == 'groups'
+            and model.marked[model.visible[index]]
+            and 'marked'
             or pane == 'files' and 'muted'
             or 'text'
     end
@@ -1251,7 +1314,11 @@ function TUI.render_browse(model, cols, rows)
             role = 'title'
         elseif y == 2 then
             local a = 'Groups · redundant bytes'
-            local b = group and ('Files · ' .. #group.paths .. ' copies (' .. human(group.size) .. ')')
+            local b = group
+                and (
+                    'Files · ' .. #group.paths .. ' copies ('
+                        .. human(group.size) .. ')'
+                )
                 or 'Files · 0 copies'
             if box then
                 if split then
@@ -1265,19 +1332,24 @@ function TUI.render_browse(model, cols, rows)
                 else
                     frame_row(frame, y, model.color, {
                         '┌'
-                            .. border_label(model.pane == 'groups' and a or b, group_width)
+                            .. border_label(
+                                model.pane == 'groups' and a or b, group_width
+                            )
                             .. '┐',
                         'title',
                     })
                 end
             else
-                text = split and TUI.fit(a, left) .. ' | ' .. b or model.pane == 'groups' and a or b
+                text = split and TUI.fit(a, left) .. ' | ' .. b
+                    or model.pane == 'groups' and a
+                    or b
                 role = 'title'
             end
         elseif y == rows then
             if model.prompt then
                 if width < 65 then
-                    text = model.prompt == 'filter' and 'Enter Keep | Esc Cancel'
+                    text = model.prompt == 'filter'
+                        and 'Enter Keep | Esc Cancel'
                         or 'Enter Save | Esc Cancel'
                 else
                     text = model.prompt == 'filter'
@@ -1288,14 +1360,19 @@ function TUI.render_browse(model, cols, rows)
                 text =
                     '? Help | Up/Down Move | Tab Pane | / Filter | Space Mark | Enter Details | e Export | ! Errors | q Quit'
             elseif width >= 60 then
-                text = '? Help | Tab Pane | / Filter | Space Mark | e Export | q Quit'
+                text =
+                    '? Help | Tab Pane | / Filter | Space Mark | e Export | q Quit'
             else
                 text = '? Help | Tab Pane | / Filter | q Quit'
             end
         elseif y == rows - 1 then
             if model.prompt then
-                text = (model.prompt == 'filter' and 'Filter: ' or 'Export JSON: ')
-                    .. tail(model.input, math.max(1, width - (box and 18 or 14)))
+                text = (
+                    model.prompt == 'filter' and 'Filter: ' or 'Export JSON: '
+                )
+                    .. tail(
+                        model.input, math.max(1, width - (box and 18 or 14))
+                    )
                     .. '_'
                 role = 'prompt'
             elseif model.query ~= '' then
@@ -1309,7 +1386,8 @@ function TUI.render_browse(model, cols, rows)
                     end
                 end
                 text = model.status .. ' · ' .. marked .. ' marked'
-                role = model.status:find('failed', 1, true) and 'warning' or 'muted'
+                role = model.status:find('failed', 1, true) and 'warning'
+                    or 'muted'
             end
             if box then
                 frame_row(
@@ -1344,10 +1422,14 @@ function TUI.render_browse(model, cols, rows)
             elseif box then
                 frame_row(frame, y, model.color, { '│', 'border' }, {
                     TUI.fit(model.pane == 'groups' and a or b, group_width),
-                    selection_role(model.pane, model.pane == 'groups' and gi or fi),
+                    selection_role(
+                        model.pane, model.pane == 'groups' and gi or fi
+                    ),
                 }, { '│', 'border' })
             else
-                text = split and TUI.fit(a, left) .. ' | ' .. b or model.pane == 'groups' and a or b
+                text = split and TUI.fit(a, left) .. ' | ' .. b
+                    or model.pane == 'groups' and a
+                    or b
             end
         end
         if not frame[y] then
@@ -1402,7 +1484,11 @@ function TUI.render_progress(progress, cols, rows)
             )
         elseif box and y == rows - 1 then
             frame_row(frame, y, progress.color, {
-                '└' .. border_label('Results appear when scanning completes', width - 2) .. '┘',
+                '└'
+                    .. border_label(
+                        'Results appear when scanning completes', width - 2
+                    )
+                    .. '┘',
                 'border',
             })
         elseif box and y > 2 then
@@ -1411,7 +1497,10 @@ function TUI.render_progress(progress, cols, rows)
                 y,
                 progress.color,
                 { '│ ', 'border' },
-                { TUI.fit(lines[y] or '', width - 4), y == 3 and 'title' or 'muted' },
+                {
+                    TUI.fit(lines[y] or '', width - 4),
+                    y == 3 and 'title' or 'muted'
+                },
                 { ' │', 'border' }
             )
         else
@@ -1436,7 +1525,8 @@ function TUI.diff(frame, previous)
     local changed = false
     for row, line in ipairs(frame) do
         local painted = frame.paint and frame.paint[row] or line
-        local old = previous and (previous.paint and previous.paint[row] or previous[row])
+        local old = previous
+            and (previous.paint and previous.paint[row] or previous[row])
         if painted ~= old then
             out[#out + 1] = string.format('\27[%d;1H%s\27[K', row, painted)
             changed = true
@@ -1495,8 +1585,10 @@ function TUI.terminal(platform, native)
             uint64_t __stdcall GetTickCount64(void);
         ]])
         native = native or ffi.load('kernel32')
-        term.input, term.output = native.GetStdHandle(0xfffffff6), native.GetStdHandle(0xfffffff5)
-        term.inmode, term.outmode = ffi.new('uint32_t[1]'), ffi.new('uint32_t[1]')
+        term.input, term.output = native.GetStdHandle(0xfffffff6),
+            native.GetStdHandle(0xfffffff5)
+        term.inmode, term.outmode = ffi.new('uint32_t[1]'),
+            ffi.new('uint32_t[1]')
         function term:is_tty()
             return native.GetConsoleMode(self.input, self.inmode) ~= 0
                 and native.GetConsoleMode(self.output, self.outmode) ~= 0
@@ -1507,8 +1599,13 @@ function TUI.terminal(platform, native)
         function term:size()
             local info = ffi.new('DupConsoleInfo[1]')
             if native.GetConsoleScreenBufferInfo(self.output, info) ~= 0 then
-                return math.max(1, tonumber(info[0].window.right - info[0].window.left + 1)),
-                    math.max(1, tonumber(info[0].window.bottom - info[0].window.top + 1))
+                return math.max(
+                    1, tonumber(info[0].window.right - info[0].window.left + 1)
+                ),
+                    math.max(
+                        1,
+                        tonumber(info[0].window.bottom - info[0].window.top + 1)
+                    )
             end
             return 80, 24
         end
@@ -1517,17 +1614,29 @@ function TUI.terminal(platform, native)
             self.codepage = native.GetConsoleOutputCP()
             self.active = true
             assert(
-                native.SetConsoleMode(self.output, bit.bor(self.outmode[0], 4)) ~= 0,
+                native.SetConsoleMode(self.output, bit.bor(self.outmode[0], 4))
+                    ~= 0,
                 'Virtual terminal output unavailable'
             )
-            local mode = bit.bor(bit.band(self.inmode[0], bit.bnot(0x247)), 0x88)
-            assert(native.SetConsoleMode(self.input, mode) ~= 0, 'Cannot enable console input')
-            assert(native.SetConsoleOutputCP(65001) ~= 0, 'Cannot enable UTF-8 output')
+            local mode = bit.bor(
+                bit.band(self.inmode[0], bit.bnot(0x247)), 0x88
+            )
+            assert(
+                native.SetConsoleMode(self.input, mode) ~= 0,
+                'Cannot enable console input'
+            )
+            assert(
+                native.SetConsoleOutputCP(65001) ~= 0,
+                'Cannot enable UTF-8 output'
+            )
             self:write('\27[?2026h\27[?1049h\27[?25l\27[?7l\27[2J\27[?2026l')
         end
         function term:restore()
             if self.active then
-                pcall(self.write, self, '\27[?2026l\27[0m\27[?7h\27[?1049l\27[?25h')
+                pcall(
+                    self.write, self,
+                    '\27[?2026l\27[0m\27[?7h\27[?1049l\27[?25h'
+                )
                 native.SetConsoleMode(self.input, self.inmode[0])
                 native.SetConsoleMode(self.output, self.outmode[0])
                 native.SetConsoleOutputCP(self.codepage)
@@ -1556,20 +1665,23 @@ function TUI.terminal(platform, native)
         end
         function term:keys(timeout)
             local keys = {}
-            local count, read_count = ffi.new('uint32_t[1]'), ffi.new('uint32_t[1]')
+            local count, read_count = ffi.new('uint32_t[1]'),
+                ffi.new('uint32_t[1]')
             local record = ffi.new('DupInputRecord[1]')
             if timeout > 0 then
                 native.WaitForSingleObject(self.input, timeout)
             end
             for _ = 1, 1024 do
-                if native.GetNumberOfConsoleInputEvents(self.input, count) == 0 then
+                if native.GetNumberOfConsoleInputEvents(self.input, count)
+                    == 0 then
                     return { 'EOF' }
                 end
                 if count[0] == 0 then
                     break
                 end
                 if
-                    native.ReadConsoleInputW(self.input, record, 1, read_count) == 0
+                    native.ReadConsoleInputW(self.input, record, 1, read_count)
+                        == 0
                     or read_count[0] == 0
                 then
                     return { 'EOF' }
@@ -1592,8 +1704,12 @@ function TUI.terminal(platform, native)
                             keys[#keys + 1] = key
                         elseif cp >= 0xd800 and cp <= 0xdbff then
                             self.surrogate = cp
-                        elseif cp >= 0xdc00 and cp <= 0xdfff and self.surrogate then
-                            cp = 0x10000 + (self.surrogate - 0xd800) * 1024 + cp - 0xdc00
+                        elseif cp >= 0xdc00
+                            and cp <= 0xdfff
+                            and self.surrogate then
+                            cp = 0x10000 + (
+                                self.surrogate - 0xd800
+                            ) * 1024 + cp - 0xdc00
                             self.surrogate = nil
                             for _, k in ipairs(self.decode(utf8(cp), true)) do
                                 keys[#keys + 1] = k
@@ -1648,13 +1764,18 @@ function TUI.terminal(platform, native)
         end
         function term:size()
             local size = ffi.new('DupWinSize[1]')
-            if C.ioctl(1, 0x5413, size) == 0 and size[0].cols > 0 and size[0].rows > 0 then
+            if C.ioctl(1, 0x5413, size) == 0
+                and size[0].cols > 0
+                and size[0].rows > 0 then
                 return tonumber(size[0].cols), tonumber(size[0].rows)
             end
             return 80, 24
         end
         function term:enter()
-            assert(C.tcgetattr(0, self.original) == 0, 'Cannot read terminal settings')
+            assert(
+                C.tcgetattr(0, self.original) == 0,
+                'Cannot read terminal settings'
+            )
             local raw = ffi.new('DupTermios[1]')
             ffi.copy(raw, self.original, ffi.sizeof(raw))
             C.cfmakeraw(raw)
@@ -1671,7 +1792,10 @@ function TUI.terminal(platform, native)
         function term:restore()
             if self.active then
                 C.tcsetattr(0, 0, self.original)
-                pcall(self.write, self, '\27[?2026l\27[0m\27[?7h\27[?1049l\27[?25h')
+                pcall(
+                    self.write, self,
+                    '\27[?2026l\27[0m\27[?7h\27[?1049l\27[?25h'
+                )
                 self.active = false
             end
             if self.callback then
@@ -1708,7 +1832,8 @@ function TUI.terminal(platform, native)
                     break
                 end
             end
-            local flush = self.last_input and self:now() - self.last_input >= 0.03
+            local flush = self.last_input
+                and self:now() - self.last_input >= 0.03
             for _, key in ipairs(self.decode('', flush)) do
                 keys[#keys + 1] = key
             end
@@ -1750,7 +1875,10 @@ function TUI.run(api, roots, options, term)
         scan_options.progress = function(phase, path, bytes, r)
             local keys = term:keys(0)
             for _, key in ipairs(keys) do
-                if key == 'q' or key == 'ESC' or key == 'EOF' or key == 'CTRL_C' then
+                if key == 'q'
+                    or key == 'ESC'
+                    or key == 'EOF'
+                    or key == 'CTRL_C' then
                     cancelled = true
                     exit_code = key == 'CTRL_C' and 130 or 0
                 end
@@ -1950,13 +2078,21 @@ local function new(backend)
     function M.scan(roots, options)
         options = options or {}
         local result =
-            { groups = {}, errors = {}, files = 0, redundant_bytes = 0, skipped_links = 0 }
+            {
+                groups = {},
+                errors = {},
+                files = 0,
+                redundant_bytes = 0,
+                skipped_links = 0
+            }
         local seen, dirs, sizes, pending = {}, {}, {}, {}
         local bytes_read = 0
 
         local function tick(phase, path, bytes)
             bytes_read = bytes_read + (bytes or 0)
-            if options.progress and options.progress(phase, path, bytes_read, result) == false then
+            if options.progress
+                and options.progress(phase, path, bytes_read, result)
+                    == false then
                 result.cancelled = true
                 return false
             end
@@ -1964,7 +2100,10 @@ local function new(backend)
         end
 
         local function warning(path, message)
-            result.errors[#result.errors + 1] = { path = path, message = message }
+            result.errors[#result.errors + 1] = {
+                path = path,
+                message = message
+            }
         end
         for _, root in ipairs(roots) do
             pending[#pending + 1] = root
@@ -2014,7 +2153,9 @@ local function new(backend)
                     if not tick('Hashing candidates', file.path) then
                         return result
                     end
-                    local hash, e = (options.hash or M.hash)(file, function(bytes)
+                    local hash, e = (
+                        options.hash or M.hash
+                    )(file, function(bytes)
                         return tick('Hashing candidates', file.path, bytes)
                     end)
                     if result.cancelled then
@@ -2033,8 +2174,11 @@ local function new(backend)
                         local found, failed = false, false
                         for _, group in ipairs(groups) do
                             while #group > 0 do
-                                local same, e, bad = M.equal(group[1], file, function(bytes)
-                                    return tick('Comparing candidates', file.path, bytes)
+                                local same, e, bad = M.equal(
+                                    group[1], file, function(bytes)
+                                    return tick(
+                                        'Comparing candidates', file.path, bytes
+                                    )
                                 end)
                                 if result.cancelled then
                                     return result
@@ -2108,8 +2252,13 @@ local function new(backend)
                 human(g.size)
             )
             for j, path in ipairs(g.paths) do
-                local date_str = g.files and g.files[j] and g.files[j].date and ('  [' .. g.files[j].date .. ']') or ''
-                lines[#lines + 1] = '  ' .. string.format('%q', path):gsub('\\\n', '\\n') .. date_str
+                local date_str = g.files
+                    and g.files[j]
+                    and g.files[j].date
+                    and ('  [' .. g.files[j].date .. ']')
+                    or ''
+                lines[#lines + 1] = '  '
+                    .. string.format('%q', path):gsub('\\\n', '\\n') .. date_str
             end
         end
         lines[#lines + 1] = string.format(
@@ -2200,7 +2349,12 @@ local function new(backend)
                 .. ',"paths":['
                 .. table.concat(paths, ',')
                 .. ']'
-                .. (invalid and ',"paths_hex":[' .. table.concat(raw_paths, ',') .. ']' or '')
+                .. (
+                    invalid
+                        and ',"paths_hex":[' .. table.concat(raw_paths, ',')
+                            .. ']'
+                        or ''
+                )
                 .. '}'
         end
         for _, error in ipairs(r.errors) do
@@ -2210,8 +2364,16 @@ local function new(backend)
                 .. path
                 .. ',"message":'
                 .. message
-                .. (bad_path and ',"path_hex":"' .. hex_bytes(error.path) .. '"' or '')
-                .. (bad_message and ',"message_hex":"' .. hex_bytes(error.message) .. '"' or '')
+                .. (
+                    bad_path and ',"path_hex":"' .. hex_bytes(error.path) .. '"'
+                        or ''
+                )
+                .. (
+                    bad_message
+                        and ',"message_hex":"' .. hex_bytes(error.message)
+                            .. '"'
+                        or ''
+                )
                 .. '}'
         end
         return '{"groups":['
@@ -2253,7 +2415,9 @@ local function new(backend)
                 end
                 opts.min_size = n
             elseif not literal and a:sub(1, 1) == '-' then
-                io.stderr:write('Unknown option: ', string.format('%q', a), '\n')
+                io.stderr:write(
+                    'Unknown option: ', string.format('%q', a), '\n'
+                )
                 return 2
             else
                 roots[#roots + 1] = a
@@ -2274,7 +2438,9 @@ local function new(backend)
             opts.progress = function(phase, path, bytes_read, r)
                 local now = os.clock()
                 if now - last_tick >= 0.1 then
-                    local msg = string.format('%s (%d files scanned)...', phase, r.files)
+                    local msg = string.format(
+                        '%s (%d files scanned)...', phase, r.files
+                    )
                     if #msg > 75 then msg = msg:sub(1, 72) .. '...' end
                     io.stderr:write(string.format('\r%-75s', msg))
                     io.stderr:flush()

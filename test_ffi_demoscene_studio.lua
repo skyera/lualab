@@ -66,10 +66,18 @@ for i, t in ipairs(tests) do
     p:close()
 
     if out:find(t.expect, 1, true) then
-        print(string.format("  \27[32m✔ PASS [%d/%d]\27[0m: %s", i, total_cli, t.name))
+        print(
+            string.format(
+                "  \27[32m✔ PASS [%d/%d]\27[0m: %s", i, total_cli, t.name
+            )
+        )
         passed = passed + 1
     else
-        print(string.format("  \27[31m✘ FAIL [%d/%d]\27[0m: %s", i, total_cli, t.name))
+        print(
+            string.format(
+                "  \27[31m✘ FAIL [%d/%d]\27[0m: %s", i, total_cli, t.name
+            )
+        )
         print("    Expected substring: " .. t.expect)
         print("    Output preview: " .. out:sub(1, 200))
     end
@@ -95,16 +103,33 @@ assert_test(ffi.sizeof("RGBColor") == 3, "RGBColor sizeof == 3")
 assert_test(ffi.offsetof("RGBColor", "r") == 0, "RGBColor offsetof(r) == 0")
 assert_test(ffi.offsetof("RGBColor", "g") == 1, "RGBColor offsetof(g) == 1")
 assert_test(ffi.offsetof("RGBColor", "b") == 2, "RGBColor offsetof(b) == 2")
-assert_test(ffi.sizeof("StudioState") >= 74 * 36 * 3 + 8, "StudioState sizeof bounds")
+assert_test(
+    ffi.sizeof("StudioState") >= 74 * 36 * 3 + 8, "StudioState sizeof bounds"
+)
 
 local studio = studio_mod.DemosceneStudio.new()
-assert_test(studio.width == 74 and studio.height == 36, "Canvas dimensions 74x36")
-assert_test(ffi.sizeof(studio.state.fb) == 74 * 36 * 3, "Framebuffer flat size == 7992 bytes")
+assert_test(
+    studio.width == 74 and studio.height == 36, "Canvas dimensions 74x36"
+)
+assert_test(
+    ffi.sizeof(studio.state.fb) == 74 * 36 * 3,
+    "Framebuffer flat size == 7992 bytes"
+)
 
 -- 2. Framebuffer operations
 studio:clear_framebuffer(10, 20, 30)
-assert_test(studio.state.fb[0].r == 10 and studio.state.fb[0].g == 20 and studio.state.fb[0].b == 30, "Framebuffer clear color top-left")
-assert_test(studio.state.fb[74 * 36 - 1].r == 10 and studio.state.fb[74 * 36 - 1].g == 20 and studio.state.fb[74 * 36 - 1].b == 30, "Framebuffer clear color bottom-right")
+assert_test(
+    studio.state.fb[0].r == 10
+        and studio.state.fb[0].g == 20
+        and studio.state.fb[0].b == 30,
+    "Framebuffer clear color top-left"
+)
+assert_test(
+    studio.state.fb[74 * 36 - 1].r == 10
+        and studio.state.fb[74 * 36 - 1].g == 20
+        and studio.state.fb[74 * 36 - 1].b == 30,
+    "Framebuffer clear color bottom-right"
+)
 
 -- 3. PSX DOOM Fire simulation & propagation
 studio.active_effect = "fire"
@@ -112,9 +137,13 @@ studio:init_fire()
 local bottom_row = 36 * 74
 local ign_count = 0
 for x = 0, 73 do
-    if studio.fire_buffer[bottom_row + x] == 36 then ign_count = ign_count + 1 end
+    if studio.fire_buffer[bottom_row + x] == 36 then
+        ign_count = ign_count + 1
+    end
 end
-assert_test(ign_count == 74, "DOOM Fire bottom row initialized with full heat (36)")
+assert_test(
+    ign_count == 74, "DOOM Fire bottom row initialized with full heat (36)"
+)
 
 for _ = 1, 20 do studio:step() end
 local mid_heat = 0
@@ -126,34 +155,49 @@ studio.active_effect = "plasma"
 studio:step()
 local c1 = studio.state.fb[0]
 local c2 = studio.state.fb[37]
-assert_test(c1.r ~= c2.r or c1.g ~= c2.g or c1.b ~= c2.b, "Multi-sine plasma creates spatial color variation")
+assert_test(
+    c1.r ~= c2.r or c1.g ~= c2.g or c1.b ~= c2.b,
+    "Multi-sine plasma creates spatial color variation"
+)
 
 -- 5. Comanche 3D Voxel Space raycaster & camera flight
 studio.active_effect = "voxel"
 local initial_cam_x = studio.cam_x
 local initial_cam_y = studio.cam_y
 studio:step()
-assert_test(studio.cam_y ~= initial_cam_y or studio.cam_x ~= initial_cam_x, "Comanche camera flies forward over heightmap")
+assert_test(
+    studio.cam_y ~= initial_cam_y or studio.cam_x ~= initial_cam_x,
+    "Comanche camera flies forward over heightmap"
+)
 
 -- 6. 3D Starfield Warp projection & bounds
 studio.active_effect = "starfield"
 studio:step()
 local active_stars = 0
 for i = 0, studio.num_stars - 1 do
-    if studio.stars_z[i] > 0 and studio.stars_z[i] <= 1000.0 then active_stars = active_stars + 1 end
+    if studio.stars_z[i] > 0 and studio.stars_z[i] <= 1000.0 then
+        active_stars = active_stars + 1
+    end
 end
-assert_test(active_stars == studio.num_stars, "350 3D warp stars stay bounded in viewing frustum")
+assert_test(
+    active_stars == studio.num_stars,
+    "350 3D warp stars stay bounded in viewing frustum"
+)
 
 -- 7. Matrix Digital Rain cascade
 studio.active_effect = "matrix"
 local drop0_y = studio.matrix_drops[0]
 studio:step()
-assert_test(studio.matrix_drops[0] >= drop0_y, "Matrix digital rain cascades downward")
+assert_test(
+    studio.matrix_drops[0] >= drop0_y, "Matrix digital rain cascades downward"
+)
 
 -- 8. Effect cycling & state transitions
 local cur_eff = studio.active_effect
 studio:next_effect()
-assert_test(studio.active_effect ~= cur_eff, "next_effect() advances demoscene effect")
+assert_test(
+    studio.active_effect ~= cur_eff, "next_effect() advances demoscene effect"
+)
 
 -- 9. Terminal Frame Geometry & Formatting (exact 80 cols x 28 lines)
 local function check_frame_width(frame_text, mode_name)
@@ -171,7 +215,13 @@ local function check_frame_width(frame_text, mode_name)
             elseif b >= 240 then w = w + 2; i = i + 4
             else i = i + 1 end
         end
-        assert(w == 80, string.format("[%s] Line %d width is %d != 80: '%s'", mode_name, l_idx, w, plain))
+        assert(
+            w == 80,
+            string.format(
+                "[%s] Line %d width is %d != 80: '%s'",
+                mode_name, l_idx, w, plain
+            )
+        )
     end
     return l_idx
 end
@@ -179,12 +229,20 @@ end
 for _, eff in ipairs(studio_mod.EFFECTS) do
     studio.active_effect = eff
     studio.use_ascii = false
-    local lines_u = check_frame_width(studio:render_frame(), "Truecolor-" .. eff)
-    assert_test(lines_u == 28, string.format("Truecolor [%s] frame renders 28 lines x 80 cols", eff))
+    local lines_u = check_frame_width(
+        studio:render_frame(), "Truecolor-" .. eff
+    )
+    assert_test(
+        lines_u == 28,
+        string.format("Truecolor [%s] frame renders 28 lines x 80 cols", eff)
+    )
 
     studio.use_ascii = true
     local lines_a = check_frame_width(studio:render_frame(), "ASCII-" .. eff)
-    assert_test(lines_a == 28, string.format("ASCII [%s] frame renders 28 lines x 80 cols", eff))
+    assert_test(
+        lines_a == 28,
+        string.format("ASCII [%s] frame renders 28 lines x 80 cols", eff)
+    )
 end
 
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))

@@ -38,7 +38,10 @@ local track = racer.get_track()
 check("track has a full set of centreline samples", #track.samples > 100)
 local ax, ay = racer.sample_at(track, 0)
 local bx, by = racer.sample_at(track, track.length)
-check("track is a closed loop", math.abs(ax - bx) < 1e-6 and math.abs(ay - by) < 1e-6)
+check(
+    "track is a closed loop",
+    math.abs(ax - bx) < 1e-6 and math.abs(ay - by) < 1e-6
+)
 check("track caches a single instance", racer.get_track() == track)
 
 local road, wall, start = 0, 0, 0
@@ -51,20 +54,30 @@ check("road band, wall border and start line are all rasterised",
       road > 500 and wall > 100 and start >= 1)
 
 local s0 = track.samples[1]
-check("the start line sits on drivable tarmac", racer.drivable(track, s0.x, s0.y))
-check("open ground outside the circuit is not drivable", not racer.drivable(track, 1.5, 1.5))
-check("out-of-bounds lookups read as void", racer.cell_value(track, -5, -5) == 0)
+check(
+    "the start line sits on drivable tarmac", racer.drivable(track, s0.x, s0.y)
+)
+check(
+    "open ground outside the circuit is not drivable",
+    not racer.drivable(track, 1.5, 1.5)
+)
+check(
+    "out-of-bounds lookups read as void", racer.cell_value(track, -5, -5) == 0
+)
 
 -- Corners must be wide enough for the car: a radius below the usable half
 -- width would make the circuit physically untakeable.
 local min_radius = math.huge
 local n = #track.samples
 for i = 1, n do
-    local a, b, c = track.samples[(i - 2) % n + 1], track.samples[i], track.samples[i % n + 1]
+    local a, b, c = track.samples[(i - 2) % n + 1], track.samples[i],
+        track.samples[i % n + 1]
     local ab = math.sqrt((b.x - a.x) ^ 2 + (b.y - a.y) ^ 2)
     local bc = math.sqrt((c.x - b.x) ^ 2 + (c.y - b.y) ^ 2)
     local ca = math.sqrt((a.x - c.x) ^ 2 + (a.y - c.y) ^ 2)
-    local cross = math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x))
+    local cross = math.abs(
+        (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+    )
     if cross > 1e-9 then
         min_radius = math.min(min_radius, ab * bc * ca / (2 * cross))
     end
@@ -76,7 +89,10 @@ check("tightest corner is wider than the car is wide",
 -- Lap gating and race state
 --------------------------------------------------------------------------------
 local g = Game.new({ laps = 3 })
-check("a new race starts on lap 1 with no laps banked", g.lap == 1 and g.laps_done == 0)
+check(
+    "a new race starts on lap 1 with no laps banked",
+    g.lap == 1 and g.laps_done == 0
+)
 check("the player starts ahead of the grid",
       g:position() == 1 and select(2, g:position()) == g.ai_count + 1)
 check("the first checkpoint is armed", g.next_cp == 1)
@@ -109,7 +125,9 @@ check("sitting on one gate cannot farm laps", cheat.laps_done == 0)
 local wall_game = Game.new()
 wall_game.player.heading = track.start_heading + math.pi / 2
 wall_game.player.speed = 55
-for _ = 1, 40 do wall_game:step(1 / 60, { throttle = 1, brake = 0, steer = 0 }) end
+for _ = 1, 40 do
+    wall_game:step(1 / 60, { throttle = 1, brake = 0, steer = 0 })
+end
 check("a wall impact is registered", wall_game.wall_hits > 0)
 check("a wall impact never puts the car off the tarmac",
       racer.drivable(track, wall_game.player.x, wall_game.player.y))
@@ -128,7 +146,10 @@ local paused_game = Game.new()
 paused_game.paused = true
 local px, py = paused_game.player.x, paused_game.player.y
 paused_game:step(1 / 60, { throttle = 1, brake = 0, steer = 0 })
-check("pause freezes the car", paused_game.player.x == px and paused_game.player.y == py)
+check(
+    "pause freezes the car",
+    paused_game.player.x == px and paused_game.player.y == py
+)
 
 --------------------------------------------------------------------------------
 -- Reference driver and AI
@@ -163,10 +184,14 @@ check("standings rank every car and are sorted by distance",
 -- Helpers
 --------------------------------------------------------------------------------
 check("lap times format as mm:ss.cc", racer.fmt_time(72.5) == "01:12.50")
-check("an unset lap time renders as a placeholder", racer.fmt_time(math.huge) == "--:--.--")
+check(
+    "an unset lap time renders as a placeholder",
+    racer.fmt_time(math.huge) == "--:--.--"
+)
 check("headings map onto compass glyphs",
       racer.player_glyph(0) == ">" and racer.player_glyph(math.pi / 2) == "v"
-      and racer.player_glyph(math.pi) == "<" and racer.player_glyph(-math.pi / 2) == "^")
+      and racer.player_glyph(math.pi) == "<"
+          and racer.player_glyph(-math.pi / 2) == "^")
 
 --------------------------------------------------------------------------------
 -- Renderer
@@ -174,8 +199,11 @@ check("headings map onto compass glyphs",
 local ascii = racer.render_frame(Game.new(), false, 100, 26)
 check("snapshot renders the HUD", ascii:find("TURBO CIRCUIT", 1, true) ~= nil)
 check("snapshot renders the circuit walls", ascii:find("#", 1, true) ~= nil)
-check("ascii snapshots carry no ANSI escapes", ascii:find("\27", 1, true) == nil)
--- term_cols 100 clamps to the 78-cell viewport; term_rows 26 leaves 20 track rows.
+check(
+    "ascii snapshots carry no ANSI escapes", ascii:find("\27", 1, true) == nil
+)
+-- term_cols 100 clamps to the 78-cell viewport; term_rows 26 leaves 20 track
+-- rows.
 check("frame rows are clamped to the viewport width",
       #(ascii:match("[^\n]+")) == 78)
 check("the frame has the expected number of rows",
@@ -193,19 +221,27 @@ check("pause banner is drawn over the viewport",
 overlay.paused = false
 overlay.finished = true
 check("finish banner reports the position",
-      racer.render_frame(overlay, false, 80, 24):find("FINISHED", 1, true) ~= nil)
+      racer.render_frame(overlay, false, 80, 24):find("FINISHED", 1, true)
+          ~= nil)
 
 --------------------------------------------------------------------------------
 -- CLI
 --------------------------------------------------------------------------------
 local help, help_status = run_cli("luajit ffi_circuit_racer.lua --help")
-check("--help prints usage", help_status == 0 and help:find("Usage:", 1, true) ~= nil)
+check(
+    "--help prints usage",
+    help_status == 0 and help:find("Usage:", 1, true) ~= nil
+)
 
-local snap, snap_status = run_cli("luajit ffi_circuit_racer.lua --snapshot --ascii")
+local snap, snap_status = run_cli(
+    "luajit ffi_circuit_racer.lua --snapshot --ascii"
+)
 check("--snapshot --ascii runs headlessly",
       snap_status == 0 and snap:find("TURBO CIRCUIT", 1, true) ~= nil)
 
-local demo, demo_status = run_cli("luajit ffi_circuit_racer.lua --demo --laps 1")
+local demo, demo_status = run_cli(
+    "luajit ffi_circuit_racer.lua --demo --laps 1"
+)
 check("--demo completes a one-lap race",
       demo_status == 0 and demo:find("finished=true", 1, true) ~= nil)
 

@@ -77,14 +77,17 @@ if is_windows then
     local orig_in_mode = ffi.new("uint32_t[1]")
     local in_raw_mode  = false
 
-    -- Initialize Windows UTF-8 console output and ANSI Virtual Terminal Processing
+    -- Initialize Windows UTF-8 console output and ANSI Virtual Terminal
+    -- Processing
     pcall(function()
         local hOut = ffi.C.GetStdHandle(STD_OUTPUT_HANDLE)
         ffi.C.SetConsoleOutputCP(65001) -- UTF-8 code page
         local out_mode = ffi.new("uint32_t[1]")
         if ffi.C.GetConsoleMode(hOut, out_mode) ~= 0 then
             local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
-            ffi.C.SetConsoleMode(hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING))
+            ffi.C.SetConsoleMode(
+                hOut, bit.bor(out_mode[0], ENABLE_VIRTUAL_TERMINAL_PROCESSING)
+            )
         end
     end)
 
@@ -112,11 +115,15 @@ if is_windows then
 
         local ENABLE_LINE_INPUT = 0x0002
         local ENABLE_ECHO_INPUT = 0x0004
-        local new_mode = bit.band(orig_in_mode[0], bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT)))
+        local new_mode = bit.band(
+            orig_in_mode[0],
+            bit.bnot(bit.bor(ENABLE_LINE_INPUT, ENABLE_ECHO_INPUT))
+        )
         ffi.C.SetConsoleMode(hIn, new_mode)
         in_raw_mode = true
 
-        -- Switch to alternate screen buffer, hide cursor, disable line wrap, clear screen
+        -- Switch to alternate screen buffer, hide cursor, disable line wrap,
+        -- clear screen
         io.write("\27[?1049h\27[?25l\27[?7l\27[2J\27[H")
         io.flush()
         return true
@@ -175,7 +182,8 @@ if is_windows then
         ffi.C.Sleep(ms)
     end
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while Linux
+    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
+    -- Linux
 -- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
 -- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
 -- On Linux the definition below passes through byte-for-byte unchanged.
@@ -230,7 +238,8 @@ ffi.cdef(posix_termios_cdef[[
 ]])
 
 
-    local TIOCGWINSZ   = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468 or 0x5413
+    local TIOCGWINSZ   = (ffi.os == "OSX" or ffi.os == "BSD") and 0x40087468
+        or 0x5413
     local STDIN_FILENO = 0
     local TCSANOW      = 0
     local ICANON       = 2
@@ -248,7 +257,9 @@ ffi.cdef(posix_termios_cdef[[
 
     get_terminal_size = function()
         local ws = ffi.new("struct winsize")
-        if pcall(function() return ffi.C.ioctl(1, TIOCGWINSZ, ws) end) and ws.ws_col > 0 and ws.ws_row > 0 then
+        if pcall(function() return ffi.C.ioctl(1, TIOCGWINSZ, ws) end)
+            and ws.ws_col > 0
+            and ws.ws_row > 0 then
             return tonumber(ws.ws_col), tonumber(ws.ws_row)
         end
         return 80, 25
@@ -258,11 +269,14 @@ ffi.cdef(posix_termios_cdef[[
         if not is_stdin_tty() then return false end
         ffi.C.tcgetattr(STDIN_FILENO, orig_termios)
         ffi.C.tcgetattr(STDIN_FILENO, raw_termios)
-        raw_termios.c_lflag = bit.band(raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO)))
+        raw_termios.c_lflag = bit.band(
+            raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO))
+        )
         ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios)
         in_raw_mode = true
 
-        -- Switch to alternate screen buffer, hide cursor, disable line wrap, clear screen
+        -- Switch to alternate screen buffer, hide cursor, disable line wrap,
+        -- clear screen
         io.write("\27[?1049h\27[?25l\27[?7l\27[2J\27[H")
         io.flush()
         return true
@@ -277,7 +291,9 @@ ffi.cdef(posix_termios_cdef[[
         end
     end
 
-    local pfd = ffi.new("struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 })
+    local pfd = ffi.new(
+        "struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 }
+    )
     local key_buf = ffi.new("char[64]")
     local key_queue = {}
 
@@ -298,9 +314,12 @@ ffi.cdef(posix_termios_cdef[[
                             if i + 2 < n and key_buf[i+1] == 91 then
                                 local c2 = key_buf[i+2]
                                 if c2 == 65 then table.insert(key_queue, "UP")
-                                elseif c2 == 66 then table.insert(key_queue, "DOWN")
-                                elseif c2 == 67 then table.insert(key_queue, "RIGHT")
-                                elseif c2 == 68 then table.insert(key_queue, "LEFT")
+                                elseif c2 == 66 then
+                                    table.insert(key_queue, "DOWN")
+                                elseif c2 == 67 then
+                                    table.insert(key_queue, "RIGHT")
+                                elseif c2 == 68 then
+                                    table.insert(key_queue, "LEFT")
                                 end
                                 i = i + 3
                             else
@@ -330,7 +349,8 @@ ffi.cdef(posix_termios_cdef[[
                     -- EOF on stdin (pipe or file closed)
                     return "q"
                 end
-            elseif bit.band(pfd.revents, 16) ~= 0 or bit.band(pfd.revents, 8) ~= 0 then
+            elseif bit.band(pfd.revents, 16) ~= 0
+                or bit.band(pfd.revents, 8) ~= 0 then
                 -- POLLHUP (16) or POLLERR (8)
                 return "q"
             end
@@ -371,7 +391,8 @@ ffi.cdef[[
 local BOARD_COLS    = 10
 local BOARD_ROWS    = 20
 local BUFFER_ROWS   = 4
-local TOTAL_ROWS    = BOARD_ROWS + BUFFER_ROWS -- rows 1..4: spawn buffer, 5..24: visible playfield
+-- rows 1..4: spawn buffer, 5..24: visible playfield
+local TOTAL_ROWS    = BOARD_ROWS + BUFFER_ROWS
 
 -- =============================================================================
 -- 3. Tetromino Shapes & Visual Definitions
@@ -519,7 +540,9 @@ ffi.cdef[[
 
 local sqlite_lib = nil
 pcall(function()
-    local candidates = { "sqlite3", "libsqlite3.so.0", "libsqlite3.so", "sqlite3.dll" }
+    local candidates = {
+        "sqlite3", "libsqlite3.so.0", "libsqlite3.so", "sqlite3.dll"
+    }
     for _, name in ipairs(candidates) do
         local ok, lib = pcall(ffi.load, name)
         if ok and lib then
@@ -569,7 +592,11 @@ local function load_high_score()
         local db = get_sqlite_db()
         if db then
             local stmt_ptr = ffi.new("sqlite3_stmt*[1]")
-            local rc = sqlite_lib.sqlite3_prepare_v2(db, "SELECT COALESCE(MAX(score), 0) FROM tetris_scores;", -1, stmt_ptr, nil)
+            local rc = sqlite_lib.sqlite3_prepare_v2(
+                db,
+                "SELECT COALESCE(MAX(score), 0) FROM tetris_scores;",
+                -1, stmt_ptr, nil
+            )
             if rc == SQLITE_OK then
                 local stmt = stmt_ptr[0]
                 if sqlite_lib.sqlite3_step(stmt) == SQLITE_ROW then
@@ -681,7 +708,8 @@ local function get_db_summary()
     local db = get_sqlite_db()
     if not db then return summary end
 
-    local query_sql = "SELECT COUNT(*), COALESCE(SUM(lines), 0), COALESCE(MAX(score), 0), COALESCE(AVG(score), 0) FROM tetris_scores;"
+    local query_sql =
+        "SELECT COUNT(*), COALESCE(SUM(lines), 0), COALESCE(MAX(score), 0), COALESCE(AVG(score), 0) FROM tetris_scores;"
     local stmt_ptr = ffi.new("sqlite3_stmt*[1]")
     local rc = sqlite_lib.sqlite3_prepare_v2(db, query_sql, -1, stmt_ptr, nil)
     if rc == SQLITE_OK then
@@ -690,7 +718,9 @@ local function get_db_summary()
             summary.count = sqlite_lib.sqlite3_column_int(stmt, 0)
             summary.total_lines = sqlite_lib.sqlite3_column_int(stmt, 1)
             summary.max_score = sqlite_lib.sqlite3_column_int(stmt, 2)
-            summary.avg_score = math.floor(sqlite_lib.sqlite3_column_double(stmt, 3))
+            summary.avg_score = math.floor(
+                sqlite_lib.sqlite3_column_double(stmt, 3)
+            )
         end
         sqlite_lib.sqlite3_finalize(stmt)
     end
@@ -711,7 +741,9 @@ local function print_cli_leaderboard(options)
         print("             \27[1;33m🏆  TETRIS (LUAJIT FFI) - ALL-TIME HALL OF FAME  🏆\27[0m")
     end
     print("================================================================================")
-    print(string.format(" Database: \27[36m%s\27[0m  |  Games: \27[1;32m%d\27[0m  |  All-Time Lines: \27[1;36m%d\27[0m  |  Avg Score: \27[1;33m%d\27[0m",
+    print(
+        string.format(
+            " Database: \27[36m%s\27[0m  |  Games: \27[1;32m%d\27[0m  |  All-Time Lines: \27[1;36m%d\27[0m  |  Avg Score: \27[1;33m%d\27[0m",
         DB_FILE, summary.count, summary.total_lines, summary.avg_score))
     print("--------------------------------------------------------------------------------")
     print(" RANK   SCORE      LINES   LVL   PIECES   COMBO   DURATION   DATE & TIME        ")
@@ -725,14 +757,22 @@ local function print_cli_leaderboard(options)
             if is_ascii then
                 medal = "  "
             else
-                medal = (i == 1) and "🥇" or ((i == 2) and "🥈" or ((i == 3) and "🥉" or "  "))
+                medal = (i == 1) and "🥇"
+                    or ((i == 2) and "🥈" or ((i == 3) and "🥉" or "  "))
             end
             local dur_m = math.floor(r.duration_s / 60)
             local dur_s = r.duration_s % 60
             local dur_str = string.format("%dm %02ds", dur_m, dur_s)
-            local rank_color = (i == 1) and "\27[1;33m" or ((i == 2) and "\27[1;37m" or ((i == 3) and "\27[33m" or "\27[0m"))
-            print(string.format(" %s %s#%-2d\27[0m  \27[1;32m%8d\27[0m     %4d    %2d    %5d    x%-2d    %7s    %s",
-                medal, rank_color, i, r.score, r.lines, r.level, r.pieces, r.max_combo, dur_str, r.played_at))
+            local rank_color = (i == 1) and "\27[1;33m"
+                or (
+                    (i == 2) and "\27[1;37m"
+                        or ((i == 3) and "\27[33m" or "\27[0m")
+                )
+            print(
+                string.format(
+                    " %s %s#%-2d\27[0m  \27[1;32m%8d\27[0m     %4d    %2d    %5d    x%-2d    %7s    %s",
+                medal, rank_color, i, r.score, r.lines, r.level, r.pieces,
+                r.max_combo, dur_str, r.played_at))
         end
     end
     print("================================================================================\n")
@@ -811,15 +851,21 @@ function TetrisGame:record_session()
     if self.recorded then return end
     self.recorded = true
     if self.stats.pieces_dropped > 0 or self.stats.score > 0 then
-        local duration_s = math.floor((get_time_ms() - (self.start_time or get_time_ms())) / 1000)
+        local duration_s = math.floor(
+            (get_time_ms() - (self.start_time or get_time_ms())) / 1000
+        )
         save_game_record(self.stats.score, self.stats.lines, self.stats.level,
-            self.stats.pieces_dropped, self.max_combo or self.stats.combos, duration_s)
-        self.stats.high_score = math.max(self.stats.high_score, load_high_score())
+            self.stats.pieces_dropped, self.max_combo or self.stats.combos,
+            duration_s)
+        self.stats.high_score = math.max(
+            self.stats.high_score, load_high_score()
+        )
     end
 end
 
 function TetrisGame:reset()
-    if not self.recorded and (self.stats.pieces_dropped > 0 or self.stats.score > 0) then
+    if not self.recorded
+        and (self.stats.pieces_dropped > 0 or self.stats.score > 0) then
         self:record_session()
     end
     self:clear_board()
@@ -858,12 +904,19 @@ function TetrisGame:update_gravity()
 end
 
 function TetrisGame:get_next_event_timeout(now)
-    if self.game_over or self.paused or self.showing_leaderboard or not self.active_piece then
+    if self.game_over
+        or self.paused
+        or self.showing_leaderboard
+        or not self.active_piece then
         return 50
     end
-    local time_to_gravity = math.max(1, self.gravity_ms - (now - self.last_fall_time))
+    local time_to_gravity = math.max(
+        1, self.gravity_ms - (now - self.last_fall_time)
+    )
     if self.lock_timer_start then
-        local time_to_lock = math.max(1, self.lock_delay_ms - (now - self.lock_timer_start))
+        local time_to_lock = math.max(
+            1, self.lock_delay_ms - (now - self.lock_timer_start)
+        )
         return math.min(time_to_gravity, time_to_lock, 33)
     end
     return math.min(time_to_gravity, 50)
@@ -944,7 +997,9 @@ end
 function TetrisGame:update_ghost_y()
     if not self.active_piece then return end
     local gy = self.active_piece.y
-    while self:can_place(self.active_piece.matrix, self.active_piece.x, gy + 1) do
+    while self:can_place(
+        self.active_piece.matrix, self.active_piece.x, gy + 1
+    ) do
         gy = gy + 1
     end
     self.active_piece.ghost_y = gy
@@ -971,7 +1026,9 @@ function TetrisGame:spawn_piece(piece_type)
     self.lock_timer_start = nil
     self.lock_moves_count = 0
 
-    if not self:can_place(self.active_piece.matrix, self.active_piece.x, self.active_piece.y) then
+    if not self:can_place(
+        self.active_piece.matrix, self.active_piece.x, self.active_piece.y
+    ) then
         self.game_over = true
         self.dirty = true
         self:record_session()
@@ -1026,8 +1083,12 @@ function TetrisGame:try_rotate(clockwise)
 end
 
 function TetrisGame:move_left()
-    if not self.active_piece or self.game_over or self.paused then return false end
-    if self:can_place(self.active_piece.matrix, self.active_piece.x - 1, self.active_piece.y) then
+    if not self.active_piece or self.game_over or self.paused then
+        return false
+    end
+    if self:can_place(
+        self.active_piece.matrix, self.active_piece.x - 1, self.active_piece.y
+    ) then
         self.active_piece.x = self.active_piece.x - 1
         self:update_ghost_y()
         self:reset_lock_delay_on_move()
@@ -1038,8 +1099,12 @@ function TetrisGame:move_left()
 end
 
 function TetrisGame:move_right()
-    if not self.active_piece or self.game_over or self.paused then return false end
-    if self:can_place(self.active_piece.matrix, self.active_piece.x + 1, self.active_piece.y) then
+    if not self.active_piece or self.game_over or self.paused then
+        return false
+    end
+    if self:can_place(
+        self.active_piece.matrix, self.active_piece.x + 1, self.active_piece.y
+    ) then
         self.active_piece.x = self.active_piece.x + 1
         self:update_ghost_y()
         self:reset_lock_delay_on_move()
@@ -1050,8 +1115,12 @@ function TetrisGame:move_right()
 end
 
 function TetrisGame:soft_drop()
-    if not self.active_piece or self.game_over or self.paused then return false end
-    if self:can_place(self.active_piece.matrix, self.active_piece.x, self.active_piece.y + 1) then
+    if not self.active_piece or self.game_over or self.paused then
+        return false
+    end
+    if self:can_place(
+        self.active_piece.matrix, self.active_piece.x, self.active_piece.y + 1
+    ) then
         self.active_piece.y = self.active_piece.y + 1
         self.stats.score = self.stats.score + 1
         if self.stats.score > self.stats.high_score then
@@ -1068,7 +1137,9 @@ function TetrisGame:soft_drop()
 end
 
 function TetrisGame:hard_drop()
-    if not self.active_piece or self.game_over or self.paused then return false end
+    if not self.active_piece or self.game_over or self.paused then
+        return false
+    end
     local drop_dist = self.active_piece.ghost_y - self.active_piece.y
     self.stats.score = self.stats.score + drop_dist * 2
     if self.stats.score > self.stats.high_score then
@@ -1081,7 +1152,12 @@ function TetrisGame:hard_drop()
 end
 
 function TetrisGame:hold_piece()
-    if not self.active_piece or not self.can_hold or self.game_over or self.paused then return false end
+    if not self.active_piece
+        or not self.can_hold
+        or self.game_over
+        or self.paused then
+        return false
+    end
     local current_type = self.active_piece.type
     if self.held_piece == nil then
         self.held_piece = current_type
@@ -1098,7 +1174,9 @@ end
 
 function TetrisGame:reset_lock_delay_on_move()
     if not self.active_piece then return end
-    local on_ground = not self:can_place(self.active_piece.matrix, self.active_piece.x, self.active_piece.y + 1)
+    local on_ground = not self:can_place(
+        self.active_piece.matrix, self.active_piece.x, self.active_piece.y + 1
+    )
     if on_ground and self.lock_moves_count < self.max_lock_resets then
         self.lock_timer_start = get_time_ms()
         self.lock_moves_count = self.lock_moves_count + 1
@@ -1157,10 +1235,13 @@ function TetrisGame:lock_active_piece()
     if #full_lines > 0 then
         -- Set banner notifications
         if #full_lines == 4 then
-            self.banner_text = self.last_was_tetris and "B2B TETRIS!" or "TETRIS!"
+            self.banner_text = self.last_was_tetris and "B2B TETRIS!"
+                or "TETRIS!"
             self.banner_color = "\27[1;33m"
         elseif self.stats.combos >= 1 then
-            self.banner_text = string.format("COMBO x%d!", self.stats.combos + 1)
+            self.banner_text = string.format(
+                "COMBO x%d!", self.stats.combos + 1
+            )
             self.banner_color = "\27[1;35m"
         else
             self.banner_text = nil
@@ -1202,7 +1283,8 @@ function TetrisGame:collapse_lines(full_lines)
     elseif count == 4 then
         base_score = 800 * lvl
         if self.last_was_tetris then
-            base_score = math.floor(base_score * 1.5) -- Back-to-Back Tetris bonus
+            -- Back-to-Back Tetris bonus
+            base_score = math.floor(base_score * 1.5)
         end
         self.last_was_tetris = true
     end
@@ -1248,7 +1330,12 @@ function TetrisGame:collapse_lines(full_lines)
 end
 
 function TetrisGame:tick(current_time)
-    if self.game_over or self.paused or self.showing_leaderboard or not self.active_piece then return end
+    if self.game_over
+        or self.paused
+        or self.showing_leaderboard
+        or not self.active_piece then
+        return
+    end
 
     local ap = self.active_piece
     local on_ground = not self:can_place(ap.matrix, ap.x, ap.y + 1)
@@ -1302,7 +1389,8 @@ function TetrisGame:find_best_move()
     local curr_m = self:clone_matrix(ap.matrix, ap.size)
     table.insert(test_matrices, curr_m)
 
-    local max_rot = (ap.type == "O") and 1 or ((ap.type == "I" or ap.type == "S" or ap.type == "Z") and 2 or 4)
+    local max_rot = (ap.type == "O") and 1
+        or ((ap.type == "I" or ap.type == "S" or ap.type == "Z") and 2 or 4)
     for r = 1, max_rot - 1 do
         curr_m = self:rotate_cw(curr_m, ap.size)
         table.insert(test_matrices, curr_m)
@@ -1310,18 +1398,23 @@ function TetrisGame:find_best_move()
 
     for rot_idx, m in ipairs(test_matrices) do
         for test_col = -2, BOARD_COLS + 1 do
-            if self:can_place(m, test_col, ap.y) or self:can_place(m, test_col, 1) then
+            if self:can_place(m, test_col, ap.y)
+                or self:can_place(m, test_col, 1) then
                 local test_y = 1
-                while test_y <= TOTAL_ROWS and not self:can_place(m, test_col, test_y) do
+                while test_y <= TOTAL_ROWS
+                    and not self:can_place(m, test_col, test_y) do
                     test_y = test_y + 1
                 end
-                if test_y <= TOTAL_ROWS and self:can_place(m, test_col, test_y) then
+                if test_y <= TOTAL_ROWS
+                    and self:can_place(m, test_col, test_y) then
                     while self:can_place(m, test_col, test_y + 1) do
                         test_y = test_y + 1
                     end
 
                     -- Evaluate candidate placement
-                    local eval = self:evaluate_candidate(m, test_col, test_y, ap.id)
+                    local eval = self:evaluate_candidate(
+                        m, test_col, test_y, ap.id
+                    )
                     if eval > best_score then
                         best_score = eval
                         best_rotations = rot_idx - 1
@@ -1352,7 +1445,11 @@ function TetrisGame:evaluate_candidate(matrix, px, py, piece_id)
             if not has_cell then
                 local pr = r - py + 1
                 local pc = c - px + 1
-                if pr >= 1 and pr <= size and pc >= 1 and pc <= size and matrix[pr][pc] ~= 0 then
+                if pr >= 1
+                    and pr <= size
+                    and pc >= 1
+                    and pc <= size
+                    and matrix[pr][pc] ~= 0 then
                     has_cell = true
                 end
             end
@@ -1375,7 +1472,11 @@ function TetrisGame:evaluate_candidate(matrix, px, py, piece_id)
             if not has_cell then
                 local pr = r - py + 1
                 local pc = c - px + 1
-                if pr >= 1 and pr <= size and pc >= 1 and pc <= size and matrix[pr][pc] ~= 0 then
+                if pr >= 1
+                    and pr <= size
+                    and pc >= 1
+                    and pc <= size
+                    and matrix[pr][pc] ~= 0 then
                     has_cell = true
                 end
             end
@@ -1410,7 +1511,11 @@ function TetrisGame:evaluate_candidate(matrix, px, py, piece_id)
             if not has_cell then
                 local pr = r - py + 1
                 local pc = c - px + 1
-                if pr >= 1 and pr <= size and pc >= 1 and pc <= size and matrix[pr][pc] ~= 0 then
+                if pr >= 1
+                    and pr <= size
+                    and pc >= 1
+                    and pc <= size
+                    and matrix[pr][pc] ~= 0 then
                     has_cell = true
                 end
             end
@@ -1423,7 +1528,9 @@ function TetrisGame:evaluate_candidate(matrix, px, py, piece_id)
     end
 
     -- Dellacherie heuristic formula
-    return (-0.51 * agg_height) + (0.76 * lines_cleared * lines_cleared) - (0.36 * holes) - (0.18 * bumpiness)
+    return (-0.51 * agg_height) + (
+        0.76 * lines_cleared * lines_cleared
+    ) - (0.36 * holes) - (0.18 * bumpiness)
 end
 
 -- =============================================================================
@@ -1491,7 +1598,9 @@ local function utf8_visible_width(s)
             local b2 = string.byte(clean, i + 1)
             local b3 = string.byte(clean, i + 2)
             local cp = (b1 - 0xE0) * 4096 + (b2 - 0x80) * 64 + (b3 - 0x80)
-            if (cp >= 0x4E00 and cp <= 0x9FFF) or (cp >= 0x3400 and cp <= 0x4DBF) or (cp >= 0xFF01 and cp <= 0xFF60) then
+            if (cp >= 0x4E00 and cp <= 0x9FFF)
+                or (cp >= 0x3400 and cp <= 0x4DBF)
+                or (cp >= 0xFF01 and cp <= 0xFF60) then
                 w = w + 2
             else
                 w = w + 1
@@ -1537,37 +1646,65 @@ function TetrisGame:render_leaderboard_frame()
     local U = self.ascii_mode and UI_CHARS.ascii or UI_CHARS.unicode
     local out = { "\27[H" } -- Move cursor home
 
-    -- Header Banner (width: 59 columns = 1 space + 1 corner + 56 h_lines + 1 corner)
-    table.insert(out, " \27[1;33m" .. U.tl .. string.rep(U.h_line, 56) .. U.tr .. "\27[0m\n")
+    -- Header Banner (width: 59 columns = 1 space + 1 corner + 56 h_lines + 1
+    -- corner)
+    table.insert(
+        out,
+        " \27[1;33m" .. U.tl .. string.rep(U.h_line, 56) .. U.tr .. "\27[0m\n"
+    )
     local title_raw = self.ascii_mode
         and "TETRIS HALL OF FAME - TOP 10 RANKINGS"
         or  "🏆  TETRIS HALL OF FAME - TOP 10 RANKINGS  🏆"
     local title_str = pad_center(title_raw, 56)
-    table.insert(out, string.format(" \27[1;33m%s\27[1;33m%s\27[1;33m%s\27[0m\n", U.v_line, title_str, U.v_line))
-    table.insert(out, " \27[1;33m" .. U.bl .. string.rep(U.h_line, 56) .. U.br .. "\27[0m\n")
+    table.insert(
+        out,
+        string.format(
+            " \27[1;33m%s\27[1;33m%s\27[1;33m%s\27[0m\n",
+            U.v_line, title_str, U.v_line
+        )
+    )
+    table.insert(
+        out,
+        " \27[1;33m" .. U.bl .. string.rep(U.h_line, 56) .. U.br .. "\27[0m\n"
+    )
 
     local records = get_top_scores(10)
     local summary = get_db_summary()
 
     -- Inner box top border
-    table.insert(out, " \27[1;33m" .. U.b_tl .. string.rep(U.b_box_h, 56) .. U.b_tr .. "\27[0m\n")
+    table.insert(
+        out,
+        " \27[1;33m" .. U.b_tl .. string.rep(U.b_box_h, 56) .. U.b_tr
+            .. "\27[0m\n"
+    )
 
     -- Aggregate summary
-    local summary_str = string.format("  Games: %d   Lines: %d   Avg: %d   DB: %s",
+    local summary_str = string.format(
+        "  Games: %d   Lines: %d   Avg: %d   DB: %s",
         summary.count, summary.total_lines, summary.avg_score, DB_FILE)
     table.insert(out, string.format(" \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n",
         U.b_box_v, pad_right(summary_str, 56), U.b_box_v))
 
     -- Divider
-    table.insert(out, " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, 56) .. U.b_t_r .. "\27[0m\n")
+    table.insert(
+        out,
+        " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, 56) .. U.b_t_r
+            .. "\27[0m\n"
+    )
 
     -- Column Headers
     local col_hdr = "  RANK     SCORE   LINES  LVL  COMBO   TIME      DATE   "
-    table.insert(out, string.format(" \27[1;33m%s\27[0m\27[1;37m%s\27[0m\27[1;33m%s\27[0m\n",
+    table.insert(
+        out,
+        string.format(" \27[1;33m%s\27[0m\27[1;37m%s\27[0m\27[1;33m%s\27[0m\n",
         U.b_box_v, pad_right(col_hdr, 56), U.b_box_v))
 
     -- Divider
-    table.insert(out, " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, 56) .. U.b_t_r .. "\27[0m\n")
+    table.insert(
+        out,
+        " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, 56) .. U.b_t_r
+            .. "\27[0m\n"
+    )
 
     -- 10 Rows of Scores
     for i = 1, 10 do
@@ -1578,44 +1715,71 @@ function TetrisGame:render_leaderboard_frame()
             if self.ascii_mode then
                 medal = string.format(" #%-2d", i)
             else
-                medal = (i == 1) and "🥇#1" or ((i == 2) and "🥈#2" or ((i == 3) and "🥉#3" or string.format(" #%-2d", i)))
+                medal = (i == 1) and "🥇#1"
+                    or (
+                        (i == 2) and "🥈#2"
+                            or (
+                                (i == 3) and "🥉#3" or string.format(" #%-2d", i)
+                            )
+                    )
             end
             local dur_m = math.floor(r.duration_s / 60)
             local dur_s = r.duration_s % 60
             local dur_str = string.format("%dm %02ds", dur_m, dur_s)
             local date_part = r.played_at:sub(1, 10)
 
-            local rank_color = (i == 1) and "\27[1;33m" or ((i == 2) and "\27[1;37m" or ((i == 3) and "\27[33m" or "\27[0m"))
+            local rank_color = (i == 1) and "\27[1;33m"
+                or (
+                    (i == 2) and "\27[1;37m"
+                        or ((i == 3) and "\27[33m" or "\27[0m")
+                )
             local score_color = (i <= 3) and "\27[1;32m" or "\27[32m"
 
-            local colored_line = string.format("  %s%s\27[0m  %s%8d\27[0m    \27[36m%3d\27[0m   %2d   \27[35mx%-2d\27[0m   %6s  \27[90m%10s\27[0m",
-                rank_color, medal, score_color, r.score, r.lines, r.level, r.max_combo, dur_str, date_part)
+            local colored_line = string.format(
+                "  %s%s\27[0m  %s%8d\27[0m    \27[36m%3d\27[0m   %2d   \27[35mx%-2d\27[0m   %6s  \27[90m%10s\27[0m",
+                rank_color, medal, score_color, r.score, r.lines, r.level,
+                r.max_combo, dur_str, date_part)
 
             row_str = pad_right(colored_line, 56)
         else
             local placeholder
             if i == 1 and #records == 0 then
-                placeholder = "        (No games recorded yet in SQLite database)      "
+                placeholder =
+                    "        (No games recorded yet in SQLite database)      "
             else
-                placeholder = string.format("  #%-2d         --      --    --    --       --        --", i)
+                placeholder = string.format(
+                    "  #%-2d         --      --    --    --       --        --",
+                    i
+                )
             end
             row_str = pad_right(placeholder, 56)
         end
 
-        table.insert(out, string.format(" \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n",
+        table.insert(
+            out, string.format(" \27[1;33m%s\27[0m%s\27[1;33m%s\27[0m\n",
             U.b_box_v, row_str, U.b_box_v))
     end
 
     -- Divider
-    table.insert(out, " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, 56) .. U.b_t_r .. "\27[0m\n")
+    table.insert(
+        out,
+        " \27[1;33m" .. U.b_t_left .. string.rep(U.b_box_h, 56) .. U.b_t_r
+            .. "\27[0m\n"
+    )
 
     -- Navigation prompt
     local nav_text = "   [H]/[ESC]/[ENTER] : Return to Game   |   [Q] : Quit  "
-    table.insert(out, string.format(" \27[1;33m%s\27[0m\27[1;32m%s\27[0m\27[1;33m%s\27[0m\n",
+    table.insert(
+        out,
+        string.format(" \27[1;33m%s\27[0m\27[1;32m%s\27[0m\27[1;33m%s\27[0m\n",
         U.b_box_v, pad_right(nav_text, 56), U.b_box_v))
 
     -- Bottom border
-    table.insert(out, " \27[1;33m" .. U.b_bl .. string.rep(U.b_box_h, 56) .. U.b_br .. "\27[0m\n")
+    table.insert(
+        out,
+        " \27[1;33m" .. U.b_bl .. string.rep(U.b_box_h, 56) .. U.b_br
+            .. "\27[0m\n"
+    )
 
     return table.concat(out)
 end
@@ -1628,14 +1792,17 @@ function TetrisGame:render_frame(now)
     local U = self.ascii_mode and UI_CHARS.ascii or UI_CHARS.unicode
     local out = { "\27[H" } -- Move cursor home
 
-    -- Build active piece coordinate set for fast overlay lookup (1D integer index)
+    -- Build active piece coordinate set for fast overlay lookup (1D integer
+    -- index)
     local active_cells = {}
     if self.active_piece then
         local ap = self.active_piece
         for r = 1, ap.size do
             for c = 1, ap.size do
                 if ap.matrix[r][c] ~= 0 then
-                    active_cells[(ap.y + r - 2) * BOARD_COLS + (ap.x + c - 1)] = ap.id
+                    active_cells[
+                        (ap.y + r - 2) * BOARD_COLS + (ap.x + c - 1)
+                    ] = ap.id
                 end
             end
         end
@@ -1643,12 +1810,15 @@ function TetrisGame:render_frame(now)
 
     -- Build ghost piece coordinate set
     local ghost_cells = {}
-    if self.active_piece and self.active_piece.ghost_y ~= self.active_piece.y then
+    if self.active_piece
+        and self.active_piece.ghost_y ~= self.active_piece.y then
         local ap = self.active_piece
         for r = 1, ap.size do
             for c = 1, ap.size do
                 if ap.matrix[r][c] ~= 0 then
-                    local idx = (ap.ghost_y + r - 2) * BOARD_COLS + (ap.x + c - 1)
+                    local idx = (
+                        ap.ghost_y + r - 2
+                    ) * BOARD_COLS + (ap.x + c - 1)
                     if not active_cells[idx] then
                         ghost_cells[idx] = true
                     end
@@ -1657,20 +1827,39 @@ function TetrisGame:render_frame(now)
         end
     end
 
-    -- Header Banner (width: 59 columns = 1 space + 1 corner + 56 h_lines + 1 corner)
-    table.insert(out, " \27[1;36m" .. U.tl .. string.rep(U.h_line, 56) .. U.tr .. "\27[0m\n")
+    -- Header Banner (width: 59 columns = 1 space + 1 corner + 56 h_lines + 1
+    -- corner)
+    table.insert(
+        out,
+        " \27[1;36m" .. U.tl .. string.rep(U.h_line, 56) .. U.tr .. "\27[0m\n"
+    )
     local title_str = self.ascii_mode
         and "             TETRIS (RUSSIAN BLOCK) - LUAJIT FFI        "
         or  "        🎮  TETRIS (俄罗斯方块) - LUAJIT FFI  🎮        "
-    table.insert(out, string.format(" \27[1;36m%s\27[1;33m%s\27[1;36m%s\27[0m\n", U.v_line, title_str, U.v_line))
-    table.insert(out, " \27[1;36m" .. U.bl .. string.rep(U.h_line, 56) .. U.br .. "\27[0m\n")
+    table.insert(
+        out,
+        string.format(
+            " \27[1;36m%s\27[1;33m%s\27[1;36m%s\27[0m\n",
+            U.v_line, title_str, U.v_line
+        )
+    )
+    table.insert(
+        out,
+        " \27[1;36m" .. U.bl .. string.rep(U.h_line, 56) .. U.br .. "\27[0m\n"
+    )
 
     -- Prepare side panels (20 rows total, each exactly 15 visible columns wide)
     local left_lines = {}
     local right_lines = {}
 
     -- Hold box (rows 1..6)
-    table.insert(left_lines, string.format("\27[1;34m%s%s HOLD %s%s\27[0m", U.b_tl, string.rep(U.b_box_h, 3), string.rep(U.b_box_h, 4), U.b_tr))
+    table.insert(
+        left_lines,
+        string.format(
+            "\27[1;34m%s%s HOLD %s%s\27[0m",
+            U.b_tl, string.rep(U.b_box_h, 3), string.rep(U.b_box_h, 4), U.b_tr
+        )
+    )
     local held_def = self.held_piece and PIECES[self.held_piece] or nil
     for r = 1, 4 do
         local row_str = ""
@@ -1685,9 +1874,20 @@ function TetrisGame:render_frame(now)
         else
             row_str = "        "
         end
-        table.insert(left_lines, string.format("\27[1;34m%s\27[0m  %s   \27[1;34m%s\27[0m", U.b_box_v, row_str, U.b_box_v))
+        table.insert(
+            left_lines,
+            string.format(
+                "\27[1;34m%s\27[0m  %s   \27[1;34m%s\27[0m",
+                U.b_box_v, row_str, U.b_box_v
+            )
+        )
     end
-    table.insert(left_lines, string.format("\27[1;34m%s%s%s\27[0m", U.b_bl, string.rep(U.b_box_h, 13), U.b_br))
+    table.insert(
+        left_lines,
+        string.format(
+            "\27[1;34m%s%s%s\27[0m", U.b_bl, string.rep(U.b_box_h, 13), U.b_br
+        )
+    )
 
     -- Controls box (rows 7..18)
     local k_left  = self.ascii_mode and "<" or "←"
@@ -1695,32 +1895,121 @@ function TetrisGame:render_frame(now)
     local k_up    = self.ascii_mode and "^" or "↑"
     local k_down  = self.ascii_mode and "v" or "↓"
 
-    table.insert(left_lines, string.format("\27[1;35m%s%s CONTROLS %s%s\27[0m", U.b_tl, string.rep(U.b_box_h, 1), string.rep(U.b_box_h, 2), U.b_tr))
-    table.insert(left_lines, string.format("\27[1;35m%s\27[0m %s/A : Left  \27[1;35m%s\27[0m", U.b_box_v, k_left, U.b_box_v))
-    table.insert(left_lines, string.format("\27[1;35m%s\27[0m %s/D : Right \27[1;35m%s\27[0m", U.b_box_v, k_right, U.b_box_v))
-    table.insert(left_lines, string.format("\27[1;35m%s\27[0m %s/W : RotCW \27[1;35m%s\27[0m", U.b_box_v, k_up, U.b_box_v))
-    table.insert(left_lines, string.format("\27[1;35m%s\27[0m Z   : RotCC \27[1;35m%s\27[0m", U.b_box_v, U.b_box_v))
-    table.insert(left_lines, string.format("\27[1;35m%s\27[0m %s/S : Soft  \27[1;35m%s\27[0m", U.b_box_v, k_down, U.b_box_v))
-    table.insert(left_lines, string.format("\27[1;35m%s\27[0m Space: Drop \27[1;35m%s\27[0m", U.b_box_v, U.b_box_v))
-    table.insert(left_lines, string.format("\27[1;35m%s\27[0m C    : Hold \27[1;35m%s\27[0m", U.b_box_v, U.b_box_v))
-    table.insert(left_lines, string.format("\27[1;35m%s\27[0m H    : Top10\27[1;35m%s\27[0m", U.b_box_v, U.b_box_v))
-    table.insert(left_lines, string.format("\27[1;35m%s\27[0m P/Esc: Pause\27[1;35m%s\27[0m", U.b_box_v, U.b_box_v))
-    table.insert(left_lines, string.format("\27[1;35m%s\27[0m R    : Reset\27[1;35m%s\27[0m", U.b_box_v, U.b_box_v))
-    table.insert(left_lines, string.format("\27[1;35m%s\27[0m Q    : Quit \27[1;35m%s\27[0m", U.b_box_v, U.b_box_v))
-    table.insert(left_lines, string.format("\27[1;35m%s%s%s\27[0m", U.b_bl, string.rep(U.b_box_h, 13), U.b_br))
+    table.insert(
+        left_lines,
+        string.format(
+            "\27[1;35m%s%s CONTROLS %s%s\27[0m",
+            U.b_tl, string.rep(U.b_box_h, 1), string.rep(U.b_box_h, 2), U.b_tr
+        )
+    )
+    table.insert(
+        left_lines,
+        string.format(
+            "\27[1;35m%s\27[0m %s/A : Left  \27[1;35m%s\27[0m",
+            U.b_box_v, k_left, U.b_box_v
+        )
+    )
+    table.insert(
+        left_lines,
+        string.format(
+            "\27[1;35m%s\27[0m %s/D : Right \27[1;35m%s\27[0m",
+            U.b_box_v, k_right, U.b_box_v
+        )
+    )
+    table.insert(
+        left_lines,
+        string.format(
+            "\27[1;35m%s\27[0m %s/W : RotCW \27[1;35m%s\27[0m",
+            U.b_box_v, k_up, U.b_box_v
+        )
+    )
+    table.insert(
+        left_lines,
+        string.format(
+            "\27[1;35m%s\27[0m Z   : RotCC \27[1;35m%s\27[0m",
+            U.b_box_v, U.b_box_v
+        )
+    )
+    table.insert(
+        left_lines,
+        string.format(
+            "\27[1;35m%s\27[0m %s/S : Soft  \27[1;35m%s\27[0m",
+            U.b_box_v, k_down, U.b_box_v
+        )
+    )
+    table.insert(
+        left_lines,
+        string.format(
+            "\27[1;35m%s\27[0m Space: Drop \27[1;35m%s\27[0m",
+            U.b_box_v, U.b_box_v
+        )
+    )
+    table.insert(
+        left_lines,
+        string.format(
+            "\27[1;35m%s\27[0m C    : Hold \27[1;35m%s\27[0m",
+            U.b_box_v, U.b_box_v
+        )
+    )
+    table.insert(
+        left_lines,
+        string.format(
+            "\27[1;35m%s\27[0m H    : Top10\27[1;35m%s\27[0m",
+            U.b_box_v, U.b_box_v
+        )
+    )
+    table.insert(
+        left_lines,
+        string.format(
+            "\27[1;35m%s\27[0m P/Esc: Pause\27[1;35m%s\27[0m",
+            U.b_box_v, U.b_box_v
+        )
+    )
+    table.insert(
+        left_lines,
+        string.format(
+            "\27[1;35m%s\27[0m R    : Reset\27[1;35m%s\27[0m",
+            U.b_box_v, U.b_box_v
+        )
+    )
+    table.insert(
+        left_lines,
+        string.format(
+            "\27[1;35m%s\27[0m Q    : Quit \27[1;35m%s\27[0m",
+            U.b_box_v, U.b_box_v
+        )
+    )
+    table.insert(
+        left_lines,
+        string.format(
+            "\27[1;35m%s%s%s\27[0m", U.b_bl, string.rep(U.b_box_h, 13), U.b_br
+        )
+    )
 
     -- Left panel footer (row 20): FFI OS centered in 15 columns
     local os_tag = string.format("(FFI %s)", ffi.os)
     local os_tag_len = #os_tag
     local l_pad = math.max(0, math.floor((15 - os_tag_len) / 2))
     local r_pad = math.max(0, 15 - os_tag_len - l_pad)
-    table.insert(left_lines, string.format("%s\27[90m%s\27[0m%s", string.rep(" ", l_pad), os_tag, string.rep(" ", r_pad)))
+    table.insert(
+        left_lines,
+        string.format(
+            "%s\27[90m%s\27[0m%s", string.rep(" ", l_pad), os_tag,
+            string.rep(" ", r_pad)
+        )
+    )
     while #left_lines < BOARD_ROWS do
         table.insert(left_lines, string.rep(" ", 15))
     end
 
     -- Next primary queue box (rows 1..6)
-    table.insert(right_lines, string.format("\27[1;32m%s%s NEXT %s%s\27[0m", U.b_tl, string.rep(U.b_box_h, 3), string.rep(U.b_box_h, 4), U.b_tr))
+    table.insert(
+        right_lines,
+        string.format(
+            "\27[1;32m%s%s NEXT %s%s\27[0m",
+            U.b_tl, string.rep(U.b_box_h, 3), string.rep(U.b_box_h, 4), U.b_tr
+        )
+    )
     local next_piece_key = self.bag[1] or "I"
     local next_def = PIECES[next_piece_key]
     for r = 1, 4 do
@@ -1736,39 +2025,132 @@ function TetrisGame:render_frame(now)
         else
             row_str = "        "
         end
-        table.insert(right_lines, string.format("\27[1;32m%s\27[0m  %s   \27[1;32m%s\27[0m", U.b_box_v, row_str, U.b_box_v))
+        table.insert(
+            right_lines,
+            string.format(
+                "\27[1;32m%s\27[0m  %s   \27[1;32m%s\27[0m",
+                U.b_box_v, row_str, U.b_box_v
+            )
+        )
     end
-    table.insert(right_lines, string.format("\27[1;32m%s%s%s\27[0m", U.b_bl, string.rep(U.b_box_h, 13), U.b_br))
+    table.insert(
+        right_lines,
+        string.format(
+            "\27[1;32m%s%s%s\27[0m", U.b_bl, string.rep(U.b_box_h, 13), U.b_br
+        )
+    )
 
     -- Upcoming Queue box for Next #2 and #3 (rows 7..10)
-    table.insert(right_lines, string.format("\27[1;36m%s%s QUEUE %s%s\27[0m", U.b_tl, string.rep(U.b_box_h, 2), string.rep(U.b_box_h, 4), U.b_tr))
+    table.insert(
+        right_lines,
+        string.format(
+            "\27[1;36m%s%s QUEUE %s%s\27[0m",
+            U.b_tl, string.rep(U.b_box_h, 2), string.rep(U.b_box_h, 4), U.b_tr
+        )
+    )
     local p2_key = self.bag[2] or " "
     local p2_def = PIECES[p2_key]
     if p2_def then
-        table.insert(right_lines, string.format("\27[1;36m%s\27[0m #2: %s%s\27[0m \27[1;37m[%s]\27[0m  \27[1;36m%s\27[0m",
+        table.insert(
+            right_lines,
+            string.format(
+                "\27[1;36m%s\27[0m #2: %s%s\27[0m \27[1;37m[%s]\27[0m  \27[1;36m%s\27[0m",
             U.b_box_v, p2_def.ansi, U.block, p2_key, U.b_box_v))
     else
-        table.insert(right_lines, string.format("\27[1;36m%s\27[0m             \27[1;36m%s\27[0m", U.b_box_v, U.b_box_v))
+        table.insert(
+            right_lines,
+            string.format(
+                "\27[1;36m%s\27[0m             \27[1;36m%s\27[0m",
+                U.b_box_v, U.b_box_v
+            )
+        )
     end
     local p3_key = self.bag[3] or " "
     local p3_def = PIECES[p3_key]
     if p3_def then
-        table.insert(right_lines, string.format("\27[1;36m%s\27[0m #3: %s%s\27[0m \27[1;37m[%s]\27[0m  \27[1;36m%s\27[0m",
+        table.insert(
+            right_lines,
+            string.format(
+                "\27[1;36m%s\27[0m #3: %s%s\27[0m \27[1;37m[%s]\27[0m  \27[1;36m%s\27[0m",
             U.b_box_v, p3_def.ansi, U.block, p3_key, U.b_box_v))
     else
-        table.insert(right_lines, string.format("\27[1;36m%s\27[0m             \27[1;36m%s\27[0m", U.b_box_v, U.b_box_v))
+        table.insert(
+            right_lines,
+            string.format(
+                "\27[1;36m%s\27[0m             \27[1;36m%s\27[0m",
+                U.b_box_v, U.b_box_v
+            )
+        )
     end
-    table.insert(right_lines, string.format("\27[1;36m%s%s%s\27[0m", U.b_bl, string.rep(U.b_box_h, 13), U.b_br))
+    table.insert(
+        right_lines,
+        string.format(
+            "\27[1;36m%s%s%s\27[0m", U.b_bl, string.rep(U.b_box_h, 13), U.b_br
+        )
+    )
 
     -- Stats box (rows 11..18)
-    table.insert(right_lines, string.format("\27[1;33m%s%s STATS %s%s\27[0m", U.b_tl, string.rep(U.b_box_h, 3), string.rep(U.b_box_h, 3), U.b_tr))
-    table.insert(right_lines, string.format("\27[1;33m%s\27[0m SCORE: \27[1;32m%s\27[0m\27[1;33m%s\27[0m", U.b_box_v, fmt_num_5(self.stats.score), U.b_box_v))
-    table.insert(right_lines, string.format("\27[1;33m%s\27[0m LEVEL: \27[1;33m%-5d\27[0m\27[1;33m%s\27[0m", U.b_box_v, self.stats.level, U.b_box_v))
-    table.insert(right_lines, string.format("\27[1;33m%s\27[0m LINES: \27[1;36m%-5d\27[0m\27[1;33m%s\27[0m", U.b_box_v, self.stats.lines, U.b_box_v))
-    table.insert(right_lines, string.format("\27[1;33m%s\27[0m COMBO: \27[1;35mx%-4d\27[0m\27[1;33m%s\27[0m", U.b_box_v, self.stats.combos, U.b_box_v))
-    table.insert(right_lines, string.format("\27[1;33m%s\27[0m HIGH:  \27[1;31m%s\27[0m\27[1;33m%s\27[0m", U.b_box_v, fmt_num_5(self.stats.high_score), U.b_box_v))
-    table.insert(right_lines, string.format("\27[1;33m%s\27[0m SPEED: \27[90m%3dms\27[0m\27[1;33m%s\27[0m", U.b_box_v, math.min(self.gravity_ms, 999), U.b_box_v))
-    table.insert(right_lines, string.format("\27[1;33m%s%s%s\27[0m", U.b_bl, string.rep(U.b_box_h, 13), U.b_br))
+    table.insert(
+        right_lines,
+        string.format(
+            "\27[1;33m%s%s STATS %s%s\27[0m",
+            U.b_tl, string.rep(U.b_box_h, 3), string.rep(U.b_box_h, 3), U.b_tr
+        )
+    )
+    table.insert(
+        right_lines,
+        string.format(
+            "\27[1;33m%s\27[0m SCORE: \27[1;32m%s\27[0m\27[1;33m%s\27[0m",
+            U.b_box_v,
+            fmt_num_5(self.stats.score),
+            U.b_box_v
+        )
+    )
+    table.insert(
+        right_lines,
+        string.format(
+            "\27[1;33m%s\27[0m LEVEL: \27[1;33m%-5d\27[0m\27[1;33m%s\27[0m",
+            U.b_box_v, self.stats.level, U.b_box_v
+        )
+    )
+    table.insert(
+        right_lines,
+        string.format(
+            "\27[1;33m%s\27[0m LINES: \27[1;36m%-5d\27[0m\27[1;33m%s\27[0m",
+            U.b_box_v, self.stats.lines, U.b_box_v
+        )
+    )
+    table.insert(
+        right_lines,
+        string.format(
+            "\27[1;33m%s\27[0m COMBO: \27[1;35mx%-4d\27[0m\27[1;33m%s\27[0m",
+            U.b_box_v, self.stats.combos, U.b_box_v
+        )
+    )
+    table.insert(
+        right_lines,
+        string.format(
+            "\27[1;33m%s\27[0m HIGH:  \27[1;31m%s\27[0m\27[1;33m%s\27[0m",
+            U.b_box_v,
+            fmt_num_5(self.stats.high_score),
+            U.b_box_v
+        )
+    )
+    table.insert(
+        right_lines,
+        string.format(
+            "\27[1;33m%s\27[0m SPEED: \27[90m%3dms\27[0m\27[1;33m%s\27[0m",
+            U.b_box_v,
+            math.min(self.gravity_ms, 999),
+            U.b_box_v
+        )
+    )
+    table.insert(
+        right_lines,
+        string.format(
+            "\27[1;33m%s%s%s\27[0m", U.b_bl, string.rep(U.b_box_h, 13), U.b_br
+        )
+    )
 
     -- Status / Milestone banner (row 19)
     local status_text = "PLAYING"
@@ -1787,7 +2169,8 @@ function TetrisGame:render_frame(now)
     local s_l_pad = math.max(0, math.floor((15 - tag_len) / 2))
     local s_r_pad = math.max(0, 15 - tag_len - s_l_pad)
     table.insert(right_lines, string.format("%s[%s%s\27[0m]%s",
-        string.rep(" ", s_l_pad), status_color, status_text, string.rep(" ", s_r_pad)))
+        string.rep(" ", s_l_pad), status_color, status_text,
+        string.rep(" ", s_r_pad)))
 
     -- Real-time Lock Delay progress indicator (row 20)
     local lock_line
@@ -1798,12 +2181,16 @@ function TetrisGame:render_frame(now)
         local remain_frac = math.max(0, 1 - (elapsed / self.lock_delay_ms))
         local n_blocks = math.min(4, math.max(0, math.ceil(remain_frac * 4)))
         local bar_char = self.ascii_mode and "#" or "■"
-        local bar = string.rep(bar_char, n_blocks) .. string.rep(" ", 4 - n_blocks)
+        local bar = string.rep(bar_char, n_blocks)
+            .. string.rep(" ", 4 - n_blocks)
         local bar_color = (remain_frac > 0.4) and "\27[1;33m" or "\27[1;31m"
         lock_line = string.format("  LOCK [%s%s\27[0m]  ", bar_color, bar)
     else
         local dot_char = self.ascii_mode and "-" or "·"
-        lock_line = string.format("\27[90m  LOCK [%s%s%s%s]  \27[0m", dot_char, dot_char, dot_char, dot_char)
+        lock_line = string.format(
+            "\27[90m  LOCK [%s%s%s%s]  \27[0m",
+            dot_char, dot_char, dot_char, dot_char
+        )
     end
     table.insert(right_lines, lock_line)
 
@@ -1813,7 +2200,8 @@ function TetrisGame:render_frame(now)
 
     -- Top border of playfield
     table.insert(out, string.format(" %s   \27[1;37m%s%s%s\27[0m   %s\n",
-        string.rep(" ", 15), U.b_tl, string.rep(U.b_box_h, BOARD_COLS * 2), U.b_tr, string.rep(" ", 15)))
+        string.rep(" ", 15), U.b_tl, string.rep(U.b_box_h, BOARD_COLS * 2),
+        U.b_tr, string.rep(" ", 15)))
 
     -- Visible Board Rows (rows 5 to 24 internally)
     for vi = 1, BOARD_ROWS do
@@ -1828,22 +2216,34 @@ function TetrisGame:render_frame(now)
                 local def = PIECE_ID_MAP[active_id]
                 table.insert(row_buf, def.ansi .. U.block .. "\27[0m")
             elseif ghost_cells[cell_idx] then
-                table.insert(row_buf, "\27[38;2;110;125;145m" .. U.ghost .. "\27[0m")
+                table.insert(
+                    row_buf, "\27[38;2;110;125;145m" .. U.ghost .. "\27[0m"
+                )
             else
                 local cell = self:get_cell(br, bc)
                 if cell and cell.locked == 1 then
                     if cell.color == 9 then
-                        table.insert(row_buf, self.ascii_mode and "\27[7m==\27[0m" or "\27[1;97;107m██\27[0m")
+                        table.insert(
+                            row_buf,
+                            self.ascii_mode and "\27[7m==\27[0m"
+                                or "\27[1;97;107m██\27[0m"
+                        )
                     else
                         local def = PIECE_ID_MAP[cell.color]
                         if def then
-                            table.insert(row_buf, def.ansi .. U.block .. "\27[0m")
+                            table.insert(
+                                row_buf, def.ansi .. U.block .. "\27[0m"
+                            )
                         else
-                            table.insert(row_buf, "\27[37m" .. U.block .. "\27[0m")
+                            table.insert(
+                                row_buf, "\27[37m" .. U.block .. "\27[0m"
+                            )
                         end
                     end
                 else
-                    table.insert(row_buf, "\27[38;2;55;65;85m" .. U.empty .. "\27[0m")
+                    table.insert(
+                        row_buf, "\27[38;2;55;65;85m" .. U.empty .. "\27[0m"
+                    )
                 end
             end
         end
@@ -1861,13 +2261,17 @@ function TetrisGame:render_frame(now)
             playfield_line = "  \27[1;33;41m Press R: Retry \27[0m  "
         end
 
-        table.insert(out, string.format(" %s   \27[1;37m%s\27[0m%s\27[1;37m%s\27[0m   %s\n",
-            pad_right(left_col, 15), U.b_box_v, playfield_line, U.b_box_v, pad_right(right_col, 15)))
+        table.insert(
+            out,
+            string.format(" %s   \27[1;37m%s\27[0m%s\27[1;37m%s\27[0m   %s\n",
+            pad_right(left_col, 15), U.b_box_v, playfield_line, U.b_box_v,
+            pad_right(right_col, 15)))
     end
 
     -- Bottom border of playfield
     table.insert(out, string.format(" %s   \27[1;37m%s%s%s\27[0m   %s\n",
-        string.rep(" ", 15), U.b_bl, string.rep(U.b_box_h, BOARD_COLS * 2), U.b_br, string.rep(" ", 15)))
+        string.rep(" ", 15), U.b_bl, string.rep(U.b_box_h, BOARD_COLS * 2),
+        U.b_br, string.rep(" ", 15)))
 
     return table.concat(out)
 end
@@ -1895,12 +2299,17 @@ local function run_interactive_game(options)
             local now = get_time_ms()
 
             -- 1. Input Processing with dynamic kernel poll timeout
-            local wait_ms = math.max(1, math.min(16, game:get_next_event_timeout(now)))
+            local wait_ms = math.max(
+                1, math.min(16, game:get_next_event_timeout(now))
+            )
             local key = read_key(wait_ms)
             if key == "q" or key == "CTRL_C" then
                 break
             elseif game.showing_leaderboard then
-                if key == "h" or key == "ESC" or key == "ENTER" or key == "SPACE" then
+                if key == "h"
+                    or key == "ESC"
+                    or key == "ENTER"
+                    or key == "SPACE" then
                     game.showing_leaderboard = false
                     game.dirty = true
                 end
@@ -1918,7 +2327,10 @@ local function run_interactive_game(options)
                     game:move_left()
                 elseif key == "d" or key == "RIGHT" then
                     game:move_right()
-                elseif key == "w" or key == "UP" or key == "k" or key == "x" then
+                elseif key == "w"
+                    or key == "UP"
+                    or key == "k"
+                    or key == "x" then
                     game:try_rotate(true) -- Rotate Clockwise
                 elseif key == "z" then
                     game:try_rotate(false) -- Rotate Counter-Clockwise
@@ -1938,7 +2350,10 @@ local function run_interactive_game(options)
             local render_now = get_time_ms()
             if game.dirty or (render_now - last_render >= 200) then
                 if render_now - last_render >= frame_time_ms then
-                    io.write("\27[?2026h" .. game:render_frame(render_now) .. "\27[?2026l")
+                    io.write(
+                        "\27[?2026h" .. game:render_frame(render_now)
+                            .. "\27[?2026l"
+                    )
                     io.flush()
                     last_render = render_now
                     game.dirty = false
@@ -1951,9 +2366,14 @@ local function run_interactive_game(options)
     disable_raw_mode()
 
     if not ok then
-        io.stderr:write("\n\27[31mFatal error in game loop:\27[0m " .. tostring(err) .. "\n")
+        io.stderr:write(
+            "\n\27[31mFatal error in game loop:\27[0m " .. tostring(err) .. "\n"
+        )
     else
-        print("\n\27[1;32mThanks for playing Tetris (LuaJIT FFI)!\27[0m Final Score: " .. game.stats.score .. "\n")
+        print(
+            "\n\27[1;32mThanks for playing Tetris (LuaJIT FFI)!\27[0m Final Score: "
+                .. game.stats.score .. "\n"
+        )
     end
 end
 
@@ -2007,7 +2427,9 @@ local function run_ai_demo(max_frames, options)
     if not ok then
         io.stderr:write("\nError in demo: " .. tostring(err) .. "\n")
     end
-    print(string.format("\n[AI Demo Complete] Frames: %d, Score: %d, Lines: %d, Level: %d\n",
+    print(
+        string.format(
+            "\n[AI Demo Complete] Frames: %d, Score: %d, Lines: %d, Level: %d\n",
         frame, game.stats.score, game.stats.lines, game.stats.level))
 end
 
@@ -2037,7 +2459,10 @@ local function run_self_tests()
     local g = TetrisGame.new({ ascii_mode = true })
     check("Game initialized with zero score", g.stats.score == 0)
     check("Active piece spawned correctly", g.active_piece ~= nil)
-    check("Ghost piece projected below active piece", g.active_piece.ghost_y >= g.active_piece.y)
+    check(
+        "Ghost piece projected below active piece",
+        g.active_piece.ghost_y >= g.active_piece.y
+    )
 
     -- 3. Piece Rotations (Clockwise & CCW)
     local t_matrix = PIECES.T.shape
@@ -2046,7 +2471,10 @@ local function run_self_tests()
     local t_rot3 = g:rotate_cw(t_rot2, 3)
     local t_rot4 = g:rotate_cw(t_rot3, 3)
     check("4x Clockwise rotation returns to original matrix",
-        t_rot4[1][2] == 1 and t_rot4[2][1] == 1 and t_rot4[2][2] == 1 and t_rot4[2][3] == 1)
+        t_rot4[1][2] == 1
+            and t_rot4[2][1] == 1
+            and t_rot4[2][2] == 1
+            and t_rot4[2][3] == 1)
 
     local t_ccw = g:rotate_ccw(t_rot1, 3)
     check("CCW rotation reverses CW rotation",
@@ -2071,10 +2499,22 @@ local function run_self_tests()
 
     -- 5. Collision & Boundary Checking
     g:clear_board()
-    check("Placement valid inside board bounds", g:can_place(PIECES.O.shape, 1, 5) == true)
-    check("Placement invalid beyond left board edge", g:can_place(PIECES.O.shape, 0, 5) == false)
-    check("Placement invalid beyond right board edge", g:can_place(PIECES.O.shape, 10, 5) == false)
-    check("Placement invalid below bottom floor", g:can_place(PIECES.O.shape, 1, TOTAL_ROWS) == false)
+    check(
+        "Placement valid inside board bounds",
+        g:can_place(PIECES.O.shape, 1, 5) == true
+    )
+    check(
+        "Placement invalid beyond left board edge",
+        g:can_place(PIECES.O.shape, 0, 5) == false
+    )
+    check(
+        "Placement invalid beyond right board edge",
+        g:can_place(PIECES.O.shape, 10, 5) == false
+    )
+    check(
+        "Placement invalid below bottom floor",
+        g:can_place(PIECES.O.shape, 1, TOTAL_ROWS) == false
+    )
 
     -- 6. Movement & Drops
     g:clear_board()
@@ -2103,14 +2543,19 @@ local function run_self_tests()
     -- 8. Tetris (4-line) Clear & Scoring
     g:clear_board()
     local start_lines = g.stats.lines
-    local clear_rows = { TOTAL_ROWS - 3, TOTAL_ROWS - 2, TOTAL_ROWS - 1, TOTAL_ROWS }
+    local clear_rows = {
+        TOTAL_ROWS - 3, TOTAL_ROWS - 2, TOTAL_ROWS - 1, TOTAL_ROWS
+    }
     for _, r in ipairs(clear_rows) do
         for c = 1, BOARD_COLS do
             g:set_cell(r, c, 1, true)
         end
     end
     g:collapse_lines(clear_rows)
-    check("4 lines cleared simultaneously (Tetris)", g.stats.lines == start_lines + 4)
+    check(
+        "4 lines cleared simultaneously (Tetris)",
+        g.stats.lines == start_lines + 4
+    )
     check("Tetris awarded 800 * level points", g.stats.score >= 800)
 
     -- 9. Hold Piece Swapping
@@ -2119,11 +2564,16 @@ local function run_self_tests()
     check("Initial held piece is nil", g.held_piece == nil)
     g:hold_piece()
     check("Active piece held into hold slot", g.held_piece == "I")
-    check("can_hold flag prevents holding twice in one turn", g.can_hold == false)
+    check(
+        "can_hold flag prevents holding twice in one turn", g.can_hold == false
+    )
 
     -- 10. Frame Snapshot Rendering & Layout Width
     local snapshot = g:render_frame()
-    check("Frame render produces valid ANSI string", type(snapshot) == "string" and #snapshot > 200)
+    check(
+        "Frame render produces valid ANSI string",
+        type(snapshot) == "string" and #snapshot > 200
+    )
 
     -- 11. Terminal UI Layout Width & Box Alignment
     local function verify_layout_uniformity(g_obj)
@@ -2134,11 +2584,21 @@ local function run_self_tests()
         end
         return true
     end
-    check("Layout width is uniformly 59 columns in Unicode mode", verify_layout_uniformity(g))
+    check(
+        "Layout width is uniformly 59 columns in Unicode mode",
+        verify_layout_uniformity(g)
+    )
     local g_ascii = TetrisGame.new({ ascii_mode = true })
-    check("Layout width is uniformly 59 columns in ASCII mode", verify_layout_uniformity(g_ascii))
+    check(
+        "Layout width is uniformly 59 columns in ASCII mode",
+        verify_layout_uniformity(g_ascii)
+    )
 
-    print(string.format("\nSelf-Test Summary: %d / %d tests passed.", passed, total))
+    print(
+        string.format(
+            "\nSelf-Test Summary: %d / %d tests passed.", passed, total
+        )
+    )
     if passed == total then
         print("\27[1;32mALL TETRIS TESTS PASSED SUCCESSFULLY!\27[0m\n")
         return true
@@ -2188,7 +2648,8 @@ end
 
 -- If executed directly from command line
 local base_arg0 = arg and arg[0] and arg[0]:match("([^/]+)$") or ""
-local is_main = (base_arg0 == "tetris.lua" or base_arg0 == "ffi_tetris.lua") or (debug.getinfo(3) == nil)
+local is_main = (base_arg0 == "tetris.lua" or base_arg0 == "ffi_tetris.lua")
+    or (debug.getinfo(3) == nil)
 
 if is_main then
     local arg1 = arg and arg[1] or ""

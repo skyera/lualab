@@ -56,12 +56,17 @@ ffi.cdef[[
 
 -- 2. Load SQLite3 Library (cross-platform candidates)
 local function load_sqlite()
-    local candidates = { "sqlite3", "libsqlite3.so.0", "libsqlite3.so", "sqlite3.dll" }
+    local candidates = {
+        "sqlite3", "libsqlite3.so.0", "libsqlite3.so", "sqlite3.dll"
+    }
     for _, name in ipairs(candidates) do
         local ok, lib = pcall(ffi.load, name)
         if ok and lib then return lib end
     end
-    error("Could not load sqlite3 shared library (tried: " .. table.concat(candidates, ", ") .. ")")
+    error(
+        "Could not load sqlite3 shared library (tried: "
+            .. table.concat(candidates, ", ") .. ")"
+    )
 end
 local sqlite = load_sqlite()
 
@@ -140,7 +145,9 @@ function Database:prepare(sql)
                     sqlite.sqlite3_bind_double(self._stmt, idx, val)
                 end
             elseif t == "string" then
-                sqlite.sqlite3_bind_text(self._stmt, idx, val, #val, SQLITE_TRANSIENT)
+                sqlite.sqlite3_bind_text(
+                    self._stmt, idx, val, #val, SQLITE_TRANSIENT
+                )
             else
                 error("Unsupported bind parameter type: " .. t)
             end
@@ -163,7 +170,9 @@ function Database:prepare(sql)
             elseif col_type == SQLITE_FLOAT then
                 row[name] = sqlite.sqlite3_column_double(self._stmt, i)
             elseif col_type == SQLITE_TEXT then
-                row[name] = ffi.string(sqlite.sqlite3_column_text(self._stmt, i))
+                row[name] = ffi.string(
+                    sqlite.sqlite3_column_text(self._stmt, i)
+                )
             elseif col_type == SQLITE_NULL then
                 row[name] = nil
             end
@@ -221,7 +230,9 @@ db:exec([[
 print("[+] Created table 'products'")
 
 -- C. Prepared Statement & Parameter Binding
-local insert_stmt = db:prepare("INSERT INTO products (name, category, price, stock) VALUES (?, ?, ?, ?);")
+local insert_stmt = db:prepare(
+    "INSERT INTO products (name, category, price, stock) VALUES (?, ?, ?, ?);"
+)
 
 local seed_items = {
     {"Mechanical Keyboard", "Hardware", 89.99, 15},
@@ -237,23 +248,42 @@ for _, item in ipairs(seed_items) do
     insert_stmt:reset()
 end
 insert_stmt:finalize()
-print(string.format("[+] Seeded %d initial products using prepared statements", #seed_items))
+print(
+    string.format(
+        "[+] Seeded %d initial products using prepared statements", #seed_items
+    )
+)
 
 -- D. Querying with filters
 print("\n--- Query: Hardware products costing > $50 ---")
-local results = db:query("SELECT id, name, price, stock FROM products WHERE category = ? AND price > ?;", {"Hardware", 50.0})
+local results = db:query(
+    "SELECT id, name, price, stock FROM products WHERE category = ? AND price > ?;",
+    {"Hardware", 50.0}
+)
 
 for _, row in ipairs(results) do
-    print(string.format("  [%d] %-30s | Price: $%6.2f | Stock: %d", row.id, row.name, row.price, row.stock))
+    print(
+        string.format(
+            "  [%d] %-30s | Price: $%6.2f | Stock: %d",
+            row.id, row.name, row.price, row.stock
+        )
+    )
 end
 
 -- E. Performance Benchmark: Fast batch insert inside a transaction
 local BATCH_SIZE = 10000
-print(string.format("\n--- Benchmark: Inserting %d rows inside an FFI transaction ---", BATCH_SIZE))
+print(
+    string.format(
+        "\n--- Benchmark: Inserting %d rows inside an FFI transaction ---",
+        BATCH_SIZE
+    )
+)
 
 local t_start = get_time_ms()
 db:exec("BEGIN TRANSACTION;")
-local batch_stmt = db:prepare("INSERT INTO products (name, category, price, stock) VALUES (?, ?, ?, ?);")
+local batch_stmt = db:prepare(
+    "INSERT INTO products (name, category, price, stock) VALUES (?, ?, ?, ?);"
+)
 
 for i = 1, BATCH_SIZE do
     batch_stmt:bind({"Benchmark Item " .. i, "Benchmark", 9.99 + (i % 100), i})
@@ -265,10 +295,16 @@ db:exec("COMMIT;")
 local t_elapsed = get_time_ms() - t_start
 
 print(string.format("  Total time: %.2f ms", t_elapsed))
-print(string.format("  Throughput: %.0f inserts/sec", (BATCH_SIZE / t_elapsed) * 1000))
+print(
+    string.format(
+        "  Throughput: %.0f inserts/sec", (BATCH_SIZE / t_elapsed) * 1000
+    )
+)
 
 -- F. Aggregate query
-local count_result = db:query("SELECT COUNT(*) AS total_count, AVG(price) AS avg_price FROM products;")
+local count_result = db:query(
+    "SELECT COUNT(*) AS total_count, AVG(price) AS avg_price FROM products;"
+)
 print(string.format("\n--- Summary ---"))
 print(string.format("  Total Products in DB: %d", count_result[1].total_count))
 print(string.format("  Average Price: $%.2f", count_result[1].avg_price))
