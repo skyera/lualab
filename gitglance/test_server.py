@@ -367,6 +367,38 @@ def test_browse_files(env, repo):
               "symlink shows its target only")
 
 
+def test_download(env, repo):
+    def download(path):
+        query = urlencode({"repo": repo, "path": path})
+        connection = http.client.HTTPConnection("127.0.0.1", server.port)
+        try:
+            connection.request("GET", f"/api/raw?{query}")
+            response = connection.getresponse()
+            return response.status, response.headers, response.read()
+        finally:
+            connection.close()
+
+    with RunningServer(env, repo) as server:
+        status, headers, body = download("data.bin")
+        check(status == 200 and body == b"a\0b", "binary download")
+        check(headers["Content-Type"] == "application/octet-stream"
+              and headers["X-Content-Type-Options"] == "nosniff",
+              "download is never shown as a page")
+        check(len(download("big.txt")[2]) == 1024 * 1024 + 1,
+              "download over the display limit")
+        check(download("empty.txt")[2] == b"", "empty download")
+        disposition = download(
+            "src/deep dir/" + MARKUP_NAME)[1]["Content-Disposition"]
+        check(disposition == "attachment; filename*=UTF-8''"
+              "%3Cscript%3Ealert%281%29%3C", "file name is encoded")
+        for path in ("link", "src", "secret.txt"):
+            check(download(path)[0] == 404, f"no download of {path}")
+        check(download("../x")[0] == 400, "no download outside the repo")
+        check(server.browse("file", repo, "data.bin")[1]["can_download"]
+              and not server.browse("file", repo, "link")[1]["can_download"],
+              "page knows what can be downloaded")
+
+
 def test_browse_rejections(env, repo, scratch):
     other = make_repo(env, scratch / "not-listed")
     with RunningServer(env, repo) as server:
@@ -536,7 +568,8 @@ def test_login_protects_everything(env, repo):
             check(status == 303 and headers["Location"] == "/login",
                   f"{path} redirects to the login page")
         for path in ("/api/repos", "/api/tree", "/api/file",
-                     "/api/changes", "/api/unpushed", "/api/commit"):
+                     "/api/changes", "/api/unpushed", "/api/commit",
+                     "/api/raw"):
             status, body = server.request(path)
             check(status == 401 and "repo" not in body, f"{path} is 401")
         forged = {"Cookie": "gitglance_session=" + "0" * 64}
@@ -672,6 +705,7 @@ def main():
         repo = make_browse_repo(env, scratch / "browse")
         test_browse_folders(env, repo)
         test_browse_files(env, repo)
+        test_download(env, repo)
         test_browse_rejections(env, repo, scratch)
         test_browse_repo_without_commits(env, scratch)
         test_changes(env, scratch)

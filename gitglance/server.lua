@@ -195,6 +195,18 @@ local function send_text(res, status, text)
     send_response(res, status, "text/plain; charset=utf-8", text .. "\n")
 end
 
+--- Send bytes as a file to save. They come from a repo, so the browser must
+--- never treat them as a page of this site.
+local function send_download(res, name, content)
+    local encoded_name = name:gsub("[^%w%-_.]", function(character)
+        return string.format("%%%02X", character:byte())
+    end)
+    res:setHeader("Content-Disposition",
+        "attachment; filename*=UTF-8''" .. encoded_name)
+    res:setHeader("X-Content-Type-Options", "nosniff")
+    send_response(res, 200, "application/octet-stream", content)
+end
+
 local function serve_static(res, route, log)
     local file_path = path.join(PUBLIC_DIR, route.file)
     fs.readFile(file_path, function(err, data)
@@ -248,6 +260,13 @@ local REPO_VIEWS = {
     ["/api/file"] = function(context, repo, status, query, callback)
         context.browser.file(repo, status.oid, query.path or "", callback)
     end,
+    ["/api/raw"] = function(context, repo, status, query, callback)
+        context.browser.raw(repo, status.oid, query.path or "",
+            function(file, err, http_status)
+                local view = file and { download = file }
+                callback(view, err, http_status)
+            end)
+    end,
     ["/api/changes"] = function(context, repo, status, _, callback)
         context.changes.uncommitted(repo, status.oid, callback)
     end,
@@ -298,6 +317,10 @@ local function serve_repo_view(res, context, load_view, query)
             if not view then
                 context.log:debug("event=view_failed " .. err)
                 send_text(res, code, err)
+                return
+            end
+            if view.download then
+                send_download(res, view.download.name, view.download.content)
                 return
             end
             serve_view(res, view, repo, status)

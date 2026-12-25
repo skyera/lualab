@@ -85,6 +85,39 @@ function renderFile({ lines, notice, size }) {
   return `${lines.length} lines · ${sizeText}`;
 }
 
+function joinLines(lines) {
+  return lines.map((line) => (typeof line === "string"
+    ? line
+    : line.map(([, text]) => text).join(""))).join("\n");
+}
+
+/** Copy text. Returns whether the browser allowed it. */
+async function copyText(text) {
+  if (navigator.clipboard) {
+    return navigator.clipboard.writeText(text).then(() => true, () => false);
+  }
+  // Browsers offer navigator.clipboard only on HTTPS and localhost.
+  const area = createElement("textarea", "off-screen");
+  area.value = text;
+  document.body.append(area);
+  area.select();
+  const isCopied = document.execCommand("copy");
+  area.remove();
+  return isCopied;
+}
+
+function setUpActions({ lines, can_download: canDownload }) {
+  const copyButton = byId("copy");
+  copyButton.hidden = !lines;
+  copyButton.addEventListener("click", async () => {
+    const isCopied = await copyText(joinLines(lines));
+    copyButton.textContent = isCopied ? "Copied" : "Copy failed";
+  });
+  byId("download").hidden = !canDownload;
+  byId("download").href = `/api/raw?${new URLSearchParams({ repo, path })}`;
+  byId("actions").hidden = !lines && !canDownload;
+}
+
 function showTargetLine() {
   document.querySelector(".line.target")?.classList.remove("target");
   const line = /^#L\d+$/.test(location.hash) && byId(location.hash.slice(1));
@@ -105,6 +138,9 @@ async function loadPage() {
     document.title = `${path || view.name} - gitglance`;
     renderCrumbs(view.name);
     renderTabs("files", repo, view);
+    if (isFile) {
+      setUpActions(view);
+    }
     const summary = isFile ? renderFile(view) : renderFolder(view);
     const branch = view.branch ?? "(detached)";
     const commit = view.commit.slice(0, SHORT_COMMIT_LENGTH);

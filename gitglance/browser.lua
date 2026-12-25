@@ -9,6 +9,7 @@
 local highlight = require("./highlight")
 
 local MAX_FILE_BYTES = 1024 * 1024
+local MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024
 -- Highlighting blocks the event loop, so long files stay plain.
 local MAX_HIGHLIGHT_BYTES = 256 * 1024
 -- Git also looks for a NUL in the first 8000 bytes to detect binary files.
@@ -16,6 +17,7 @@ local BINARY_CHECK_BYTES = 8000
 
 local HTTP_BAD_REQUEST = 400
 local HTTP_NOT_FOUND = 404
+local HTTP_TOO_LARGE = 413
 local HTTP_SERVER_ERROR = 500
 
 local SYMLINK_MODE = "120000"
@@ -115,8 +117,18 @@ end
 -- File Contents
 -- =============================================================================
 
+--- Report whether an entry is a regular file of a reasonable size. A
+--- download is held in memory while it is sent.
+local function is_downloadable(entry)
+    return entry.kind == "file" and entry.size <= MAX_DOWNLOAD_BYTES
+end
+
+local function describe_raw(entry, content)
+    return { name = entry.name, content = content }
+end
+
 local function describe_file(entry, content)
-    local file = { size = entry.size }
+    local file = { size = entry.size, can_download = is_downloadable(entry) }
     if entry.kind == "link" then
         file.notice = "Symbolic link to " .. content
     elseif content:sub(1, BINARY_CHECK_BYTES):find("%z") then
@@ -179,24 +191,9 @@ local function list_folder(git, repo, commit, path, callback)
     end)
 end
 
-local function read_entry(git, repo, entry, callback)
-    local notice = find_skip_notice(entry)
-    if notice then
-        callback({ size = entry.size, notice = notice })
-        return
-    end
-    git(repo, { "cat-file", "blob", entry.oid }, function(content, err)
-        if not content then
-            callback(nil, err, HTTP_SERVER_ERROR)
-            return
-        end
-        callback(describe_file(entry, content))
-    end)
-end
-
---- Read the file at `path`, looking it up in its folder's listing first to
---- learn its type and size.
-local function read_file(git, repo, commit, path, callback)
+--- Look up the entry at `path` in its folder's listing, which tells its
+--- type and size, then call `callback(entry)`.
+local function load_entry(git, repo, commit, path, callback)
     if path == "" or not M.is_safe_path(path) then
         callback(nil, "invalid path", HTTP_BAD_REQUEST)
         return
@@ -212,13 +209,59 @@ local function read_file(git, repo, commit, path, callback)
             callback(nil, "no such file in this commit", HTTP_NOT_FOUND)
             return
         end
-        read_entry(git, repo, entry, callback)
+        callback(entry)
+    end)
+end
+
+--- Read an entry's bytes and pass `describe(entry, content)` on.
+local function load_content(git, repo, entry, describe, callback)
+    git(repo, { "cat-file", "blob", entry.oid }, function(content, err)
+        if not content then
+            callback(nil, err, HTTP_SERVER_ERROR)
+            return
+        end
+        callback(describe(entry, content))
+    end)
+end
+
+local function load_file(git, repo, commit, path, callback)
+    load_entry(git, repo, commit, path, function(entry, err, code)
+        if not entry then
+            callback(nil, err, code)
+            return
+        end
+        local notice = find_skip_notice(entry)
+        if notice then
+            callback({
+                size = entry.size,
+                notice = notice,
+                can_download = is_downloadable(entry),
+            })
+            return
+        end
+        load_content(git, repo, entry, describe_file, callback)
+    end)
+end
+
+local function load_raw(git, repo, commit, path, callback)
+    load_entry(git, repo, commit, path, function(entry, err, code)
+        if not entry then
+            callback(nil, err, code)
+        elseif entry.kind ~= "file" then
+            callback(nil, "only files can be downloaded", HTTP_NOT_FOUND)
+        elseif not is_downloadable(entry) then
+            callback(nil, "file is too large to download (limit 50 MB)",
+                HTTP_TOO_LARGE)
+        else
+            load_content(git, repo, entry, describe_raw, callback)
+        end
     end)
 end
 
 --- Create a browser on top of `run_git` (see scanner.run_git).
---- Its `folder` and `file` functions take the repo folder, a commit id and
---- a path, then call `callback(result)` or `callback(nil, err, http_status)`.
+--- Its functions take the repo folder, a commit id and a path, then call
+--- `callback(result)` or `callback(nil, err, http_status)`. `folder` gives
+--- entries, `file` a page view and `raw` the unchanged bytes.
 function M.new(run_git, timeout_seconds)
     local function git(repo, git_args, callback)
         run_git(repo, git_args, { timeout = timeout_seconds }, callback)
@@ -229,7 +272,10 @@ function M.new(run_git, timeout_seconds)
             list_folder(git, ...)
         end,
         file = function(...)
-            read_file(git, ...)
+            load_file(git, ...)
+        end,
+        raw = function(...)
+            load_raw(git, ...)
         end,
     }
 end

@@ -125,6 +125,18 @@ local function test_special_files_give_a_notice()
     end
 end
 
+local function test_download_limit()
+    local http_status
+    local huge = tree_record("100644", "blob", "60000000", "huge.iso")
+    local reader = browser.new(create_fake_git({ [COMMIT .. ":"] = huge }), 1)
+    reader.raw("/repo", COMMIT, "huge.iso", function(_, _, code)
+        http_status = code
+    end)
+    assert(http_status == 413)
+    local view = read_file({ [COMMIT .. ":"] = huge }, "huge.iso").value
+    assert(view.can_download == false)
+end
+
 local function test_missing_and_unsafe_files()
     local listing = {
         [COMMIT .. ":"] = tree_record("040000", "tree", "-", "folder"),
@@ -145,6 +157,7 @@ local TESTS = {
     test_reads_and_highlights_lua,
     test_other_languages_are_plain_lines,
     test_special_files_give_a_notice,
+    test_download_limit,
     test_missing_and_unsafe_files,
 }
 

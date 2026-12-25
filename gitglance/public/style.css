@@ -24,7 +24,7 @@ header, .controls {
 h1 { font-size: 1.25rem; margin: 0; }
 #summary, footer, .path, .age { color: var(--muted); }
 #refresh, #search { margin-left: auto; }
-button, input {
+button, input, .button {
   font: inherit;
   color: inherit;
   background: transparent;
@@ -32,7 +32,7 @@ button, input {
   border-radius: 6px;
   padding: 0.3rem 0.7rem;
 }
-button { cursor: pointer; }
+button, .button { cursor: pointer; }
 button[aria-pressed="true"] { border-color: currentColor; font-weight: 600; }
 .notice {
   border: 1px solid var(--bad);
@@ -111,3 +111,5 @@ h2 { font-size: 1rem; }
 .diff-removed { background: light-dark(#fde8e6, #452022); }
 .diff-note { color: var(--muted); font-style: italic; }
 .message { white-space: pre-wrap; overflow-wrap: anywhere; }
+.button { display: inline-block; text-decoration: none; }
+.off-screen { position: fixed; left: -100vw; }
