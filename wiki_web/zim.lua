@@ -2,7 +2,8 @@
 --------------------------------------------------------------------------------
 -- zim.lua
 -- Zim Desktop Wiki to Leaf Wiki Markdown converter & notebook migration utility
--- High-fidelity conversion of Zim wiki-text, headings, tasks, links, and attachments
+-- High-fidelity conversion of Zim wiki-text, headings, tasks, links, and
+-- attachments
 --------------------------------------------------------------------------------
 
 local ffi = require('ffi')
@@ -56,7 +57,9 @@ local function to_wide(text)
 end
 
 local function from_wide(buffer, count)
-    local bytes = kernel32.WideCharToMultiByte(65001, 0, buffer, count, nil, 0, nil, nil)
+    local bytes = kernel32.WideCharToMultiByte(
+        65001, 0, buffer, count, nil, 0, nil, nil
+    )
     local str = ffi.new('char[?]', bytes)
     kernel32.WideCharToMultiByte(65001, 0, buffer, count, str, bytes, nil, nil)
     return ffi.string(str, bytes)
@@ -80,7 +83,8 @@ local function make_directory(path)
         table.remove(parts, 1)
     end
     for _, part in ipairs(parts) do
-        current = current == '' and part or current .. (current:sub(-1) == '/' and '' or '/') .. part
+        current = current == '' and part
+            or current .. (current:sub(-1) == '/' and '' or '/') .. part
         if is_windows then
             kernel32.CreateDirectoryW(to_wide(current), nil)
         else
@@ -205,7 +209,9 @@ local function convert_links(text)
         end
 
         -- External links: http, https, mailto, ftp
-        if target:match('^https?://') or target:match('^mailto:') or target:match('^ftp://') then
+        if target:match('^https?://')
+            or target:match('^mailto:')
+            or target:match('^ftp://') then
             if label and label ~= '' then
                 return '[' .. label .. '](' .. target .. ')'
             end
@@ -249,7 +255,9 @@ local function convert_images(text, page_folder)
                 opt = '{width=full}'
             end
         end
-        local folder = (page_folder and page_folder ~= '') and (page_folder .. '.attachments/') or ''
+        local folder = (page_folder and page_folder ~= '')
+            and (page_folder .. '.attachments/')
+            or ''
         return '![' .. filename .. '](' .. folder .. filename .. ')' .. opt
     end)
 end
@@ -263,18 +271,26 @@ function zim.convert_text(text, page_id)
 
     -- 1. Protect multiline code blocks and inline code
     local code_blocks = {}
-    body = body:gsub('(\r?\n%f[^\r\n%z]%s*\'\'\')([^\r\n]*)(\r?\n.-%f[^\r\n%z]%s*\'\'\')', function(fence, lang, code_body)
+    body = body:gsub(
+        '(\r?\n%f[^\r\n%z]%s*\'\'\')([^\r\n]*)(\r?\n.-%f[^\r\n%z]%s*\'\'\')',
+        function(fence, lang, code_body)
         lang = lang:gsub('^%s+', ''):gsub('%s+$', '')
-        local code_content = code_body:gsub('^\r?\n', ''):gsub('\'\'\'$', ''):gsub('^\r?\n', '')
-        code_blocks[#code_blocks + 1] = '```' .. lang .. '\n' .. code_content .. '\n```'
+        local code_content = code_body:gsub('^\r?\n', ''):gsub('\'\'\'$', '')
+            :gsub('^\r?\n', '')
+        code_blocks[#code_blocks + 1] = '```' .. lang .. '\n' .. code_content
+            .. '\n```'
         return '\n\1ZIM_BLOCK_' .. #code_blocks .. '\1'
     end)
 
     -- Case where file starts with a code block
-    body = body:gsub('^(%f[^\r\n%z]%s*\'\'\')([^\r\n]*)(\r?\n.-%f[^\r\n%z]%s*\'\'\')', function(fence, lang, code_body)
+    body = body:gsub(
+        '^(%f[^\r\n%z]%s*\'\'\')([^\r\n]*)(\r?\n.-%f[^\r\n%z]%s*\'\'\')',
+        function(fence, lang, code_body)
         lang = lang:gsub('^%s+', ''):gsub('%s+$', '')
-        local code_content = code_body:gsub('^\r?\n', ''):gsub('\'\'\'$', ''):gsub('^\r?\n', '')
-        code_blocks[#code_blocks + 1] = '```' .. lang .. '\n' .. code_content .. '\n```'
+        local code_content = code_body:gsub('^\r?\n', ''):gsub('\'\'\'$', '')
+            :gsub('^\r?\n', '')
+        code_blocks[#code_blocks + 1] = '```' .. lang .. '\n' .. code_content
+            .. '\n```'
         return '\1ZIM_BLOCK_' .. #code_blocks .. '\1'
     end)
 
@@ -336,7 +352,11 @@ local function is_image_file(name)
         return false
     end
     ext = ext:lower()
-    return ext == 'png' or ext == 'jpg' or ext == 'jpeg' or ext == 'gif' or ext == 'webp'
+    return ext == 'png'
+        or ext == 'jpg'
+        or ext == 'jpeg'
+        or ext == 'gif'
+        or ext == 'webp'
 end
 
 function zim.scan_zim_tree(source_dir)
@@ -354,7 +374,10 @@ function zim.scan_zim_tree(source_dir)
     local function scan_dir(current_dir, relative_prefix)
         local entries = list_directory(current_dir)
         for _, entry in ipairs(entries) do
-            local rel_path = (relative_prefix == '' and entry.name or relative_prefix .. '/' .. entry.name)
+            local rel_path = (
+                relative_prefix == '' and entry.name
+                    or relative_prefix .. '/' .. entry.name
+            )
             if entry.directory then
                 scan_dir(current_dir .. '/' .. entry.name, rel_path)
             else
@@ -395,7 +418,12 @@ function zim.import_notebook(source_dir, target_dir, options)
     progress('Scanning Zim notebook: ' .. source_dir)
 
     local tree = zim.scan_zim_tree(source_dir)
-    progress(string.format('Found %d pages and %d media attachments', #tree.pages, #tree.attachments))
+    progress(
+        string.format(
+            'Found %d pages and %d media attachments',
+            #tree.pages, #tree.attachments
+        )
+    )
 
     make_directory(target_dir)
 
@@ -413,15 +441,18 @@ function zim.import_notebook(source_dir, target_dir, options)
             if ok then
                 page_count = page_count + 1
             else
-                errors[#errors + 1] = 'Failed to write ' .. page.id .. ': ' .. tostring(err)
+                errors[#errors + 1] = 'Failed to write ' .. page.id .. ': '
+                    .. tostring(err)
             end
         else
             errors[#errors + 1] = 'Failed to read ' .. page.zim_path
         end
     end
 
-    -- 2. Reorganize and copy image attachments into Leaf Wiki's *.attachments/ folders
-    -- In Zim, page attachments for Page.txt are placed in Page/ or in the same directory.
+    -- 2. Reorganize and copy image attachments into Leaf Wiki's *.attachments/
+    -- folders
+    -- In Zim, page attachments for Page.txt are placed in Page/ or in the same
+    -- directory.
     for _, att in ipairs(tree.attachments) do
         -- Find the best matching page owner
         local owner_id = nil
@@ -448,7 +479,8 @@ function zim.import_notebook(source_dir, target_dir, options)
         end
 
         if owner_id then
-            local target_folder = target_dir .. '/' .. owner_id .. '.attachments'
+            local target_folder = target_dir .. '/' .. owner_id
+                .. '.attachments'
             make_directory(target_folder)
             local target_file = target_folder .. '/' .. att.name
             local bytes = read_file(att.source_path)
@@ -457,13 +489,16 @@ function zim.import_notebook(source_dir, target_dir, options)
                 if ok then
                     image_count = image_count + 1
                 else
-                    errors[#errors + 1] = 'Failed to copy attachment: ' .. att.name
+                    errors[#errors + 1] = 'Failed to copy attachment: '
+                        .. att.name
                 end
             end
         end
     end
 
-    progress(string.format('Migration complete: %d pages converted, %d images copied, %d errors',
+    progress(
+        string.format(
+            'Migration complete: %d pages converted, %d images copied, %d errors',
         page_count, image_count, #errors))
 
     return {
@@ -486,7 +521,9 @@ function zim.cli(args)
         print('')
         print('Converts a Zim Desktop Wiki notebook to a Leaf Wiki Markdown notebook.')
         print('Example:')
-        print('  luajit wiki_web/zim.lua C:/Notes/ZimNotebook C:/Notes/LeafWiki')
+        print(
+            '  luajit wiki_web/zim.lua C:/Notes/ZimNotebook C:/Notes/LeafWiki'
+        )
         return
     end
 
@@ -512,13 +549,17 @@ function zim.cli(args)
         print('')
     end
 
-    print(string.format('Finished! Converted %d pages and %d image attachments.',
+    print(
+        string.format('Finished! Converted %d pages and %d image attachments.',
         result.pages_converted, result.images_copied))
     print('You can open this notebook in Leaf Wiki:')
     print('  luajit wiki_web.lua --data-dir ' .. destination)
 end
 
-if not pcall(debug.getlocal, 4, 1) and arg and arg[0] and arg[0]:match('zim%.lua$') then
+if not pcall(debug.getlocal, 4, 1)
+    and arg
+    and arg[0]
+    and arg[0]:match('zim%.lua$') then
     zim.cli(arg)
 end
 

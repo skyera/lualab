@@ -9,7 +9,8 @@ if direct_script then
     local script_path = arg[0]:gsub('\\', '/')
     local script_dir = script_path:match('^(.*)/[^/]+$') or '.'
     direct_root = script_dir .. '/..'
-    package.path = script_dir .. '/?.lua;' .. direct_root .. '/dictionary_web/?.lua;'
+    package.path = script_dir .. '/?.lua;' .. direct_root
+        .. '/dictionary_web/?.lua;'
         .. direct_root .. '/?.lua;' .. package.path
 end
 local startup = require('startup')
@@ -69,7 +70,9 @@ local function save_config(config_path, expected)
         local encoded = json.encode(expected)
         fs:write(name, encoded)
         startup.report('Verifying saved configuration: ' .. saved_path)
-        local contents = assert(fs:read(name), 'Saved configuration file is missing')
+        local contents = assert(
+            fs:read(name), 'Saved configuration file is missing'
+        )
         assert(contents == encoded and type(json.decode(contents)) == 'table',
             'Saved configuration verification failed')
     end)
@@ -79,7 +82,9 @@ local function save_config(config_path, expected)
 end
 
 local function is_allowed_host(host, port)
-    if host == '127.0.0.1:' .. port or host == 'localhost:' .. port then return true end
+    if host == '127.0.0.1:' .. port or host == 'localhost:' .. port then
+        return true
+    end
     local first, second, third, fourth, supplied_port = host:match(
         '^(%d+)%.(%d+)%.(%d+)%.(%d+):(%d+)$')
     if first then
@@ -108,8 +113,12 @@ end
 function M.run(root)
     root = Fs.resolve(root)
     local home = (is_windows and getenv('USERPROFILE')) or getenv('HOME') or '.'
-    local config_base = (is_windows and getenv('APPDATA')) or getenv('XDG_CONFIG_HOME') or home .. '/.config'
-    local cache_base = (is_windows and getenv('LOCALAPPDATA')) or getenv('XDG_CACHE_HOME') or home .. '/.cache'
+    local config_base = (is_windows and getenv('APPDATA'))
+        or getenv('XDG_CONFIG_HOME')
+        or home .. '/.config'
+    local cache_base = (is_windows and getenv('LOCALAPPDATA'))
+        or getenv('XDG_CACHE_HOME')
+        or home .. '/.cache'
     local config_path = config_base .. '/leaf-wiki/config.json'
     local cache = cache_base .. '/leaf-wiki'
     local options = { port = 8115, host = '127.0.0.1' }
@@ -131,12 +140,23 @@ function M.run(root)
             options.save_config = true
         elseif flag == '--import-zim' then
             index = index + 1
-            assert(arg[index] and arg[index]:sub(1, 2) ~= '--', 'Missing value for --import-zim')
+            assert(
+                arg[index] and arg[index]:sub(1, 2) ~= '--',
+                'Missing value for --import-zim'
+            )
             options.import_zim = arg[index]
-        elseif flag == '--data-dir' or flag == '--cache-dir' or flag == '--config'
-            or flag == '--dict-db' or flag == '--sqlite-dll' or flag == '--host' or flag == '--port' then
+        elseif flag == '--data-dir'
+            or flag == '--cache-dir'
+            or flag == '--config'
+            or flag == '--dict-db'
+                or flag == '--sqlite-dll'
+                or flag == '--host'
+                or flag == '--port' then
             index = index + 1
-            assert(arg[index] and arg[index]:sub(1, 2) ~= '--', 'Missing value for ' .. flag)
+            assert(
+                arg[index] and arg[index]:sub(1, 2) ~= '--',
+                'Missing value for ' .. flag
+            )
             options[flag:sub(3):gsub('-', '_')] = arg[index]
         else error('Unknown option: ' .. flag) end
         index = index + 1
@@ -144,15 +164,23 @@ function M.run(root)
     config_path = Fs.resolve(options.config or config_path)
     local launcher = 'luajit ' .. quote(Fs.resolve(arg[0]))
     local config_help = 'Configuration path: ' .. config_path
-        .. '\nTo create the config and its directory automatically:\n  ' .. launcher
+        .. '\nTo create the config and its directory automatically:\n  '
+            .. launcher
         .. ' --config ' .. quote(config_path) .. ' --dict-db none --save-config'
         .. '\nFor an existing unreadable or malformed file, check permissions and back it up before repairing it.'
-        .. '\nMinimal JSON example:\n' .. json.encode({ data_dir = home:gsub('\\', '/') .. '/LeafWiki', dict_db = 'none' })
+        .. '\nMinimal JSON example:\n'
+            .. json.encode(
+                {
+                    data_dir = home:gsub('\\', '/') .. '/LeafWiki',
+                    dict_db = 'none'
+                }
+            )
     startup.set_recovery(config_help)
     startup.report('Reading configuration: ' .. config_path)
     local raw = read(config_path)
     if not raw then
-        local message = 'Configuration not found; using defaults: ' .. config_path
+        local message = 'Configuration not found; using defaults: '
+            .. config_path
         if options.config and not options.save_config then startup.warn(message)
         else startup.report(message) end
         if not options.save_config then startup.show_help(config_help) end
@@ -163,7 +191,9 @@ function M.run(root)
         local candidates = sqlite_loader.discover(root)
         print('SQLite library candidates (not loaded):')
         for index, candidate in ipairs(candidates) do
-            print(index .. '. ' .. candidate.path .. ' [' .. candidate.source .. ']'
+            print(
+                index .. '. ' .. candidate.path .. ' [' .. candidate.source
+                    .. ']'
                 .. (candidate.reason and ' — ' .. candidate.reason or ''))
         end
         if #candidates == 0 then
@@ -172,7 +202,12 @@ function M.run(root)
         io.stdout:flush()
         return
     end
-    local data_dir = Fs.resolve(options.data_dir or getenv('LEAF_WIKI_DATA_DIR') or config.data_dir or home .. '/LeafWiki')
+    local data_dir = Fs.resolve(
+        options.data_dir
+            or getenv('LEAF_WIKI_DATA_DIR')
+            or config.data_dir
+            or home .. '/LeafWiki'
+    )
     if options.import_zim then
         local zim = require('zim')
         local source_zim = Fs.resolve(options.import_zim)
@@ -193,31 +228,53 @@ function M.run(root)
             end
             print('')
         end
-        print(string.format('Migration complete: %d pages converted, %d image attachments copied.',
+        print(
+            string.format(
+                'Migration complete: %d pages converted, %d image attachments copied.',
             result.pages_converted, result.images_copied))
         io.stdout:flush()
         return
     end
     cache = Fs.resolve(cache)
     local cache_dir = Fs.resolve(options.cache_dir or cache)
-    local dictionary_path = options.dict_db or config.dict_db or root .. '/.dict.db'
-    assert(type(dictionary_path) == 'string' and dictionary_path ~= '' and not dictionary_path:find('%z'),
+    local dictionary_path = options.dict_db
+        or config.dict_db
+        or root .. '/.dict.db'
+    assert(
+        type(dictionary_path) == 'string'
+            and dictionary_path ~= ''
+            and not dictionary_path:find('%z'),
         'Invalid dictionary path')
     if dictionary_path ~= 'none' then
         dictionary_path = Fs.resolve(dictionary_path)
-        assert(dictionary_path:match('[^/]+$'), 'Dictionary path must name a file')
+        assert(
+            dictionary_path:match('[^/]+$'), 'Dictionary path must name a file'
+        )
     end
     local port = tonumber(options.port)
-    startup.set_recovery('Use --help to check command options:\n  ' .. launcher .. ' --help')
+    startup.set_recovery(
+        'Use --help to check command options:\n  ' .. launcher .. ' --help'
+    )
     startup.report('Validating startup options')
-    assert(port and port >= 0 and port <= 65535 and port % 1 == 0, 'Invalid port')
-    assert(options.host == '127.0.0.1' or options.host == '0.0.0.0', 'Host must be 127.0.0.1 or 0.0.0.0')
-    startup.set_recovery('Inspect available libraries:\n  ' .. launcher .. ' --sqlite-list'
-        .. '\nChoose a matching-architecture SQLite library:\n  ' .. launcher .. ' --sqlite-dll PATH --save-config'
+    assert(
+        port and port >= 0 and port <= 65535 and port % 1 == 0, 'Invalid port'
+    )
+    assert(
+        options.host == '127.0.0.1' or options.host == '0.0.0.0',
+        'Host must be 127.0.0.1 or 0.0.0.0'
+    )
+    startup.set_recovery(
+        'Inspect available libraries:\n  ' .. launcher .. ' --sqlite-list'
+        .. '\nChoose a matching-architecture SQLite library:\n  ' .. launcher
+            .. ' --sqlite-dll PATH --save-config'
         .. '\nOr set LEAF_WIKI_SQLITE3. An invalid explicit or saved selection is never silently ignored.')
     startup.report('Selecting SQLite library')
-    local sqlite_info = sqlite_loader.load(root, options, config, startup.report, startup.warn)
-    startup.report('SQLite ' .. sqlite_info.version .. ' selected: ' .. sqlite_info.path)
+    local sqlite_info = sqlite_loader.load(
+        root, options, config, startup.report, startup.warn
+    )
+    startup.report(
+        'SQLite ' .. sqlite_info.version .. ' selected: ' .. sqlite_info.path
+    )
     if options.sqlite_select then
         config.sqlite_dll = sqlite_info.pin
         if options.data_dir then config.data_dir = data_dir end
@@ -230,35 +287,46 @@ function M.run(root)
         .. '\nA dictionary needs imported definitions; an empty SQLite file is not sufficient.'
         .. '\nFrom the repository root on Linux or WSL, create/import it with:\n  luajit download_dict.lua --db .dict.db'
         .. '\nRequires Git and internet access. Then use the imported file on Windows or Linux:\n  '
-        .. launcher .. ' --dict-db ' .. quote(root:gsub('\\', '/') .. '/.dict.db')
+        .. launcher .. ' --dict-db '
+            .. quote(root:gsub('\\', '/') .. '/.dict.db')
         .. '\nTo use another imported file, pass its path to --dict-db. Back up invalid databases before replacing them.'
         .. '\nTo disable lookup:\n  ' .. launcher .. ' --dict-db none'
-    if dictionary_path == 'none' then startup.report('Dictionary lookup disabled')
+    if dictionary_path == 'none' then
+        startup.report('Dictionary lookup disabled')
     else
         startup.set_recovery(dictionary_help)
         startup.report('Checking dictionary: ' .. dictionary_path)
         local available, err = dictionary.check(dictionary_path)
-        if available then startup.report('Dictionary available: ' .. dictionary_path)
+        if available then
+            startup.report('Dictionary available: ' .. dictionary_path)
         else
-            startup.warn('Dictionary unavailable: ' .. dictionary_path .. ' (' .. err
+            startup.warn(
+                'Dictionary unavailable: ' .. dictionary_path .. ' (' .. err
                 .. '). Notebook editing remains available; configure --dict-db with an imported dictionary or use none.')
             startup.show_help(dictionary_help)
         end
     end
-    local index_help = 'The SQLite search index is created automatically; no dictionary import is needed.'
-        .. '\nChoose a fresh writable cache folder outside the notebook to rebuild it:\n  ' .. launcher
-        .. ' --config ' .. quote(config_path) .. ' --data-dir ' .. quote(data_dir)
-        .. ' --cache-dir ' .. quote(cache:gsub('\\', '/') .. '-recovery') .. ' --dict-db none'
+    local index_help =
+        'The SQLite search index is created automatically; no dictionary import is needed.'
+        .. '\nChoose a fresh writable cache folder outside the notebook to rebuild it:\n  '
+            .. launcher
+        .. ' --config ' .. quote(config_path) .. ' --data-dir '
+            .. quote(data_dir)
+        .. ' --cache-dir ' .. quote(cache:gsub('\\', '/') .. '-recovery')
+            .. ' --dict-db none'
         .. '\nCheck folder permissions and available disk space. Preserve the old cache when diagnosing corruption.'
         .. '\nYour Markdown pages, images, and .leaf history stay in the notebook; do not delete them.'
     local function progress(message)
-        if message:find('SQLite', 1, true) or message:find('Preparing search cache', 1, true) then
+        if message:find('SQLite', 1, true)
+            or message:find('Preparing search cache', 1, true) then
             startup.set_recovery(index_help)
         elseif message == 'Acquiring notebook lock' then
             startup.set_recovery('Close the other Leaf Wiki server using this notebook (Ctrl-C), then retry. Do not delete its lock file.')
         elseif message:find('Opening notebook:', 1, true) then
             startup.set_recovery('Check the notebook folder path and permissions. --data-dir selects a folder and creates it when missing.')
-        elseif message:find('Recovering', 1, true) or message:find('Indexing', 1, true) or message:find('Scanning', 1, true) then
+        elseif message:find('Recovering', 1, true)
+            or message:find('Indexing', 1, true)
+            or message:find('Scanning', 1, true) then
             startup.set_recovery('Inspect the named Markdown file or recovery journal. Preserve your notebook files and correct the reported error before retrying.')
         end
         startup.report(message)
@@ -267,7 +335,9 @@ function M.run(root)
     startup.track(notebook)
     if options.save_config then
         startup.set_recovery(config_help)
-        save_config(config_path, { data_dir = notebook.fs.root, dict_db = dictionary_path,
+        save_config(
+            config_path,
+            { data_dir = notebook.fs.root, dict_db = dictionary_path,
             sqlite_dll = sqlite_info.pin })
     end
 
@@ -275,7 +345,8 @@ function M.run(root)
     -- HTTP API Routing & Request Handlers
     ----------------------------------------------------------------------------
     local function reply(value, status)
-        return json.encode(value), status or 200, 'application/json; charset=utf-8'
+        return json.encode(value), status
+            or 200, 'application/json; charset=utf-8'
     end
 
     local function route(request, actual_port)
@@ -283,25 +354,43 @@ function M.run(root)
         if not is_allowed_host(host, actual_port) then
             return reply({ error = 'Invalid Host header.' }, 403)
         end
-        if request.headers.origin and request.headers.origin ~= 'http://' .. host then
-            return reply({ error = 'Cross-origin requests are not allowed.' }, 403)
+        if request.headers.origin
+            and request.headers.origin ~= 'http://' .. host then
+            return reply(
+                { error = 'Cross-origin requests are not allowed.' }, 403
+            )
         end
         local path, params = http.target(request.target)
         local method = request.method == 'HEAD' and 'GET' or request.method
-        if method ~= 'GET' and method ~= 'POST' then return reply({ error = 'Method not allowed.' }, 405) end
+        if method ~= 'GET' and method ~= 'POST' then
+            return reply({ error = 'Method not allowed.' }, 405)
+        end
         if method == 'GET' then
             if STATIC[path] then
-                return assert(read(root .. '/wiki_web/static/' .. STATIC[path][1])), 200, STATIC[path][2]
+                return assert(
+                    read(root .. '/wiki_web/static/' .. STATIC[path][1])
+                ), 200, STATIC[path][2]
             end
-            if path == '/api/state' then return reply(notebook:state(params.q, params.fresh == '1')) end
-            if path == '/api/tasks' then return reply(notebook:tasks(params.fresh == '1')) end
-            if path == '/api/graph' then return reply(notebook:graph(params.fresh == '1')) end
-            if path == '/api/attachments' then return reply(notebook:attachments(params.fresh == '1')) end
+            if path == '/api/state' then
+                return reply(notebook:state(params.q, params.fresh == '1'))
+            end
+            if path == '/api/tasks' then
+                return reply(notebook:tasks(params.fresh == '1'))
+            end
+            if path == '/api/graph' then
+                return reply(notebook:graph(params.fresh == '1'))
+            end
+            if path == '/api/attachments' then
+                return reply(notebook:attachments(params.fresh == '1'))
+            end
             if path == '/api/backup' then
-                return backup.export(notebook, startup.report), 200, 'application/json; charset=utf-8'
+                return backup.export(notebook, startup.report), 200,
+                    'application/json; charset=utf-8'
             end
             if path == '/api/dictionary' then
-                local value, status = dictionary.lookup(dictionary_path, params.word)
+                local value, status = dictionary.lookup(
+                    dictionary_path, params.word
+                )
                 return reply(value, status)
             end
             if path == '/api/revision' then
@@ -310,25 +399,38 @@ function M.run(root)
             end
             if path == '/api/page' then
                 local page = notebook:page(params.id)
-                if not page then return reply({ error = 'Page not found.' }, 404) end
+                if not page then
+                    return reply({ error = 'Page not found.' }, 404)
+                end
                 page.backlinks = notebook:backlinks(page.id)
                 return reply(page)
             end
             if path == '/api/history' or path == '/api/version' then
                 local value, err, status
-                if path == '/api/history' then value, err, status = notebook:versions(params.id)
-                else value, err, status = notebook:version(params.id, params.revision) end
+                if path == '/api/history' then
+                    value, err, status = notebook:versions(params.id)
+                else
+                    value, err, status = notebook:version(
+                        params.id, params.revision
+                    )
+                end
                 return reply(value or { error = err }, status or 200)
             end
             if path == '/api/attachment' then
-                local bytes, mime = notebook:attachment(params.page, params.file)
-                if not bytes then return reply({ error = 'Attachment not found.' }, 404) end
+                local bytes, mime = notebook:attachment(
+                    params.page, params.file
+                )
+                if not bytes then
+                    return reply({ error = 'Attachment not found.' }, 404)
+                end
                 return bytes, 200, mime
             end
         elseif path == '/api/image' then
             return reply(notebook:image(params.page, request.body))
         elseif path:sub(1, 5) == '/api/' then
-            local media_type = (request.headers['content-type'] or ''):lower():match('^%s*([^;]+)') or ''
+            local media_type = (request.headers['content-type'] or ''):lower()
+                :match('^%s*([^;]+)')
+                or ''
             if media_type:gsub('%s+$', '') ~= 'application/json' then
                 return reply({ error = 'Send application/json.' }, 415)
             end
@@ -339,25 +441,53 @@ function M.run(root)
                 local files, bytes = backup.validate(payload.backup)
                 value = { files = #files, bytes = bytes }
             elseif path == '/api/backup/restore' then
-                value = backup.restore(notebook, payload.backup, payload.name, startup.report)
+                value = backup.restore(
+                    notebook, payload.backup, payload.name, startup.report
+                )
             elseif path == '/api/folder/preview' then
-                startup.report('Planning folder move: ' .. tostring(payload.source) .. ' -> ' .. tostring(payload.destination))
-                local plan = notebook:folder_plan(payload.source, payload.destination)
-                value = { revision = plan.revision, pages = plan.pages, images = plan.images,
+                startup.report(
+                    'Planning folder move: ' .. tostring(payload.source)
+                        .. ' -> ' .. tostring(payload.destination)
+                )
+                local plan = notebook:folder_plan(
+                    payload.source, payload.destination
+                )
+                value = {
+                    revision = plan.revision,
+                    pages = plan.pages,
+                    images = plan.images,
                     linked_pages = plan.linked_pages }
             elseif path == '/api/folder/move' then
-                value, err, status = notebook:move_folder(payload.source, payload.destination, payload.revision, startup.report)
-            elseif path == '/api/page' then value, err, status = notebook:save(payload.id, payload.content, payload.revision)
+                value, err, status = notebook:move_folder(
+                    payload.source, payload.destination, payload.revision,
+                    startup.report
+                )
+            elseif path == '/api/page' then
+                value, err, status = notebook:save(
+                    payload.id, payload.content, payload.revision
+                )
             elseif path == '/api/capture' then
-                value, err, status = notebook:capture(payload.date, payload.text, payload.kind, payload.revision)
+                value, err, status = notebook:capture(
+                    payload.date, payload.text, payload.kind, payload.revision
+                )
             elseif path == '/api/task' then
-                value, err, status = notebook:update_task(payload.id, payload.line, payload.done, payload.revision)
+                value, err, status = notebook:update_task(
+                    payload.id, payload.line, payload.done, payload.revision
+                )
             elseif path == '/api/history/restore' then
-                value, err, status = notebook:restore_version(payload.id, payload.selected, payload.revision)
+                value, err, status = notebook:restore_version(
+                    payload.id, payload.selected, payload.revision
+                )
             elseif path == '/api/rename' then
-                value, err, status = notebook:rename(payload.id, payload.destination, payload.revision)
-            elseif path == '/api/trash' then value, err, status = notebook:trash(payload.id, payload.revision)
-            elseif path == '/api/restore' then value, err, status = notebook:restore(payload.token)
+                value, err, status = notebook:rename(
+                    payload.id, payload.destination, payload.revision
+                )
+            elseif path == '/api/trash' then
+                value, err, status = notebook:trash(
+                    payload.id, payload.revision
+                )
+            elseif path == '/api/restore' then
+                value, err, status = notebook:restore(payload.token)
             else return reply({ error = 'Not found.' }, 404) end
             return reply(value or { error = err }, status or 200)
         end
@@ -365,14 +495,21 @@ function M.run(root)
     end
     local function handler(request, actual_port)
         local result = { pcall(route, request, actual_port) }
-        if not result[1] then return reply({ error = tostring(result[2]):gsub('^.-:%d+: ', '') }, 400) end
+        if not result[1] then
+            return reply(
+                { error = tostring(result[2]):gsub('^.-:%d+: ', '') }, 400
+            )
+        end
         return result[2], result[3], result[4], result[5]
     end
 
     ----------------------------------------------------------------------------
     -- HTTP Server Listener Startup
     ----------------------------------------------------------------------------
-    startup.set_recovery('Close the process using this port, or choose a free port:\n  ' .. launcher .. ' --port 0')
+    startup.set_recovery(
+        'Close the process using this port, or choose a free port:\n  '
+            .. launcher .. ' --port 0'
+    )
     startup.report('Starting HTTP server on ' .. options.host .. ':' .. port)
     local ok, err = pcall(http.serve, port, handler, function(actual_port)
         startup.report('Server running')
@@ -382,8 +519,11 @@ function M.run(root)
             .. ') | Notebook: ' .. notebook.fs.root)
         io.stdout:flush()
     end, options.host, nil, { dual_stack = true,
-        body_limits = { ['/api/page'] = 7 * 1024 * 1024, ['/api/image'] = 5 * 1024 * 1024,
-            ['/api/capture'] = 128 * 1024, ['/api/backup/validate'] = 64 * 1024 * 1024,
+        body_limits = {
+            ['/api/page'] = 7 * 1024 * 1024,
+            ['/api/image'] = 5 * 1024 * 1024,
+            ['/api/capture'] = 128 * 1024,
+            ['/api/backup/validate'] = 64 * 1024 * 1024,
             ['/api/backup/restore'] = 64 * 1024 * 1024 } })
     notebook:close()
     if not ok then error(err) end

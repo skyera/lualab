@@ -12,7 +12,9 @@ end
 
 function M.parse(str)
     local tags, paths, terms = {}, {}, {}
-    if not str or str == '' then return { tags = tags, paths = paths, terms = terms } end
+    if not str or str == '' then
+        return { tags = tags, paths = paths, terms = terms }
+    end
     local i = 1
     while i <= #str do
         local s, e = str:find('%S+', i)
@@ -23,13 +25,19 @@ function M.parse(str)
             local qend = str:find(quote, s + #prefix + 2, true)
             if qend then
                 local val = str:sub(s + #prefix + 2, qend - 1)
-                if prefix == 'tag' then tags[#tags + 1] = val:lower():gsub('^#', '')
-                elseif prefix == 'path' then paths[#paths + 1] = clean_path(val) end
+                if prefix == 'tag' then
+                    tags[#tags + 1] = val:lower():gsub('^#', '')
+                elseif prefix == 'path' then
+                    paths[#paths + 1] = clean_path(val)
+                end
                 i = qend + 1
             else
                 local val = str:sub(s + #prefix + 2)
-                if prefix == 'tag' then tags[#tags + 1] = val:lower():gsub('^#', '')
-                elseif prefix == 'path' then paths[#paths + 1] = clean_path(val) end
+                if prefix == 'tag' then
+                    tags[#tags + 1] = val:lower():gsub('^#', '')
+                elseif prefix == 'path' then
+                    paths[#paths + 1] = clean_path(val)
+                end
                 break
             end
         elseif str:sub(s, s) == '"' or str:sub(s, s) == "'" then
@@ -102,18 +110,32 @@ function M.snippet(content, terms)
         end
         if e < #content then
             local rev_space = content:sub(1, e):match('.*()%s')
-            if rev_space and rev_space > best_pos + best_len then e = rev_space - 1 end
+            if rev_space and rev_space > best_pos + best_len then
+                e = rev_space - 1
+            end
         end
-        while s > 1 and content:byte(s) >= 128 and content:byte(s) < 192 do s = s - 1 end
-        while e < #content and content:byte(e + 1) >= 128 and content:byte(e + 1) < 192 do e = e + 1 end
-        local piece = content:sub(s, e):gsub('[\r\n]+', ' '):gsub('%s+', ' '):gsub('^%s+', ''):gsub('%s+$', '')
+        while s > 1 and content:byte(s) >= 128 and content:byte(s) < 192 do
+            s = s - 1
+        end
+        while e < #content
+            and content:byte(e + 1) >= 128
+            and content:byte(e + 1) < 192 do
+            e = e + 1
+        end
+        local piece = content:sub(s, e):gsub('[\r\n]+', ' '):gsub('%s+', ' ')
+            :gsub('^%s+', ''):gsub('%s+$', '')
         if s > 1 then piece = '… ' .. piece end
         if e < #content then piece = piece .. ' …' end
         return piece
     else
         local e = math.min(#content, 140)
-        while e < #content and content:byte(e + 1) >= 128 and content:byte(e + 1) < 192 do e = e + 1 end
-        local piece = content:sub(1, e):gsub('[\r\n]+', ' '):gsub('%s+', ' '):gsub('^%s+', ''):gsub('%s+$', '')
+        while e < #content
+            and content:byte(e + 1) >= 128
+            and content:byte(e + 1) < 192 do
+            e = e + 1
+        end
+        local piece = content:sub(1, e):gsub('[\r\n]+', ' '):gsub('%s+', ' ')
+            :gsub('^%s+', ''):gsub('%s+$', '')
         if #content > e then piece = piece .. ' …' end
         return piece
     end

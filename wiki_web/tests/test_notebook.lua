@@ -1,11 +1,13 @@
 #!/usr/bin/env luajit
 --------------------------------------------------------------------------------
 -- test_notebook.lua
--- Temporary-notebook verification of files, links, conflicts and maintenance recovery.
+-- Temporary-notebook verification of files, links, conflicts and maintenance
+-- recovery.
 --------------------------------------------------------------------------------
 
 local root = (arg[0]:gsub('\\', '/'):match('^(.*)/') or '.') .. '/../..'
-package.path = root .. '/wiki_web/?.lua;' .. root .. '/dictionary_web/?.lua;' .. root .. '/?.lua;' .. package.path
+package.path = root .. '/wiki_web/?.lua;' .. root .. '/dictionary_web/?.lua;'
+    .. root .. '/?.lua;' .. package.path
 
 local Notebook = require('notebook')
 local links = require('links')
@@ -19,14 +21,18 @@ if ffi.os ~= 'Windows' then
 end
 
 local managed = arg[1] and arg[1]:gsub('\\', '/')
-assert(ffi.os ~= 'Windows' or managed, 'On Windows run node --test wiki_web/tests/test_http.js')
+assert(
+    ffi.os ~= 'Windows' or managed,
+    'On Windows run node --test wiki_web/tests/test_http.js'
+)
 
 local serial = 0
 local count = 0
 
 local function fixture(run)
     serial = serial + 1
-    local directory = managed and managed .. '/notebook-' .. serial or os.tmpname()
+    local directory = managed and managed .. '/notebook-' .. serial
+        or os.tmpname()
     local cache = managed and managed .. '/cache-' .. serial or os.tmpname()
     if not managed then
         os.remove(directory)
@@ -48,11 +54,15 @@ local function test(name, run)
     print('ok ' .. count .. ' - ' .. name)
 end
 
-test('notebook backup round trips binary images, history, trash and Unicode without changing the source', function()
+test(
+    'notebook backup round trips binary images, history, trash and Unicode without changing the source',
+    function()
     fixture(function(n, _, cache)
         local first = assert(n:save('Notes/学习', '# Before', ''))
         local image = n:image(first.id, '\137PNG\r\n\26\n\0\255bytes')
-        local second = assert(n:save(first.id, '# After\n' .. image.markdown, first.revision))
+        local second = assert(
+            n:save(first.id, '# After\n' .. image.markdown, first.revision)
+        )
         local deleted = assert(n:save('Trash me', '# Gone', ''))
         n:image(deleted.id, 'GIF89a\0data')
         assert(n:trash(deleted.id, deleted.revision))
@@ -62,26 +72,49 @@ test('notebook backup round trips binary images, history, trash and Unicode with
         assert(#files > 4 and bytes > 0)
         local name = 'restored 学习-' .. serial
         local result = backup.restore(n, bundle, name)
-        assert(result.files == #files and n:page(first.id).revision == second.revision)
+        assert(
+            result.files == #files
+                and n:page(first.id).revision == second.revision
+        )
         local restored = Notebook.open(result.path, cache .. '-restored')
         local ok, err = pcall(function()
             assert(restored:page(first.id).content == second.content)
-            assert(restored:attachment(first.id, image.file) == '\137PNG\r\n\26\n\0\255bytes')
-            assert(#restored:versions(first.id).versions == #n:versions(first.id).versions)
+            assert(
+                restored:attachment(first.id, image.file)
+                    == '\137PNG\r\n\26\n\0\255bytes'
+            )
+            assert(
+                #restored:versions(first.id).versions
+                    == #n:versions(first.id).versions
+            )
             assert(#restored:trash_list() == 1)
             assert(backup.export(restored) == encoded)
-            assert(not pcall(backup.restore, n, bundle, name), 'Existing folders must never be overwritten')
+            assert(
+                not pcall(backup.restore, n, bundle, name),
+                'Existing folders must never be overwritten'
+            )
         end)
         restored:close()
         assert(ok, err)
     end)
 end)
 
-test('backup rejects corruption, traversal, aliases and file-directory collisions before creating a destination', function()
+test(
+    'backup rejects corruption, traversal, aliases and file-directory collisions before creating a destination',
+    function()
     fixture(function(n)
         n:save('Home', 'Keep me', '')
         local encoded = backup.export(n)
-        for _, path in ipairs({ '../outside', '/absolute', 'C:/outside', 'Home/../bad', 'NUL.md', '.leaf/lock' }) do
+        for _, path in ipairs(
+            {
+                '../outside',
+                '/absolute',
+                'C:/outside',
+                'Home/../bad',
+                'NUL.md',
+                '.leaf/lock'
+            }
+        ) do
             local bundle = json.decode(encoded)
             bundle.files[1].path = path
             assert(not pcall(backup.restore, n, bundle, 'invalid-' .. serial))
@@ -101,7 +134,9 @@ test('backup rejects corruption, traversal, aliases and file-directory collision
     end)
 end)
 
-test('failed restore retains an incomplete marker, closes handles and cannot open as a notebook', function()
+test(
+    'failed restore retains an incomplete marker, closes handles and cannot open as a notebook',
+    function()
     fixture(function(n, _, cache)
         n:save('Home', 'Keep me', '')
         local bundle = json.decode(backup.export(n))
@@ -113,13 +148,17 @@ test('failed restore retains an incomplete marker, closes handles and cannot ope
                 destination = path
                 local original_write = fs.write
                 fs.write = function(self, name, data)
-                    if name == 'Home.md' then error('Injected write permission failure: Home.md') end
+                    if name == 'Home.md' then
+                        error('Injected write permission failure: Home.md')
+                    end
                     return original_write(self, name, data)
                 end
             end
             return fs
         end
-        local ok, err = pcall(backup.restore, n, bundle, 'failed-restore-' .. serial)
+        local ok, err = pcall(
+            backup.restore, n, bundle, 'failed-restore-' .. serial
+        )
         Fs.open = original_open
         assert(not ok and tostring(err):find('Home.md', 1, true))
         local partial = Fs.open(destination)
@@ -127,13 +166,22 @@ test('failed restore retains an incomplete marker, closes handles and cannot ope
         local unlock = partial:lock()
         unlock()
         partial:close()
-        local opened, failure = pcall(Notebook.open, destination, cache .. '-failed')
-        assert(not opened and tostring(failure):find('Incomplete notebook restore', 1, true))
+        local opened, failure = pcall(
+            Notebook.open, destination, cache .. '-failed'
+        )
+        assert(
+            not opened
+                and tostring(failure):find(
+                    'Incomplete notebook restore', 1, true
+                )
+        )
         assert(n:page('Home').content == 'Keep me')
     end)
 end)
 
-test('empty backups restore and visible source changes abort backup with the file path', function()
+test(
+    'empty backups restore and visible source changes abort backup with the file path',
+    function()
     fixture(function(n)
         local empty = json.decode(backup.export(n))
         assert(#empty.files == 0)
@@ -149,12 +197,19 @@ test('empty backups restore and visible source changes abort backup with the fil
         end
         local ok, err = pcall(backup.export, n)
         n.fs.read = original_read
-        assert(not ok and tostring(err):find('File changed during backup: Home.md', 1, true))
+        assert(
+            not ok
+                and tostring(err):find(
+                    'File changed during backup: Home.md', 1, true
+                )
+        )
         assert(n:page('Home').content == 'Original')
     end)
 end)
 
-test('restore read-back mismatch is fatal and preserves the incomplete marker', function()
+test(
+    'restore read-back mismatch is fatal and preserves the incomplete marker',
+    function()
     fixture(function(n)
         n:save('Home', 'Original', '')
         local bundle = json.decode(backup.export(n))
@@ -171,80 +226,139 @@ test('restore read-back mismatch is fatal and preserves the incomplete marker', 
             end
             return fs
         end
-        local ok, err = pcall(backup.restore, n, bundle, 'mismatch-restore-' .. serial)
+        local ok, err = pcall(
+            backup.restore, n, bundle, 'mismatch-restore-' .. serial
+        )
         Fs.open = original_open
-        assert(not ok and tostring(err):find('verification failed: Home.md', 1, true))
+        assert(
+            not ok
+                and tostring(err):find('verification failed: Home.md', 1, true)
+        )
         local partial = Fs.open(destination)
         assert(partial:read('.leaf/restore-incomplete.json'))
         partial:close()
     end)
 end)
 
-test('image caption metadata survives rename and history restore with owning-page references', function()
+test(
+    'image caption metadata survives rename and history restore with owning-page references',
+    function()
     fixture(function(n)
         local page = n:save('Notes/学习', '# Image', '')
         local image = n:image(page.id, '\137PNG\r\n\26\nbytes')
-        local small = '{width=small caption="学习 \\u005b\\u005bOther\\u005d\\u005d"}'
+        local small =
+            '{width=small caption="学习 \\u005b\\u005bOther\\u005d\\u005d"}'
         local first = n:save(page.id, image.markdown .. small, page.revision)
-        page = n:save(page.id, image.markdown .. '{width=medium caption="New caption"}', first.revision)
+        page = n:save(
+            page.id,
+            image.markdown .. '{width=medium caption="New caption"}',
+            first.revision
+        )
         page = n:rename(page.id, 'Archive/Plan', page.revision)
         assert(page.content:find('Plan.attachments/' .. image.file, 1, true))
-        assert(page.content:find('{width=medium caption="New caption"}', 1, true))
+        assert(
+            page.content:find('{width=medium caption="New caption"}', 1, true)
+        )
         page = n:restore_version(page.id, first.revision, page.revision)
-        assert(page.content:find('Plan.attachments/' .. image.file .. ')' .. small, 1, true))
+        assert(
+            page.content:find(
+                'Plan.attachments/' .. image.file .. ')' .. small, 1, true
+            )
+        )
         assert(#n:backlinks('Other') == 0)
         assert(n:attachment(page.id, image.file) == '\137PNG\r\n\26\nbytes')
     end)
 end)
 
-test('folder moves preserve nested links, images and restorable historical peer links', function()
+test(
+    'folder moves preserve nested links, images and restorable historical peer links',
+    function()
     fixture(function(n)
-        local first = n:save('Projects/Wiki/Design', '# Before\n[[./Tasks#next|Tasks]] [[../Other]] [[./Missing]]', '')
+        local first = n:save(
+            'Projects/Wiki/Design',
+            '# Before\n[[./Tasks#next|Tasks]] [[../Other]] [[./Missing]]',
+            ''
+        )
         local image = n:image(first.id, '\137PNG\r\n\26\nbytes')
-        local page = n:save(first.id, first.content .. '\n' .. image.markdown, first.revision)
+        local page = n:save(
+            first.id, first.content .. '\n' .. image.markdown, first.revision
+        )
         n:save('Projects/Wiki/Tasks', '# Next [[./Design]]', '')
         n:save('Projects/Wiki/Nested/学习', '[[../Tasks]]', '')
         local root = n:save('Projects/Wiki', '[[./Wiki/Design]]', '')
         local root_image = n:image(root.id, 'GIF89abytes')
-        n:save(root.id, root.content .. '\n' .. root_image.markdown, root.revision)
+        n:save(
+            root.id, root.content .. '\n' .. root_image.markdown, root.revision
+        )
         n:save('Projects/Other', 'Outside', '')
-        local outside = n:save('Home', '[[Projects/Wiki/Design#before|Design]] `[[Projects/Wiki/Tasks]]`', '')
+        local outside = n:save(
+            'Home',
+            '[[Projects/Wiki/Design#before|Design]] `[[Projects/Wiki/Tasks]]`',
+            ''
+        )
         local untouched = n:save('Projects/Wikipedia', 'Untouched', '')
         local plan = n:folder_plan('Projects/Wiki', 'Archive/知识')
         assert(plan.pages == 4 and plan.images == 2 and plan.linked_pages == 1)
-        local result = assert(n:move_folder('Projects/Wiki', 'Archive/知识', plan.revision))
+        local result = assert(
+            n:move_folder('Projects/Wiki', 'Archive/知识', plan.revision)
+        )
         assert(result.moved == 4 and not n:page(page.id))
         local moved = n:page('Archive/知识/Design')
         assert(moved.content:find('[[Archive:知识:Tasks#next|Tasks]]', 1, true))
         assert(moved.content:find('[[Projects:Other]]', 1, true))
         assert(moved.content:find('[[Archive:知识:Missing]]', 1, true))
-        assert(n:page('Archive/知识').content:find('知识.attachments/' .. root_image.file, 1, true))
-        assert(n:page('Home').content:find('[[Archive:知识:Design#before|Design]]', 1, true))
-        assert(n:page('Home').content:find('`[[Projects/Wiki/Tasks]]`', 1, true))
-        assert(n:page(untouched.id).revision == untouched.revision and n:page('Home').revision ~= outside.revision)
+        assert(
+            n:page('Archive/知识').content
+                :find('知识.attachments/' .. root_image.file, 1, true)
+        )
+        assert(
+            n:page('Home').content
+                :find('[[Archive:知识:Design#before|Design]]', 1, true)
+        )
+        assert(
+            n:page('Home').content:find('`[[Projects/Wiki/Tasks]]`', 1, true)
+        )
+        assert(
+            n:page(untouched.id).revision == untouched.revision
+                and n:page('Home').revision ~= outside.revision
+        )
         local home = n:page('Home')
-        assert(n:restore_version(home.id, outside.revision, home.revision).content
+        assert(
+            n:restore_version(home.id, outside.revision, home.revision).content
             :find('[[Archive:知识:Design#before|Design]]', 1, true))
         assert(n:attachment(moved.id, image.file) == '\137PNG\r\n\26\nbytes')
-        local restored = assert(n:restore_version(moved.id, first.revision, moved.revision))
-        assert(restored.content:find('[[Archive:知识:Tasks#next|Tasks]]', 1, true))
+        local restored = assert(
+            n:restore_version(moved.id, first.revision, moved.revision)
+        )
+        assert(
+            restored.content:find('[[Archive:知识:Tasks#next|Tasks]]', 1, true)
+        )
         local again = n:folder_plan('Archive/知识', 'Final/知识')
         assert(n:move_folder('Archive/知识', 'Final/知识', again.revision))
         local current = n:page('Final/知识/Design')
-        -- Restore the image-bearing snapshot, whose peer map must follow both moves.
-        local old = assert(n:restore_version(current.id, page.revision, current.revision))
+        -- Restore the image-bearing snapshot, whose peer map must follow both
+        -- moves.
+        local old = assert(
+            n:restore_version(current.id, page.revision, current.revision)
+        )
         assert(old.content:find('[[Final:知识:Tasks#next|Tasks]]', 1, true))
         assert(old.content:find('Design.attachments/' .. image.file, 1, true))
     end)
 end)
 
-test('folder move previews reject stale state, overlaps and page or attachment collisions', function()
+test(
+    'folder move previews reject stale state, overlaps and page or attachment collisions',
+    function()
     fixture(function(n)
         n:save('Old/One', 'Original', '')
         local plan = n:folder_plan('Old', 'New')
         n:save('Other', 'External addition', '')
         local result, _, status = n:move_folder('Old', 'New', plan.revision)
-        assert(not result and status == 409 and n:page('Old/One').content == 'Original')
+        assert(
+            not result
+                and status == 409
+                and n:page('Old/One').content == 'Original'
+        )
         assert(not pcall(n.folder_plan, n, 'Old', 'Old/Child'))
         assert(not pcall(n.folder_plan, n, 'Old/Child', 'Old'))
         assert(not pcall(n.folder_plan, n, 'Missing', 'New'))
@@ -252,11 +366,16 @@ test('folder move previews reject stale state, overlaps and page or attachment c
         assert(not pcall(n.folder_plan, n, 'Old', 'New'))
         n:save('Occupied/Two', 'Keep', '')
         assert(not pcall(n.folder_plan, n, 'Old', 'Occupied'))
-        assert(n:page('Occupied/Two').content == 'Keep' and n:page('Old/One').content == 'Original')
+        assert(
+            n:page('Occupied/Two').content == 'Keep'
+                and n:page('Old/One').content == 'Original'
+        )
     end)
 end)
 
-test('failed folder attachment moves roll back every page, attachment and destination manifest', function()
+test(
+    'failed folder attachment moves roll back every page, attachment and destination manifest',
+    function()
     fixture(function(n)
         local a = n:save('Old/A', '[[./B]]', '')
         local b = n:save('Old/B', '[[./A]]', '')
@@ -266,21 +385,37 @@ test('failed folder attachment moves roll back every page, attachment and destin
         local plan = n:folder_plan('Old', 'New')
         local original_move = n.fs.move
         n.fs.move = function(self, source, destination)
-            if source == 'Old/B.attachments' then error('Injected attachment move failure') end
+            if source == 'Old/B.attachments' then
+                error('Injected attachment move failure')
+            end
             return original_move(self, source, destination)
         end
         local ok, err = pcall(n.move_folder, n, 'Old', 'New', plan.revision)
         n.fs.move = original_move
-        assert(not ok and tostring(err):find('Injected attachment move failure', 1, true))
-        assert(n:page(a.id).content == a.content and n:page(b.id).content == b.content)
-        assert(n:page(outside.id).content == outside.content and not n:page('New/A') and not n:page('New/B'))
+        assert(
+            not ok
+                and tostring(err):find(
+                    'Injected attachment move failure', 1, true
+                )
+        )
+        assert(
+            n:page(a.id).content == a.content
+                and n:page(b.id).content == b.content
+        )
+        assert(
+            n:page(outside.id).content == outside.content
+                and not n:page('New/A')
+                and not n:page('New/B')
+        )
         assert(n:attachment(a.id, image.file) == '\137PNG\r\n\26\nbytes')
         assert(not n.fs:read(n.history:manifest_path('New/A')))
         assert(not n.fs:read('.leaf/transaction.json'))
     end)
 end)
 
-test('interrupted folder moves recover on restart and refuse external modifications', function()
+test(
+    'interrupted folder moves recover on restart and refuse external modifications',
+    function()
     fixture(function(n, directory, cache)
         local a = n:save('Old/A', '[[./B]]', '')
         n:save('Old/B', 'Original B', '')
@@ -295,7 +430,10 @@ test('interrupted folder moves recover on restart and refuse external modificati
         n.fs:move('Old/A.attachments', 'New/A.attachments')
         n:close()
         local reopened = Notebook.open(directory, cache)
-        assert(reopened:page('Old/A').content == a.content and not reopened:page('New/A'))
+        assert(
+            reopened:page('Old/A').content == a.content
+                and not reopened:page('New/A')
+        )
         assert(reopened:attachment(a.id, image.file) == '\137PNG\r\n\26\nbytes')
         assert(not reopened.fs:read('.leaf/transaction.json'))
         reopened.fs:write('.leaf/transaction.json', json.encode(transaction))
@@ -307,13 +445,16 @@ test('interrupted folder moves recover on restart and refuse external modificati
     end)
 end)
 
-test('attachment listing excludes unsafe files and code-only references', function()
+test(
+    'attachment listing excludes unsafe files and code-only references',
+    function()
     fixture(function(n, directory)
         local page = assert(n:save('Notes/学习', '# Images', ''))
         local image = n:image(page.id, '\137PNG\r\n\26\nbytes')
         n.fs:write(page.id .. '.attachments/manual.jpg', '\255\216\255')
         n.fs:write(page.id .. '.attachments/ignored.svg', '<svg/>')
-        local content = image.markdown .. '\n![missing](学习.attachments/missing.webp)\n'
+        local content = image.markdown
+            .. '\n![missing](学习.attachments/missing.webp)\n'
             .. '`![code](学习.attachments/code.gif)`'
         assert(n:save(page.id, content, page.revision))
         local rows = n:attachments().attachments
@@ -321,49 +462,82 @@ test('attachment listing excludes unsafe files and code-only references', functi
         local found = {}
         for _, row in ipairs(rows) do found[row.file] = row end
         assert(found[image.file].referenced and found[image.file].bytes == 13)
-        assert(not found['manual.jpg'].referenced and found['manual.jpg'].bytes == 3)
+        assert(
+            not found['manual.jpg'].referenced
+                and found['manual.jpg'].bytes == 3
+        )
         assert(found['missing.webp'].missing)
         if ffi.os ~= 'Windows' then
-            local target = directory .. '/' .. page.id .. '.attachments/unsafe.png'
+            local target = directory .. '/' .. page.id
+                .. '.attachments/unsafe.png'
             assert(ffi.C.symlink('/etc/passwd', target) == 0)
             rows = n:attachments().attachments
             assert(#rows == 3, 'Symlink attachments must not be listed')
             local backed_up, failure = pcall(backup.export, n)
-            assert(not backed_up and tostring(failure):find('unsafe.png', 1, true))
+            assert(
+                not backed_up and tostring(failure):find('unsafe.png', 1, true)
+            )
         end
     end)
 end)
 
-test('nested Unicode pages, revision conflicts, external edits and rebuildable search', function()
+test(
+    'nested Unicode pages, revision conflicts, external edits and rebuildable search',
+    function()
     fixture(function(n)
-        local page = assert(n:save('Projects/学习', '# Study\nSee [[Home]]. 100%_done', ''))
+        local page = assert(
+            n:save('Projects/学习', '# Study\nSee [[Home]]. 100%_done', '')
+        )
         assert(n:page(page.id).content == page.content)
         assert(n:backlinks('Home')[1].id == page.id)
         assert(#n:state('100%_').pages == 1 and #n:state('missing').pages == 0)
         n.fs:write(page.id .. '.md', '# External edit')
         local result, _, status = n:save(page.id, 'Stale text', page.revision)
-        assert(not result and status == 409 and n:page(page.id).content == '# External edit')
-        assert(#n:state('External', true).pages == 1 and #n:backlinks('Home') == 0)
+        assert(
+            not result
+                and status == 409
+                and n:page(page.id).content == '# External edit'
+        )
+        assert(
+            #n:state('External', true).pages == 1 and #n:backlinks('Home') == 0
+        )
         n.db:query('DELETE FROM pages')
         n.db:query('DELETE FROM links')
         assert(#n:state().pages == 1)
-        for _, id in ipairs({ '../escape', '/absolute', 'A//B', '.hidden', 'A/.leaf', 'A\\B', 'A#x', ' bad', 'bad ', '\255' }) do
+        for _, id in ipairs(
+            {
+                '../escape', '/absolute', 'A//B', '.hidden', 'A/.leaf', 'A\\B',
+                'A#x', ' bad', 'bad ', '\255'
+            }
+        ) do
             assert(not pcall(n.save, n, id, 'text', ''))
         end
         assert(not pcall(n.save, n, 'Bad', '\255', ''))
-        assert(not pcall(n.save, n, 'Large', string.rep('x', 1024 * 1024 + 1), ''))
+        assert(
+            not pcall(n.save, n, 'Large', string.rep('x', 1024 * 1024 + 1), '')
+        )
     end)
 end)
 
-test('wiki addresses and code boundaries agree with rename rewriting', function()
+test(
+    'wiki addresses and code boundaries agree with rename rewriting', function()
     local text = '[[./Tasks|Tasks]] [[../Other]] [[Home#section]]\n'
         .. '`[[Hidden]]` ``[[Hidden2]]``\n````lua\n[[Hidden3]]\n```\n[[Hidden4]]\n````\n'
         .. '    [[Hidden5]]\n[[Visible]]'
     local found = links.targets('Projects/Wiki/Design', text)
-    assert(found['Projects/Wiki/Tasks'] and found['Projects/Other'] and found.Home and found.Visible)
-    for index = 1, 5 do assert(not found[index == 1 and 'Hidden' or 'Hidden' .. index]) end
+    assert(
+        found['Projects/Wiki/Tasks']
+            and found['Projects/Other']
+            and found.Home
+            and found.Visible
+    )
+    for index = 1, 5 do
+        assert(not found[index == 1 and 'Hidden' or 'Hidden' .. index])
+    end
     assert(not links.resolve('Root', '../Outside'))
-    local renamed = links.rename(text, 'Projects/Wiki/Design', 'Projects/Wiki/Tasks', 'New/Tasks')
+    local renamed = links.rename(
+        text, 'Projects/Wiki/Design', 'Projects/Wiki/Tasks', 'New/Tasks'
+    )
     assert(renamed:find('[[New:Tasks|Tasks]]', 1, true))
     assert(renamed:find('`[[Hidden]]`', 1, true))
 end)
@@ -371,8 +545,14 @@ end)
 test('notebook lock and symlink confinement protect external files', function()
     fixture(function(n, directory, cache)
         assert(not pcall(Notebook.open, directory, cache))
-        assert(not pcall(Notebook.open, directory .. '/Other', directory .. '/Other/cache'))
-        if ffi.os == 'Windows' then return end -- junction confinement is exercised by the Node integration test
+        assert(
+            not pcall(
+                Notebook.open, directory .. '/Other',
+                directory .. '/Other/cache'
+            )
+        )
+        -- junction confinement is exercised by the Node integration test
+        if ffi.os == 'Windows' then return end
         local outside = os.tmpname()
         local file = assert(io.open(outside, 'w'))
         file:write('outside')
@@ -389,35 +569,55 @@ test('notebook lock and symlink confinement protect external files', function()
     end)
 end)
 
-test('image attachments survive renames, trash and restore with linked pages', function()
+test(
+    'image attachments survive renames, trash and restore with linked pages',
+    function()
     fixture(function(n)
         local page = assert(n:save('Projects/Design', '[[./Tasks]]\n', ''))
         n:save('Refer', '[[Projects:Design|Design]] `[[Projects:Design]]`', '')
         local png = '\137PNG\r\n\26\nfixture'
         local image = n:image(page.id, png)
-        page = assert(n:save(page.id, page.content .. image.markdown, page.revision))
+        page = assert(
+            n:save(page.id, page.content .. image.markdown, page.revision)
+        )
         local again = n:image(page.id, png)
         assert(again.file == image.file)
         assert(n:attachment(page.id, image.file) == png)
         local renamed = assert(n:rename(page.id, 'New/Plan', page.revision))
         assert(renamed.content:find('[[Projects:Tasks]]', 1, true))
         assert(renamed.content:find('Plan.attachments/' .. image.file, 1, true))
-        assert(n:attachment(renamed.id, image.file) == png and not n:page(page.id))
-        assert(n:page('Refer').content == '[[New:Plan|Design]] `[[Projects:Design]]`')
+        assert(
+            n:attachment(renamed.id, image.file) == png and not n:page(page.id)
+        )
+        assert(
+            n:page('Refer').content
+                == '[[New:Plan|Design]] `[[Projects:Design]]`'
+        )
         assert(n:trash(renamed.id, renamed.revision).deleted)
-        assert(not n:page(renamed.id) and not n:attachment(renamed.id, image.file))
+        assert(
+            not n:page(renamed.id) and not n:attachment(renamed.id, image.file)
+        )
         local entries = n:trash_list()
         assert(#entries == 1 and entries[1].attachments)
         local restored = assert(n:restore(entries[1].token))
-        assert(restored.content == renamed.content and n:attachment(restored.id, image.file) == png)
+        assert(
+            restored.content == renamed.content
+                and n:attachment(restored.id, image.file) == png
+        )
         assert(#n:trash_list() == 0)
         assert(not pcall(n.image, n, restored.id, '<svg>unsafe</svg>'))
         assert(not pcall(n.attachment, n, restored.id, '../escape.png'))
-        assert(not pcall(n.image, n, restored.id, string.rep('x', 5 * 1024 * 1024 + 1)))
+        assert(
+            not pcall(
+                n.image, n, restored.id, string.rep('x', 5 * 1024 * 1024 + 1)
+            )
+        )
     end)
 end)
 
-test('failed multi-file rename rolls back and interrupted transactions recover on startup', function()
+test(
+    'failed multi-file rename rolls back and interrupted transactions recover on startup',
+    function()
     fixture(function(n, directory, cache)
         local page = assert(n:save('Old', 'Original', ''))
         n:save('Ref', '[[Old]]', '')
@@ -431,7 +631,11 @@ test('failed multi-file rename rolls back and interrupted transactions recover o
         end
         assert(not pcall(n.rename, n, 'Old', 'New', page.revision))
         n.fs.write = original
-        assert(n:page('Old').content == 'Original' and not n:page('New') and n:page('Ref').content == '[[Old]]')
+        assert(
+            n:page('Old').content == 'Original'
+                and not n:page('New')
+                and n:page('Ref').content == '[[Old]]'
+        )
         n.fs:write('.leaf/transaction.json', json.encode({ files = {
             { id = 'Old', before = 'Original', after = 'Interrupted' },
         } }))
@@ -443,14 +647,20 @@ test('failed multi-file rename rolls back and interrupted transactions recover o
     end)
 end)
 
-test('trash collision never overwrites a newly created page and restore failures roll back', function()
+test(
+    'trash collision never overwrites a newly created page and restore failures roll back',
+    function()
     fixture(function(n)
         local old = assert(n:save('Page', 'Original', ''))
         n:trash('Page', old.revision)
         n:save('Page', 'New page', '')
         local token = n:trash_list()[1].token
         local result, _, status = n:restore(token)
-        assert(not result and status == 409 and n:page('Page').content == 'New page')
+        assert(
+            not result
+                and status == 409
+                and n:page('Page').content == 'New page'
+        )
         n.fs:remove('Page.md')
         local original, failed = n.fs.write, false
         n.fs.write = function(fs, path, text)
@@ -469,24 +679,42 @@ end)
 
 test('known SHA-256 vectors and Windows aliases are rejected', function()
     local hash = require('hash')
-    assert(hash.sha256('') == 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')
-    assert(hash.sha256('abc') == 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
+    assert(
+        hash.sha256('')
+            == 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+    )
+    assert(
+        hash.sha256('abc')
+            == 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+    )
     if ffi.os ~= 'Windows' then return end
     fixture(function(n, directory, cache)
-        for _, id in ipairs({ 'CON', 'nul', 'Aux.txt', 'COM1', 'LPT9', 'bad.', 'bad*', 'bad?', 'bad<', 'A:stream' }) do
+        for _, id in ipairs(
+            {
+                'CON', 'nul', 'Aux.txt', 'COM1', 'LPT9', 'bad.', 'bad*', 'bad?',
+                'bad<', 'A:stream'
+            }
+        ) do
             assert(not pcall(n.save, n, id, 'text', ''))
         end
         n:save('Page', 'original', '')
         assert(not pcall(n.save, n, 'page', 'overwrite', ''))
         assert(n:page('Page').content == 'original')
         n:close()
-        assert(not pcall(Notebook.open, directory:upper(), (directory .. '/CACHE'):upper()))
+        assert(
+            not pcall(
+                Notebook.open, directory:upper(),
+                (directory .. '/CACHE'):upper()
+            )
+        )
         local reopened = Notebook.open(directory, cache)
         assert(reopened:page('Page').content == 'original')
         reopened:close()
     end)
 end)
-test('history snapshots survive restore, restart, cache loss, rename and trash', function()
+test(
+    'history snapshots survive restore, restart, cache loss, rename and trash',
+    function()
     fixture(function(n, directory, cache)
         local first = n:save('Projects/学习', 'First [[./Tasks]]', '')
         assert(#n:versions(first.id).versions == 0)
@@ -495,10 +723,21 @@ test('history snapshots survive restore, restart, cache loss, rename and trash',
         assert(n:version(first.id, first.revision).content == first.content)
         n:save(first.id, second.content, second.revision)
         assert(#n:versions(first.id).versions == 1, 'No-op save added history')
-        local result, _, status = n:restore_version(first.id, first.revision, 'stale')
-        assert(not result and status == 409 and n:page(first.id).content == 'Second')
-        local restored = n:restore_version(first.id, first.revision, second.revision)
-        assert(restored.content == first.content and n:version(first.id, second.revision).content == 'Second')
+        local result, _, status = n:restore_version(
+            first.id, first.revision, 'stale'
+        )
+        assert(
+            not result
+                and status == 409
+                and n:page(first.id).content == 'Second'
+        )
+        local restored = n:restore_version(
+            first.id, first.revision, second.revision
+        )
+        assert(
+            restored.content == first.content
+                and n:version(first.id, second.revision).content == 'Second'
+        )
         n.db:query('DELETE FROM pages')
         assert(#n:versions(first.id).versions == 2)
         local renamed = n:rename(first.id, 'New/Plan', restored.revision)
@@ -508,18 +747,24 @@ test('history snapshots survive restore, restart, cache loss, rename and trash',
         n:close()
         local reopened = Notebook.open(directory, cache)
         assert(#reopened:versions(renamed.id).versions >= 2)
-        local old = reopened:restore_version(renamed.id, first.revision, renamed.revision)
+        local old = reopened:restore_version(
+            renamed.id, first.revision, renamed.revision
+        )
         assert(old.content == 'First [[Projects:Tasks]]')
         reopened:close()
     end)
 end)
 
-test('history failures never overwrite live text and damaged snapshots are rejected', function()
+test(
+    'history failures never overwrite live text and damaged snapshots are rejected',
+    function()
     fixture(function(n)
         local page = n:save('Page', 'Protected text', '')
         local original = n.fs.write
         n.fs.write = function(fs, path, text)
-            if path:find('.leaf/history/', 1, true) then error('Injected history disk failure') end
+            if path:find('.leaf/history/', 1, true) then
+                error('Injected history disk failure')
+            end
             return original(fs, path, text)
         end
         assert(not pcall(n.save, n, page.id, 'New text', page.revision))
@@ -535,7 +780,9 @@ test('history failures never overwrite live text and damaged snapshots are rejec
         assert(not pcall(n.restore_version, n, page.id, old, page.revision))
         assert(n:page(page.id).content == 'New text')
         n.fs.write = function(fs, path, text)
-            if path == 'Page.md' then error('Injected live page disk failure') end
+            if path == 'Page.md' then
+                error('Injected live page disk failure')
+            end
             return original(fs, path, text)
         end
         assert(not pcall(n.save, n, page.id, 'Failed text', page.revision))
@@ -545,7 +792,9 @@ test('history failures never overwrite live text and damaged snapshots are rejec
     end)
 end)
 
-test('restoring pre-rename history keeps page image references usable', function()
+test(
+    'restoring pre-rename history keeps page image references usable',
+    function()
     fixture(function(n)
         local page = n:save('Old/Design', 'Original', '')
         local image = n:image(page.id, '\137PNG\r\n\26\nfixture')
@@ -558,9 +807,17 @@ test('restoring pre-rename history keeps page image references usable', function
         assert(n:attachment(page.id, image.file) == '\137PNG\r\n\26\nfixture')
     end)
 end)
-test('hashtags ignore code and follow saves, search, rename and external edits', function()
-    local parsed = require('tags').parse('# Heading\n#Work #学习 #work #team-one\n`#hidden`\n```\n#code\n```\nhttps://site/#fragment')
-    assert(#parsed == 3 and parsed[1] == 'team-one' and parsed[2] == 'work' and parsed[3] == '学习')
+test(
+    'hashtags ignore code and follow saves, search, rename and external edits',
+    function()
+    local parsed =
+        require('tags').parse('# Heading\n#Work #学习 #work #team-one\n`#hidden`\n```\n#code\n```\nhttps://site/#fragment')
+    assert(
+        #parsed == 3
+            and parsed[1] == 'team-one'
+            and parsed[2] == 'work'
+            and parsed[3] == '学习'
+    )
     fixture(function(n)
         local page = n:save('Projects/Note', '#Work #学习', '')
         assert(#n:state().pages[1].tags == 2)
@@ -571,44 +828,79 @@ test('hashtags ignore code and follow saves, search, rename and external edits',
         assert(n:state(nil, true).pages[1].tags[1] == 'changed')
     end)
 end)
-test('path normalization is absolute and does not create missing folders', function()
+test(
+    'path normalization is absolute and does not create missing folders',
+    function()
     local fs = require('fs')
     local base = fs.resolve(managed or '/tmp')
     local path = base .. '/unused-parent/../normalization-only/file.db'
     assert(fs.resolve(path) == base .. '/normalization-only/file.db')
     assert(io.open(base .. '/normalization-only/file.db', 'rb') == nil)
     if ffi.os == 'Windows' then
-        assert(fs.resolve(path:gsub('/', '\\')) == base .. '/normalization-only/file.db')
+        assert(
+            fs.resolve(path:gsub('/', '\\')) == base
+                .. '/normalization-only/file.db'
+        )
         assert(fs.resolve('c:\\') == 'C:/')
-        assert(fs.resolve('\\\\server\\share\\folder\\..\\file.db') == '//server/share/file.db')
+        assert(
+            fs.resolve('\\\\server\\share\\folder\\..\\file.db')
+                == '//server/share/file.db'
+        )
         assert(fs.resolve('\\\\server\\share\\') == '//server/share')
-        assert(fs.resolve('~\\LeafWiki') == fs.resolve(require('windows_args').getenv('USERPROFILE') .. '/LeafWiki'))
-        assert(fs.resolve('%TEMP%\\LeafWiki') == fs.resolve(require('windows_args').getenv('TEMP') .. '/LeafWiki'))
-        assert(not pcall(fs.resolve, '%LEAF_WIKI_UNDEFINED_PATH_VARIABLE%/file'))
+        assert(
+            fs.resolve('~\\LeafWiki')
+                == fs.resolve(
+                    require('windows_args').getenv('USERPROFILE') .. '/LeafWiki'
+                )
+        )
+        assert(
+            fs.resolve('%TEMP%\\LeafWiki')
+                == fs.resolve(
+                    require('windows_args').getenv('TEMP') .. '/LeafWiki'
+                )
+        )
+        assert(
+            not pcall(fs.resolve, '%LEAF_WIKI_UNDEFINED_PATH_VARIABLE%/file')
+        )
     end
 end)
-test('tasks exclude code, validate dates and preserve Unicode, CRLF, history and duplicate lines', function()
+test(
+    'tasks exclude code, validate dates and preserve Unicode, CRLF, history and duplicate lines',
+    function()
     local tasks = require('tasks')
-    local content = '# 学习 #work\r\n- [ ] Same due:2028-02-29\r\n- [X] Same due:2027-02-29\r\n'
+    local content =
+        '# 学习 #work\r\n- [ ] Same due:2028-02-29\r\n- [X] Same due:2027-02-29\r\n'
         .. '```md\r\n- [ ] Hidden\r\n```\r\n    - [ ] Code\r\n\t- [ ] Code\r\n'
         .. '`- [ ] Inline`\r\n~~~\r\n- [ ] Hidden too\r\n~~~\r\n  * [ ] 中文\r\n1. [ ] Ordered'
     local parsed = tasks.parse(content)
-    assert(#parsed == 4 and parsed[1].due == '2028-02-29' and parsed[2].due == '')
+    assert(
+        #parsed == 4 and parsed[1].due == '2028-02-29' and parsed[2].due == ''
+    )
     assert(parsed[2].done and parsed[3].text == '中文' and parsed[4].line == 14)
     assert(#tasks.parse('```\n- [ ] Unclosed fence') == 0)
     assert(#tasks.parse('') == 0)
     fixture(function(n)
         local page = assert(n:save('Projects/学习', content, ''))
         local all = n:tasks().tasks
-        assert(#all == 4 and all[1].tags[1] == 'work' and all[1].revision == page.revision)
+        assert(
+            #all == 4
+                and all[1].tags[1] == 'work'
+                and all[1].revision == page.revision
+        )
         local changed = assert(n:update_task(page.id, 2, true, page.revision))
         assert(changed.content == content:gsub('%[ %]', '[x]', 1))
         assert(#n:versions(page.id).versions >= 1)
         local value, _, status = n:update_task(page.id, 3, false, page.revision)
-        assert(not value and status == 409 and n:page(page.id).content == changed.content)
+        assert(
+            not value
+                and status == 409
+                and n:page(page.id).content == changed.content
+        )
         value, _, status = n:update_task(page.id, 5, true, changed.revision)
         assert(not value and status == 404)
-        assert(not pcall(n.update_task, n, page.id, 2.5, true, changed.revision))
+        assert(
+            not pcall(n.update_task, n, page.id, 2.5, true, changed.revision)
+        )
         assert(not pcall(n.update_task, n, page.id, 2, 'yes', changed.revision))
         n.fs:write(page.id .. '.md', '- [ ] External')
         assert(n:tasks(true).tasks[1].text == 'External')
@@ -616,63 +908,146 @@ test('tasks exclude code, validate dates and preserve Unicode, CRLF, history and
         assert(not value and status == 404 and not n:page('Missing'))
     end)
 end)
-test('quick capture creates journals and appends notes and tasks with revision checks and history', function()
+test(
+    'quick capture creates journals and appends notes and tasks with revision checks and history',
+    function()
     fixture(function(n)
-        local page = assert(n:capture('2026-10-13', '想法\nSecond line', 'note', ''))
+        local page = assert(
+            n:capture('2026-10-13', '想法\nSecond line', 'note', '')
+        )
         assert(page.id == 'Journal/2026/10/2026-10-13')
         assert(page.content == '# 2026-10-13 Tuesday\n\n想法\nSecond line\n')
-        local task = assert(n:capture('2026-10-13', 'Review backups\nCompare options', 'task', page.revision))
-        assert(task.content == page.content .. '\n- [ ] Review backups\n  Compare options\n')
-        assert(#n:tasks().tasks == 1 and n:tasks().tasks[1].text == 'Review backups')
+        local task = assert(
+            n:capture(
+                '2026-10-13',
+                'Review backups\nCompare options',
+                'task', page.revision
+            )
+        )
+        assert(
+            task.content == page.content
+                .. '\n- [ ] Review backups\n  Compare options\n'
+        )
+        assert(
+            #n:tasks().tasks == 1
+                and n:tasks().tasks[1].text == 'Review backups'
+        )
         assert(#n:versions(page.id).versions == 1)
-        local value, _, status = n:capture('2026-10-13', 'Stale', 'note', page.revision)
-        assert(not value and status == 409 and n:page(page.id).content == task.content)
-        value, _, status = n:capture('2026-10-13', 'Duplicate creation', 'note', '')
+        local value, _, status = n:capture(
+            '2026-10-13', 'Stale', 'note', page.revision
+        )
+        assert(
+            not value
+                and status == 409
+                and n:page(page.id).content == task.content
+        )
+        value, _, status = n:capture(
+            '2026-10-13', 'Duplicate creation', 'note', ''
+        )
         assert(not value and status == 409)
-        local crlf = assert(n:save('Journal/2024/02/2024-02-29', '# Existing\r\n', ''))
-        local appended = assert(n:capture('2024-02-29', 'One\nTwo', 'note', crlf.revision))
+        local crlf = assert(
+            n:save('Journal/2024/02/2024-02-29', '# Existing\r\n', '')
+        )
+        local appended = assert(
+            n:capture('2024-02-29', 'One\nTwo', 'note', crlf.revision)
+        )
         assert(appended.content == '# Existing\r\n\r\nOne\r\nTwo\r\n')
         local empty = assert(n:save('Journal/2026/10/2026-10-16', '', ''))
-        local appended_empty = assert(n:capture('2026-10-16', 'First entry', 'note', empty.revision))
+        local appended_empty = assert(
+            n:capture('2026-10-16', 'First entry', 'note', empty.revision)
+        )
         assert(appended_empty.content == 'First entry\n')
-        for _, date in ipairs({ '2025-02-29', '2026-04-31', '../Escape', '2026-00-01', '2026-10-00' }) do
+        for _, date in ipairs(
+            {
+                '2025-02-29',
+                '2026-04-31',
+                '../Escape',
+                '2026-00-01',
+                '2026-10-00'
+            }
+        ) do
             assert(not pcall(n.capture, n, date, 'Bad date', 'note', ''))
         end
-        for _, text in ipairs({ '', ' \n\t', '\255', 'NUL\0byte', string.rep('x', 16001) }) do
+        for _, text in ipairs(
+            { '', ' \n\t', '\255', 'NUL\0byte', string.rep('x', 16001) }
+        ) do
             assert(not pcall(n.capture, n, '2026-10-14', text, 'note', ''))
         end
         assert(not pcall(n.capture, n, '2026-10-14', 'Text', 'invalid', ''))
         assert(not n:page('Journal/2026/10/2026-10-14'))
     end)
 end)
-test('capture write and history failures preserve source pages and report the failed operation', function()
+test(
+    'capture write and history failures preserve source pages and report the failed operation',
+    function()
     fixture(function(n)
         local page = assert(n:capture('2026-10-13', 'Original', 'note', ''))
         local write = n.fs.write
-        n.fs.write = function(_, path) error('Permission denied writing ' .. path) end
-        local ok, err = pcall(n.capture, n, '2026-10-13', 'New', 'note', page.revision)
+        n.fs.write = function(_, path)
+            error('Permission denied writing ' .. path)
+        end
+        local ok, err = pcall(
+            n.capture, n, '2026-10-13', 'New', 'note', page.revision
+        )
         assert(not ok and tostring(err):find('Permission denied', 1, true))
         assert(n:page(page.id).content == page.content)
         ok, err = pcall(n.capture, n, '2026-10-14', 'First', 'note', '')
-        assert(not ok and tostring(err):find('Journal/2026/10/2026-10-14.md', 1, true))
+        assert(
+            not ok
+                and tostring(err):find('Journal/2026/10/2026-10-14.md', 1, true)
+        )
         assert(not n:page('Journal/2026/10/2026-10-14'))
         n.fs.write = write
-        local large = assert(n:save('Journal/2026/10/2026-10-15', string.rep('x', 1024 * 1024), ''))
-        assert(not pcall(n.capture, n, '2026-10-15', 'Too large', 'note', large.revision))
+        local large = assert(
+            n:save(
+                'Journal/2026/10/2026-10-15', string.rep('x', 1024 * 1024), ''
+            )
+        )
+        assert(
+            not pcall(
+                n.capture, n, '2026-10-15', 'Too large', 'note', large.revision
+            )
+        )
         assert(n:page(large.id).content == large.content)
     end)
 end)
-test('rich search filters by tag and path and extracts contextual snippets with term preservation', function()
+test(
+    'rich search filters by tag and path and extracts contextual snippets with term preservation',
+    function()
     fixture(function(n)
-        assert(n:save('Projects/Roadmap', '# 2026 Roadmap #work #planning\n\nOverview of goals.\nMany sections later we detail the quarterly budget and capital allocations.\nEnd.', ''))
-        assert(n:save('Projects/Ideas', '# Ideas #work\n\nSome early notes without cost details.', ''))
-        assert(n:save('Personal/Journal', '# Diary #personal\n\nDaily thoughts and family budget.', ''))
+        assert(
+            n:save(
+                'Projects/Roadmap',
+                '# 2026 Roadmap #work #planning\n\nOverview of goals.\nMany sections later we detail the quarterly budget and capital allocations.\nEnd.',
+                ''
+            )
+        )
+        assert(
+            n:save(
+                'Projects/Ideas',
+                '# Ideas #work\n\nSome early notes without cost details.',
+                ''
+            )
+        )
+        assert(
+            n:save(
+                'Personal/Journal',
+                '# Diary #personal\n\nDaily thoughts and family budget.',
+                ''
+            )
+        )
         assert(n:save('Personal/Empty', '', ''))
 
         local res = n:state('tag:work')
-        assert(#res.pages == 2 and res.pages[1].id == 'Projects/Ideas' and res.pages[2].id == 'Projects/Roadmap')
+        assert(
+            #res.pages == 2
+                and res.pages[1].id == 'Projects/Ideas'
+                and res.pages[2].id == 'Projects/Roadmap'
+        )
         local hash_res = n:state('#planning')
-        assert(#hash_res.pages == 1 and hash_res.pages[1].id == 'Projects/Roadmap')
+        assert(
+            #hash_res.pages == 1 and hash_res.pages[1].id == 'Projects/Roadmap'
+        )
 
         local path_res = n:state('path:Personal')
         assert(#path_res.pages == 2)
@@ -680,23 +1055,43 @@ test('rich search filters by tag and path and extracts contextual snippets with 
         assert(#empty_res.pages == 1 and empty_res.pages[1].snippet == '')
 
         local combined = n:state('tag:work path:Projects budget')
-        assert(#combined.pages == 1 and combined.pages[1].id == 'Projects/Roadmap')
-        assert(combined.pages[1].snippet:find('quarterly budget and capital', 1, true))
+        assert(
+            #combined.pages == 1 and combined.pages[1].id == 'Projects/Roadmap'
+        )
+        assert(
+            combined.pages[1].snippet:find(
+                'quarterly budget and capital', 1, true
+            )
+        )
         assert(#combined.terms == 1 and combined.terms[1] == 'budget')
 
         local case_res = n:state('TAG:WORK path:projects')
         assert(#case_res.pages == 2)
 
         local quote_res = n:state('path:Projects "quarterly budget"')
-        assert(#quote_res.pages == 1 and quote_res.pages[1].id == 'Projects/Roadmap')
+        assert(
+            #quote_res.pages == 1
+                and quote_res.pages[1].id == 'Projects/Roadmap'
+        )
 
         local title_match = n:state('Roadmap')
-        assert(#title_match.pages == 1 and title_match.pages[1].snippet:find('Roadmap', 1, true))
+        assert(
+            #title_match.pages == 1
+                and title_match.pages[1].snippet:find('Roadmap', 1, true)
+        )
     end)
 end)
-test('graph returns nodes, edges, tags and degree excluding dangling links', function()
+test(
+    'graph returns nodes, edges, tags and degree excluding dangling links',
+    function()
     fixture(function(n)
-        assert(n:save('PageA', '# Page A #science\n\nLink to [[PageB]] and [[PageC]] and [[MissingPage]].', ''))
+        assert(
+            n:save(
+                'PageA',
+                '# Page A #science\n\nLink to [[PageB]] and [[PageC]] and [[MissingPage]].',
+                ''
+            )
+        )
         assert(n:save('PageB', '# Page B #math\n\nLink back to [[PageA]].', ''))
         assert(n:save('PageC', '# Page C\n\nStandalone note.', ''))
 
@@ -721,13 +1116,17 @@ test('graph returns nodes, edges, tags and degree excluding dangling links', fun
         assert(nodes_by_id['PageC'].degree == 1)
     end)
 end)
-test('incremental page sync updates tags, links and backlinks without a full rescan', function()
+test(
+    'incremental page sync updates tags, links and backlinks without a full rescan',
+    function()
     fixture(function(n)
         assert(n:save('Home', '# Home\n', ''))
         local page = assert(n:save('Notes/One', '[[Home]] #alpha', ''))
         assert(#n:backlinks('Home') == 1)
         assert(#n:state('tag:alpha').pages == 1)
-        local updated = assert(n:save(page.id, '[[Home]] [[Missing]] #beta', page.revision))
+        local updated = assert(
+            n:save(page.id, '[[Home]] [[Missing]] #beta', page.revision)
+        )
         assert(#n:backlinks('Home') == 1)
         assert(#n:state('tag:beta').pages == 1)
         assert(#n:state('tag:alpha').pages == 0)

@@ -53,10 +53,13 @@ char *realpath(const char *, char *);
 
 local C = ffi.C
 local stat_fd = ffi.cast('int (*)(int, struct leaf_stat *)', C.fstat)
-local read_dir = ffi.cast('struct leaf_dirent *(*)(leaf_directory *)', C.readdir)
+local read_dir = ffi.cast(
+    'struct leaf_dirent *(*)(leaf_directory *)', C.readdir
+)
 local fd_open_dir = ffi.cast('leaf_directory *(*)(int)', C.fdopendir)
 local close_dir = ffi.cast('int (*)(leaf_directory *)', C.closedir)
-local DIRECTORY = 65536 + 131072 + 524288 -- O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+-- O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
+local DIRECTORY = 65536 + 131072 + 524288
 local NOFOLLOW = 131072 + 524288 + 2048 -- O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK
 local serial = 0
 
@@ -67,7 +70,10 @@ Fs.__index = Fs
 -- Path Resolution & Confinement Helpers
 --------------------------------------------------------------------------------
 function Fs.resolve(path)
-    assert(type(path) == 'string' and path ~= '' and not path:find('%z'), 'Invalid folder path')
+    assert(
+        type(path) == 'string' and path ~= '' and not path:find('%z'),
+        'Invalid folder path'
+    )
     if path == '~' or path:sub(1, 2) == '~/' then
         path = (os.getenv('HOME') or '.') .. path:sub(2)
     end
@@ -105,7 +111,10 @@ end
 -- Filesystem Class & Directory Lifecycle
 --------------------------------------------------------------------------------
 function Fs.open(path)
-    assert(ffi.os == 'Linux' and ffi.arch == 'x64', 'Leaf Wiki currently supports Linux x86-64')
+    assert(
+        ffi.os == 'Linux' and ffi.arch == 'x64',
+        'Leaf Wiki currently supports Linux x86-64'
+    )
     local root = Fs.absolute(path)
     local fd = C.open(root, DIRECTORY)
     assert(fd >= 0, 'Cannot open notebook folder')
@@ -123,7 +132,9 @@ function Fs:parent(path, create)
     local fd = C.openat(self.fd, '.', DIRECTORY)
     assert(fd >= 0, 'Notebook is closed')
     for index = 1, #parts - 1 do
-        if create and C.mkdirat(fd, parts[index], 448) ~= 0 and ffi.errno() ~= 17 then
+        if create
+            and C.mkdirat(fd, parts[index], 448) ~= 0
+            and ffi.errno() ~= 17 then
             C.close(fd)
             error('Cannot create page directory')
         end
@@ -186,7 +197,8 @@ function Fs:file_exists(path)
         return false
     end
     local stamp = ffi.new('struct leaf_stat[1]')
-    local regular = stat_fd(fd, stamp) == 0 and bit.band(stamp[0].mode, 61440) == 32768
+    local regular = stat_fd(fd, stamp) == 0
+        and bit.band(stamp[0].mode, 61440) == 32768
     C.close(fd)
     assert(regular, 'Not a regular file: ' .. path)
     return true
@@ -196,7 +208,9 @@ function Fs:write(path, text)
     local parent, name = self:parent(path, true)
     serial = serial + 1
     local temporary = '.leaf-write-' .. tonumber(C.getpid()) .. '-' .. serial
-    local fd = C.openat(parent, temporary, 1 + 64 + 128 + 524288, ffi.new('int', 384))
+    local fd = C.openat(
+        parent, temporary, 1 + 64 + 128 + 524288, ffi.new('int', 384)
+    )
     if fd < 0 then
         C.close(parent)
         error('Cannot create temporary file')
@@ -204,7 +218,9 @@ function Fs:write(path, text)
     local ok, err = pcall(function()
         local pointer, offset = ffi.cast('const char *', text), 0
         while offset < #text do
-            local bytes = tonumber(C.write(fd, pointer + offset, #text - offset))
+            local bytes = tonumber(
+                C.write(fd, pointer + offset, #text - offset)
+            )
             if bytes > 0 then
                 offset = offset + bytes
             elseif ffi.errno() ~= 4 then
@@ -212,7 +228,10 @@ function Fs:write(path, text)
             end
         end
         assert(C.fsync(fd) == 0, 'Cannot flush file')
-        assert(C.renameat(parent, temporary, parent, name) == 0, 'Cannot replace file')
+        assert(
+            C.renameat(parent, temporary, parent, name) == 0,
+            'Cannot replace file'
+        )
         assert(C.fsync(parent) == 0, 'Cannot flush directory')
     end)
     C.close(fd)
@@ -264,7 +283,10 @@ function Fs:list(prefix, depth, attachments)
     local backup = attachments == 'backup'
     attachments = attachments == true
     prefix, depth = prefix or '', depth or 0
-    assert(depth <= (backup and 32 or 16), 'Notebook nesting exceeds the listing limit')
+    assert(
+        depth <= (backup and 32 or 16),
+        'Notebook nesting exceeds the listing limit'
+    )
     local fd
     if prefix == '' then
         fd = C.openat(self.fd, '.', DIRECTORY)
@@ -288,7 +310,9 @@ function Fs:list(prefix, depth, attachments)
         local item = read_dir(stream)
         if item == nil then break end
         local name = ffi.string(item.name)
-        if name ~= '.' and name ~= '..' and (backup or name:sub(1, 1) ~= '.') then
+        if name ~= '.'
+            and name ~= '..'
+            and (backup or name:sub(1, 1) ~= '.') then
             entries[#entries + 1] = { name = name, kind = tonumber(item.kind) }
         end
     end
@@ -310,7 +334,10 @@ function Fs:list(prefix, depth, attachments)
             end
         end
         if backup then
-            assert(entry.kind == 4 or entry.kind == 8, 'Unsafe or unsupported backup entry: ' .. path)
+            assert(
+                entry.kind == 4 or entry.kind == 8,
+                'Unsafe or unsupported backup entry: ' .. path
+            )
             if entry.kind == 4 then
                 for _, child in ipairs(self:list(path, depth + 1, 'backup')) do
                     pages[#pages + 1] = child
@@ -318,32 +345,45 @@ function Fs:list(prefix, depth, attachments)
             else
                 pages[#pages + 1] = path
             end
-        elseif attachments and entry.kind == 8 and entry.name:match('^[%w_-]+%.%a+$')
-            and ({ png = true, jpg = true, gif = true, webp = true })[entry.name:match('%.(.*)$')] then
+        elseif attachments
+            and entry.kind == 8
+            and entry.name:match('^[%w_-]+%.%a+$')
+            and (
+                { png = true, jpg = true, gif = true, webp = true }
+            )[entry.name:match('%.(.*)$')] then
             -- Image metadata is read through a confined, no-follow file handle.
             local parent, name = self:parent(path)
             local probe = C.openat(parent, name, NOFOLLOW)
             C.close(parent)
             assert(probe >= 0, 'Cannot inspect attachment: ' .. path)
             local stamp = ffi.new('struct leaf_stat[1]')
-            local ok = stat_fd(probe, stamp) == 0 and bit.band(stamp[0].mode, 61440) == 32768
+            local ok = stat_fd(probe, stamp) == 0
+                and bit.band(stamp[0].mode, 61440) == 32768
             local bytes = tonumber(stamp[0].size)
             C.close(probe)
             assert(ok, 'Cannot inspect regular attachment: ' .. path)
             pages[#pages + 1] = { file = entry.name, bytes = bytes }
-        elseif not attachments and entry.kind == 4 and not entry.name:match('%.attachments$') then
+        elseif not attachments
+            and entry.kind == 4
+            and not entry.name:match('%.attachments$') then
             for _, child in ipairs(self:list(path, depth + 1)) do
                 pages[#pages + 1] = child
             end
-        elseif not attachments and entry.kind == 8 and entry.name:match('%.md$') then
+        elseif not attachments
+            and entry.kind == 8
+            and entry.name:match('%.md$') then
             pages[#pages + 1] = path
         end
         assert(#pages <= (backup and 10000 or 2000),
-            attachments and 'Attachment directory is limited to 2,000 images: ' .. prefix
+            attachments
+                and 'Attachment directory is limited to 2,000 images: '
+                    .. prefix
             or backup and 'Backup is limited to 10,000 files'
             or 'Notebook is limited to 2,000 pages')
     end
-    table.sort(pages, attachments and function(a, b) return a.file < b.file end or nil)
+    table.sort(
+        pages, attachments and function(a, b) return a.file < b.file end or nil
+    )
     return pages
 end
 
@@ -355,7 +395,8 @@ function Fs:create_directory(path)
     local created = C.mkdirat(parent, name, 448) == 0
     local err = ffi.errno()
     C.close(parent)
-    assert(created, 'Cannot create new restore folder (existing or unwritable): '
+    assert(
+        created, 'Cannot create new restore folder (existing or unwritable): '
         .. path .. ' (errno ' .. err .. ')')
 end
 
@@ -368,7 +409,9 @@ end
 
 function Fs:lock()
     local parent, name = self:parent('.leaf/lock', true)
-    local fd = C.openat(parent, name, 2 + 64 + 131072 + 524288, ffi.new('int', 384))
+    local fd = C.openat(
+        parent, name, 2 + 64 + 131072 + 524288, ffi.new('int', 384)
+    )
     C.close(parent)
     if fd < 0 or C.flock(fd, 2 + 4) ~= 0 then
         if fd >= 0 then C.close(fd) end

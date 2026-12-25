@@ -5,7 +5,8 @@
 --------------------------------------------------------------------------------
 
 local root = (arg[0]:gsub('\\', '/'):match('^(.*)/') or '.') .. '/../..'
-package.path = root .. '/wiki_web/?.lua;' .. root .. '/dictionary_web/?.lua;' .. root .. '/?.lua;' .. package.path
+package.path = root .. '/wiki_web/?.lua;' .. root .. '/dictionary_web/?.lua;'
+    .. root .. '/?.lua;' .. package.path
 
 local zim = require('zim')
 local ffi = require('ffi')
@@ -30,7 +31,9 @@ end
 --------------------------------------------------------------------------------
 -- 1. Header Stripping Tests
 --------------------------------------------------------------------------------
-test('strips Zim RFC822 headers and preserves plain text without headers', function()
+test(
+    'strips Zim RFC822 headers and preserves plain text without headers',
+    function()
     local zim_header = [[Content-Type: text/x-zim-wiki
 Wiki-Format: zim 0.4
 Creation-Date: 2026-10-15T09:00:00+00:00
@@ -46,13 +49,18 @@ This is the content.
 
     local plain = 'Just some plain text without headers.'
     local plain_converted = zim.convert_text(plain, 'Home')
-    assert(plain_converted:find('Just some plain text'), 'Plain text without header should be preserved')
+    assert(
+        plain_converted:find('Just some plain text'),
+        'Plain text without header should be preserved'
+    )
 end)
 
 --------------------------------------------------------------------------------
 -- 2. Headings Inversion Tests
 --------------------------------------------------------------------------------
-test('inverts Zim symmetric equals headings to standard Markdown levels', function()
+test(
+    'inverts Zim symmetric equals headings to standard Markdown levels',
+    function()
     local input = [[
 ====== Heading 1 ======
 ===== Heading 2 =====
@@ -71,7 +79,9 @@ end)
 --------------------------------------------------------------------------------
 -- 3. Verbatim & Code Block Protection Tests
 --------------------------------------------------------------------------------
-test('preserves verbatim code blocks and prevents internal syntax conversion', function()
+test(
+    'preserves verbatim code blocks and prevents internal syntax conversion',
+    function()
     local input = [[
 Here is a code block:
 '''python
@@ -83,29 +93,46 @@ def test():
 And inline ''code with //slash//''.
 ]]
     local output = zim.convert_text(input, 'CodePage')
-    assert(output:find('```python\ndef test%(%):'), 'Code block should use markdown backticks')
-    assert(output:find('//not italic//'), 'Verbatim content must preserve raw text without converting italic')
-    assert(output:find('`code with //slash//`'), 'Inline verbatim should convert to backticks')
+    assert(
+        output:find('```python\ndef test%(%):'),
+        'Code block should use markdown backticks'
+    )
+    assert(
+        output:find('//not italic//'),
+        'Verbatim content must preserve raw text without converting italic'
+    )
+    assert(
+        output:find('`code with //slash//`'),
+        'Inline verbatim should convert to backticks'
+    )
 end)
 
 --------------------------------------------------------------------------------
 -- 4. Inline Styles Tests
 --------------------------------------------------------------------------------
 test('converts inline italic, bold, strikethrough, sub and super', function()
-    local input = 'Text with **bold**, //italic//, ~~strikethrough~~, ^{sup}, and _{sub}. Also https://github.com link.'
+    local input =
+        'Text with **bold**, //italic//, ~~strikethrough~~, ^{sup}, and _{sub}. Also https://github.com link.'
     local output = zim.convert_text(input, 'Styles')
     assert(output:find('%*%*bold%*%*'), 'Bold should be preserved')
     assert(output:find('%*italic%*'), 'Italic // should convert to *')
-    assert(output:find('~~strikethrough~~'), 'Strikethrough should be preserved')
+    assert(
+        output:find('~~strikethrough~~'), 'Strikethrough should be preserved'
+    )
     assert(output:find('<sup>sup</sup>'), 'Superscript conversion')
     assert(output:find('<sub>sub</sub>'), 'Subscript conversion')
-    assert(output:find('https://github%.com'), 'URLs should not have their slashes converted to italic')
+    assert(
+        output:find('https://github%.com'),
+        'URLs should not have their slashes converted to italic'
+    )
 end)
 
 --------------------------------------------------------------------------------
 -- 5. Tasks and Lists Tests
 --------------------------------------------------------------------------------
-test('converts Zim checkboxes, bullets, and numbered items to Markdown checklist', function()
+test(
+    'converts Zim checkboxes, bullets, and numbered items to Markdown checklist',
+    function()
     local input = [[
 [ ] Open task
 [*] In-progress task
@@ -144,18 +171,34 @@ Bare web link to [[https://www.lua.org]].
     local output = zim.convert_text(input, 'Links')
     assert(output:find('%[%[Page%]%]'), 'Simple wiki link')
     assert(output:find('%[%[Page|Custom Label%]%]'), 'Wiki link with label')
-    assert(output:find('%[%[%./SubPage%]%]'), 'Subpage link [[+SubPage]] -> [[./SubPage]]')
-    assert(output:find('%[%[%./SubPage|Sub Label%]%]'), 'Subpage link with label')
-    assert(output:find('%[%[RootPage%]%]'), 'Absolute link [[:RootPage]] -> [[RootPage]]')
-    assert(output:find('%[%[Projects/Wiki/Design%]%]'), 'Namespace colons to slashes')
-    assert(output:find('%[LuaLab%]%(https://github%.com/skyera/lualab%)'), 'External link with label')
+    assert(
+        output:find('%[%[%./SubPage%]%]'),
+        'Subpage link [[+SubPage]] -> [[./SubPage]]'
+    )
+    assert(
+        output:find('%[%[%./SubPage|Sub Label%]%]'), 'Subpage link with label'
+    )
+    assert(
+        output:find('%[%[RootPage%]%]'),
+        'Absolute link [[:RootPage]] -> [[RootPage]]'
+    )
+    assert(
+        output:find('%[%[Projects/Wiki/Design%]%]'),
+        'Namespace colons to slashes'
+    )
+    assert(
+        output:find('%[LuaLab%]%(https://github%.com/skyera/lualab%)'),
+        'External link with label'
+    )
     assert(output:find('https://www%.lua%.org'), 'Bare external link')
 end)
 
 --------------------------------------------------------------------------------
 -- 7. Images & Attachments Tests
 --------------------------------------------------------------------------------
-test('converts Zim image syntax to Leaf Wiki attachment format with width tags', function()
+test(
+    'converts Zim image syntax to Leaf Wiki attachment format with width tags',
+    function()
     local input = [[
 {{sketch.png}}
 {{./architecture.png?width=280}}
@@ -163,16 +206,32 @@ test('converts Zim image syntax to Leaf Wiki attachment format with width tags',
 {{banner.jpg?width=1200}}
 ]]
     local output = zim.convert_text(input, 'Projects/Roadmap')
-    assert(output:find('!%[sketch%.png%]%(Roadmap%.attachments/sketch%.png%)'), 'Basic image')
-    assert(output:find('!%[architecture%.png%]%(Roadmap%.attachments/architecture%.png%){width=small}'), 'Small image')
-    assert(output:find('!%[diagram%.png%]%(Roadmap%.attachments/diagram%.png%){width=medium}'), 'Medium image')
-    assert(output:find('!%[banner%.jpg%]%(Roadmap%.attachments/banner%.jpg%){width=full}'), 'Full width image')
+    assert(
+        output:find('!%[sketch%.png%]%(Roadmap%.attachments/sketch%.png%)'),
+        'Basic image'
+    )
+    assert(
+        output:find('!%[architecture%.png%]%(Roadmap%.attachments/architecture%.png%){width=small}'),
+        'Small image'
+    )
+    assert(
+        output:find('!%[diagram%.png%]%(Roadmap%.attachments/diagram%.png%){width=medium}'),
+        'Medium image'
+    )
+    assert(
+        output:find(
+            '!%[banner%.jpg%]%(Roadmap%.attachments/banner%.jpg%){width=full}'
+        ),
+        'Full width image'
+    )
 end)
 
 --------------------------------------------------------------------------------
 -- 8. End-to-End Zim Notebook Migration Test
 --------------------------------------------------------------------------------
-test('imports entire Zim notebook directory tree with attachments into Leaf Wiki', function()
+test(
+    'imports entire Zim notebook directory tree with attachments into Leaf Wiki',
+    function()
     local tmp_base = os.getenv('TEMP') or os.getenv('TMP') or '/tmp'
     tmp_base = tmp_base:gsub('\\', '/')
     local zim_dir = tmp_base .. '/zim_test_src_' .. os.time()
@@ -180,16 +239,27 @@ test('imports entire Zim notebook directory tree with attachments into Leaf Wiki
 
     local function write_raw(path, content)
         local dir = path:match('^(.*)/[^/]+$')
-        if dir then os.execute('mkdir "' .. dir:gsub('/', '\\') .. '" 2>nul') end
+        if dir then
+            os.execute('mkdir "' .. dir:gsub('/', '\\') .. '" 2>nul')
+        end
         local f = assert(io.open(path, 'wb'))
         f:write(content)
         f:close()
     end
 
     -- Create Zim structure
-    write_raw(zim_dir .. '/notebook.zim', '[Notebook]\nname=Sample Zim Wiki\nhome=Home\n')
-    write_raw(zim_dir .. '/Home.txt', 'Content-Type: text/x-zim-wiki\n\n====== Home ======\nWelcome to [[Projects:Roadmap]].\n')
-    write_raw(zim_dir .. '/Projects/Roadmap.txt', 'Content-Type: text/x-zim-wiki\n\n====== Roadmap ======\n[ ] Ship importer\n{{./flow.png}}\n')
+    write_raw(
+        zim_dir .. '/notebook.zim',
+        '[Notebook]\nname=Sample Zim Wiki\nhome=Home\n'
+    )
+    write_raw(
+        zim_dir .. '/Home.txt',
+        'Content-Type: text/x-zim-wiki\n\n====== Home ======\nWelcome to [[Projects:Roadmap]].\n'
+    )
+    write_raw(
+        zim_dir .. '/Projects/Roadmap.txt',
+        'Content-Type: text/x-zim-wiki\n\n====== Roadmap ======\n[ ] Ship importer\n{{./flow.png}}\n'
+    )
     write_raw(zim_dir .. '/Projects/flow.png', '\137PNG\r\n\26\nfake_png_data')
 
     local progress_msgs = {}
@@ -197,10 +267,18 @@ test('imports entire Zim notebook directory tree with attachments into Leaf Wiki
         progress = function(m) progress_msgs[#progress_msgs + 1] = m end
     })
 
-    assert(result.pages_converted == 2, 'Should convert 2 pages, got: ' .. result.pages_converted)
-    assert(result.images_copied == 1, 'Should copy 1 image, got: ' .. result.images_copied)
+    assert(
+        result.pages_converted == 2,
+        'Should convert 2 pages, got: ' .. result.pages_converted
+    )
+    assert(
+        result.images_copied == 1,
+        'Should copy 1 image, got: ' .. result.images_copied
+    )
     assert(#result.errors == 0, 'Should have 0 errors')
-    assert(result.metadata.name == 'Sample Zim Wiki', 'Metadata name should match')
+    assert(
+        result.metadata.name == 'Sample Zim Wiki', 'Metadata name should match'
+    )
 
     -- Verify generated files
     local home_f = io.open(leaf_dir .. '/Home.md', 'r')
@@ -208,20 +286,31 @@ test('imports entire Zim notebook directory tree with attachments into Leaf Wiki
     local home_content = home_f:read('*all')
     home_f:close()
     assert(home_content:find('# Home'), 'Home.md should have converted title')
-    assert(home_content:find('%[%[Projects/Roadmap%]%]'), 'Wiki link in Home.md')
+    assert(
+        home_content:find('%[%[Projects/Roadmap%]%]'), 'Wiki link in Home.md'
+    )
 
     local roadmap_f = io.open(leaf_dir .. '/Projects/Roadmap.md', 'r')
     assert(roadmap_f, 'Projects/Roadmap.md must exist')
     local roadmap_content = roadmap_f:read('*all')
     roadmap_f:close()
     assert(roadmap_content:find('%- %[ %] Ship importer'), 'Task in Roadmap.md')
-    assert(roadmap_content:find('!%[flow%.png%]%(Roadmap%.attachments/flow%.png%)'), 'Image link in Roadmap.md')
+    assert(
+        roadmap_content:find(
+            '!%[flow%.png%]%(Roadmap%.attachments/flow%.png%)'
+        ),
+        'Image link in Roadmap.md'
+    )
 
-    local img_f = io.open(leaf_dir .. '/Projects/Roadmap.attachments/flow.png', 'rb')
+    local img_f = io.open(
+        leaf_dir .. '/Projects/Roadmap.attachments/flow.png', 'rb'
+    )
     assert(img_f, 'Attachment image must exist in Roadmap.attachments')
     local img_bytes = img_f:read('*all')
     img_f:close()
-    assert(img_bytes == '\137PNG\r\n\26\nfake_png_data', 'Image content must match')
+    assert(
+        img_bytes == '\137PNG\r\n\26\nfake_png_data', 'Image content must match'
+    )
 
     -- Cleanup test directories
     os.execute('rmdir /s /q "' .. zim_dir:gsub('/', '\\') .. '" 2>nul')
