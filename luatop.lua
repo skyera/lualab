@@ -896,10 +896,7 @@ local function make_meter_bar(pct, width, col_override)
     end
 
     return string.format(
-        "%s%s\27[90m%s%s",
-        col,
-        string.rep("■", filled),
-        string.rep("·", empty),
+        "%s%s\27[90m%s%s", col, string.rep("■", filled), string.rep("·", empty),
         C.reset
     )
 end
@@ -1278,22 +1275,14 @@ if is_windows then
             if advapi32.RegOpenKeyExA(
                 HKEY_LOCAL_MACHINE,
                 "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
-                0,
-                0x20019,
-                hk
-            )
-                == 0 then
+                0, 0x20019, hk
+            ) == 0 then
                 local buf = ffi.new("char[256]")
                 local sz = ffi.new("DWORD[1]", 256)
                 if advapi32.RegQueryValueExA(
-                    hk[0],
-                    "ProcessorNameString",
-                    nil,
-                    nil,
-                    ffi.cast("BYTE*", buf),
-                    sz
-                )
-                    == 0 then
+                    hk[0], "ProcessorNameString", nil, nil,
+                    ffi.cast("BYTE*", buf), sz
+                ) == 0 then
                     local raw = ffi.string(buf)
                     cached_cpu_model = raw:gsub("%(R%)", ""):gsub("%(TM%)", "")
                         :gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
@@ -1302,8 +1291,7 @@ if is_windows then
                 local msz = ffi.new("DWORD[1]", 4)
                 if advapi32.RegQueryValueExA(
                     hk[0], "~MHz", nil, nil, ffi.cast("BYTE*", mhz), msz
-                )
-                    == 0 then
+                ) == 0 then
                     cached_cpu_mhz = tonumber(mhz[0])
                 end
                 advapi32.RegCloseKey(hk[0])
@@ -1401,8 +1389,7 @@ if is_windows then
             if (dtype == 3 or dtype == 4)
                 and kernel32.GetDiskFreeSpaceExA(
                     drive, free_caller, total_bytes, total_free
-                )
-                    ~= 0 then
+                ) ~= 0 then
                 local tot = tonumber(total_bytes[0])
                 local fre = tonumber(total_free[0])
                 local usd = math.max(0, tot - fre)
@@ -1424,8 +1411,7 @@ if is_windows then
         if #mounts == 0
             and kernel32.GetDiskFreeSpaceExA(
                 "C:\\", free_caller, total_bytes, total_free
-            )
-                ~= 0 then
+            ) ~= 0 then
             local tot = tonumber(total_bytes[0])
             local fre = tonumber(total_free[0])
             local usd = math.max(0, tot - fre)
@@ -3352,12 +3338,7 @@ local function draw_pane(out, x, y, w, h, title, is_focused, header_right)
             out,
             string.format(
                 "\27[%d;%dH%s│\27[%d;%dH│%s",
-                y + i,
-                x,
-                bcol,
-                y + i,
-                x + w - 1,
-                C.reset
+                y + i, x, bcol, y + i, x + w - 1, C.reset
             )
         )
     end
@@ -3905,9 +3886,7 @@ local function execute_diagnostic_command(cmd_template, proc)
     io.write(
         string.format(
             "\27[90mTarget:   PID %d (%s) | User: %s\27[0m\n",
-            proc.pid or 0,
-            proc.comm or "process",
-            proc.username or "unknown"
+            proc.pid or 0, proc.comm or "process", proc.username or "unknown"
         )
     )
     io.write(string.format("\27[1;32mCommand:  %s\27[0m\n\n", expanded))
@@ -3979,8 +3958,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
         local cpu_spark = make_sparkline(cpu_history, spark_w, C.cpu_low)
         local title = string.format(
             "[1] CPU (MAXIMIZED - Press [z] or [Esc] to Restore): %.1f%%%s",
-            overall_cpu,
-            sensor_str
+            overall_cpu, sensor_str
         )
         draw_pane(out, 1, 2, zw, zh, title, true, "Usage: " .. cpu_spark)
 
@@ -3992,9 +3970,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
         table.insert(
             out,
             draw_box_row(
-                1,
-                3,
-                zw,
+                1, 3, zw,
                 string.format(
                     "  %sOverall Usage:%s %s %5.1f%%%s │ %sModel:%s %s%s%s",
             C.bold, C.reset, ov_bar, overall_cpu, C.reset,
@@ -4015,9 +3991,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
         table.insert(
             out,
             draw_box_row(
-                1,
-                4,
-                zw,
+                1, 4, zw,
                 string.format(
                     "  %sCores:%s %d   %sBusy:%s %d/%d   %sAvg/core:%s %5.1f%%   %sMin:%s %5.1f%%   %sMax:%s %5.1f%%",
             C.dim, C.reset, #cores,
@@ -4030,9 +4004,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
         table.insert(
             out,
             draw_box_row(
-                1,
-                5,
-                zw,
+                1, 5, zw,
                 C.dim .. string.rep("─", math.max(0, zw - 4)) .. C.reset
             )
         )
@@ -4073,14 +4045,8 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
                     table.insert(
                         line_parts,
                         string.format(
-                            "%s%s%s%s %s%4.0f%%%s",
-                            sep,
-                            C.dim,
-                            lbl,
-                            C.reset,
-                            mbar,
-                            c.pct or 0,
-                            C.reset
+                            "%s%s%s%s %s%4.0f%%%s", sep, C.dim, lbl, C.reset,
+                            mbar, c.pct or 0, C.reset
                         )
                     )
                 end
@@ -4143,9 +4109,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
         table.insert(
             out,
             draw_box_row(
-                1,
-                4,
-                zw,
+                1, 4, zw,
                 string.format(
                     "    %sFree:%s %s  │  %sAvailable:%s %s  │  %sCached:%s %s  │  %sBuffers:%s %s",
             C.dim, C.reset, free_str, C.dim, C.reset, avail_str, C.dim, C.reset,
@@ -4175,9 +4139,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
             table.insert(
                 out,
                 draw_box_row(
-                    1,
-                    row_y,
-                    zw,
+                    1, row_y, zw,
                     string.format(
                         "  %sGPU Accelerators:%s", C.title_col, C.reset
                     )
@@ -4226,9 +4188,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
                     table.insert(
                         out,
                         draw_box_row(
-                            1,
-                            row_y,
-                            zw,
+                            1, row_y, zw,
                             string.format("      %sVRAM%s %s %5.1f%%  %s%s%s",
                         C.bold, C.reset, vbar, vram_pct, C.dim, vram_cap_str,
                         C.reset)))
@@ -4242,13 +4202,10 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
             table.insert(
                 out,
                 draw_box_row(
-                    1,
-                    row_y,
-                    zw,
+                    1, row_y, zw,
                     string.format(
                         "  %sStorage Filesystems & Disks:%s",
-                        C.title_col,
-                        C.reset
+                        C.title_col, C.reset
                     )
                 )
             )
@@ -4296,9 +4253,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
                 table.insert(
                     out,
                     draw_box_row(
-                        1,
-                        row_y,
-                        zw,
+                        1, row_y, zw,
                         "  " .. format_col(m1) .. " " .. C.dim .. "│" .. C.reset
                             .. " " .. format_col(m2)
                     )
@@ -4323,9 +4278,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
                 table.insert(
                     out,
                     draw_box_row(
-                        1,
-                        row_y,
-                        zw,
+                        1, row_y, zw,
                         string.format("    %s%s%s %s %s%s%s  %s%s%s",
                     C.bold, mnt_str, C.reset, dbar, C.title_col, pct_str,
                     C.reset, C.dim, cap_str, C.reset)))
@@ -4372,9 +4325,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
         table.insert(
             out,
             draw_box_row(
-                1,
-                3,
-                zw,
+                1, 3, zw,
                 string.format(
                     "  %sActive Interface:%s %s%s%s   │  %sTotal Download:%s %s   │  %sTotal Upload:%s %s",
             C.bold, C.reset, C.title_col, net.active_iface or "net", C.reset,
@@ -4390,9 +4341,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
         table.insert(
             out,
             draw_box_row(
-                1,
-                4,
-                zw,
+                1, 4, zw,
                 string.format("  %sRX (Download):%s %-12s %s  %sTotal:%s %s",
             C.bold, C.reset, format_rate(net.rx_rate or 0), rx_spark, C.dim,
             C.reset, format_bytes(math.floor((net.rx_total or 0) / 1024)))))
@@ -4403,9 +4352,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
         table.insert(
             out,
             draw_box_row(
-                1,
-                5,
-                zw,
+                1, 5, zw,
                 string.format("  %sTX (Upload):  %s %-12s %s  %sTotal:%s %s",
             C.bold, C.reset, format_rate(net.tx_rate or 0), tx_spark, C.dim,
             C.reset, format_bytes(math.floor((net.tx_total or 0) / 1024)))))
@@ -4414,13 +4361,10 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
         table.insert(
             out,
             draw_box_row(
-                1,
-                6,
-                zw,
+                1, 6, zw,
                 string.format(
                     "  %sAll Detected Network Interfaces:%s",
-                    C.title_col,
-                    C.reset
+                    C.title_col, C.reset
                 )
             )
         )
@@ -4441,9 +4385,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
             table.insert(
                 out,
                 draw_box_row(
-                    1,
-                    row_y,
-                    zw,
+                    1, row_y, zw,
                     string.format("  %s%s%-12s%s %-15s %-15s %-15s %-15s",
                 prefix, name_col, iface.name, C.reset,
                 format_rate(iface.rx_rate or 0),
@@ -4491,10 +4433,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
             or string.format("%d", raw_total_procs)
         local title = string.format(
             "[4] Processes (MAXIMIZED - Press [z] or [Esc] to Restore): %s %s %s %s",
-            count_tag,
-            sort_tag,
-            tree_tag,
-            filter_tag
+            count_tag, sort_tag, tree_tag, filter_tag
         )
 
         draw_pane(out, 1, 2, zw, zh, title, true)
@@ -4626,9 +4565,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
                     table.insert(
                         out,
                         draw_box_row(
-                            1,
-                            table_header_y + i,
-                            zw,
+                            1, table_header_y + i, zw,
                             C.sel_bg .. "▶ " .. row_content .. C.reset
                         )
                     )
@@ -5021,9 +4958,7 @@ local function main(args)
 
                             if k.y == pills_y then
                                 local clicked_cat = get_category_tab_at_x(
-                                    k.x,
-                                    PROCESS_CATEGORIES,
-                                    category_counts,
+                                    k.x, PROCESS_CATEGORIES, category_counts,
                                     selected_category_idx
                                 )
                                 if clicked_cat then
@@ -5053,8 +4988,7 @@ local function main(args)
                                         sort_reverse = false
                                     end
                                     status_flash_msg = string.format(
-                                        "Sort: %s (%s)",
-                                        sort_mode:upper(),
+                                        "Sort: %s (%s)", sort_mode:upper(),
                                         sort_reverse and "ASC" or "DESC"
                                     )
                                     status_flash_expiry = monotonic_now() + 2.0
@@ -5080,16 +5014,14 @@ local function main(args)
                                                 status_flash_msg =
                                                     string.format(
                                                     "Expanded %s (PID %d)",
-                                                    p.comm,
-                                                    p.pid
+                                                    p.comm, p.pid
                                                 )
                                             else
                                                 collapsed_pids[p.pid] = true
                                                 status_flash_msg =
                                                     string.format(
                                                     "Folded %s (%d sub-processes)",
-                                                    p.comm,
-                                                    p.child_count or 0
+                                                    p.comm, p.child_count or 0
                                                 )
                                             end
                                             status_flash_expiry =
@@ -5125,9 +5057,7 @@ local function main(args)
 
                         if last_has_pills and k.y == pills_y then
                             local clicked_cat = get_category_tab_at_x(
-                                k.x,
-                                PROCESS_CATEGORIES,
-                                category_counts,
+                                k.x, PROCESS_CATEGORIES, category_counts,
                                 selected_category_idx
                             )
                             if clicked_cat then
@@ -5157,8 +5087,7 @@ local function main(args)
                                     sort_reverse = false
                                 end
                                 status_flash_msg = string.format(
-                                    "Sort: %s (%s)",
-                                    sort_mode:upper(),
+                                    "Sort: %s (%s)", sort_mode:upper(),
                                     sort_reverse and "ASC" or "DESC"
                                 )
                                 status_flash_expiry = monotonic_now() + 2.0
@@ -5182,16 +5111,14 @@ local function main(args)
                                         if collapsed_pids[p.pid] then
                                             collapsed_pids[p.pid] = nil
                                             status_flash_msg = string.format(
-                                                "Expanded %s (PID %d)",
-                                                p.comm,
+                                                "Expanded %s (PID %d)", p.comm,
                                                 p.pid
                                             )
                                         else
                                             collapsed_pids[p.pid] = true
                                             status_flash_msg = string.format(
                                                 "Folded %s (%d sub-processes)",
-                                                p.comm,
-                                                p.child_count or 0
+                                                p.comm, p.child_count or 0
                                             )
                                         end
                                         status_flash_expiry = monotonic_now()
@@ -5292,9 +5219,7 @@ local function main(args)
                         if ok then
                             status_flash_msg = string.format(
                                 "Reniced PID %d (%s) to %d",
-                                r_pid,
-                                r_comm or "process",
-                                renice_val
+                                r_pid, r_comm or "process", renice_val
                             )
                             next_refresh_time = 0
                         else
@@ -5423,8 +5348,7 @@ local function main(args)
                         "CPU", "Memory & Storage", "Network", "Processes"
                     }
                     status_flash_msg = string.format(
-                        "Focused [%d] %s",
-                        focused_pane,
+                        "Focused [%d] %s", focused_pane,
                         pane_names[focused_pane] or ""
                     )
                     status_flash_expiry = monotonic_now() + 1.5
@@ -5438,8 +5362,7 @@ local function main(args)
                         "CPU", "Memory & Storage", "Network", "Processes"
                     }
                     status_flash_msg = string.format(
-                        "Focused [%d] %s",
-                        focused_pane,
+                        "Focused [%d] %s", focused_pane,
                         pane_names[focused_pane] or ""
                     )
                     status_flash_expiry = monotonic_now() + 1.5
@@ -5453,8 +5376,7 @@ local function main(args)
                         "CPU", "Memory & Storage", "Network", "Processes"
                     }
                     status_flash_msg = string.format(
-                        "Focused [%d] %s",
-                        focused_pane,
+                        "Focused [%d] %s", focused_pane,
                         pane_names[focused_pane] or ""
                     )
                     status_flash_expiry = monotonic_now() + 1.5
@@ -5524,8 +5446,7 @@ local function main(args)
                             collapsed_pids[p.pid] = true
                             status_flash_msg = string.format(
                                 "Folded %s (%d sub-processes)",
-                                p.comm,
-                                p.child_count or 0
+                                p.comm, p.child_count or 0
                             )
                         end
                         status_flash_expiry = monotonic_now() + 2.0
@@ -5946,24 +5867,18 @@ local function main(args)
                 if show_cpu_summary then
                     cpu_title = string.format(
                         "[1] CPU Summary%s: %.1f%%%s",
-                        act1,
-                        overall_cpu,
-                        sensor_str
+                        act1, overall_cpu, sensor_str
                     )
                 elseif left_w >= 54 and #cpu_model_clean > 0 then
                     cpu_title = string.format(
                         "[1] CPU%s: %.1f%%%s [%s]",
-                        act1,
-                        overall_cpu,
-                        sensor_str,
+                        act1, overall_cpu, sensor_str,
                         truncate(cpu_model_clean, left_w - 36)
                     )
                 elseif left_w >= 40 and #cpu_model_short > 0 then
                     cpu_title = string.format(
                         "[1] CPU%s: %.1f%%%s [%s]",
-                        act1,
-                        overall_cpu,
-                        sensor_str,
+                        act1, overall_cpu, sensor_str,
                         truncate(cpu_model_short, left_w - 30)
                     )
                 else
@@ -5973,13 +5888,7 @@ local function main(args)
                 end
                 local cpu_header_right = "Usage: " .. cpu_spark
                 draw_pane(
-                    out,
-                    1,
-                    2,
-                    left_w,
-                    top_h,
-                    cpu_title,
-                    (focused_pane == 1),
+                    out, 1, 2, left_w, top_h, cpu_title, (focused_pane == 1),
                     cpu_header_right
                 )
 
@@ -5997,19 +5906,15 @@ local function main(args)
                 local summary_lines = {
                     string.format(
                         "  Overall: %5.1f%%   Avg/core: %5.1f%%",
-                        overall_cpu,
-                        avg_pct
+                        overall_cpu, avg_pct
                     ),
                     string.format(
                         "  Min/core: %5.1f%%   Max/core: %5.1f%%",
-                        min_pct,
-                        max_pct
+                        min_pct, max_pct
                     ),
                     string.format(
                         "  Busy cores: %d/%d   View: %s",
-                        busy_cores,
-                        #cores,
-                        cpu_view_mode:upper()
+                        busy_cores, #cores, cpu_view_mode:upper()
                     ),
                     string.format(
                         "  Per-core details hidden (%d cores); press C to cycle view",
@@ -6043,14 +5948,8 @@ local function main(args)
                             table.insert(
                                 line_parts,
                                 string.format(
-                                    "%s%s%s%s %s%4.0f%%%s",
-                                    sep,
-                                    C.dim,
-                                    lbl,
-                                    C.reset,
-                                    mbar,
-                                    c.pct,
-                                    C.reset
+                                    "%s%s%s%s %s%4.0f%%%s", sep, C.dim, lbl,
+                                    C.reset, mbar, c.pct, C.reset
                                 )
                             )
                         end
@@ -6072,14 +5971,8 @@ local function main(args)
             local spark_w = math.max(4, right_w - (visual_len(pane_title) + 18))
             local mem_spark = make_sparkline(mem_history, spark_w, C.mem_used)
             draw_pane(
-                out,
-                left_w + 1,
-                2,
-                right_w,
-                top_h,
-                "[2] " .. pane_title,
-                (focused_pane == 2),
-                "Trend: " .. mem_spark
+                out, left_w + 1, 2, right_w, top_h, "[2] " .. pane_title,
+                (focused_pane == 2), "Trend: " .. mem_spark
             )
 
             local mem_cap_str = format_bytes(mem.used_kb) .. "/"
@@ -6138,15 +6031,8 @@ local function main(args)
                 g_name = truncate(g_name, avail_name_w)
                 table.insert(out, draw_box_row(left_w + 1, row_y, right_w,
                     string.format(
-                        "%sGPU %s%s%s%s%s%s",
-                        C.bold,
-                        C.reset,
-                        C.title_col,
-                        g_name,
-                        C.reset,
-                        g_temp,
-                        g_core,
-                        g_freq
+                        "%sGPU %s%s%s%s%s%s", C.bold, C.reset, C.title_col,
+                        g_name, C.reset, g_temp, g_core, g_freq
                     )))
                 row_y = row_y + 1
 
@@ -6344,11 +6230,8 @@ local function main(args)
             local table_header_y = proc_y + 1
             if last_has_pills then
                 local pills_str = render_category_pills(
-                    PROCESS_CATEGORIES,
-                    selected_category_idx,
-                    category_counts,
-                    term_w,
-                    C
+                    PROCESS_CATEGORIES, selected_category_idx, category_counts,
+                    term_w, C
                 )
                 table.insert(
                     out, draw_box_row(1, proc_y + 1, term_w, pills_str)
@@ -6457,9 +6340,7 @@ local function main(args)
                         table.insert(
                             out,
                             draw_box_row(
-                                1,
-                                table_header_y + i,
-                                term_w,
+                                1, table_header_y + i, term_w,
                                 C.sel_bg .. "▶ " .. row_content .. C.reset
                             )
                         )
@@ -6467,9 +6348,7 @@ local function main(args)
                         table.insert(
                             out,
                             draw_box_row(
-                                1,
-                                table_header_y + i,
-                                term_w,
+                                1, table_header_y + i, term_w,
                                 "  " .. row_content
                             )
                         )
@@ -6537,8 +6416,7 @@ local function main(args)
                     filter_query
                 )
                 footer_line = string.format(
-                    "\27[%d;1H\27[2K%s",
-                    footer_y,
+                    "\27[%d;1H\27[2K%s", footer_y,
                     truncate(raw_footer, term_w - 1)
                 )
             elseif monotonic_now() < status_flash_expiry
@@ -6547,8 +6425,7 @@ local function main(args)
                     "  \27[1;38;2;34;197;94m✔ %s\27[0m", status_flash_msg
                 )
                 footer_line = string.format(
-                    "\27[%d;1H\27[2K%s",
-                    footer_y,
+                    "\27[%d;1H\27[2K%s", footer_y,
                     truncate(raw_footer, term_w - 1)
                 )
             else
@@ -6567,33 +6444,28 @@ local function main(args)
                     help_str = in_tree_mode
                         and string.format(
                             "%s  %s  [/] Filter  [[]/[]] Category  [Space] Fold  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag  [c/m/p/n/u/s/d] Sort  [C] CPU  [T] Theme  [?] Help  [q] Quit",
-                            focus_hint,
-                            zoom_hint
+                            focus_hint, zoom_hint
                         )
                         or string.format(
                             "%s  %s  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag  [c/m/p/n/u/s/d] Sort  [C] CPU  [T] Theme  [?] Help  [q] Quit",
-                            focus_hint,
-                            zoom_hint
+                            focus_hint, zoom_hint
                         )
                 elseif term_w >= 85 then
                     help_str = string.format(
                         "%s  %s  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [o/:] Diag  [c/m/p] Sort  [C] CPU  [T] Theme  [?] Help  [q] Quit",
-                        focus_hint,
-                        zoom_hint
+                        focus_hint, zoom_hint
                     )
                 else
                     help_str = string.format(
                         "%s  %s  [/] Filter  [?] Help  [q] Quit",
-                        focus_hint,
-                        zoom_hint
+                        focus_hint, zoom_hint
                     )
                 end
                 local raw_footer = string.format(
                     "  %s%s%s", f_status, C.dim, help_str
                 )
                 footer_line = string.format(
-                    "\27[%d;1H\27[2K%s",
-                    footer_y,
+                    "\27[%d;1H\27[2K%s", footer_y,
                     truncate(raw_footer, term_w - 1)
                 )
             end
@@ -6661,9 +6533,7 @@ local function test_disk_performance(target_dir, test_size_mb)
     test_size_mb = test_size_mb or 1
     local tmp_file = string.format(
         "%s/_luatop_disk_test_%d_%d.tmp",
-        target_dir,
-        os.time(),
-        math.random(1000, 9999)
+        target_dir, os.time(), math.random(1000, 9999)
     )
     local block_size = 64 * 1024
     local num_blocks = math.max(
@@ -6741,8 +6611,7 @@ local function run_self_test()
     print(
         string.format(
             "  ✔ CPU Telemetry: %d cores detected, usage: %.1f%%",
-            #cores,
-            cpu_pct
+            #cores, cpu_pct
         )
     )
 
@@ -6754,8 +6623,7 @@ local function run_self_test()
     print(
         string.format(
             "  ✔ CPU Diagnostic Test: %.2f MFLOPS (tested over %.3fs)",
-            cpu_bench.mflops,
-            cpu_bench.duration_sec
+            cpu_bench.mflops, cpu_bench.duration_sec
         )
     )
 
@@ -6803,8 +6671,7 @@ local function run_self_test()
     print(
         string.format(
             "  ✔ Disk Diagnostic Test: Write=%.1f MB/s, Read=%.1f MB/s",
-            disk_bench.write_mbs,
-            disk_bench.read_mbs
+            disk_bench.write_mbs, disk_bench.read_mbs
         )
     )
 

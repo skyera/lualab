@@ -1320,8 +1320,7 @@ local function build_search_spec(
         return string.format(
             '"%s%d:%s"',
             SITE_SEARCH_PREFIXES[site],
-            max_results,
-            query:gsub('"', '\\"')
+            max_results, query:gsub('"', '\\"')
         )
     elseif filters and filters.sort and filters.sort ~= "relevance" then
         local sp_map = {
@@ -1334,8 +1333,7 @@ local function build_search_spec(
             local enc_term = query:gsub("%s+", "+")
             return string.format(
                 '"https://www.youtube.com/results?search_query=%s&sp=%s"',
-                enc_term,
-                sp
+                enc_term, sp
             )
         else
             return string.format(
@@ -1561,9 +1559,7 @@ local function render_thumbnail_art(thumb_url, box_w, box_h)
         os.execute(
             string.format(
                 'curl -s -L --max-time 3 -o %q %q %s',
-                thumb_file,
-                thumb_url,
-                null_out
+                thumb_file, thumb_url, null_out
             )
         )
     end
@@ -1675,10 +1671,7 @@ local function render_mini_player_lines(
         or ""
     local prog_content = string.format(
         " \27[1;36m|\27[0m \27[1;33m%s/%s\27[0m [\27[1;32m%s\27[0m]%s",
-        cur_fmt,
-        dur_fmt,
-        prog_bar,
-        track_info
+        cur_fmt, dur_fmt, prog_bar, track_info
     )
     local pad_prog = math.max(
         0, term_w - display_width(strip_ansi(prog_content)) - 1
@@ -1687,8 +1680,7 @@ local function render_mini_player_lines(
         lines,
         string.format(
             "%s%s\27[1;36m|\27[0m\27[K\n",
-            prog_content,
-            string.rep(" ", pad_prog)
+            prog_content, string.rep(" ", pad_prog)
         )
     )
 
@@ -1847,8 +1839,7 @@ function MpvController:start(
     extra_mpv_opts = extra_mpv_opts
         .. string.format(
             " --subs-fallback=yes --sub-auto=all --sub-visibility=yes%s --slang=%s",
-            font_opt,
-            to_mpv_slang(sub_lang)
+            font_opt, to_mpv_slang(sub_lang)
         )
 
     local cmd
@@ -1873,11 +1864,7 @@ function MpvController:start(
             local h = kernel32.CreateFileA(
                 pipe_path,
                 bit.bor(GENERIC_READ, GENERIC_WRITE),
-                0,
-                nil,
-                OPEN_EXISTING,
-                0,
-                nil
+                0, nil, OPEN_EXISTING, 0, nil
             )
             if h ~= INVALID_HANDLE_VALUE then
                 self.pipe_handle = h
@@ -1928,8 +1915,7 @@ function MpvController:poll()
             local read_bytes = ffi.new("DWORD[1]")
             if kernel32.ReadFile(
                 self.pipe_handle, buf, avail[0], read_bytes, nil
-            )
-                ~= 0
+            ) ~= 0
                 and read_bytes[0] > 0 then
                 self.read_buf = self.read_buf .. ffi.string(buf, read_bytes[0])
             end
@@ -2209,10 +2195,7 @@ local function play_item(
         extra_mpv_opts = extra_mpv_opts
             .. string.format(
                 " --subs-fallback=yes --sub-auto=all --sub-visibility=%s%s%s --slang=%s",
-                sub_vis,
-                font_opt,
-                yt_style_opts,
-                to_mpv_slang(sub_lang)
+                sub_vis, font_opt, yt_style_opts, to_mpv_slang(sub_lang)
             )
     end
 
@@ -2241,10 +2224,7 @@ local function play_item(
             -- etc. work in GUI window)
             mpv_cmd = string.format(
                 'mpv --hwdec=auto --term-status-msg="%s" %s%s %q',
-                command_status_msg,
-                ytdl_raw_opts,
-                extra_mpv_opts,
-                item.url
+                command_status_msg, ytdl_raw_opts, extra_mpv_opts, item.url
             )
         else
             -- Terminal ASCII/Half-block video:
@@ -2416,37 +2396,27 @@ local function show_queue_modal(queue)
         local buf = {
             string.format(
                 "\27[%d;%dH\27[1;36m+%s+\27[0m",
-                empty_box_y,
-                box_x,
-                string.rep("-", box_w - 2)
+                empty_box_y, box_x, string.rep("-", box_w - 2)
             ),
             string.format(
-                "\27[%d;%dH%s",
-                empty_box_y + 1,
-                box_x,
+                "\27[%d;%dH%s", empty_box_y + 1, box_x,
                 line_pad(
                     "\27[1;36m|  \27[1;37mUp-Next Playback Queue (Empty)\27[0m"
                 )
             ),
             string.format(
-                "\27[%d;%dH%s",
-                empty_box_y + 2,
-                box_x,
+                "\27[%d;%dH%s", empty_box_y + 2, box_x,
                 line_pad(
                     "\27[1;36m|  \27[90mNo tracks queued. Press [Tab] on any search result to add.\27[0m"
                 )
             ),
             string.format(
-                "\27[%d;%dH%s",
-                empty_box_y + 3,
-                box_x,
+                "\27[%d;%dH%s", empty_box_y + 3, box_x,
                 line_pad("\27[1;36m|  \27[90mPress any key to close...\27[0m")
             ),
             string.format(
                 "\27[%d;%dH\27[1;36m+%s+\27[0m",
-                empty_box_y + 4,
-                box_x,
-                string.rep("-", box_w - 2)
+                empty_box_y + 4, box_x, string.rep("-", box_w - 2)
             ),
         }
         io.write(table.concat(buf))
@@ -2475,9 +2445,7 @@ local function show_queue_modal(queue)
             buf,
             string.format(
                 "\27[%d;%dH\27[1;36m+%s+\27[0m",
-                box_y,
-                box_x,
-                string.rep("-", box_w - 2)
+                box_y, box_x, string.rep("-", box_w - 2)
             )
         )
         table.insert(buf, string.format("\27[%d;%dH%s", box_y + 1, box_x,
@@ -2491,9 +2459,7 @@ local function show_queue_modal(queue)
         table.insert(
             buf,
             string.format(
-                "\27[%d;%dH+%s+\27[0m",
-                box_y + 2,
-                box_x,
+                "\27[%d;%dH+%s+\27[0m", box_y + 2, box_x,
                 string.rep("-", box_w - 2)
             )
         )
@@ -2529,9 +2495,7 @@ local function show_queue_modal(queue)
                 table.insert(
                     buf,
                     string.format(
-                        "\27[%d;%dH%s",
-                        line_y,
-                        box_x,
+                        "\27[%d;%dH%s", line_y, box_x,
                         line_pad(
                             string.format("\27[1;36m| \27[0m%s", line_content)
                         )
@@ -2552,9 +2516,7 @@ local function show_queue_modal(queue)
             buf,
             string.format(
                 "\27[%d;%dH\27[1;36m+%s+\27[0m",
-                foot_y,
-                box_x,
-                string.rep("-", box_w - 2)
+                foot_y, box_x, string.rep("-", box_w - 2)
             )
         )
         table.insert(buf, string.format("\27[%d;%dH%s", foot_y + 1, box_x,
@@ -2565,9 +2527,7 @@ local function show_queue_modal(queue)
             buf,
             string.format(
                 "\27[%d;%dH\27[1;36m+%s+\27[0m",
-                foot_y + 2,
-                box_x,
-                string.rep("-", box_w - 2)
+                foot_y + 2, box_x, string.rep("-", box_w - 2)
             )
         )
 
@@ -2813,9 +2773,7 @@ local function prompt_search_query(current_query)
         io.write(
             string.format(
                 "\27[%d;%dH\27[1;36m+%s+\27[0m",
-                box_y,
-                box_x,
-                string.rep("-", box_w - 2)
+                box_y, box_x, string.rep("-", box_w - 2)
             )
         )
         io.write(
@@ -2839,9 +2797,7 @@ local function prompt_search_query(current_query)
         io.write(
             string.format(
                 "\27[%d;%dH\27[1;36m+%s+\27[0m",
-                box_y + 4,
-                box_x,
-                string.rep("-", box_w - 2)
+                box_y + 4, box_x, string.rep("-", box_w - 2)
             )
         )
         io.flush()
@@ -3060,8 +3016,7 @@ local function run_app(
         if active_filters.sort ~= "relevance"
             or active_filters.duration ~= "all" then
             filter_tag = string.format(
-                " [Sort: %s, Dur: %s]",
-                active_filters.sort,
+                " [Sort: %s, Dur: %s]", active_filters.sort,
                 active_filters.duration
             )
         end
@@ -3208,17 +3163,14 @@ local function run_app(
             or active_filters.duration ~= "all" then
             filter_info = string.format(
                 " \27[35m[Sort: %s | Dur: %s]\27[0m",
-                active_filters.sort,
-                active_filters.duration
+                active_filters.sort, active_filters.duration
             )
         end
         table.insert(
             buf,
             string.format(
                 "  \27[90mSearch:\27[0m %s%s  \27[90m(%s)\27[0m\27[K\n",
-                q_display,
-                filter_info,
-                status_msg
+                q_display, filter_info, status_msg
             )
         )
         table.insert(buf, "\27[1;34m" .. string.rep("-", term_w) .. "\27[0m\n")
@@ -4158,8 +4110,7 @@ local function run_self_tests()
     assert(
         build_search_spec(
             "lex fridman podcast", "music", 20, false, nil, "youtube"
-        )
-            == '"ytsearch20:lex fridman podcast"',
+        ) == '"ytsearch20:lex fridman podcast"',
         "Search spec in music mode must preserve video query verbatim without forced suffix")
     assert(
         build_search_spec("veritasium", "video", 15, false, nil, "youtube")
@@ -4168,8 +4119,7 @@ local function run_self_tests()
     assert(
         build_search_spec(
             "https://youtu.be/dQw4w9WgXcQ", "music", 20, false, nil, "youtube"
-        )
-            == '"https://youtu.be/dQw4w9WgXcQ"',
+        ) == '"https://youtu.be/dQw4w9WgXcQ"',
         "Direct URL search spec failed")
     assert(
         build_search_spec("", "music", 20, true, nil, "youtube")
@@ -4264,17 +4214,7 @@ local function run_self_tests()
     -- Boundary checks: narrow terminal and zero duration
     local lines_narrow = render_mini_player_lines(
         { title = "A", duration = 0 },
-        false,
-        100,
-        0,
-        0,
-        "Test",
-        true,
-        35,
-        1,
-        1,
-        true,
-        "Test"
+        false, 100, 0, 0, "Test", true, 35, 1, 1, true, "Test"
     )
     -- Exact width alignment invariants across various terminal sizes
     for _, test_w in ipairs({ 80, 120, 148 }) do
@@ -4293,9 +4233,7 @@ local function run_self_tests()
                 display_width(clean_l) == test_w,
                 string.format(
                     "Row %d width (%d) must exactly match term_w (%d)",
-                    row_idx,
-                    display_width(clean_l),
-                    test_w
+                    row_idx, display_width(clean_l), test_w
                 )
             )
         end
@@ -4962,9 +4900,7 @@ local function main()
             io.write(
                 string.format(
                     "\27[1;36m* Searching %s for download (%s mode): \27[1;93m%s\27[0m ...\n",
-                    site:upper(),
-                    mode:upper(),
-                    download_target
+                    site:upper(), mode:upper(), download_target
                 )
             )
             io.flush()
@@ -5029,19 +4965,14 @@ local function main()
                 or active_filters.duration ~= "all"
         )
             and string.format(
-                " [Sort: %s, Dur: %s]",
-                active_filters.sort,
+                " [Sort: %s, Dur: %s]", active_filters.sort,
                 active_filters.duration
             )
             or ""
         print(
             string.format(
                 "\27[1;36m=== %s Results for '%s' (%s mode)%s%s ===\27[0m",
-                site:upper(),
-                q,
-                mode:upper(),
-                filter_note,
-                sec_note
+                site:upper(), q, mode:upper(), filter_note, sec_note
             )
         )
         for idx, item in ipairs(res) do
