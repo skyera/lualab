@@ -2,28 +2,33 @@
 --[[
     deploy.lua
     Installs lualab tools plus thin launchers, so they can be started by typing
-    `pix`, `lumina`, `yt`, `weblite` / `wl`, `luatop` / `ltop`, `hwtui`, `codefind`,
-    `logexplorer`, or `mdview` (see --help for the full app list):
+    `pix`, `lumina`, `yt`, `weblite` / `wl`, `luatop` / `ltop`, `hwtui`,
+    `codefind`, `logexplorer`, or `mdview` (see --help for the full app list):
 
-      Linux / macOS : ~/bin/<app>.lua  + ~/bin/<app>      (POSIX sh, made executable)
+      Linux / macOS : ~/bin/<app>.lua  + ~/bin/<app>  (POSIX sh, made
+                      executable)
       Windows       : C:\app\bin\<app>.lua + <app>.cmd    (cmd.exe / PowerShell)
                       C:\app\bin\<app>     (Git Bash / MSYS sh)
 
     Usage:
       luajit deploy.lua                     Install all tools for the current OS
-      luajit deploy.lua --app <name|all>    Select a tool, e.g. mdview (default: all)
+      luajit deploy.lua --app <name|all>    Select a tool, e.g. mdview
+                                            (default: all)
       luajit deploy.lua --dir <path>        Install into a custom directory
-      luajit deploy.lua --os windows        Generate the Windows layout (e.g. from Linux/CI)
+      luajit deploy.lua --os windows        Generate the Windows layout
+                                            (e.g. from Linux/CI)
       luajit deploy.lua --check             Report only, write nothing
       luajit deploy.lua -h                  Show usage
 
-    Local modules an app requires (e.g. termkit.lua for luatop and hwtui, json.lua for the
-    web servers) are found by scanning its source for require("name") / pcall(require,
-    "name") and copied next to it, transitively. Files loaded any other way go in the
-    app's `deps` list in the registry below.
+    Local modules an app requires (e.g. termkit.lua for luatop and hwtui,
+    json.lua for the web servers) are found by scanning its source for
+    require("name") / pcall(require, "name") and copied next to it,
+    transitively. Files loaded any other way go in the app's `deps` list in the
+    registry below.
 
-    The launcher prefers the `luajit` found on PATH ($<APP>_LUAJIT overrides it) and falls back to the
-    absolute luajit that ran this deploy, so launchers keep working when luajit is not on PATH.
+    The launcher prefers the `luajit` found on PATH ($<APP>_LUAJIT overrides it)
+    and falls back to the absolute luajit that ran this deploy, so launchers
+    keep working when luajit is not on PATH.
 ]]
 
 local ffi = require("ffi")
@@ -32,15 +37,15 @@ local bit = require("bit")
 -- =============================================================================
 -- 1. Options & Registry
 -- =============================================================================
--- Registry fields: id, name, script, desc, env_var, aliases (extra launcher names) and
--- deps (extra files the script loads WITHOUT a literal require, e.g. via dofile or a
--- computed name) and system_modules (required modules installed system-wide, so no file
--- is expected).
--- A Luvit app sets runtime = "luvit" and folder: its files keep their relative
--- paths inside <target>/<folder>, because its modules load each other with
--- require("./name") and require("../folder/name").
--- Modules loaded with require("name") or pcall(require, "name") are
--- discovered automatically from the script's source (see discover_dependencies).
+-- Registry fields: id, name, script, desc, env_var, aliases (extra launcher
+-- names) and deps (extra files the script loads WITHOUT a literal require, e.g.
+-- via dofile or a computed name) and system_modules (required modules installed
+-- system-wide, so no file is expected). A Luvit app sets runtime = "luvit" and
+-- folder: its files keep their relative paths inside <target>/<folder>, because
+-- its modules load each other with require("./name") and
+-- require("../folder/name"). Modules loaded with require("name") or
+-- pcall(require, "name") are discovered automatically from the script's source
+-- (see discover_dependencies).
 local APPS = {
     pix = {
         id = "pix",
@@ -183,7 +188,8 @@ local APPS = {
 
 -- Deployment order for `--app all`.
 local APP_ORDER = {
-    "pix", "lumina", "yt", "weblite", "luatop", "hwtui", "codefind", "codefind_web",
+    "pix", "lumina", "yt", "weblite", "luatop", "hwtui",
+    "codefind", "codefind_web",
     "landrop", "ytweb", "pixweb", "logexplorer", "mdview", "binscope",
     "luadbg", "gitglance",
 }
@@ -225,15 +231,18 @@ local function print_usage()
     print("                  aliases: wl, ltop, cfweb, ldrop, yt-web, pix-web")
     print("  --dir <path>    Target directory (default: C:\\app\\bin on Windows, ~/bin elsewhere)")
     print("  --os <name>     Force the target layout: linux (POSIX) or windows")
-    print("  --check         Show what would be installed without writing anything")
+    print(
+        "  --check         Show what would be installed without writing anything"
+    )
 end
 
 -- =============================================================================
 -- 1b. Platform layer (Windows wide-character APIs)
 -- =============================================================================
--- LuaJIT on Windows hands `arg` and io.open the ANSI code page, which turns characters
--- such as CJK into "?" and cannot open such paths. So on Windows every path and argument
--- is kept as UTF-8 and converted to UTF-16 for the Win32 / CRT wide-character APIs.
+-- LuaJIT on Windows hands `arg` and io.open the ANSI code page, which turns
+-- characters such as CJK into "?" and cannot open such paths. So on Windows
+-- every path and argument is kept as UTF-8 and converted to UTF-16 for the
+-- Win32 / CRT wide-character APIs.
 local host_is_windows = (ffi.os == "Windows")
 local SEP = host_is_windows and "\\" or "/"
 
@@ -247,17 +256,23 @@ local READ_CHUNK = 64 * 1024
 local shell32 = nil
 if host_is_windows then
     ffi.cdef[[
-        uint32_t GetCurrentDirectoryW(uint32_t nBufferLength, wchar_t *lpBuffer);
-        uint32_t GetModuleFileNameW(void *hModule, wchar_t *lpFilename, uint32_t nSize);
+        uint32_t GetCurrentDirectoryW(
+            uint32_t nBufferLength, wchar_t *lpBuffer);
+        uint32_t GetModuleFileNameW(
+            void *hModule, wchar_t *lpFilename, uint32_t nSize);
         uint32_t GetFileAttributesW(const wchar_t *lpFileName);
-        int CreateDirectoryW(const wchar_t *lpPathName, void *lpSecurityAttributes);
+        int CreateDirectoryW(
+            const wchar_t *lpPathName, void *lpSecurityAttributes);
         uint32_t GetLastError(void);
         const wchar_t *GetCommandLineW(void);
         void *LocalFree(void *hMem);
-        int MultiByteToWideChar(uint32_t cp, uint32_t flags, const char *src, int srcLen,
+        int MultiByteToWideChar(uint32_t cp, uint32_t flags,
+                                const char *src, int srcLen,
                                 wchar_t *dst, int dstLen);
-        int WideCharToMultiByte(uint32_t cp, uint32_t flags, const wchar_t *src, int srcLen,
-                                char *dst, int dstLen, const char *defaultChar, int *used);
+        int WideCharToMultiByte(uint32_t cp, uint32_t flags,
+                                const wchar_t *src, int srcLen,
+                                char *dst, int dstLen,
+                                const char *defaultChar, int *used);
         wchar_t **CommandLineToArgvW(const wchar_t *lpCmdLine, int *pNumArgs);
         void *_wfopen(const wchar_t *filename, const wchar_t *mode);
         size_t fread(void *buf, size_t size, size_t count, void *stream);
@@ -283,7 +298,8 @@ end
 
 --- NUL-terminated wchar_t* -> UTF-8 string (Windows only).
 local function from_wide(wide)
-    local count = ffi.C.WideCharToMultiByte(CP_UTF8, 0, wide, -1, nil, 0, nil, nil)
+    local count = ffi.C.WideCharToMultiByte(
+        CP_UTF8, 0, wide, -1, nil, 0, nil, nil)
     if count <= 1 then
         return ""
     end
@@ -292,8 +308,9 @@ local function from_wide(wide)
     return ffi.string(buf, count - 1)
 end
 
--- Minimal io-file lookalike over a CRT FILE* opened with _wfopen, offering only the
--- methods this script uses: read(count | "*a"), write, seek("end") and close.
+-- Minimal io-file lookalike over a CRT FILE* opened with _wfopen, offering only
+-- the methods this script uses: read(count | "*a"), write, seek("end") and
+-- close.
 local WideFile = {}
 WideFile.__index = WideFile
 
@@ -324,7 +341,8 @@ function WideFile:write(data)
     return self
 end
 
---- Moves to the end of the file and returns its length (the only supported seek).
+--- Moves to the end of the file and returns its length (the only supported
+--- seek).
 function WideFile:seek(whence)
     assert(whence == "end", "WideFile:seek supports only 'end'")
     ffi.C._fseeki64(self.stream, 0, SEEK_END)
@@ -347,8 +365,9 @@ local function open_file(path, mode)
     return setmetatable({ stream = stream }, WideFile)
 end
 
---- Script arguments and script path as UTF-8. Returns args (1-based list), script_path.
---- Falls back to the ANSI `arg` table (and says so) if the wide command line is unavailable.
+--- Script arguments and script path as UTF-8. Returns args (1-based list),
+--- script_path. Falls back to the ANSI `arg` table (and says so) if the wide
+--- command line is unavailable.
 local function script_arguments()
     local ansi = arg or {}
     if not host_is_windows then
@@ -400,7 +419,9 @@ do
             print_usage()
             os.exit(0)
         else
-            io.stderr:write("deploy: unknown argument '" .. tostring(a) .. "'\n")
+            io.stderr:write(
+                "deploy: unknown argument '" .. tostring(a) .. "'\n"
+            )
             print_usage()
             os.exit(2)
         end
@@ -409,18 +430,27 @@ do
 end
 
 if opts.app ~= "all" and not find_app(opts.app) then
-    io.stderr:write("deploy: unknown --app '" .. tostring(opts.app) .. "' (use " .. app_choices() .. ")\n")
+    io.stderr:write(
+        "deploy: unknown --app '" .. tostring(opts.app) .. "' (use "
+        .. app_choices() .. ")\n"
+    )
     os.exit(2)
 end
 
-local target_os = (opts.os or (ffi.os == "Windows" and "windows") or "linux"):lower()
+local target_os = (
+    opts.os or (ffi.os == "Windows" and "windows") or "linux"
+):lower()
 if target_os ~= "windows" and target_os ~= "linux" and target_os ~= "posix" then
-    io.stderr:write("deploy: unsupported --os '" .. target_os .. "' (use linux or windows)\n")
+    io.stderr:write(
+        "deploy: unsupported --os '" .. target_os
+        .. "' (use linux or windows)\n"
+    )
     os.exit(2)
 end
 
--- Two distinct notions: this filesystem (host) uses / or \, while the deployed layout (target)
--- decides which launchers to write and which PATH syntax to advise.
+-- Two distinct notions: this filesystem (host) uses / or \, while the deployed
+-- layout (target) decides which launchers to write and which PATH syntax to
+-- advise.
 local target_is_windows = (target_os == "windows")
 
 -- =============================================================================
@@ -572,7 +602,9 @@ local function normalize_dir(path)
 end
 
 local function is_absolute(path)
-    return path:match("^/") ~= nil or path:match("^%a:[/\\]") ~= nil or path:match("^[/\\][/\\]") ~= nil
+    return path:match("^/") ~= nil
+        or path:match("^%a:[/\\]") ~= nil
+        or path:match("^[/\\][/\\]") ~= nil
 end
 
 -- Directory holding this script (deploy.lua), used to locate pix.lua
@@ -582,7 +614,8 @@ local function get_script_dir()
         if not dir or dir == "" then
             return
         end
-        local norm = is_absolute(dir) and normalize_dir(dir) or normalize_dir(get_cwd() .. SEP .. dir)
+        local norm = is_absolute(dir) and normalize_dir(dir)
+            or normalize_dir(get_cwd() .. SEP .. dir)
         table.insert(candidates, norm)
     end
 
@@ -608,7 +641,8 @@ local function get_script_dir()
     return candidates[1] or normalize_dir(get_cwd())
 end
 
--- Absolute path of the luajit that is running this deploy (bare names resolved via PATH)
+-- Absolute path of the luajit that is running this deploy (bare names resolved
+-- via PATH)
 local function resolve_luajit()
     if host_is_windows then
         local buf = ffi.new("wchar_t[?]", PATH_BUFFER_CHARS)
@@ -646,10 +680,12 @@ end
 --- True when path is an existing directory (Windows only).
 local function windows_dir_exists(path)
     local attrs = ffi.C.GetFileAttributesW(to_wide(path))
-    return attrs ~= INVALID_FILE_ATTRIBUTES and bit.band(attrs, FILE_ATTRIBUTE_DIRECTORY) ~= 0
+    return attrs ~= INVALID_FILE_ATTRIBUTES
+        and bit.band(attrs, FILE_ATTRIBUTE_DIRECTORY) ~= 0
 end
 
---- Creates path and any missing parents (Windows only). Returns true or false, reason.
+--- Creates path and any missing parents (Windows only). Returns true or false,
+--- reason.
 local function windows_make_dirs(path)
     if windows_dir_exists(path) then
         return true
@@ -662,7 +698,8 @@ local function windows_make_dirs(path)
         end
     end
     if ffi.C.CreateDirectoryW(to_wide(path), nil) == 0 then
-        return false, string.format("CreateDirectoryW failed for %s (Windows error %d)",
+        return false, string.format(
+            "CreateDirectoryW failed for %s (Windows error %d)",
             path, ffi.C.GetLastError())
     end
     return true
@@ -696,7 +733,8 @@ local function dir_in_path(dir)
     return false
 end
 
--- Real I/O always uses host separators; messages spell paths the way the target OS does.
+-- Real I/O always uses host separators; messages spell paths the way the target
+-- OS does.
 local function display_path(path)
     if target_is_windows then return (path:gsub("/", "\\")) end
     return path
@@ -749,14 +787,17 @@ local function posix_launcher(app, luajit_path, script_path)
     return table.concat({
         "#!/bin/sh",
         "# " .. app.name .. " - " .. app.desc .. " (installed by deploy.lua)",
-        "# Prefers luajit from PATH ($" .. app.env_var .. " overrides it); falls back to the luajit used to deploy.",
+        "# Prefers luajit from PATH ($" .. app.env_var
+            .. " overrides it); falls back to the luajit used to deploy.",
         app.name:upper() .. '_FALLBACK_LUAJIT="' .. luajit_path .. '"',
         'LUAJIT="${' .. app.env_var .. ':-}"',
         'if [ -z "$LUAJIT" ]; then',
-        '    if command -v luajit >/dev/null 2>&1; then LUAJIT=luajit; else LUAJIT="$' .. app.name:upper() .. '_FALLBACK_LUAJIT"; fi',
+        '    if command -v luajit >/dev/null 2>&1; then LUAJIT=luajit; else LUAJIT="$'
+            .. app.name:upper() .. '_FALLBACK_LUAJIT"; fi',
         'fi',
         'if ! command -v "$LUAJIT" >/dev/null 2>&1 && [ ! -x "$LUAJIT" ]; then',
-        '    echo "' .. app.name .. ': luajit not found - set ' .. app.env_var .. '=/path/to/luajit" >&2',
+        '    echo "' .. app.name .. ': luajit not found - set ' .. app.env_var
+            .. '=/path/to/luajit" >&2',
         '    exit 127',
         'fi',
         'exec "$LUAJIT" "' .. script_path .. '" "$@"',
@@ -764,9 +805,10 @@ local function posix_launcher(app, luajit_path, script_path)
     }, "\n")
 end
 
--- cmd.exe needs CRLF line endings. The script is located through %~dps0 (8.3 short form of the
--- launcher directory) because luajit.exe opens its script via the ANSI API and cannot open
--- paths with characters outside the system code page; the short path is plain ASCII.
+-- cmd.exe needs CRLF line endings. The script is located through %~dps0 (8.3
+-- short form of the launcher directory) because luajit.exe opens its script via
+-- the ANSI API and cannot open paths with characters outside the system code
+-- page; the short path is plain ASCII.
 local function windows_cmd_launcher(app, luajit_path)
     if app.runtime == "luvit" then
         return windows_luvit_launcher(app)
@@ -775,14 +817,17 @@ local function windows_cmd_launcher(app, luajit_path)
         "@echo off",
         "chcp 65001 >nul 2>nul",
         "rem " .. app.name .. " - " .. app.desc .. " (installed by deploy.lua)",
-        'set "' .. app.name:upper() .. '_FALLBACK_LUAJIT=' .. luajit_path .. '"',
+        'set "' .. app.name:upper() .. '_FALLBACK_LUAJIT=' .. luajit_path
+            .. '"',
         'set "LUAJIT=%' .. app.env_var .. '%"',
         'if not defined LUAJIT set "LUAJIT=luajit"',
         'where "%LUAJIT%" >nul 2>nul',
-        'if errorlevel 1 set "LUAJIT=%' .. app.name:upper() .. '_FALLBACK_LUAJIT%"',
+        'if errorlevel 1 set "LUAJIT=%' .. app.name:upper()
+            .. '_FALLBACK_LUAJIT%"',
         'where "%LUAJIT%" >nul 2>nul',
         'if errorlevel 1 (',
-        '    echo ' .. app.name .. ': luajit not found - set ' .. app.env_var .. ' to the luajit executable 1>&2',
+        '    echo ' .. app.name .. ': luajit not found - set ' .. app.env_var
+            .. ' to the luajit executable 1>&2',
         '    exit /b 127',
         ')',
         '"%LUAJIT%" "%~dps0' .. app.script .. '" %*',
@@ -805,12 +850,14 @@ end
 
 -- Modules provided by LuaJIT itself; a require of these never needs a file.
 local BUILTIN_MODULES = {
-    ffi = true, bit = true, jit = true, string = true, table = true, math = true,
+    ffi = true, bit = true, jit = true, string = true, table = true,
+    math = true,
     io = true, os = true, coroutine = true, debug = true, package = true,
 }
 
---- Remove comments and long strings ([[...]]) so text inside them is not mistaken for
---- code (e.g. an embedded helper script that contains its own require calls).
+--- Remove comments and long strings ([[...]]) so text inside them is not
+--- mistaken for code (e.g. an embedded helper script that contains its own
+--- require calls).
 local function strip_non_code(source)
     source = source:gsub("%-%-%[(=*)%[.-%]%1%]", "")
     source = source:gsub("\n[ \t]*%-%-[^\n]*", "\n")
@@ -818,12 +865,14 @@ local function strip_non_code(source)
     return source
 end
 
---- Modules a Lua source loads with a literal name. Returns two lists: required ones,
---- from require("name") / require "name", and optional ones, from pcall(require, "name").
+--- Modules a Lua source loads with a literal name. Returns two lists: required
+--- ones, from require("name") / require "name", and optional ones, from
+--- pcall(require, "name").
 local function required_modules(source)
     source = strip_non_code(source)
     local required, optional = {}, {}
-    for name in source:gmatch("pcall%s*%(%s*require%s*,%s*[\"']([%w_%-]+)[\"']") do
+    for name in source:gmatch(
+        "pcall%s*%(%s*require%s*,%s*[\"']([%w_%-]+)[\"']") do
         optional[#optional + 1] = name
     end
     source = source:gsub("pcall%s*%(%s*require%s*,", "")
@@ -833,11 +882,12 @@ local function required_modules(source)
     return required, optional
 end
 
---- Files an app needs next to its script: its registry `deps` plus every local module
---- (a .lua file beside deploy.lua) that it or those modules load, transitively. Test
---- modules (test_*.lua) are never installed. Returns the file list and a list of
---- "module (required by file)" strings for required modules that cannot be found:
---- neither builtin, nor listed in the app's `system_modules`, nor present as a file.
+--- Files an app needs next to its script: its registry `deps` plus every local
+--- module (a .lua file beside deploy.lua) that it or those modules load,
+--- transitively. Test modules (test_*.lua) are never installed. Returns the
+--- file list and a list of "module (required by file)" strings for required
+--- modules that cannot be found: neither builtin, nor listed in the app's
+--- `system_modules`, nor present as a file.
 local function discover_dependencies(app, source_dir)
     local system_modules = {}
     for _, name in ipairs(app.system_modules or {}) do
@@ -858,7 +908,8 @@ local function discover_dependencies(app, source_dir)
     while #pending > 0 or #queue > 0 do
         local current = table.remove(pending) or { path = table.remove(queue) }
         current.file = current.file or current.path:match("([^/\\]+)$")
-        local required, optional = required_modules(read_file(current.path) or "")
+        local required, optional = required_modules(
+            read_file(current.path) or "")
         for _, group in ipairs({ { required, true }, { optional, false } }) do
             for _, name in ipairs(group[1]) do
                 local file = name .. ".lua"
@@ -867,8 +918,10 @@ local function discover_dependencies(app, source_dir)
                     if not name:match("^test_") then
                         add(file, candidate)
                     end
-                elseif group[2] and not BUILTIN_MODULES[name] and not system_modules[name] then
-                    missing[#missing + 1] = string.format("%s (required by %s)", name, current.file)
+                elseif group[2] and not BUILTIN_MODULES[name]
+                    and not system_modules[name] then
+                    missing[#missing + 1] = string.format(
+                        "%s (required by %s)", name, current.file)
                 end
             end
         end
@@ -977,9 +1030,11 @@ for _, app in ipairs(apps_to_deploy) do
         end
         app.dependencies, missing = discover(app, script_dir)
         if #missing > 0 then
-            io.stderr:write(string.format("deploy: %s cannot be installed - missing module(s): %s\n",
+            io.stderr:write(string.format(
+                "deploy: %s cannot be installed - missing module(s): %s\n",
                 app.name, table.concat(missing, ", ")))
-            io.stderr:write("  Put the module's .lua file next to deploy.lua, or list it under"
+            io.stderr:write(
+                "  Put the module's .lua file next to deploy.lua, or list it under"
                 .. " system_modules in the app registry if it is installed system-wide.\n")
             os.exit(1)
         end
@@ -987,19 +1042,28 @@ for _, app in ipairs(apps_to_deploy) do
     elseif opts.app == "all" then
         table.insert(skipped_apps, app)
     else
-        io.stderr:write("deploy: " .. app.script .. " not found next to deploy.lua (" .. app.source_path .. ")\n")
+        io.stderr:write(
+            "deploy: " .. app.script .. " not found next to deploy.lua ("
+            .. app.source_path .. ")\n"
+        )
         os.exit(1)
     end
 end
 
 if #available_apps == 0 then
-    io.stderr:write("deploy: no tool scripts found next to deploy.lua (searched: " .. display_path(script_dir) .. ")\n")
+    io.stderr:write(
+        "deploy: no tool scripts found next to deploy.lua (searched: "
+        .. display_path(script_dir) .. ")\n"
+    )
     io.stderr:write("  Ensure the .lua tool scripts (e.g. pix.lua, mdview.lua) are in the same directory as deploy.lua.\n")
     os.exit(1)
 end
 if #skipped_apps > 0 then
     for _, app in ipairs(skipped_apps) do
-        print(string.format("  [skip] %s not found in %s (skipping %s)", app.script, display_path(script_dir), app.name))
+        print(string.format(
+            "  [skip] %s not found in %s (skipping %s)", app.script,
+            display_path(script_dir), app.name
+        ))
     end
     print("")
 end
@@ -1013,21 +1077,36 @@ if opts.check then
         print(string.format("[%s] %s", app.name, app.desc))
         local existing = file_size(app.installed_lua)
         local verb = existing and "overwrite" or "create"
-        print(string.format("  [check] would %s %s (%s)", verb, display_path(app.installed_lua),
-            existing and (format_size(existing) .. " -> " .. format_size(file_size(app.source_path))) or format_size(file_size(app.source_path))))
+        print(string.format(
+            "  [check] would %s %s (%s)", verb, display_path(app.installed_lua),
+            existing and (format_size(existing) .. " -> "
+                .. format_size(file_size(app.source_path)))
+                or format_size(file_size(app.source_path))))
         for _, dep in ipairs(app.dependencies) do
             print(string.format("  [check] would copy      %s (dependency)",
                 display_path(app.install_dir .. SEP .. dep)))
         end
-        print(string.format("  [check] would write     %s", display_path(target_dir .. SEP .. app.name)))
+        print(string.format(
+            "  [check] would write     %s",
+            display_path(target_dir .. SEP .. app.name)
+        ))
         if target_is_windows then
-            print(string.format("  [check] would write     %s", display_path(target_dir .. SEP .. app.name .. ".cmd")))
+            print(string.format(
+                "  [check] would write     %s",
+                display_path(target_dir .. SEP .. app.name .. ".cmd")
+            ))
         end
         if app.aliases then
             for _, alias in ipairs(app.aliases) do
-                print(string.format("  [check] would write     %s (alias)", display_path(target_dir .. SEP .. alias)))
+                print(string.format(
+                    "  [check] would write     %s (alias)",
+                    display_path(target_dir .. SEP .. alias)
+                ))
                 if target_is_windows then
-                    print(string.format("  [check] would write     %s (alias)", display_path(target_dir .. SEP .. alias .. ".cmd")))
+                    print(string.format(
+                        "  [check] would write     %s (alias)",
+                        display_path(target_dir .. SEP .. alias .. ".cmd")
+                    ))
                 end
             end
         end
@@ -1035,9 +1114,13 @@ if opts.check then
     end
 
     if dir_in_path(target_dir) then
-        print(string.format("  [check] %s is in PATH", display_path(target_dir)))
+        print(string.format(
+            "  [check] %s is in PATH", display_path(target_dir)
+        ))
     else
-        print(string.format("  [check] %s is not in PATH", display_path(target_dir)))
+        print(string.format(
+            "  [check] %s is not in PATH", display_path(target_dir)
+        ))
     end
     print("")
     print("Nothing written (--check).")
@@ -1046,7 +1129,8 @@ end
 
 local dir_ok, dir_err = ensure_dir(target_dir)
 if not dir_ok then
-    io.stderr:write(string.format("deploy: cannot create target directory %s: %s\n",
+    io.stderr:write(string.format(
+        "deploy: cannot create target directory %s: %s\n",
         display_path(target_dir), tostring(dir_err)))
     io.stderr:write("  Choose a writable location with --dir <path>.\n")
     os.exit(1)
@@ -1090,17 +1174,24 @@ for _, app in ipairs(apps_to_deploy) do
     ensure_parent_or_exit(app.installed_lua)
     local ok, copy_result = copy_file(app.source_path, app.installed_lua)
     if not ok then
-        io.stderr:write("deploy: failed to install " .. app.script .. ": " .. tostring(copy_result) .. "\n")
+        io.stderr:write(
+            "deploy: failed to install " .. app.script .. ": "
+            .. tostring(copy_result) .. "\n"
+        )
         os.exit(1)
     end
     written = written + 1
-    print(string.format("  [ok] copied  %s -> %s (%s)", app.script, display_path(app.installed_lua), format_size(copy_result)))
+    print(string.format(
+        "  [ok] copied  %s -> %s (%s)", app.script,
+        display_path(app.installed_lua), format_size(copy_result)
+    ))
 
     if app.id == 'logexplorer' then
         local test_name = 'test_ffi_log_explorer.lua'
         local test_src = script_dir .. SEP .. test_name
         if file_exists(test_src) then
-            local copied, err = copy_file(test_src, target_dir .. SEP .. test_name)
+            local copied, err = copy_file(
+                test_src, target_dir .. SEP .. test_name)
             if not copied then
                 error('Cannot install log explorer tests: ' .. tostring(err))
             end
@@ -1108,23 +1199,30 @@ for _, app in ipairs(apps_to_deploy) do
         end
     end
 
-    -- Dependencies are shared between apps: copy each once per run, always overwriting
-    -- so a re-run refreshes stale copies. A missing or unwritable dependency is fatal
-    -- because the installed app would fail at startup.
+    -- Dependencies are shared between apps: copy each once per run, always
+    -- overwriting so a re-run refreshes stale copies. A missing or unwritable
+    -- dependency is fatal because the installed app would fail at startup.
     for _, dep in ipairs(app.dependencies) do
         local dep_dst = app.install_dir .. SEP .. dep
         if not installed_deps[dep_dst] then
             ensure_parent_or_exit(dep_dst)
             local copied, err = copy_file(script_dir .. SEP .. dep, dep_dst)
             if not copied then
-                io.stderr:write(string.format("deploy: failed to install dependency %s for %s: %s\n",
+                io.stderr:write(string.format(
+                    "deploy: failed to install dependency %s for %s: %s\n",
                     dep, app.name, tostring(err)))
-                io.stderr:write("  Ensure " .. dep .. " is in the same directory as deploy.lua.\n")
+                io.stderr:write(
+                    "  Ensure " .. dep
+                    .. " is in the same directory as deploy.lua.\n"
+                )
                 os.exit(1)
             end
             installed_deps[dep_dst] = true
             written = written + 1
-            print(string.format("  [ok] copied  %s -> %s (dependency)", dep, display_path(dep_dst)))
+            print(string.format(
+                "  [ok] copied  %s -> %s (dependency)", dep,
+                display_path(dep_dst)
+            ))
         end
     end
 
@@ -1144,21 +1242,35 @@ for _, app in ipairs(apps_to_deploy) do
             local cmd_path = target_dir .. SEP .. n .. ".cmd"
             write_or_exit(cmd_path, windows_cmd_launcher(app, luajit_path))
             written = written + 1
-            print(string.format("  [ok] wrote   %s (cmd.exe / PowerShell)%s", display_path(cmd_path), alias_tag))
+            print(string.format(
+                "  [ok] wrote   %s (cmd.exe / PowerShell)%s",
+                display_path(cmd_path), alias_tag
+            ))
 
-            -- Git Bash / MSYS shell (POSIX launcher; forward slashes when host is Windows)
+            -- Git Bash / MSYS shell (POSIX launcher; forward slashes when host
+            -- is Windows)
             local sh_path = target_dir .. SEP .. n
-            local sh_lua = host_is_windows and luajit_path:gsub("\\", "/") or luajit_path
-            local sh_target = host_is_windows and app.installed_lua:gsub("\\", "/") or app.installed_lua
+            local sh_lua = host_is_windows
+                and luajit_path:gsub("\\", "/") or luajit_path
+            local sh_target = host_is_windows
+                and app.installed_lua:gsub("\\", "/")
+                or app.installed_lua
             write_or_exit(sh_path, posix_launcher(app, sh_lua, sh_target))
             written = written + 1
-            print(string.format("  [ok] wrote   %s (Git Bash / MSYS sh)%s", display_path(sh_path), alias_tag))
+            print(string.format(
+                "  [ok] wrote   %s (Git Bash / MSYS sh)%s",
+                display_path(sh_path), alias_tag
+            ))
         else
             local sh_path = target_dir .. SEP .. n
-            write_or_exit(sh_path, posix_launcher(app, luajit_path, app.installed_lua))
+            write_or_exit(sh_path,
+                posix_launcher(app, luajit_path, app.installed_lua))
             os.execute(string.format('chmod +x "%s"', sh_path))
             written = written + 1
-            print(string.format("  [ok] wrote   %s (executable)%s", display_path(sh_path), alias_tag))
+            print(string.format(
+                "  [ok] wrote   %s (executable)%s", display_path(sh_path),
+                alias_tag
+            ))
         end
     end
     print("")
@@ -1169,16 +1281,30 @@ end
 --------------------------------------------------------------------------------
 local try_apps = table.concat(deployed_names, "  or  ")
 if dir_in_path(target_dir) then
-    print(string.format("  [ok] %s is in PATH - try:  %s", display_path(target_dir), try_apps))
+    print(string.format(
+        "  [ok] %s is in PATH - try:  %s", display_path(target_dir), try_apps
+    ))
 elseif target_is_windows then
-    print(string.format("  [!]  %s is not in PATH. Add it permanently with:", display_path(target_dir)))
-    print(string.format('         setx PATH "%%PATH%%;%s"', display_path(target_dir)))
+    print(string.format(
+        "  [!]  %s is not in PATH. Add it permanently with:",
+        display_path(target_dir)
+    ))
+    print(string.format(
+        '         setx PATH "%%PATH%%;%s"', display_path(target_dir)
+    ))
     print("       (or run directly from: " .. display_path(target_dir) .. ")")
 else
-    print(string.format("  [!]  %s is not in PATH. Add it with:", display_path(target_dir)))
+    print(string.format(
+        "  [!]  %s is not in PATH. Add it with:", display_path(target_dir)
+    ))
     print("         echo 'export PATH=\"$HOME/bin:$PATH\"' >> ~/.profile")
-    print("       then restart your shell, or run directly from: " .. display_path(target_dir))
+    print(
+        "       then restart your shell, or run directly from: "
+        .. display_path(target_dir)
+    )
 end
 
 print("")
-print(string.format("Deploy complete (%d files). Re-run any time to update.", written))
+print(string.format(
+    "Deploy complete (%d files). Re-run any time to update.", written
+))
