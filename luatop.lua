@@ -6290,6 +6290,473 @@ function render.draw_header(out, state)
 end
 
 --------------------------------------------------------------------------------
+-- Layout of the four panes
+--------------------------------------------------------------------------------
+
+local LAYOUT = {
+    CPU_SUMMARY_ROWS = 4,
+    -- RAM, free memory, swap and disk I/O
+    FIXED_MEMORY_ROWS = 4,
+    MIN_TOP_H = 6,
+    MIN_PROCESS_H = 8,
+    -- From this height, the process pane has room for the category tabs.
+    PROCESS_H_WITH_TABS = 7,
+}
+
+--- Returns whether to show a second row for the memory of `gpu`.
+function render.has_own_memory(gpu)
+    return not gpu.is_integrated and (gpu.mem_total_kb or 0) > 0
+end
+
+--- Returns how many columns of cores to show in a pane of `width`, so that
+--- they fit into `rows` if possible.
+function render.count_core_columns(width, core_count, rows)
+    if width < 36 then
+        return 1
+    elseif width >= 90 and core_count > 3 * rows then
+        return 4
+    elseif width >= 60 and core_count > 2 * rows then
+        return 3
+    end
+    return 2
+end
+
+--- Returns the number of rows for GPUs and disks in the memory pane.
+function render.count_device_rows(snapshot, is_dual_storage)
+    local mount_count = #snapshot.storage.mounts
+    local rows = is_dual_storage and math.ceil(mount_count / 2) or mount_count
+    for _, gpu in ipairs(snapshot.gpus) do
+        rows = rows + (render.has_own_memory(gpu) and 2 or 1)
+    end
+    return rows
+end
+
+--- Decides how large the panes are, and stores in `state` where they are, for
+--- mouse clicks. Returns what only the drawing needs.
+function render.update_layout(state)
+    local snapshot, core_count = state.snapshot, #state.snapshot.cores
+    local left_w = math.floor(state.last_w * 0.50)
+    local right_w = state.last_w - left_w
+    local is_dual_storage = #snapshot.storage.mounts >= 4 and right_w >= 56
+
+    local memory_rows = LAYOUT.FIXED_MEMORY_ROWS
+        + render.count_device_rows(snapshot, is_dual_storage)
+    local core_rows = math.ceil(core_count
+        / render.count_core_columns(left_w, core_count, memory_rows))
+    local max_top_h = math.max(
+        LAYOUT.MIN_TOP_H,
+        state.last_h - 2 - NETWORK_PANE_H - LAYOUT.MIN_PROCESS_H
+    )
+    local is_cpu_summary = state.cpu_view_mode == "summary"
+        or state.cpu_view_mode == "auto" and 2 + core_rows > max_top_h
+    local cpu_rows = is_cpu_summary and LAYOUT.CPU_SUMMARY_ROWS or core_rows
+    local top_h = math.min(
+        max_top_h, math.max(LAYOUT.MIN_TOP_H, 2 + memory_rows, 2 + cpu_rows)
+    )
+
+    local process_y = 2 + top_h + NETWORK_PANE_H
+    local process_h = state.last_h - process_y
+    state.last_left_w = left_w
+    state.last_top_h = top_h
+    state.last_proc_y = process_y
+    state.last_has_pills = process_h >= LAYOUT.PROCESS_H_WITH_TABS
+    state.last_visible_rows = math.max(
+        1, process_h - (state.last_has_pills and 4 or 3)
+    )
+    return {
+        left_w = left_w,
+        right_w = right_w,
+        top_h = top_h,
+        is_cpu_summary = is_cpu_summary,
+        is_dual_storage = is_dual_storage,
+    }
+end
+
+--- Returns " (Active)" for the pane that has the focus.
+function render.format_focus(state, pane)
+    return state.focused_pane == pane and " (Active)" or ""
+end
+
+--- Draws `rows` below each other, inside a pane at `x`, `y`.
+function render.draw_rows(out, x, y, width, rows)
+    for index, row in ipairs(rows) do
+        table.insert(out, draw_box_row(x, y + index, width, row))
+    end
+end
+
+--------------------------------------------------------------------------------
+-- CPU pane
+--------------------------------------------------------------------------------
+
+--- Returns temperature and frequency in brackets, as far as they are known.
+function render.format_sensors(snapshot)
+    local parts = {}
+    if snapshot.temp_c then
+        table.insert(parts, string.format("%.0f°C", snapshot.temp_c))
+    end
+    if snapshot.freq_ghz then
+        table.insert(parts, string.format("%.2fGHz", snapshot.freq_ghz))
+    end
+    return #parts > 0 and " [" .. table.concat(parts, " ") .. "]" or ""
+end
+
+--- Returns the CPU model in brackets, or a shorter form in a narrow pane.
+function render.format_cpu_model(state, width)
+    local model = ""
+    if width >= 54 and #state.cpu_model_clean > 0 then
+        model = truncate(state.cpu_model_clean, width - 36)
+    elseif width >= 40 and #state.cpu_model_short > 0 then
+        model = truncate(state.cpu_model_short, width - 30)
+    end
+    return #model > 0 and " [" .. model .. "]" or ""
+end
+
+function render.build_cpu_summary_rows(state)
+    local cores = state.snapshot.cores
+    local min_pct, max_pct, total_pct, busy_count = 100, 0, 0, 0
+    for _, core in ipairs(cores) do
+        min_pct = math.min(min_pct, core.pct)
+        max_pct = math.max(max_pct, core.pct)
+        total_pct = total_pct + core.pct
+        busy_count = busy_count + (core.pct >= 1 and 1 or 0)
+    end
+    local average_pct = #cores > 0 and total_pct / #cores or 0
+    return {
+        string.format("  Overall: %5.1f%%   Avg/core: %5.1f%%",
+            state.snapshot.overall_cpu, average_pct),
+        string.format("  Min/core: %5.1f%%   Max/core: %5.1f%%",
+            min_pct, max_pct),
+        string.format("  Busy cores: %d/%d   View: %s",
+            busy_count, #cores, state.cpu_view_mode:upper()),
+        string.format("  Per-core details hidden (%d cores); "
+            .. "press C to cycle view", #cores),
+    }
+end
+
+--- Returns the number, bar and percentage of a core. `index` counts from 0.
+function render.format_core(core, index, width)
+    local label = string.format(width >= 14 and "C%-2d" or "%2d", index)
+    local bar_w = math.max(3, width - visual_len(label) - 6)
+    return string.format("%s%s%s %s%4.0f%%%s", C.dim, label, C.reset,
+        make_meter_bar(core.pct, bar_w), core.pct, C.reset)
+end
+
+function render.build_core_rows(cores, width, row_count)
+    local columns = render.count_core_columns(width, #cores, row_count)
+    local column_w = math.floor((width - 4 - columns) / columns)
+    local rows = {}
+    for row = 1, row_count do
+        local cells = {}
+        for column = 1, columns do
+            local index = (row - 1) * columns + column
+            if cores[index] then
+                table.insert(
+                    cells, render.format_core(cores[index], index - 1, column_w)
+                )
+            end
+        end
+        rows[row] = table.concat(cells, " ")
+    end
+    return rows
+end
+
+function render.draw_cpu_pane(out, state, layout)
+    local width = layout.left_w
+    local name, model, rows
+    if layout.is_cpu_summary then
+        name, model = "CPU Summary", ""
+        rows = render.build_cpu_summary_rows(state)
+    else
+        name, model = "CPU", render.format_cpu_model(state, width)
+        rows = render.build_core_rows(
+            state.snapshot.cores, width, layout.top_h - 2
+        )
+    end
+    local title = string.format("[1] %s%s: %.1f%%%s%s", name,
+        render.format_focus(state, 1), state.snapshot.overall_cpu,
+        render.format_sensors(state.snapshot), model)
+    local trend_w = math.min(14, math.max(6, math.floor(width * 0.18)))
+    local trend = make_sparkline(state.cpu_history, trend_w, C.cpu_low)
+    draw_pane(out, 1, 2, width, layout.top_h, title, state.focused_pane == 1,
+        "Usage: " .. trend)
+    render.draw_rows(out, 1, 2, width, rows)
+end
+
+--------------------------------------------------------------------------------
+-- Memory, GPU and storage pane
+--------------------------------------------------------------------------------
+
+--- Returns "used/total".
+function render.format_memory_use(used_kb, total_kb)
+    return format_bytes(used_kb) .. "/" .. format_bytes(total_kb)
+end
+
+--- Returns a row for RAM or swap: label, bar, percentage and "used/total".
+function render.format_memory_row(label, pct, use, width, color)
+    local pct_text = string.format("%5.1f%%", pct)
+    local bar_w = math.max(4, width - #pct_text - #use - 6)
+    return string.format("%s%s %s%s %s%s%s %s%s%s", C.bold, label, C.reset,
+        make_meter_bar(pct, bar_w, color), C.reset, pct_text, C.reset,
+        C.dim, use, C.reset)
+end
+
+function render.build_memory_rows(mem, width)
+    local free_row = string.format(
+        "  %sFree: %s%s │ %sCached: %s%s │ %sAvail: %s%s",
+        C.dim, format_bytes(mem.total_kb - mem.used_kb), C.reset,
+        C.dim, format_bytes(mem.cached_kb), C.reset,
+        C.dim, format_bytes(mem.avail_kb), C.reset
+    )
+    local ram_use = render.format_memory_use(mem.used_kb, mem.total_kb)
+    local swap_use = render.format_memory_use(
+        mem.swap_used_kb, mem.swap_total_kb
+    )
+    return {
+        render.format_memory_row(
+            "RAM", mem.used_pct, ram_use, width, C.mem_used
+        ),
+        free_row,
+        render.format_memory_row(
+            "SWP", mem.swap_pct, swap_use, width, C.mem_swap
+        ),
+    }
+end
+
+function render.format_gpu(gpu, width)
+    local name = gpu.name:gsub("^NVIDIA%s+", ""):gsub("^AMD%s+", "")
+    local details = ""
+    if gpu.temp_c then
+        details = string.format(
+            "  \27[1;38;2;251;191;36m%d°C\27[0m", gpu.temp_c
+        )
+    end
+    if gpu.util_pct then
+        details = details .. string.format(
+            " │ Core: \27[1;97m%d%%\27[0m", gpu.util_pct
+        )
+    end
+    return string.format("%sGPU %s%s%s%s%s", C.bold, C.reset, C.title_col,
+        truncate(name, math.max(10, width - 22)), C.reset, details)
+end
+
+function render.format_gpu_memory(gpu, width)
+    local pct_text = string.format("%5.1f%%", gpu.mem_used_pct or 0)
+    local use = render.format_memory_use(gpu.mem_used_kb, gpu.mem_total_kb)
+    local bar_w = math.max(4, width - #pct_text - #use - 7)
+    return string.format("%sVRAM%s %s %s%s %s%s%s", C.bold, C.reset,
+        make_meter_bar(gpu.mem_used_pct, bar_w, C.mem_used), pct_text, C.reset,
+        C.dim, use, C.reset)
+end
+
+--- Returns a disk size without spaces, and without decimals below 1 TB.
+function render.format_disk_size(bytes)
+    local kb = math.floor(bytes / 1024)
+    if kb >= 1024 ^ 3 then
+        return string.format("%.1fT", kb / 1024 ^ 3)
+    elseif kb >= 1024 ^ 2 then
+        return string.format("%.0fG", kb / 1024 ^ 2)
+    end
+    return (format_bytes(kb):gsub("%s+", ""))
+end
+
+--- Returns the length of the longest mount point, between 2 and `max_length`.
+function render.measure_mounts(mounts, max_length)
+    local length = 2
+    for _, mount in ipairs(mounts) do
+        length = math.max(length, visual_len(mount.mount))
+    end
+    return math.min(max_length, length)
+end
+
+--- Returns name, bar, percentage and size of a disk. `style` holds name_w,
+--- pct_format, min_bar_w and bar_color (nil: by use).
+function render.format_mount(mount, width, style)
+    local name = truncate(mount.mount, style.name_w)
+    local padding = string.rep(" ", style.name_w - visual_len(name))
+    local pct_text = string.format(style.pct_format, mount.used_pct or 0)
+    local size = render.format_disk_size(mount.used_bytes) .. "/"
+        .. render.format_disk_size(mount.total_bytes)
+    local bar_w = math.max(
+        style.min_bar_w, width - style.name_w - #pct_text - #size - 3
+    )
+    return string.format("%s%s%s%s %s %s%s%s %s%s%s", C.bold, name, padding,
+        C.reset, make_meter_bar(mount.used_pct, bar_w, style.bar_color),
+        C.title_col, pct_text, C.reset, C.dim, size, C.reset)
+end
+
+--- Disks are often fuller than memory, so their bars change color later.
+function render.pick_disk_color(used_pct)
+    if used_pct > 90 then
+        return C.cpu_high
+    elseif used_pct > 80 then
+        return C.cpu_mid
+    end
+    return C.cpu_low
+end
+
+function render.build_storage_rows(mounts, width)
+    local name_w = render.measure_mounts(mounts, 10)
+    local rows = {}
+    for index, mount in ipairs(mounts) do
+        rows[index] = render.format_mount(mount, width, {
+            name_w = name_w,
+            pct_format = "%5.1f%%",
+            min_bar_w = 3,
+            bar_color = render.pick_disk_color(mount.used_pct),
+        })
+    end
+    return rows
+end
+
+--- Like build_storage_rows(), with two disks in each row.
+function render.build_dual_storage_rows(mounts, width)
+    local column_w = math.floor((width - 3) / 2)
+    local style = {
+        name_w = render.measure_mounts(mounts, 6),
+        pct_format = "%3.0f%%",
+        min_bar_w = 2,
+    }
+    local function format_cell(mount)
+        local text = mount and render.format_mount(mount, column_w, style) or ""
+        local missing = column_w - visual_len(text)
+        if missing < 0 then
+            return truncate(text, column_w)
+        end
+        return text .. string.rep(" ", missing)
+    end
+    local rows = {}
+    for index = 1, #mounts, 2 do
+        table.insert(rows, format_cell(mounts[index]) .. " " .. C.dim .. "│"
+            .. C.reset .. " " .. format_cell(mounts[index + 1]))
+    end
+    return rows
+end
+
+--- Returns the rows for GPUs and disks.
+function render.build_device_rows(snapshot, width, is_dual_storage)
+    local rows = {}
+    for _, gpu in ipairs(snapshot.gpus) do
+        table.insert(rows, render.format_gpu(gpu, width))
+        if render.has_own_memory(gpu) then
+            table.insert(rows, render.format_gpu_memory(gpu, width))
+        end
+    end
+    local build_rows = is_dual_storage and render.build_dual_storage_rows
+        or render.build_storage_rows
+    for _, row in ipairs(build_rows(snapshot.storage.mounts, width)) do
+        table.insert(rows, row)
+    end
+    return rows
+end
+
+function render.format_disk_io(storage)
+    return string.format("  %sDisk I/O: %sRead %s%s │ %sWrite %s%s",
+        C.dim, C.disk_read, format_rate(storage.read_speed), C.reset,
+        C.disk_write, format_rate(storage.write_speed), C.reset)
+end
+
+function render.format_memory_title(state, width)
+    local name = "Memory & Storage"
+    if #state.snapshot.gpus > 0 then
+        name = width < 50 and "Memory & GPU" or "Memory, GPU & Storage"
+    end
+    return name .. render.format_focus(state, 2)
+end
+
+function render.draw_memory_pane(out, state, layout)
+    local snapshot = state.snapshot
+    local x, width = layout.left_w + 1, layout.right_w
+    local title = render.format_memory_title(state, width)
+    local trend_w = math.max(4, width - visual_len(title) - 18)
+    local trend = make_sparkline(state.mem_history, trend_w, C.mem_used)
+    draw_pane(out, x, 2, width, layout.top_h, "[2] " .. title,
+        state.focused_pane == 2, "Trend: " .. trend)
+
+    local rows = render.build_memory_rows(snapshot.mem, width - 2)
+    -- Show as many GPUs and disks as fit, and keep the last row for disk I/O.
+    local last_device_row = layout.top_h - 3
+    local device_rows = render.build_device_rows(
+        snapshot, width - 2, layout.is_dual_storage
+    )
+    for _, row in ipairs(device_rows) do
+        if #rows < last_device_row then
+            table.insert(rows, row)
+        end
+    end
+    table.insert(rows, render.format_disk_io(snapshot.storage))
+    render.draw_rows(out, x, 2, width, rows)
+end
+
+--------------------------------------------------------------------------------
+-- Network pane
+--------------------------------------------------------------------------------
+
+--- Returns the rate, trend and total of one direction.
+function render.format_traffic(label, rate, history, color, total_bytes)
+    return string.format("%s%s:%s %s %s %sTotal: %s%s", C.bold, label, C.reset,
+        format_rate(rate), make_sparkline(history, 15, color), C.dim,
+        format_bytes(math.floor(total_bytes / 1024)), C.reset)
+end
+
+function render.draw_network_pane(out, state, layout)
+    local net = state.snapshot.net
+    local y, width = 2 + layout.top_h, state.last_w
+    local title = string.format("[3] Network%s (%s)",
+        render.format_focus(state, 3), net.active_iface)
+    draw_pane(out, 1, y, width, NETWORK_PANE_H, title, state.focused_pane == 3)
+    local received = render.format_traffic(
+        "RX", net.rx_rate, state.rx_history, C.net_rx, net.rx_total
+    )
+    local sent = render.format_traffic(
+        "TX", net.tx_rate, state.tx_history, C.net_tx, net.tx_total
+    )
+    render.draw_rows(
+        out, 1, y, width, { "  " .. received .. "   │   " .. sent }
+    )
+end
+
+--------------------------------------------------------------------------------
+-- Zoomed pane
+--------------------------------------------------------------------------------
+
+function render.draw_zoomed_pane(out, state)
+    local snapshot = state.snapshot
+    state.last_top_h = 0
+    state.last_left_w = state.last_w
+    state.last_proc_y = 2
+    state.last_visible_rows = state.zoomed_pane == 4
+        and math.max(1, state.last_h - 6)
+        or 1
+    render_zoomed_pane(out, state.zoomed_pane, {
+        cores = snapshot.cores,
+        overall_cpu = snapshot.overall_cpu,
+        cpu_history = state.cpu_history,
+        temp_c = snapshot.temp_c,
+        freq_ghz = snapshot.freq_ghz,
+        cpu_model_clean = state.cpu_model_clean,
+        cpu_model_short = state.cpu_model_short,
+        cpu_view_mode = state.cpu_view_mode,
+        mem = snapshot.mem,
+        mem_history = state.mem_history,
+        storage = snapshot.storage,
+        gpus = snapshot.gpus,
+        gpu_history = state.gpu_history,
+        net = snapshot.net,
+        rx_history = state.rx_history,
+        tx_history = state.tx_history,
+        procs = state.procs,
+        raw_total_procs = state.raw_total_procs,
+        selected_category_idx = state.selected_category_idx,
+        category_counts = state.category_counts,
+        sel_proc = state.sel_proc,
+        sort_mode = state.sort_mode,
+        sort_reverse = state.sort_reverse,
+        in_tree_mode = state.in_tree_mode,
+        filter_query = state.filter_query,
+    }, state.last_w, state.last_h)
+end
+
+--------------------------------------------------------------------------------
 -- Dialogs
 --------------------------------------------------------------------------------
 
@@ -6460,12 +6927,6 @@ local function main(args)
             session.send_requested_signal(state)
             session.read_dialog_command(state)
 
-            local cores, overall_cpu = state.snapshot.cores,
-                state.snapshot.overall_cpu
-            local temp_c, freq_ghz = state.snapshot.temp_c,
-                state.snapshot.freq_ghz
-            local mem, net = state.snapshot.mem, state.snapshot.net
-            local storage, gpus = state.snapshot.storage, state.snapshot.gpus
             local active_cat = PROCESS_CATEGORIES[state.selected_category_idx]
 
             -- =================================================================
@@ -6476,452 +6937,16 @@ local function main(args)
             render.draw_header(out, state)
 
             if state.zoomed_pane then
-                state.last_top_h = 0
-                state.last_left_w = term_w
-                state.last_proc_y = 2
-                state.last_visible_rows = (state.zoomed_pane == 4)
-                    and math.max(1, term_h - 6)
-                    or 1
-                local pane_data = {
-                    cores = cores,
-                    overall_cpu = overall_cpu,
-                    cpu_history = state.cpu_history,
-                    temp_c = temp_c,
-                    freq_ghz = freq_ghz,
-                    cpu_model_clean = state.cpu_model_clean,
-                    cpu_model_short = state.cpu_model_short,
-                    cpu_view_mode = state.cpu_view_mode,
-                    mem = mem,
-                    mem_history = state.mem_history,
-                    storage = storage,
-                    gpus = gpus,
-                    gpu_history = state.gpu_history,
-                    net = net,
-                    rx_history = state.rx_history,
-                    tx_history = state.tx_history,
-                    procs = state.procs,
-                    raw_total_procs = state.raw_total_procs,
-                    selected_category_idx = state.selected_category_idx,
-                    category_counts = state.category_counts,
-                    sel_proc = state.sel_proc,
-                    sort_mode = state.sort_mode,
-                    sort_reverse = state.sort_reverse,
-                    in_tree_mode = state.in_tree_mode,
-                    filter_query = state.filter_query,
-                }
-                render_zoomed_pane(
-                    out, state.zoomed_pane, pane_data, term_w, term_h
-                )
+                render.draw_zoomed_pane(out, state)
             else
-                local left_w = math.floor(term_w * 0.50)
-                local right_w = term_w - left_w
-                state.last_left_w = left_w
-
-                local num_mounts = #storage.mounts
-                local use_dual_col = (num_mounts >= 4 and right_w >= 56)
-                local storage_rows = use_dual_col and math.ceil(num_mounts / 2)
-                    or num_mounts
-                local gpu_rows = 0
-                for _, g in ipairs(gpus) do
-                    gpu_rows = gpu_rows + 1
-                    if not g.is_integrated
-                        and g.mem_total_kb
-                        and g.mem_total_kb > 0 then
-                        gpu_rows = gpu_rows + 1
-                    end
-                end
-                local right_content_bottom = 6 + gpu_rows + storage_rows
-                local core_rows = math.max(1, math.ceil(#cores / 2))
-                if left_w < 36 then
-                    core_rows = #cores
-                elseif left_w >= 90
-                    and #cores > 3 * (right_content_bottom - 2) then
-                    core_rows = math.ceil(#cores / 4)
-                elseif left_w >= 60
-                    and #cores > 2 * (right_content_bottom - 2) then
-                    core_rows = math.ceil(#cores / 3)
-                end
-                local min_process_h = 8
-                local max_top_h = math.max(6, term_h - 3 - 2 - min_process_h)
-                local detail_fits = (2 + core_rows) <= max_top_h
-                local show_cpu_summary = state.cpu_view_mode == "summary"
-                    or (state.cpu_view_mode == "auto" and not detail_fits)
-                local cpu_summary_rows = 4
-                local required_top_h = math.max(6, right_content_bottom,
-                    show_cpu_summary and (2 + cpu_summary_rows)
-                        or (2 + core_rows))
-                local top_h = math.min(required_top_h, max_top_h)
-                local net_h = 3
-                local bot_h = term_h - top_h - net_h - 2
-                state.last_top_h = top_h
-                state.last_proc_y = top_h + 2 + net_h
-                state.last_has_pills = (bot_h >= 7)
-                state.last_visible_rows = state.last_has_pills
-                    and math.max(1, bot_h - 4)
-                    or math.max(1, bot_h - 3)
-
-                -- 1. CPU Pane (Top Left)
-                local act1 = (state.focused_pane == 1) and " (Active)" or ""
-                local cpu_spark_w = math.min(
-                    14, math.max(6, math.floor(left_w * 0.18))
-                )
-                local cpu_spark = make_sparkline(
-                    state.cpu_history, cpu_spark_w, C.cpu_low
-                )
-                local cpu_title
-                local c_temp, c_freq = temp_c, freq_ghz
-                local sensor_str = ""
-                if c_temp or c_freq then
-                    local parts = {}
-                    if c_temp then
-                        table.insert(parts, string.format("%.0f°C", c_temp))
-                    end
-                    if c_freq then
-                        table.insert(parts, string.format("%.2fGHz", c_freq))
-                    end
-                    sensor_str = " [" .. table.concat(parts, " ") .. "]"
-                end
-                if show_cpu_summary then
-                    cpu_title = string.format(
-                        "[1] CPU Summary%s: %.1f%%%s",
-                        act1, overall_cpu, sensor_str
-                    )
-                elseif left_w >= 54 and #state.cpu_model_clean > 0 then
-                    cpu_title = string.format(
-                        "[1] CPU%s: %.1f%%%s [%s]",
-                        act1, overall_cpu, sensor_str,
-                        truncate(state.cpu_model_clean, left_w - 36)
-                    )
-                elseif left_w >= 40 and #state.cpu_model_short > 0 then
-                    cpu_title = string.format(
-                        "[1] CPU%s: %.1f%%%s [%s]",
-                        act1, overall_cpu, sensor_str,
-                        truncate(state.cpu_model_short, left_w - 30)
-                    )
-                else
-                    cpu_title = string.format(
-                        "[1] CPU%s: %.1f%%%s", act1, overall_cpu, sensor_str
-                    )
-                end
-                local cpu_header_right = "Usage: " .. cpu_spark
-                draw_pane(
-                    out, 1, 2, left_w, top_h, cpu_title,
-                    (state.focused_pane == 1),
-                    cpu_header_right
-                )
-
-            if show_cpu_summary then
-                local min_pct, max_pct = 100, 0
-                local busy_cores = 0
-                local total_pct = 0
-                for _, c in ipairs(cores) do
-                    min_pct = math.min(min_pct, c.pct)
-                    max_pct = math.max(max_pct, c.pct)
-                    total_pct = total_pct + c.pct
-                    if c.pct >= 1 then busy_cores = busy_cores + 1 end
-                end
-                local avg_pct = #cores > 0 and total_pct / #cores or 0
-                local summary_lines = {
-                    string.format(
-                        "  Overall: %5.1f%%   Avg/core: %5.1f%%",
-                        overall_cpu, avg_pct
-                    ),
-                    string.format(
-                        "  Min/core: %5.1f%%   Max/core: %5.1f%%",
-                        min_pct, max_pct
-                    ),
-                    string.format(
-                        "  Busy cores: %d/%d   View: %s",
-                        busy_cores, #cores, state.cpu_view_mode:upper()
-                    ),
-                    string.format(
-                        "  Per-core details hidden (%d cores); press C to cycle view",
-                        #cores
-                    )
-                }
-                for i, line in ipairs(summary_lines) do
-                    table.insert(out, draw_box_row(1, 2 + i, left_w, line))
-                end
-            else
-                -- Dynamic core columns based on left_w and core count.
-                local avail_rows = math.max(1, top_h - 2)
-                local num_cols = left_w < 36 and 1
-                    or (left_w >= 90 and #cores > 3 * avail_rows and 4
-                    or (left_w >= 60 and #cores > 2 * avail_rows and 3 or 2))
-                local col_sub_w = math.floor((left_w - 4 - num_cols) / num_cols)
-
-                for i = 1, avail_rows do
-                    local line_parts = {}
-                    for col = 1, num_cols do
-                        local c_idx = (i - 1) * num_cols + col
-                        local c = cores[c_idx]
-                        if c then
-                            local lbl = (col_sub_w >= 14)
-                                and string.format("C%-2d", c_idx - 1)
-                                or string.format("%2d", c_idx - 1)
-                            local fixed_w = visual_len(lbl) + 1 + 5
-                            local bar_w = math.max(3, col_sub_w - fixed_w)
-                            local mbar = make_meter_bar(c.pct, bar_w)
-                            local sep = (col > 1) and " " or ""
-                            table.insert(
-                                line_parts,
-                                string.format(
-                                    "%s%s%s%s %s%4.0f%%%s", sep, C.dim, lbl,
-                                    C.reset, mbar, c.pct, C.reset
-                                )
-                            )
-                        end
-                    end
-                    table.insert(
-                        out,
-                        draw_box_row(1, 2 + i, left_w, table.concat(line_parts))
-                    )
-                end
-            end
-
-            -- 2. Memory, GPU & Storage Pane (Top Right)
-            local act2 = (state.focused_pane == 2) and " (Active)" or ""
-            local pane_title = (#gpus > 0) and ("Memory, GPU & Storage" .. act2)
-                or ("Memory & Storage" .. act2)
-            if #gpus > 0 and right_w < 50 then
-                pane_title = "Memory & GPU" .. act2
-            end
-            local spark_w = math.max(4, right_w - (visual_len(pane_title) + 18))
-            local mem_spark = make_sparkline(
-                state.mem_history, spark_w, C.mem_used
-            )
-            draw_pane(
-                out, left_w + 1, 2, right_w, top_h, "[2] " .. pane_title,
-                (state.focused_pane == 2), "Trend: " .. mem_spark
-            )
-
-            local mem_cap_str = format_bytes(mem.used_kb) .. "/"
-                .. format_bytes(mem.total_kb)
-            local mem_pct_str = string.format("%5.1f%%", mem.used_pct)
-            local mem_fixed_w = 4 + 1 + visual_len(mem_pct_str) + 1
-                + visual_len(mem_cap_str)
-            local mem_bar_w = math.max(4, (right_w - 2) - mem_fixed_w)
-            local mem_bar = make_meter_bar(mem.used_pct, mem_bar_w, C.mem_used)
-
-            table.insert(out, draw_box_row(left_w + 1, 3, right_w,
-                string.format("%sRAM %s%s %s%5.1f%%%s %s%s%s",
-                    C.bold, C.reset, mem_bar, C.reset, mem.used_pct, C.reset,
-                    C.dim, mem_cap_str, C.reset)))
-
-            table.insert(out, draw_box_row(left_w + 1, 4, right_w,
-                string.format("  %sFree: %s%s │ %sCached: %s%s │ %sAvail: %s%s",
-                    C.dim, format_bytes(mem.total_kb - mem.used_kb), C.reset,
-                    C.dim, format_bytes(mem.cached_kb), C.reset,
-                    C.dim, format_bytes(mem.avail_kb), C.reset)))
-
-            local swp_cap_str = format_bytes(mem.swap_used_kb) .. "/"
-                .. format_bytes(mem.swap_total_kb)
-            local swp_pct_str = string.format("%5.1f%%", mem.swap_pct)
-            local swp_fixed_w = 4 + 1 + visual_len(swp_pct_str) + 1
-                + visual_len(swp_cap_str)
-            local swp_bar_w = math.max(4, (right_w - 2) - swp_fixed_w)
-            local swap_bar = make_meter_bar(mem.swap_pct, swp_bar_w, C.mem_swap)
-
-            table.insert(out, draw_box_row(left_w + 1, 5, right_w,
-                string.format("%sSWP %s%s %s%5.1f%%%s %s%s%s",
-                    C.bold, C.reset, swap_bar, C.reset, mem.swap_pct, C.reset,
-                    C.dim, swp_cap_str, C.reset)))
-
-            -- GPU Telemetry (if detected)
-            local row_y = 6
-            for _, g in ipairs(gpus) do
-                if row_y >= top_h then break end
-                local g_temp = g.temp_c
-                    and string.format(
-                        "  \27[1;38;2;251;191;36m%d°C\27[0m", g.temp_c
-                    )
-                    or ""
-                local g_core = g.util_pct
-                    and string.format(
-                        " │ Core: \27[1;97m%d%%\27[0m", g.util_pct
-                    )
-                    or ""
-                local g_freq = g.freq_ghz
-                    and string.format(
-                        " │ Freq: \27[1;97m%.2f GHz\27[0m", g.freq_ghz
-                    )
-                    or ""
-                local g_name = g.name:gsub("^NVIDIA%s+", ""):gsub("^AMD%s+", "")
-                local avail_name_w = math.max(10, right_w - 24)
-                g_name = truncate(g_name, avail_name_w)
-                table.insert(out, draw_box_row(left_w + 1, row_y, right_w,
-                    string.format(
-                        "%sGPU %s%s%s%s%s%s", C.bold, C.reset, C.title_col,
-                        g_name, C.reset, g_temp, g_core, g_freq
-                    )))
-                row_y = row_y + 1
-
-                if not g.is_integrated
-                    and g.mem_total_kb
-                    and g.mem_total_kb > 0 then
-                    if row_y >= top_h then break end
-                    local vram_cap_str = format_bytes(g.mem_used_kb) .. "/"
-                        .. format_bytes(g.mem_total_kb)
-                    local vram_pct_str = string.format(
-                        "%5.1f%%", g.mem_used_pct or 0
-                    )
-                    local vram_fixed_w = 5 + 1 + visual_len(vram_pct_str) + 1
-                        + visual_len(vram_cap_str)
-                    local vram_bar_w = math.max(4, (right_w - 2) - vram_fixed_w)
-                    local vram_bar = make_meter_bar(
-                        g.mem_used_pct, vram_bar_w, C.mem_used
-                    )
-                    table.insert(out, draw_box_row(left_w + 1, row_y, right_w,
-                        string.format("%sVRAM%s %s %5.1f%%%s %s%s%s",
-                            C.bold, C.reset, vram_bar, g.mem_used_pct or 0,
-                            C.reset,
-                            C.dim, vram_cap_str, C.reset)))
-                    row_y = row_y + 1
-                end
-            end
-
-            -- Storage Mounts & Disk I/O
-            if use_dual_col then
-                local col_w = math.floor((right_w - 2 - 3) / 2)
-                local max_mnt_len = 2
-                for _, m in ipairs(storage.mounts) do
-                    max_mnt_len = math.max(max_mnt_len, visual_len(m.mount))
-                end
-                local mnt_w = math.max(2, math.min(6, max_mnt_len))
-
-                local function format_col(m)
-                    if not m then return string.rep(" ", col_w) end
-                    local u_kb = math.floor(m.used_bytes / 1024)
-                    local t_kb = math.floor(m.total_bytes / 1024)
-                    local u_str = (u_kb >= 1024 * 1024 * 1024)
-                        and string.format("%.1fT", u_kb / (1024 * 1024 * 1024))
-                        or (
-                            u_kb >= 1024 * 1024
-                                and string.format("%.0fG", u_kb / (1024 * 1024))
-                                or format_bytes(u_kb):gsub("%s+", "")
-                        )
-                    local t_str = (t_kb >= 1024 * 1024 * 1024)
-                        and string.format("%.1fT", t_kb / (1024 * 1024 * 1024))
-                        or (
-                            t_kb >= 1024 * 1024
-                                and string.format("%.0fG", t_kb / (1024 * 1024))
-                                or format_bytes(t_kb):gsub("%s+", "")
-                        )
-                    local cap_str = u_str .. "/" .. t_str
-                    local pct_str = string.format("%3.0f%%", m.used_pct or 0)
-                    local mnt = truncate(m.mount, mnt_w)
-                    local mnt_pad = mnt
-                        .. string.rep(" ", math.max(0, mnt_w - visual_len(mnt)))
-                    local fixed_w = mnt_w + 1 + 1 + visual_len(pct_str) + 1
-                        + visual_len(cap_str)
-                    local bar_w = math.max(2, col_w - fixed_w)
-                    local bar = make_meter_bar(m.used_pct, bar_w)
-                    local col_txt = string.format("%s%s%s %s %s%s%s %s%s%s",
-                        C.bold, mnt_pad, C.reset, bar, C.title_col, pct_str,
-                        C.reset, C.dim, cap_str, C.reset)
-                    local vlen = visual_len(col_txt)
-                    if vlen < col_w then
-                        col_txt = col_txt .. string.rep(" ", col_w - vlen)
-                    elseif vlen > col_w then
-                        col_txt = truncate(col_txt, col_w)
-                    end
-                    return col_txt
-                end
-
-                local m_idx = 1
-                while m_idx <= #storage.mounts do
-                    if row_y >= top_h then break end
-                    local m1 = storage.mounts[m_idx]
-                    local m2 = storage.mounts[m_idx + 1]
-                    m_idx = m_idx + 2
-                    local row_content = format_col(m1) .. " " .. C.dim .. "│"
-                        .. C.reset .. " " .. format_col(m2)
-                    table.insert(
-                        out,
-                        draw_box_row(left_w + 1, row_y, right_w, row_content)
-                    )
-                    row_y = row_y + 1
-                end
-            else
-                local max_mnt_len = 2
-                for _, m in ipairs(storage.mounts) do
-                    max_mnt_len = math.max(max_mnt_len, visual_len(m.mount))
-                end
-                local mnt_w = math.max(2, math.min(10, max_mnt_len))
-
-                for _, m in ipairs(storage.mounts) do
-                    if row_y >= top_h then break end
-                    local bar_col = (m.used_pct > 90.0) and C.cpu_high
-                        or ((m.used_pct > 80.0) and C.cpu_mid or C.cpu_low)
-                    local mnt = truncate(m.mount, mnt_w)
-                    local mnt_str = mnt
-                        .. string.rep(" ", math.max(0, mnt_w - visual_len(mnt)))
-                    local u_kb = math.floor(m.used_bytes / 1024)
-                    local t_kb = math.floor(m.total_bytes / 1024)
-                    local u_str = (u_kb >= 1024 * 1024 * 1024)
-                        and string.format("%.1fT", u_kb / (1024 * 1024 * 1024))
-                        or (
-                            u_kb >= 1024 * 1024
-                                and string.format("%.0fG", u_kb / (1024 * 1024))
-                                or format_bytes(u_kb):gsub("%s+", "")
-                        )
-                    local t_str = (t_kb >= 1024 * 1024 * 1024)
-                        and string.format("%.1fT", t_kb / (1024 * 1024 * 1024))
-                        or (
-                            t_kb >= 1024 * 1024
-                                and string.format("%.0fG", t_kb / (1024 * 1024))
-                                or format_bytes(t_kb):gsub("%s+", "")
-                        )
-                    local cap_str = u_str .. "/" .. t_str
-                    local pct_str = string.format("%5.1f%%", m.used_pct)
-                    local fixed_w = mnt_w + 1 + 1 + visual_len(pct_str) + 1
-                        + visual_len(cap_str)
-                    local bar_w = math.max(3, (right_w - 2) - fixed_w)
-                    local disk_bar = make_meter_bar(m.used_pct, bar_w, bar_col)
-
-                    table.insert(out, draw_box_row(left_w + 1, row_y, right_w,
-                        string.format("%s%s%s %s %s%s%s %s%s%s",
-                            C.bold, mnt_str, C.reset, disk_bar, C.title_col,
-                            pct_str, C.reset, C.dim, cap_str, C.reset)))
-                    row_y = row_y + 1
-                end
-            end
-
-            if row_y <= top_h then
-                local io_str = string.format(
-                    "  %sDisk I/O: %sRead %s%s │ %sWrite %s%s",
-                    C.dim, C.disk_read, format_rate(storage.read_speed),
-                    C.reset,
-                    C.disk_write, format_rate(storage.write_speed), C.reset)
-                table.insert(
-                    out, draw_box_row(left_w + 1, row_y, right_w, io_str)
-                )
-            end
-
-            -- 3. Network I/O Pane (Middle)
-            local act3 = (state.focused_pane == 3) and " (Active)" or ""
-            local net_y = top_h + 2
-            local net_title = string.format(
-                "[3] Network%s (%s)", act3, net.active_iface
-            )
-            draw_pane(
-                out, 1, net_y, term_w, net_h, net_title,
-                (state.focused_pane == 3)
-            )
-
-            local rx_spark = make_sparkline(state.rx_history, 15, C.net_rx)
-            local tx_spark = make_sparkline(state.tx_history, 15, C.net_tx)
-            local net_line = string.format(
-                "  %sRX:%s %s %s %sTotal: %s%s   │   %sTX:%s %s %s %sTotal: %s%s",
-                C.bold, C.reset, format_rate(net.rx_rate), rx_spark, C.dim,
-                format_bytes(math.floor(net.rx_total / 1024)), C.reset,
-                C.bold, C.reset, format_rate(net.tx_rate), tx_spark, C.dim,
-                format_bytes(math.floor(net.tx_total / 1024)), C.reset)
-            table.insert(out, draw_box_row(1, net_y + 1, term_w, net_line))
+            local layout = render.update_layout(state)
+            render.draw_cpu_pane(out, state, layout)
+            render.draw_memory_pane(out, state, layout)
+            render.draw_network_pane(out, state, layout)
 
             -- 4. Processes Table / Tree Pane (Bottom)
             local act4 = (state.focused_pane == 4) and " (Active)" or ""
-            local proc_y = net_y + net_h
+            local proc_y = state.last_proc_y
             local dir_sym = state.sort_reverse and "▲" or "▼"
             local sort_tag = string.format(
                 "[Sort: %s%s]", state.sort_mode:upper(), dir_sym
@@ -6947,7 +6972,7 @@ local function main(args)
             )
 
             draw_pane(
-                out, 1, proc_y, term_w, bot_h, proc_title,
+                out, 1, proc_y, term_w, term_h - proc_y, proc_title,
                 (state.focused_pane == 4)
             )
 
