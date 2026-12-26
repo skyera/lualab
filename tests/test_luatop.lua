@@ -507,7 +507,48 @@ TestRunner.describe("6. Process Tree Hierarchy & Sorting", function()
             },
         }
         local tree = btop.build_process_tree(cyclic_procs, "cpu", false)
-        assert_true(#tree <= 2, "cyclic tree should terminate safely")
+        assert_eq(#tree, 2, "both processes of the loop are shown")
+    end)
+
+    --- Builds a tree from { pid, ppid } pairs, sorted by PID. Returns its rows
+    --- as "<prefix><pid>:<number of descendants>", one per line.
+    local function describe_tree(links)
+        local procs = {}
+        for index, link in ipairs(links) do
+            procs[index] = {
+                pid = link[1], ppid = link[2], cpu_pct = 1, res_kb = 1,
+            }
+        end
+        local rows = {}
+        for _, process in ipairs(
+            btop.build_process_tree(procs, "pid", true)
+        ) do
+            rows[#rows + 1] = process.tree_prefix .. process.pid .. ":"
+                .. process.child_count
+        end
+        return table.concat(rows, "\n")
+    end
+
+    TestRunner.it("should not change a tree without loops", function()
+        local tree = describe_tree({ { 1, 0 }, { 2, 1 }, { 3, 2 }, { 4, 1 } })
+        assert_eq(tree, "1:3\n├─ 2:1\n│  └─ 3:0\n└─ 4:0")
+        assert_eq(describe_tree({ { 5, 5 } }), "5:0", "its own parent")
+    end)
+
+    TestRunner.it("should show a loop and the processes below it", function()
+        -- 50 comes first: it is below the loop, not part of it.
+        local tree = describe_tree({
+            { 50, 40 }, { 40, 20 }, { 10, 30 }, { 20, 10 }, { 30, 20 },
+        })
+        assert_eq(tree,
+            "20:4\n├─ 30:1\n│  └─ 10:0\n└─ 40:1\n   └─ 50:0")
+    end)
+
+    TestRunner.it("should show every loop next to normal trees", function()
+        local tree = describe_tree({
+            { 1, 0 }, { 10, 20 }, { 20, 10 }, { 30, 40 }, { 40, 30 },
+        })
+        assert_eq(tree, "1:0\n10:1\n└─ 20:0\n30:1\n└─ 40:0")
     end)
 end)
 

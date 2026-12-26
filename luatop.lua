@@ -3260,6 +3260,58 @@ end
 -- =============================================================================
 -- 6. Process Tree Construction Engine
 -- =============================================================================
+--- Marks `process` and everything below it in `reached`, by PID.
+local function mark_subtree(process, children, reached)
+    if reached[process.pid] then
+        return
+    end
+    reached[process.pid] = true
+    for _, child in ipairs(children[process.pid]) do
+        mark_subtree(child, children, reached)
+    end
+end
+
+--- Walks up from `process`, whose ancestors form a loop, and returns the first
+--- one that repeats. That one is part of the loop, not just below it.
+local function find_loop_member(process, by_pid)
+    local seen = {}
+    while not seen[process.pid] do
+        seen[process.pid] = true
+        process = by_pid[process.ppid]
+    end
+    return process
+end
+
+local function detach_from_parent(process, by_pid, children)
+    local siblings = children[process.ppid]
+    for index, sibling in ipairs(siblings) do
+        if sibling == process then
+            table.remove(siblings, index)
+            break
+        end
+    end
+    by_pid[process.ppid].has_children = #siblings > 0
+end
+
+--- Turns one process of each parent loop into a root, so that the tree shows
+--- them all.
+-- Windows keeps the parent PID of a process after the parent has exited. A
+-- descendant can later get that PID, which closes a loop.
+local function break_parent_loops(procs, by_pid, children, roots)
+    local reached = {}
+    for _, root in ipairs(roots) do
+        mark_subtree(root, children, reached)
+    end
+    for _, process in ipairs(procs) do
+        if not reached[process.pid] then
+            local member = find_loop_member(process, by_pid)
+            detach_from_parent(member, by_pid, children)
+            table.insert(roots, member)
+            mark_subtree(member, children, reached)
+        end
+    end
+end
+
 local function build_process_tree(
     procs, sort_mode, sort_reverse, collapsed_pids
 )
@@ -3288,6 +3340,8 @@ local function build_process_tree(
             table.insert(roots, p)
         end
     end
+
+    break_parent_loops(procs, by_pid, children, roots)
 
     -- Precompute subtree metrics (recursive child counts, CPU, Memory)
     local function compute_subtotals(p)
