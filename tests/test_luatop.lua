@@ -2885,6 +2885,42 @@ TestRunner.describe("Linux disks and network interfaces", function()
         assert_eq(net.rx_rate, 0, "speed since it was gone is unknown")
         assert_eq(net.rx_total, 900000000, "total")
     end)
+
+    TestRunner.it("should survive GPU files that cannot be read", function()
+        local base = "/sys/class/drm/card0/device/"
+        local files = {
+            uevent = "DRIVER=amdgpu\n",
+            mem_info_vram_total = "8589934592\n",
+            mem_info_vram_used = "1073741824\n",
+            gpu_busy_percent = "7\n",
+        }
+        local real_open = io.open
+        local unreadable
+        local function open(path, mode)
+            local name = path:match("^" .. base .. "(.*)$")
+            if not name then
+                return real_open(path, mode)
+            elseif name == unreadable then
+                -- Opening this works, but reading always fails.
+                return real_open("/proc/self/mem", mode)
+            elseif not files[name] then
+                return nil, "No such file or directory"
+            end
+            local file = assert(io.tmpfile())
+            file:write(files[name])
+            file:seek("set")
+            return file
+        end
+        for name in pairs(files) do
+            if name ~= "uevent" then
+                unreadable = name
+                io.open = open -- luacheck: ignore 122 (restored below)
+                local ok, gpus = pcall(btop.read_gpu_stats)
+                io.open = real_open -- luacheck: ignore 122
+                assert_true(ok, name .. ": " .. tostring(gpus))
+            end
+        end
+    end)
 end)
 
 -- Windows network adapters

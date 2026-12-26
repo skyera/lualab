@@ -2254,6 +2254,13 @@ else
         return cores, overall_pct
     end
 
+    --- Returns the first whole number in a file, or nil without one. Files of a
+    --- driver can exist and still give an error when read, for example while
+    --- the GPU is asleep.
+    local function read_first_integer(path)
+        return tonumber((read_file(path) or ""):match("%d+"))
+    end
+
     --- Returns the temperature in a system file in °C, or nil. The files have
     --- either degrees or thousandths.
     local function read_temperature(path)
@@ -2799,46 +2806,26 @@ else
 
                 if gpu_name then
                     -- Check VRAM (discrete AMD / Intel)
-                    local f_tot = io.open(
-                        card_base .. "/device/mem_info_vram_total", "r"
+                    local tot_bytes = read_first_integer(
+                        card_base .. "/device/mem_info_vram_total"
                     )
-                    local tot_bytes = nil
                     local usd_bytes = 0
-                    if f_tot then
-                        tot_bytes = tonumber(f_tot:read("*a"):match("%d+"))
-                        f_tot:close()
-                        if tot_bytes and tot_bytes > 0 then
-                            local f_usd = io.open(
-                                card_base .. "/device/mem_info_vram_used", "r"
-                            )
-                            if f_usd then
-                                usd_bytes = tonumber(
-                                    f_usd:read("*a"):match("%d+")
-                                )
-                                    or 0
-                                f_usd:close()
-                            end
-                        end
+                    if tot_bytes and tot_bytes > 0 then
+                        usd_bytes = read_first_integer(
+                            card_base .. "/device/mem_info_vram_used"
+                        ) or 0
                     end
 
                     -- Check utilization
-                    local util_pct = nil
-                    local f_busy = io.open(
-                        card_base .. "/device/gpu_busy_percent", "r"
+                    local util_pct = read_first_integer(
+                        card_base .. "/device/gpu_busy_percent"
                     )
-                    if f_busy then
-                        util_pct = tonumber(f_busy:read("*a"):match("%d+"))
-                        f_busy:close()
-                    end
 
                     -- Check frequency (e.g. Intel gt_act_freq_mhz or
                     -- gt_cur_freq_mhz)
                     local freq_ghz = nil
                     local function read_mhz(p)
-                        local f = io.open(p, "r")
-                        if not f then return nil end
-                        local m = tonumber(f:read("*a"):match("%d+"))
-                        f:close()
+                        local m = read_first_integer(p)
                         return (m and m > 0) and m or nil
                     end
                     local mhz = read_mhz(card_base .. "/gt_act_freq_mhz")
@@ -2860,15 +2847,11 @@ else
                             or driver == "vc4"
                             or driver == "vc4-drm"
                     ) then
-                        local f_t = io.open(
-                            "/sys/class/thermal/thermal_zone0/temp", "r"
+                        local raw_t = read_first_integer(
+                            "/sys/class/thermal/thermal_zone0/temp"
                         )
-                        if f_t then
-                            local raw_t = tonumber(f_t:read("*a"):match("%d+"))
-                            f_t:close()
-                            if raw_t then
-                                temp_c = math.floor(raw_t / 1000.0 + 0.5)
-                            end
+                        if raw_t then
+                            temp_c = math.floor(raw_t / 1000.0 + 0.5)
                         end
                         if not freq_ghz then
                             local p = io.popen(
@@ -3007,20 +2990,13 @@ else
                         local ztype = f_t:read("*l") or ""
                         f_t:close()
                         if ztype:upper():find("GPU") then
-                            local f_v = io.open(
+                            local raw_t = read_first_integer(
                                 "/sys/class/thermal/thermal_zone" .. z
-                                    .. "/temp",
-                                "r"
+                                    .. "/temp"
                             )
-                            if f_v then
-                                local raw_t = tonumber(
-                                    f_v:read("*a"):match("%d+")
-                                )
-                                f_v:close()
-                                if raw_t then
-                                    temp_c = math.floor(raw_t / 1000 + 0.5)
-                                    break
-                                end
+                            if raw_t then
+                                temp_c = math.floor(raw_t / 1000 + 0.5)
+                                break
                             end
                         end
                     end
