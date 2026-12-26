@@ -3300,22 +3300,25 @@ else
         return procs
     end
 
+    --- Sends signal `sig` to one process. Returns true, or false and an error.
+    send_signal_to_process = function(pid, sig)
+        -- kill() would signal a whole process group for 0 or a negative
+        -- number, and every process of the user for -1.
+        if pid <= 0 then
+            return false, "Invalid process ID " .. pid
+        end
+        if ffi.C.kill(pid, sig) ~= 0 then
+            return false, "Access denied or process exited"
+        end
+        return true
+    end
+
     terminate_process = function(pid)
-        local ret = ffi.C.kill(pid, 15)
-        return (ret == 0),
-            (ret ~= 0 and "Access denied or process exited" or nil)
+        return send_signal_to_process(pid, 15)
     end
 
     kill_process = function(pid)
-        local ret = ffi.C.kill(pid, 9)
-        return (ret == 0),
-            (ret ~= 0 and "Access denied or process exited" or nil)
-    end
-
-    send_signal_to_process = function(pid, sig)
-        local ret = ffi.C.kill(pid, sig)
-        return (ret == 0),
-            (ret ~= 0 and "Access denied or process exited" or nil)
+        return send_signal_to_process(pid, 9)
     end
 
     renice_process = function(pid, new_nice)
@@ -7187,7 +7190,9 @@ local function run_self_test()
         "terminate_process must be a function"
     )
     assert(#SIGNALS == 6, "Must define 6 signals in SIGNALS table")
-    local sig_ok, sig_err = send_signal_to_process(-9999, 9)
+    -- No process group can have this number, in case the check for negative
+    -- numbers ever breaks.
+    local sig_ok, sig_err = send_signal_to_process(-0x7FFFFFFF, 9)
     assert(sig_ok == false, "Sending signal to invalid PID must fail safely")
     assert(
         type(sig_err) == "string" and #sig_err > 0,

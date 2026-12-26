@@ -1741,14 +1741,17 @@ TestRunner.describe(
     TestRunner.it(
         "should return false and informative error string when signaling invalid or non-existent PID",
         function()
-        local ok, err = btop.send_signal_to_process(-99999, 9)
+        -- No process group can have this number. A smaller one could kill a
+        -- real group if the check for negative numbers ever breaks.
+        local IMPOSSIBLE_PID = -0x7FFFFFFF
+        local ok, err = btop.send_signal_to_process(IMPOSSIBLE_PID, 9)
         assert_true(ok == false, "Signaling negative PID should return false")
         assert_true(
             type(err) == "string" and #err > 0,
             "Error string must explain the failure reason"
         )
 
-        local term_ok, term_err = btop.terminate_process(-99999)
+        local term_ok, term_err = btop.terminate_process(IMPOSSIBLE_PID)
         assert_true(
             term_ok == false, "Terminating negative PID should return false"
         )
@@ -1757,7 +1760,7 @@ TestRunner.describe(
             "Terminate error string must be returned"
         )
 
-        local kill_ok, kill_err = btop.kill_process(-99999)
+        local kill_ok, kill_err = btop.kill_process(IMPOSSIBLE_PID)
         assert_true(
             kill_ok == false, "Killing negative PID should return false"
         )
@@ -1788,6 +1791,20 @@ TestRunner.describe(
                 "Error message specifies Windows unsupported signal"
             )
         end
+    end)
+
+    TestRunner.it("should never signal a process group", function()
+        if require("ffi").os == "Windows" then
+            return
+        end
+        -- Signal 0 only checks whether there is a process to signal.
+        for _, pid in ipairs({ 0, -1 }) do
+            local ok, err = btop.send_signal_to_process(pid, 0)
+            assert_eq(ok, false, "PID " .. pid .. " must be refused")
+            assert_true(err:find("Invalid process ID", 1, true), "reason")
+        end
+        local own_pid = tonumber(io.open("/proc/self/stat"):read("*n"))
+        assert_eq(btop.send_signal_to_process(own_pid, 0), true, "own PID")
     end)
 
     TestRunner.it(
