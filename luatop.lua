@@ -2804,7 +2804,9 @@ else
         return gpus
     end
 
-    read_process_table = function(mem_total_kb, now_clock)
+    -- Callers also pass the time of the refresh, which only the Windows version
+    -- uses.
+    read_process_table = function(mem_total_kb)
         local d = ffi.C.opendir("/proc")
         if d == nil then return {} end
 
@@ -2841,6 +2843,9 @@ else
 
                 local stat_f = io.open(proc_path .. "/stat", "r")
                 if stat_f then
+                    -- Not the time of the refresh: this read can be delayed,
+                    -- which would make the interval too short.
+                    local stat_clock = monotonic_now()
                     -- Whole file, not one line: comm may itself contain a
                     -- newline.
                     local stat_line = stat_f:read("*a")
@@ -2888,7 +2893,7 @@ else
                             end
                             local cpu_pct = 0
                             if prev and prev.clock > 0 then
-                                local dt = now_clock - prev.clock
+                                local dt = stat_clock - prev.clock
                                 local d_proc = total_time - prev.time
                                 if dt > 0 and d_proc >= 0 then
                                     -- 100% is one core, so threads can add up
@@ -2898,7 +2903,7 @@ else
                             end
                             prev_proc_times[pid] = {
                                 time = total_time,
-                                clock = now_clock,
+                                clock = stat_clock,
                                 start_time = start_time
                             }
 
@@ -2942,7 +2947,7 @@ else
 
                                     local pio = prev_proc_io[pid]
                                     if pio and pio.clock > 0 then
-                                        local dt = now_clock - pio.clock
+                                        local dt = stat_clock - pio.clock
                                         if dt > 0 then
                                             local dr = io_read_bytes - pio.r
                                             local dw = io_write_bytes - pio.w
@@ -2957,7 +2962,7 @@ else
                                     prev_proc_io[pid] = {
                                         r = io_read_bytes,
                                         w = io_write_bytes,
-                                        clock = now_clock
+                                        clock = stat_clock
                                     }
                                 end
                             end

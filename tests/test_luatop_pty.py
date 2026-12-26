@@ -414,6 +414,40 @@ print(read_cpu())
 """
 
 
+# Like MEASURE_CPU, but the caller's time is 0.2 s old at the second reading,
+# as if luatop had been held up before it got to the process.
+MEASURE_CPU_LATE = """
+local luatop = require("luatop")
+local function read_cpu(now)
+    for _, process in ipairs(luatop.read_process_table(1, now)) do
+        if process.pid == %d then
+            return process.cpu_pct
+        end
+    end
+end
+read_cpu(luatop.monotonic_now())
+os.execute("sleep 0.5")
+print(read_cpu(luatop.monotonic_now() - 0.2))
+"""
+
+
+def test_cpu_when_reading_late():
+    print("\n▶ luatop CPU use when the process is read late")
+    process = start_busy_process("luatop-late")
+    try:
+        time.sleep(0.3)
+        result = subprocess.run(
+            ["luajit", "-e", MEASURE_CPU_LATE % process.pid],
+            cwd=ROOT, capture_output=True, text=True, timeout=10
+        )
+        check("one busy thread stays near 100%",
+              0 < float(result.stdout or 0) < 115,
+              "got %r %r" % (result.stdout, result.stderr))
+    finally:
+        process.kill()
+        process.wait()
+
+
 def test_cpu_of_several_threads():
     print("\n▶ luatop CPU use of a process with several busy threads")
     if (os.cpu_count() or 1) < 2:
@@ -468,6 +502,7 @@ def main():
     test_startup_and_quit()
     test_simultaneous_disk_tests()
     test_cpu_of_several_threads()
+    test_cpu_when_reading_late()
     test_full_command_line()
     test_dialog_stays_on_its_process()
     test_keypress_redraws_without_new_telemetry()
