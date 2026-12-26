@@ -5867,8 +5867,9 @@ function render.build_memory_rows(mem, width)
     return { ram, free, swap }
 end
 
---- Returns name, temperature and use. `max_name_w` is optional.
-function render.format_gpu(gpu, max_name_w)
+--- Returns name, temperature, use and, if it fits into `width`, frequency.
+--- `max_name_w` is optional.
+function render.format_gpu(gpu, width, max_name_w)
     local name = gpu.name:gsub("^NVIDIA%s+", ""):gsub("^AMD%s+", "")
     if max_name_w then
         name = truncate(name, max_name_w)
@@ -5884,8 +5885,17 @@ function render.format_gpu(gpu, max_name_w)
             " │ Core: \27[1;97m%d%%\27[0m", gpu.util_pct
         )
     end
-    return string.format("%sGPU %s%s%s%s%s", C.bold, C.reset, C.title_col,
-        name, C.reset, details)
+    local text = string.format("%sGPU %s%s%s%s%s", C.bold, C.reset,
+        C.title_col, name, C.reset, details)
+    if gpu.freq_ghz then
+        local with_frequency = text .. string.format(
+            " │ Freq: \27[1;97m%.2f GHz\27[0m", gpu.freq_ghz
+        )
+        if visual_len(with_frequency) <= width then
+            return with_frequency
+        end
+    end
+    return text
 end
 
 function render.format_gpu_memory(gpu, width)
@@ -5982,7 +5992,8 @@ end
 function render.build_device_rows(snapshot, width, is_dual_storage)
     local rows = {}
     for _, gpu in ipairs(snapshot.gpus) do
-        table.insert(rows, render.format_gpu(gpu, math.max(10, width - 22)))
+        local max_name_w = math.max(10, width - 22)
+        table.insert(rows, render.format_gpu(gpu, width, max_name_w))
         if render.has_own_memory(gpu) then
             table.insert(rows, render.format_gpu_memory(gpu, width))
         end
@@ -6325,7 +6336,7 @@ end
 function render.build_zoomed_gpu_rows(gpus, width)
     local rows = {}
     for _, gpu in ipairs(gpus) do
-        table.insert(rows, "    " .. render.format_gpu(gpu))
+        table.insert(rows, "    " .. render.format_gpu(gpu, width - 6))
         if render.has_own_memory(gpu) then
             local pct = gpu.mem_used_pct or 0
             local use = render.format_memory_use(

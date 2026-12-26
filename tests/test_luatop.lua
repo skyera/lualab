@@ -842,6 +842,23 @@ TestRunner.describe(
         )
     end)
 
+    TestRunner.it("should show the GPU frequency if it fits", function()
+        local gpu = { name = "Test GPU", freq_ghz = 1.71, util_pct = 35 }
+        local function draw(width)
+            local data = setmetatable({ gpus = { gpu } }, {
+                __index = mock_state,
+            })
+            return btop.render_zoomed_pane_frame(2, data, width, 30)
+        end
+        local shown = "Freq: \27[1;97m1.71 GHz"
+        -- "    GPU Test GPU │ Core: 35% │ Freq: 1.71 GHz" takes 45 columns
+        assert_true(draw(47):find(shown, 1, true), "shown if it just fits")
+        assert_true(not draw(46):find("Freq:", 1, true), "never cut off")
+        assert_true(draw(46):find("Core:", 1, true), "the rest stays")
+        gpu.freq_ghz = nil
+        assert_true(not draw(100):find("Freq:", 1, true), "unknown")
+    end)
+
     TestRunner.it(
         "should render zoomed Network pane with interface bandwidth breakdown and sparklines",
         function()
