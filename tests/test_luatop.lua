@@ -2888,9 +2888,11 @@ TestRunner.describe("Linux disks and network interfaces", function()
     end)
 
     --- Returns the GPUs of a computer with a simulated AMD card. Reading the
-    --- file `unreadable` of its driver fails.
+    --- file `unreadable` of its driver fails. The cards of the real computer
+    --- are hidden. This is not card 0, because luatop keeps the names and may
+    --- have seen a real one.
     local function read_simulated_gpus(unreadable)
-        local base = "/sys/class/drm/card0/"
+        local base = "/sys/class/drm/card3/"
         local files = {
             ["device/uevent"] = "DRIVER=amdgpu\n",
             ["device/mem_info_vram_total"] = "8589934592\n",
@@ -2902,6 +2904,9 @@ TestRunner.describe("Linux disks and network interfaces", function()
         local function open(path, mode)
             local name = path:match("^" .. base .. "(.*)$")
             if not name then
+                if path:find("^/sys/class/drm/") then
+                    return nil, "No such file or directory"
+                end
                 return real_open(path, mode)
             elseif name == unreadable then
                 -- Opening this works, but reading always fails.
