@@ -385,8 +385,58 @@ def test_full_command_line():
         process.wait()
 
 
+# Hashing a large buffer releases Python's global lock, so the threads really
+# run at the same time.
+BUSY_THREADS = """
+import hashlib, threading
+data = bytes(1 << 24)
+def work():
+    while True:
+        hashlib.sha256(data).digest()
+for _ in range(3):
+    threading.Thread(target=work).start()
+"""
+
+# Prints the CPU percentage of the process whose PID replaces %d.
+MEASURE_CPU = """
+local luatop = require("luatop")
+local function read_cpu()
+    local now = luatop.monotonic_now()
+    for _, process in ipairs(luatop.read_process_table(1, now)) do
+        if process.pid == %d then
+            return process.cpu_pct
+        end
+    end
+end
+read_cpu()
+os.execute("sleep 1")
+print(read_cpu())
+"""
+
+
+def test_cpu_of_several_threads():
+    print("\n▶ luatop CPU use of a process with several busy threads")
+    if (os.cpu_count() or 1) < 2:
+        print("  skipped: needs at least two cores")
+        return
+    process = subprocess.Popen([sys.executable, "-c", BUSY_THREADS])
+    try:
+        time.sleep(0.5)
+        result = subprocess.run(
+            ["luajit", "-e", MEASURE_CPU % process.pid],
+            cwd=ROOT, capture_output=True, text=True, timeout=10
+        )
+        check("three busy threads use more than one core",
+              float(result.stdout or 0) > 120,
+              "got %r %r" % (result.stdout, result.stderr))
+    finally:
+        process.kill()
+        process.wait()
+
+
 def main():
     test_startup_and_quit()
+    test_cpu_of_several_threads()
     test_full_command_line()
     test_dialog_stays_on_its_process()
     test_keypress_redraws_without_new_telemetry()

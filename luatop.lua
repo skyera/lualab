@@ -832,6 +832,15 @@ local function format_rate(bytes_sec)
     end
 end
 
+--- Formats a CPU percentage in 6 columns. Ten busy cores or more lose the
+--- decimal, which would push the rest of the row to the right.
+local function format_cpu_percent(percent)
+    if percent >= 999.95 then
+        return string.format("%5.0f%%", percent)
+    end
+    return string.format("%5.1f%%", percent)
+end
+
 local function format_elapsed(sec)
     if not sec or sec <= 0 then return "00:00:00" end
     sec = math.floor(sec)
@@ -2882,9 +2891,9 @@ else
                                 local dt = now_clock - prev.clock
                                 local d_proc = total_time - prev.time
                                 if dt > 0 and d_proc >= 0 then
-                                    cpu_pct = math.min(
-                                        100.0, (d_proc / clk_tck / dt) * 100.0
-                                    )
+                                    -- 100% is one core, so threads can add up
+                                    -- to more.
+                                    cpu_pct = d_proc / clk_tck / dt * 100.0
                                 end
                             end
                             prev_proc_times[pid] = {
@@ -4715,8 +4724,8 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
                 end
                 local badge_str = get_state_badge(pr.state, is_sel, C)
                 local row_content = string.format(
-                    "%-7d %-8s %s%5.1f%%%s %5.1f%% %-9s%s %-4d%s %s %s%s %s",
-                    pr.pid or 0, user_str, cpu_col, cpu_val,
+                    "%-7d %-8s %s%s%s %5.1f%% %-9s%s %-4d%s %s %s%s %s",
+                    pr.pid or 0, user_str, cpu_col, format_cpu_percent(cpu_val),
                     (is_sel and C.sel_bg or C.reset), pr.mem_pct or 0,
                     format_bytes(res_val), virt_col_str, pr.threads or 1,
                     nice_col_str, badge_str, time_str, io_val_str, cmd_display)
@@ -6481,8 +6490,8 @@ local function main(args)
                     local time_str = format_time_plus(pr.cpu_time_sec or 0)
                     local badge_str = get_state_badge(pr.state, is_sel, C)
                     local row_content = string.format(
-                        "%-7d %-8s %s%5.1f%%%s %5.1f%% %-9s %-4d %s %s%s %s",
-                        pr.pid, user_str, cpu_col, cpu_val,
+                        "%-7d %-8s %s%s%s %5.1f%% %-9s %-4d %s %s%s %s",
+                        pr.pid, user_str, cpu_col, format_cpu_percent(cpu_val),
                         (is_sel and C.sel_bg or C.reset), pr.mem_pct,
                         format_bytes(res_val), pr.threads or 1, badge_str,
                         time_str, io_val_str, cmd_display)
@@ -7293,6 +7302,7 @@ local M = {
     get_themes                    = function() return THEMES end,
     format_bytes                  = format_bytes,
     format_rate                   = format_rate,
+    format_cpu_percent            = format_cpu_percent,
     format_elapsed                = format_elapsed,
     format_cpu_time               = format_cpu_time,
     format_time_plus              = format_time_plus,

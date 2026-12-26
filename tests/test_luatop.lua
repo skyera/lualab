@@ -2541,6 +2541,20 @@ TestRunner.describe("Modal layout on small terminals", function()
     end)
 end)
 
+-- CPU column
+TestRunner.describe("CPU percentage column", function()
+    TestRunner.it("should always take six columns", function()
+        local expected = {
+            [0] = "  0.0%", [5.2] = "  5.2%", [99.9] = " 99.9%",
+            [300] = "300.0%", [999.94] = "999.9%", [999.95] = " 1000%",
+            [1600] = " 1600%", [12800] = "12800%",
+        }
+        for percent, text in pairs(expected) do
+            assert_eq(btop.format_cpu_percent(percent), text)
+        end
+    end)
+end)
+
 -- Full command lines
 TestRunner.describe("Command lines", function()
     local function strip_escapes(frame)
