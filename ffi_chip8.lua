@@ -427,7 +427,9 @@ function Terminal:has_exit_signal()
 end
 
 function Terminal:enable_raw_mode()
-    if self.raw_enabled then return end
+    if self.raw_enabled then
+        return
+    end
     if self.is_windows then
         local mode = ffi.new("DWORD[1]")
         if ffi.C.GetConsoleMode(self.hIn, mode) ~= 0 then
@@ -463,7 +465,9 @@ function Terminal:enable_raw_mode()
 end
 
 function Terminal:disable_raw_mode()
-    if not self.raw_enabled then return end
+    if not self.raw_enabled then
+        return
+    end
     -- Wrap lines again, show cursor & reset styles
     io.write("\27[?7h\27[?25h\27[0m")
     io.flush()
@@ -606,7 +610,9 @@ function Chip8.new()
     self.vm = ffi.new("Chip8VM")
     self.quirks = QUIRK_PRESETS.vip
     self.key_decay = {}
-    for i = 0, 15 do self.key_decay[i] = 0 end
+    for i = 0, 15 do
+        self.key_decay[i] = 0
+    end
 
     self.last_opcode = 0
     self.cpu_hz = DEFAULT_SPEED_HZ
@@ -626,7 +632,9 @@ function Chip8:reset()
         self.vm.memory[FONTSET_ADDR + i - 1] = FONTSET[i]
     end
 
-    for i = 0, 15 do self.key_decay[i] = 0 end
+    for i = 0, 15 do
+        self.key_decay[i] = 0
+    end
     self.was_sounding = false
     self.last_opcode = 0
 end
@@ -700,64 +708,123 @@ end
 
 function Chip8:load_builtin(key)
     local rom = BUILTIN_ROMS[key]
-    if not rom then return false, "Unknown builtin ROM: " .. tostring(key) end
+    if not rom then
+        return false, "Unknown builtin ROM: " .. tostring(key)
+    end
     self:load_rom_hex(rom.data, rom.title, key)
     return true
 end
 
--- Disassemble 16-bit opcode into mnemonic string
-function Chip8:disassemble(op)
-    local o   = bit.rshift(op, 12)
-    local x   = bit.band(bit.rshift(op, 8), 0x0F)
-    local y   = bit.band(bit.rshift(op, 4), 0x0F)
-    local n   = bit.band(op, 0x0F)
-    local kk  = bit.band(op, 0xFF)
-    local nnn = bit.band(op, 0x0FFF)
+-- Disassembly templates. {x}, {y}, {n}, {kk} and {nnn} are operand fields.
+local EXACT_TEMPLATES = {
+    [0x0000] = "-",
+    [0x00E0] = "CLS",
+    [0x00EE] = "RET",
+}
 
-    if op == 0 then return "-"
-    elseif op == 0x00E0 then return "CLS"
-    elseif op == 0x00EE then return "RET"
-    elseif o == 0 then return string.format("SYS  0x%03X", nnn)
-    elseif o == 1 then return string.format("JP   0x%03X", nnn)
-    elseif o == 2 then return string.format("CALL 0x%03X", nnn)
-    elseif o == 3 then return string.format("SE   V%X, 0x%02X", x, kk)
-    elseif o == 4 then return string.format("SNE  V%X, 0x%02X", x, kk)
-    elseif o == 5 and n == 0 then return string.format("SE   V%X, V%X", x, y)
-    elseif o == 6 then return string.format("LD   V%X, 0x%02X", x, kk)
-    elseif o == 7 then return string.format("ADD  V%X, 0x%02X", x, kk)
-    elseif o == 8 then
-        if n == 0 then return string.format("LD   V%X, V%X", x, y)
-        elseif n == 1 then return string.format("OR   V%X, V%X", x, y)
-        elseif n == 2 then return string.format("AND  V%X, V%X", x, y)
-        elseif n == 3 then return string.format("XOR  V%X, V%X", x, y)
-        elseif n == 4 then return string.format("ADD  V%X, V%X", x, y)
-        elseif n == 5 then return string.format("SUB  V%X, V%X", x, y)
-        elseif n == 6 then return string.format("SHR  V%X, V%X", x, y)
-        elseif n == 7 then return string.format("SUBN V%X, V%X", x, y)
-        elseif n == 0xE then return string.format("SHL  V%X, V%X", x, y)
-        end
-    elseif o == 9 and n == 0 then return string.format("SNE  V%X, V%X", x, y)
-    elseif o == 0xA then return string.format("LD   I, 0x%03X", nnn)
-    elseif o == 0xB then return string.format("JP   V0, 0x%03X", nnn)
-    elseif o == 0xC then return string.format("RND  V%X, 0x%02X", x, kk)
-    elseif o == 0xD then return string.format("DRW  V%X, V%X, %d", x, y, n)
-    elseif o == 0xE then
-        if kk == 0x9E then return string.format("SKP  V%X", x)
-        elseif kk == 0xA1 then return string.format("SKNP V%X", x)
-        end
-    elseif o == 0xF then
-        if kk == 0x07 then return string.format("LD   V%X, DT", x)
-        elseif kk == 0x0A then return string.format("LD   V%X, K", x)
-        elseif kk == 0x15 then return string.format("LD   DT, V%X", x)
-        elseif kk == 0x18 then return string.format("LD   ST, V%X", x)
-        elseif kk == 0x1E then return string.format("ADD  I, V%X", x)
-        elseif kk == 0x29 then return string.format("LD   F, V%X", x)
-        elseif kk == 0x33 then return string.format("LD   B, V%X", x)
-        elseif kk == 0x55 then return string.format("LD   [I], V%X", x)
-        elseif kk == 0x65 then return string.format("LD   V%X, [I]", x)
-        end
+-- By the first hex digit of the opcode.
+local GROUP_TEMPLATES = {
+    [0x0] = "SYS  0x{nnn}",
+    [0x1] = "JP   0x{nnn}",
+    [0x2] = "CALL 0x{nnn}",
+    [0x3] = "SE   V{x}, 0x{kk}",
+    [0x4] = "SNE  V{x}, 0x{kk}",
+    [0x5] = "SE   V{x}, V{y}",
+    [0x6] = "LD   V{x}, 0x{kk}",
+    [0x7] = "ADD  V{x}, 0x{kk}",
+    [0x9] = "SNE  V{x}, V{y}",
+    [0xA] = "LD   I, 0x{nnn}",
+    [0xB] = "JP   V0, 0x{nnn}",
+    [0xC] = "RND  V{x}, 0x{kk}",
+    [0xD] = "DRW  V{x}, V{y}, {n}",
+}
+
+-- 8xyn, by n.
+local ARITHMETIC_TEMPLATES = {
+    [0x0] = "LD   V{x}, V{y}",
+    [0x1] = "OR   V{x}, V{y}",
+    [0x2] = "AND  V{x}, V{y}",
+    [0x3] = "XOR  V{x}, V{y}",
+    [0x4] = "ADD  V{x}, V{y}",
+    [0x5] = "SUB  V{x}, V{y}",
+    [0x6] = "SHR  V{x}, V{y}",
+    [0x7] = "SUBN V{x}, V{y}",
+    [0xE] = "SHL  V{x}, V{y}",
+}
+
+-- Exkk, by kk.
+local KEY_TEMPLATES = {
+    [0x9E] = "SKP  V{x}",
+    [0xA1] = "SKNP V{x}",
+}
+
+-- Fxkk, by kk.
+local MISC_TEMPLATES = {
+    [0x07] = "LD   V{x}, DT",
+    [0x0A] = "LD   V{x}, K",
+    [0x15] = "LD   DT, V{x}",
+    [0x18] = "LD   ST, V{x}",
+    [0x1E] = "ADD  I, V{x}",
+    [0x29] = "LD   F, V{x}",
+    [0x33] = "LD   B, V{x}",
+    [0x55] = "LD   [I], V{x}",
+    [0x65] = "LD   V{x}, [I]",
+}
+
+local function get_group(op)
+    return bit.rshift(op, 12)
+end
+
+local function get_x(op)
+    return bit.band(bit.rshift(op, 8), 0x0F)
+end
+
+local function get_y(op)
+    return bit.band(bit.rshift(op, 4), 0x0F)
+end
+
+local function get_n(op)
+    return bit.band(op, 0x0F)
+end
+
+local function get_kk(op)
+    return bit.band(op, 0xFF)
+end
+
+local function get_nnn(op)
+    return bit.band(op, 0x0FFF)
+end
+
+--- Return the disassembly template for `op`, or nil for an unknown opcode.
+local function find_template(op)
+    local group = get_group(op)
+    if EXACT_TEMPLATES[op] then
+        return EXACT_TEMPLATES[op]
+    elseif group == 0x8 then
+        return ARITHMETIC_TEMPLATES[get_n(op)]
+    elseif group == 0xE then
+        return KEY_TEMPLATES[get_kk(op)]
+    elseif group == 0xF then
+        return MISC_TEMPLATES[get_kk(op)]
+    elseif (group == 0x5 or group == 0x9) and get_n(op) ~= 0 then
+        return nil
     end
-    return string.format("UNK  0x%04X", op)
+    return GROUP_TEMPLATES[group]
+end
+
+--- Return the assembly text of the 16-bit opcode `op`.
+function Chip8:disassemble(op)
+    local template = find_template(op)
+    if not template then
+        return string.format("UNK  0x%04X", op)
+    end
+    return (template:gsub("{(%l+)}", {
+        x = string.format("%X", get_x(op)),
+        y = string.format("%X", get_y(op)),
+        n = string.format("%d", get_n(op)),
+        kk = string.format("%02X", get_kk(op)),
+        nnn = string.format("%03X", get_nnn(op)),
+    }))
 end
 
 --- Map any address to the 4 KB memory. FFI arrays are not bounds-checked, and
@@ -766,176 +833,271 @@ local function wrap_address(address)
     return bit.band(address, ADDRESS_MASK)
 end
 
--- Execute a single instruction cycle
+local function skip_next_if(vm, condition)
+    if condition then
+        vm.pc = vm.pc + 2
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Arithmetic instructions 8xyn, by n. VF is always written last, because x may
+-- be F and the flag must win.
+--------------------------------------------------------------------------------
+local ARITHMETIC = {}
+
+local function store_logic_result(vm, x, value, quirks)
+    vm.V[x] = value
+    if quirks.logic_resets_vf then
+        vm.V[0xF] = 0
+    end
+end
+
+--- Store minuend - subtrahend in Vx, and in VF whether there was no borrow.
+local function store_difference(vm, x, minuend, subtrahend)
+    vm.V[x] = bit.band(minuend - subtrahend, 0xFF)
+    vm.V[0xF] = minuend >= subtrahend and 1 or 0
+end
+
+ARITHMETIC[0x0] = function(vm, x, y)
+    vm.V[x] = vm.V[y]
+end
+
+ARITHMETIC[0x1] = function(vm, x, y, quirks)
+    store_logic_result(vm, x, bit.bor(vm.V[x], vm.V[y]), quirks)
+end
+
+ARITHMETIC[0x2] = function(vm, x, y, quirks)
+    store_logic_result(vm, x, bit.band(vm.V[x], vm.V[y]), quirks)
+end
+
+ARITHMETIC[0x3] = function(vm, x, y, quirks)
+    store_logic_result(vm, x, bit.bxor(vm.V[x], vm.V[y]), quirks)
+end
+
+ARITHMETIC[0x4] = function(vm, x, y)
+    local sum = vm.V[x] + vm.V[y]
+    vm.V[x] = bit.band(sum, 0xFF)
+    vm.V[0xF] = sum > 0xFF and 1 or 0
+end
+
+ARITHMETIC[0x5] = function(vm, x, y)
+    store_difference(vm, x, vm.V[x], vm.V[y])
+end
+
+ARITHMETIC[0x6] = function(vm, x, y, quirks)
+    local value = quirks.shift_vy and vm.V[y] or vm.V[x]
+    vm.V[x] = bit.rshift(value, 1)
+    vm.V[0xF] = bit.band(value, 1)
+end
+
+ARITHMETIC[0x7] = function(vm, x, y)
+    store_difference(vm, x, vm.V[y], vm.V[x])
+end
+
+ARITHMETIC[0xE] = function(vm, x, y, quirks)
+    local value = quirks.shift_vy and vm.V[y] or vm.V[x]
+    vm.V[x] = bit.band(bit.lshift(value, 1), 0xFF)
+    vm.V[0xF] = bit.rshift(value, 7)
+end
+
+--------------------------------------------------------------------------------
+-- Timer, input and memory instructions Fxkk, by kk
+--------------------------------------------------------------------------------
+local MISC = {}
+
+--- Return the lowest pressed key, or nil when no key is pressed.
+local function find_pressed_key(vm)
+    for key = 0, 15 do
+        if vm.keys[key] == 1 then
+            return key
+        end
+    end
+    return nil
+end
+
+local function advance_i(vm, x, quirks)
+    if quirks.load_store_inc_i then
+        vm.I = vm.I + x + 1
+    end
+end
+
+MISC[0x07] = function(vm, x)
+    vm.V[x] = vm.delay_timer
+end
+
+MISC[0x0A] = function(vm, x)
+    local key = find_pressed_key(vm)
+    if key then
+        vm.V[x] = key
+    else
+        vm.pc = vm.pc - 2 -- Repeat this instruction until a key is pressed
+    end
+end
+
+MISC[0x15] = function(vm, x)
+    vm.delay_timer = vm.V[x]
+end
+
+MISC[0x18] = function(vm, x)
+    vm.sound_timer = vm.V[x]
+end
+
+MISC[0x1E] = function(vm, x)
+    vm.I = bit.band(vm.I + vm.V[x], 0xFFFF)
+end
+
+MISC[0x29] = function(vm, x)
+    vm.I = FONTSET_ADDR + bit.band(vm.V[x], 0x0F) * 5
+end
+
+MISC[0x33] = function(vm, x)
+    local value = vm.V[x]
+    vm.memory[wrap_address(vm.I)] = math.floor(value / 100)
+    vm.memory[wrap_address(vm.I + 1)] = math.floor((value % 100) / 10)
+    vm.memory[wrap_address(vm.I + 2)] = value % 10
+end
+
+MISC[0x55] = function(vm, x, quirks)
+    for i = 0, x do
+        vm.memory[wrap_address(vm.I + i)] = vm.V[i]
+    end
+    advance_i(vm, x, quirks)
+end
+
+MISC[0x65] = function(vm, x, quirks)
+    for i = 0, x do
+        vm.V[i] = vm.memory[wrap_address(vm.I + i)]
+    end
+    advance_i(vm, x, quirks)
+end
+
+--------------------------------------------------------------------------------
+-- All instructions, by the first hex digit of the opcode
+--------------------------------------------------------------------------------
+local INSTRUCTIONS = {}
+
+INSTRUCTIONS[0x0] = function(vm, op)
+    if op == 0x00E0 then
+        ffi.fill(vm.gfx, CHIP8_WIDTH * CHIP8_HEIGHT, 0)
+    elseif op == 0x00EE and vm.sp > 0 then
+        vm.sp = vm.sp - 1
+        vm.pc = vm.stack[vm.sp]
+    end
+end
+
+INSTRUCTIONS[0x1] = function(vm, op)
+    vm.pc = get_nnn(op)
+end
+
+INSTRUCTIONS[0x2] = function(vm, op)
+    if vm.sp < 16 then
+        vm.stack[vm.sp] = vm.pc
+        vm.sp = vm.sp + 1
+        vm.pc = get_nnn(op)
+    end
+end
+
+INSTRUCTIONS[0x3] = function(vm, op)
+    skip_next_if(vm, vm.V[get_x(op)] == get_kk(op))
+end
+
+INSTRUCTIONS[0x4] = function(vm, op)
+    skip_next_if(vm, vm.V[get_x(op)] ~= get_kk(op))
+end
+
+INSTRUCTIONS[0x5] = function(vm, op)
+    local is_equal = vm.V[get_x(op)] == vm.V[get_y(op)]
+    skip_next_if(vm, get_n(op) == 0 and is_equal)
+end
+
+INSTRUCTIONS[0x6] = function(vm, op)
+    vm.V[get_x(op)] = get_kk(op)
+end
+
+INSTRUCTIONS[0x7] = function(vm, op)
+    local x = get_x(op)
+    vm.V[x] = bit.band(vm.V[x] + get_kk(op), 0xFF)
+end
+
+INSTRUCTIONS[0x8] = function(vm, op, quirks)
+    local execute = ARITHMETIC[get_n(op)]
+    if execute then
+        execute(vm, get_x(op), get_y(op), quirks)
+    end
+end
+
+INSTRUCTIONS[0x9] = function(vm, op)
+    local is_equal = vm.V[get_x(op)] == vm.V[get_y(op)]
+    skip_next_if(vm, get_n(op) == 0 and not is_equal)
+end
+
+INSTRUCTIONS[0xA] = function(vm, op)
+    vm.I = get_nnn(op)
+end
+
+INSTRUCTIONS[0xB] = function(vm, op)
+    vm.pc = wrap_address(get_nnn(op) + vm.V[0])
+end
+
+INSTRUCTIONS[0xC] = function(vm, op)
+    vm.V[get_x(op)] = bit.band(math.random(0, 255), get_kk(op))
+end
+
+--- XOR one sprite row onto the screen at `x`, `y`, clipped at the right edge.
+--- Sets VF when it turns a pixel off.
+local function draw_sprite_row(vm, x, y, sprite_byte)
+    for column = 0, math.min(8, CHIP8_WIDTH - x) - 1 do
+        if bit.band(bit.rshift(sprite_byte, 7 - column), 1) == 1 then
+            local index = y * CHIP8_WIDTH + x + column
+            if vm.gfx[index] == 1 then
+                vm.V[0xF] = 1
+            end
+            vm.gfx[index] = bit.bxor(vm.gfx[index], 1)
+        end
+    end
+end
+
+INSTRUCTIONS[0xD] = function(vm, op)
+    local x = vm.V[get_x(op)] % CHIP8_WIDTH
+    local y = vm.V[get_y(op)] % CHIP8_HEIGHT
+    local row_count = math.min(get_n(op), CHIP8_HEIGHT - y)
+    vm.V[0xF] = 0
+    for row = 0, row_count - 1 do
+        local sprite_byte = vm.memory[wrap_address(vm.I + row)]
+        draw_sprite_row(vm, x, y + row, sprite_byte)
+    end
+end
+
+INSTRUCTIONS[0xE] = function(vm, op)
+    local key = bit.band(vm.V[get_x(op)], 0x0F)
+    if get_kk(op) == 0x9E then
+        skip_next_if(vm, vm.keys[key] == 1)
+    elseif get_kk(op) == 0xA1 then
+        skip_next_if(vm, vm.keys[key] == 0)
+    end
+end
+
+INSTRUCTIONS[0xF] = function(vm, op, quirks)
+    local execute = MISC[get_kk(op)]
+    if execute then
+        execute(vm, get_x(op), quirks)
+    end
+end
+
+--- Execute one instruction. Unknown opcodes do nothing.
+--- Returns false when the program has run off the end of memory.
 function Chip8:step()
     local vm = self.vm
     local pc = vm.pc
-    if pc >= 4094 then return false end
+    if pc >= 4094 then
+        return false
+    end
 
     local op = bit.bor(bit.lshift(vm.memory[pc], 8), vm.memory[pc + 1])
-    vm.pc = vm.pc + 2
+    vm.pc = pc + 2
     vm.cycle_count = vm.cycle_count + 1
-
     self.last_opcode = op
-
-    local o   = bit.rshift(op, 12)
-    local x   = bit.band(bit.rshift(op, 8), 0x0F)
-    local y   = bit.band(bit.rshift(op, 4), 0x0F)
-    local n   = bit.band(op, 0x0F)
-    local kk  = bit.band(op, 0xFF)
-    local nnn = bit.band(op, 0x0FFF)
-
-    if o == 0 then
-        if op == 0x00E0 then
-            ffi.fill(vm.gfx, CHIP8_WIDTH * CHIP8_HEIGHT, 0)
-        elseif op == 0x00EE then
-            if vm.sp > 0 then
-                vm.sp = vm.sp - 1
-                vm.pc = vm.stack[vm.sp]
-            end
-        end
-    elseif o == 1 then
-        vm.pc = nnn
-    elseif o == 2 then
-        if vm.sp < 16 then
-            vm.stack[vm.sp] = vm.pc
-            vm.sp = vm.sp + 1
-            vm.pc = nnn
-        end
-    elseif o == 3 then
-        if vm.V[x] == kk then vm.pc = vm.pc + 2 end
-    elseif o == 4 then
-        if vm.V[x] ~= kk then vm.pc = vm.pc + 2 end
-    elseif o == 5 and n == 0 then
-        if vm.V[x] == vm.V[y] then vm.pc = vm.pc + 2 end
-    elseif o == 6 then
-        vm.V[x] = kk
-    elseif o == 7 then
-        vm.V[x] = bit.band(vm.V[x] + kk, 0xFF)
-    elseif o == 8 then
-        if n == 0 then
-            vm.V[x] = vm.V[y]
-        elseif n == 1 then
-            vm.V[x] = bit.bor(vm.V[x], vm.V[y])
-            if self.quirks.logic_resets_vf then vm.V[0xF] = 0 end
-        elseif n == 2 then
-            vm.V[x] = bit.band(vm.V[x], vm.V[y])
-            if self.quirks.logic_resets_vf then vm.V[0xF] = 0 end
-        elseif n == 3 then
-            vm.V[x] = bit.bxor(vm.V[x], vm.V[y])
-            if self.quirks.logic_resets_vf then vm.V[0xF] = 0 end
-        elseif n == 4 then
-            local sum = vm.V[x] + vm.V[y]
-            vm.V[x] = bit.band(sum, 0xFF)
-            vm.V[0xF] = (sum > 0xFF) and 1 or 0
-        elseif n == 5 then
-            local vx, vy = vm.V[x], vm.V[y]
-            vm.V[x] = bit.band(vx - vy, 0xFF)
-            vm.V[0xF] = (vx >= vy) and 1 or 0
-        elseif n == 6 then
-            local val = self.quirks.shift_vy and vm.V[y] or vm.V[x]
-            local lsb = bit.band(val, 1)
-            vm.V[x] = bit.rshift(val, 1)
-            vm.V[0xF] = lsb
-        elseif n == 7 then
-            local vx, vy = vm.V[x], vm.V[y]
-            vm.V[x] = bit.band(vy - vx, 0xFF)
-            vm.V[0xF] = (vy >= vx) and 1 or 0
-        elseif n == 0xE then
-            local val = self.quirks.shift_vy and vm.V[y] or vm.V[x]
-            local msb = bit.band(bit.rshift(val, 7), 1)
-            vm.V[x] = bit.band(bit.lshift(val, 1), 0xFF)
-            vm.V[0xF] = msb
-        end
-    elseif o == 9 and n == 0 then
-        if vm.V[x] ~= vm.V[y] then vm.pc = vm.pc + 2 end
-    elseif o == 0xA then
-        vm.I = nnn
-    elseif o == 0xB then
-        vm.pc = bit.band(nnn + vm.V[0], 0x0FFF)
-    elseif o == 0xC then
-        vm.V[x] = bit.band(math.random(0, 255), kk)
-    elseif o == 0xD then
-        -- DRW Vx, Vy, nibble: Draw sprite at (Vx, Vy) with height n
-        local x0 = vm.V[x] % CHIP8_WIDTH
-        local y0 = vm.V[y] % CHIP8_HEIGHT
-        vm.V[0xF] = 0
-        for r = 0, n - 1 do
-            local py = y0 + r
-            if py < CHIP8_HEIGHT then
-                local sprite_byte = vm.memory[wrap_address(vm.I + r)]
-                for c = 0, 7 do
-                    local px = x0 + c
-                    if px < CHIP8_WIDTH then
-                        local pixel_bit = bit.band(
-                            bit.rshift(sprite_byte, 7 - c), 1
-                        )
-                        if pixel_bit == 1 then
-                            local idx = py * CHIP8_WIDTH + px
-                            if vm.gfx[idx] == 1 then
-                                vm.V[0xF] = 1
-                            end
-                            vm.gfx[idx] = bit.bxor(vm.gfx[idx], 1)
-                        end
-                    end
-                end
-            end
-        end
-    elseif o == 0xE then
-        if kk == 0x9E then
-            local key_idx = bit.band(vm.V[x], 0x0F)
-            if vm.keys[key_idx] == 1 then vm.pc = vm.pc + 2 end
-        elseif kk == 0xA1 then
-            local key_idx = bit.band(vm.V[x], 0x0F)
-            if vm.keys[key_idx] == 0 then vm.pc = vm.pc + 2 end
-        end
-    elseif o == 0xF then
-        if kk == 0x07 then
-            vm.V[x] = vm.delay_timer
-        elseif kk == 0x0A then
-            -- Fx0A: Wait for key press
-            local kp = nil
-            for k = 0, 15 do
-                if vm.keys[k] == 1 then
-                    kp = k
-                    break
-                end
-            end
-            if kp ~= nil then
-                vm.V[x] = kp
-            else
-                vm.pc = vm.pc - 2 -- Repeat opcode until key is pressed
-            end
-        elseif kk == 0x15 then
-            vm.delay_timer = vm.V[x]
-        elseif kk == 0x18 then
-            vm.sound_timer = vm.V[x]
-        elseif kk == 0x1E then
-            vm.I = bit.band(vm.I + vm.V[x], 0xFFFF)
-        elseif kk == 0x29 then
-            vm.I = FONTSET_ADDR + bit.band(vm.V[x], 0x0F) * 5
-        elseif kk == 0x33 then
-            local val = vm.V[x]
-            vm.memory[wrap_address(vm.I)] = math.floor(val / 100)
-            vm.memory[wrap_address(vm.I + 1)] =
-                math.floor((val % 100) / 10)
-            vm.memory[wrap_address(vm.I + 2)] = val % 10
-        elseif kk == 0x55 then
-            for i = 0, x do
-                vm.memory[wrap_address(vm.I + i)] = vm.V[i]
-            end
-            if self.quirks.load_store_inc_i then
-                vm.I = vm.I + x + 1
-            end
-        elseif kk == 0x65 then
-            for i = 0, x do
-                vm.V[i] = vm.memory[wrap_address(vm.I + i)]
-            end
-            if self.quirks.load_store_inc_i then
-                vm.I = vm.I + x + 1
-            end
-        end
-    end
+    INSTRUCTIONS[get_group(op)](vm, op, self.quirks)
     return true
 end
 
@@ -976,144 +1138,148 @@ end
 -- =============================================================================
 -- 5. PIXEL-PERFECT 80-COLUMN TERMINAL TUI RENDERER
 -- =============================================================================
-function Chip8:render_frame()
-    local lines = {}
-    local theme = COLOR_THEMES[self.theme_idx]
-    local vm = self.vm
+local ASCII_STYLE = {
+    title = string.rep(" ", 14)
+        .. "CHIP-8 RETRO CPU EMULATOR & VM - LUAJIT FFI ENGINE"
+        .. string.rep(" ", 16),
+    horizontal = "-",
+    vertical = "|",
+    top_left = "+",
+    top_right = "+",
+    bottom_left = "+",
+    bottom_right = "+",
+    top_divider = "+",
+    -- By top pixel + 2 * bottom pixel
+    pixels = { [0] = " ", "^", ".", "#" },
+    has_color = false,
+}
 
-    -- Title line; each emoji is two columns wide
-    if self.use_ascii then
-        lines[#lines + 1] = string.rep(" ", 14)
-            .. "CHIP-8 RETRO CPU EMULATOR & VM - LUAJIT FFI ENGINE"
-            .. string.rep(" ", 16)
-    else
-        lines[#lines + 1] = string.rep(" ", 13)
-            .. "\27[1;36m"
-            .. "👾  CHIP-8 RETRO CPU EMULATOR - LUAJIT FFI ENGINE  👾"
-            .. "\27[0m"
-            .. string.rep(" ", 14)
+local UNICODE_STYLE = {
+    -- Each emoji is two columns wide
+    title = string.rep(" ", 13)
+        .. "\27[1;36m"
+        .. "👾  CHIP-8 RETRO CPU EMULATOR - LUAJIT FFI ENGINE  👾"
+        .. "\27[0m"
+        .. string.rep(" ", 14),
+    horizontal = "─",
+    vertical = "│",
+    top_left = "┌",
+    top_right = "┐",
+    bottom_left = "└",
+    bottom_right = "┘",
+    top_divider = "┬",
+    pixels = { [0] = " ", "▀", "▄", "█" },
+    has_color = true,
+}
+
+-- The display box is 66 columns wide, centered in 80.
+local DISPLAY_MARGIN = string.rep(" ", 7)
+local DISPLAY_LABEL_WIDTH = 62
+local MAX_TITLE_WIDTH = 46
+local CONTROLS_TEXT = "1234/QWER/ASDF/ZXCV | Spc:Pause N:Step BkSp:Reset "
+    .. "M:ROM Tab:Theme Esc:Quit"
+
+--- Build the upper border of the display, with the ROM title in it.
+local function build_display_top(style, rom_title)
+    local label = string.format(" DISPLAY [64x32] - %s ", rom_title)
+    label = label:sub(1, MAX_TITLE_WIDTH)
+    local fill = style.horizontal:rep(DISPLAY_LABEL_WIDTH - #label)
+    if style.has_color then
+        label = "\27[1;33m" .. label .. "\27[0m"
     end
+    return DISPLAY_MARGIN .. style.top_left .. style.horizontal:rep(2)
+        .. label .. fill .. style.top_right .. DISPLAY_MARGIN
+end
 
-    -- Top border of display (66 columns centered: 7 spaces margin + 66 box + 7
-    -- spaces = 80)
-    local title_str = string.format(
-        " DISPLAY [64x32] - %s ", self.current_rom_title
-    )
-    if #title_str > 46 then title_str = title_str:sub(1, 46) end
-    local pad_r = string.rep(self.use_ascii and "-" or "─", 62 - #title_str)
-
-    if self.use_ascii then
-        lines[#lines + 1] = string.format(
-            "       +--%s%s+       ", title_str, pad_r
-        )
-    else
-        lines[#lines + 1] = string.format("       ┌──%s%s%s%s┐       ",
-            "\27[1;33m", title_str, "\27[0m", pad_r)
+--- Build one text row of the display from pixel rows `y` and `y` + 1.
+local function build_pixel_row(style, vm, y)
+    local cells = {}
+    for x = 0, CHIP8_WIDTH - 1 do
+        local top = vm.gfx[y * CHIP8_WIDTH + x]
+        local bottom = vm.gfx[(y + 1) * CHIP8_WIDTH + x]
+        cells[x + 1] = style.pixels[top + 2 * bottom]
     end
+    return table.concat(cells)
+end
 
-    -- Screen body: 32 vertical pixels compressed into 16 terminal lines using
-    -- half-blocks
-    -- Each half-block: top pixel = bit 0, bottom pixel = bit 1
-    for row = 0, 15 do
-        local y_top = row * 2
-        local y_bot = row * 2 + 1
-        local row_chars = {}
-
-        for col = 0, 63 do
-            local top_on = (vm.gfx[y_top * 64 + col] == 1)
-            local bot_on = (vm.gfx[y_bot * 64 + col] == 1)
-
-            if self.use_ascii then
-                if top_on and bot_on then
-                    row_chars[#row_chars + 1] = "#"
-                elseif top_on then
-                    row_chars[#row_chars + 1] = "^"
-                elseif bot_on then
-                    row_chars[#row_chars + 1] = "."
-                else
-                    row_chars[#row_chars + 1] = " "
-                end
-            else
-                if top_on and bot_on then
-                    row_chars[#row_chars + 1] = "█"
-                elseif top_on then
-                    row_chars[#row_chars + 1] = "▀"
-                elseif bot_on then
-                    row_chars[#row_chars + 1] = "▄"
-                else
-                    row_chars[#row_chars + 1] = " "
-                end
-            end
-        end
-
-        local screen_line = table.concat(row_chars)
-        local border_char = self.use_ascii and "|" or "│"
-
-        if self.use_ascii then
-            lines[#lines + 1] = string.format(
-                "       %s%s%s       ", border_char, screen_line, border_char
-            )
-        else
-            lines[#lines + 1] = string.format("       %s%s%s%s%s%s       ",
-                "\27[0m" .. border_char,
-                theme.bg, theme.fg, screen_line,
-                "\27[0m", border_char)
-        end
+--- Append the display rows, colored by `theme` if `style` has color.
+local function append_display_rows(lines, style, vm, theme)
+    local left = DISPLAY_MARGIN .. style.vertical
+    local right = style.vertical .. DISPLAY_MARGIN
+    if style.has_color then
+        left = DISPLAY_MARGIN .. "\27[0m" .. style.vertical
+            .. theme.bg .. theme.fg
+        right = "\27[0m" .. right
     end
+    for y = 0, CHIP8_HEIGHT - 1, 2 do
+        lines[#lines + 1] = left .. build_pixel_row(style, vm, y) .. right
+    end
+end
 
-    -- Bottom border of display, with the CPU state
-    local status = string.format(
+--- Build the lower border of the display, with the CPU state in it.
+function Chip8:build_display_bottom(style)
+    local label = string.format(
         " %-7s  %-14s  %-4s ",
         self.paused and "PAUSED" or "RUNNING",
         self:disassemble(self.last_opcode),
-        vm.sound_timer > 0 and "BEEP" or ""
+        self.vm.sound_timer > 0 and "BEEP" or ""
     )
-    if self.use_ascii then
-        lines[#lines + 1] = "       +--" .. status
-            .. string.rep("-", 62 - #status) .. "+       "
-    else
-        lines[#lines + 1] = "       └──" .. status
-            .. string.rep("─", 62 - #status) .. "┘       "
+    return DISPLAY_MARGIN .. style.bottom_left .. style.horizontal:rep(2)
+        .. label .. style.horizontal:rep(DISPLAY_LABEL_WIDTH - #label)
+        .. style.bottom_right .. DISPLAY_MARGIN
+end
+
+--- Return the text of the eight registers from V`first` on.
+local function format_registers(vm, first)
+    local cells = {}
+    for i = first, first + 7 do
+        cells[#cells + 1] = string.format("V%X:%02X", i, vm.V[i])
+    end
+    return table.concat(cells, " ")
+end
+
+--- Append the panel with the registers, the timers and the key help.
+function Chip8:append_register_panel(lines, style)
+    local vm = self.vm
+    local horizontal = style.horizontal
+    local vertical = style.vertical
+    local program_state = string.format(
+        "PC:%04X  SP:%02X  DT:%02X", vm.pc, vm.sp, vm.delay_timer
+    )
+    local memory_state = string.format(
+        "I :%04X  OP:%04X  ST:%02X", vm.I, self.last_opcode, vm.sound_timer
+    )
+    local function append_row(registers, state)
+        lines[#lines + 1] = string.format(
+            " %s %s %s %-24s %s ",
+            vertical, registers, vertical, state, vertical
+        )
     end
 
-    -- CPU Status & Registers Section (80 columns: 1 space + 78 chars + 1 space)
-    local v_row1 = string.format(
-        "V0:%02X V1:%02X V2:%02X V3:%02X V4:%02X V5:%02X V6:%02X V7:%02X",
-        vm.V[0], vm.V[1], vm.V[2], vm.V[3], vm.V[4], vm.V[5], vm.V[6], vm.V[7])
-    local v_row2 = string.format(
-        "V8:%02X V9:%02X VA:%02X VB:%02X VC:%02X VD:%02X VE:%02X VF:%02X",
-        vm.V[8], vm.V[9], vm.V[10], vm.V[11], vm.V[12], vm.V[13], vm.V[14],
-        vm.V[15])
+    lines[#lines + 1] = " " .. style.top_left .. horizontal:rep(2)
+        .. " CPU REGISTERS " .. horizontal:rep(32)
+        .. style.top_divider .. horizontal:rep(2)
+        .. " STATE & TIMERS " .. horizontal:rep(8) .. style.top_right .. " "
+    append_row(format_registers(vm, 0), program_state)
+    append_row(format_registers(vm, 8), memory_state)
+    lines[#lines + 1] = string.format(
+        " %s %s %s ", vertical, CONTROLS_TEXT, vertical
+    )
+    lines[#lines + 1] = " " .. style.bottom_left .. horizontal:rep(76)
+        .. style.bottom_right .. " "
+end
 
-    local stat1 = string.format("PC:%04X  SP:%02X  DT:%02X",
-        vm.pc, vm.sp, vm.delay_timer)
-    local stat2 = string.format("I :%04X  OP:%04X  ST:%02X",
-        vm.I, self.last_opcode, vm.sound_timer)
-
-    local ctl_text =
-        "1234/QWER/ASDF/ZXCV | Spc:Pause N:Step BkSp:Reset "
-        .. "M:ROM Tab:Theme Esc:Quit"
-
-    if self.use_ascii then
-        lines[#lines + 1] = " +-- CPU REGISTERS " .. string.rep("-", 32)
-            .. "+-- STATE & TIMERS " .. string.rep("-", 8) .. "+ "
-        lines[#lines + 1] = string.format(" | %s | %-24s | ", v_row1, stat1)
-        lines[#lines + 1] = string.format(" | %s | %-24s | ", v_row2, stat2)
-        lines[#lines + 1] = string.format(" | %s | ", ctl_text)
-        lines[#lines + 1] = " +" .. string.rep("-", 76) .. "+ "
-    else
-        lines[#lines + 1] = " ┌── CPU REGISTERS " .. string.rep("─", 32)
-            .. "┬── STATE & TIMERS " .. string.rep("─", 8) .. "┐ "
-        lines[#lines + 1] = string.format(
-            " │ %s │ %-24s │ ", v_row1, stat1:sub(1, 24)
-        )
-        lines[#lines + 1] = string.format(
-            " │ %s │ %-24s │ ", v_row2, stat2:sub(1, 24)
-        )
-        lines[#lines + 1] = string.format(" │ %s │ ", ctl_text)
-        lines[#lines + 1] = " └" .. string.rep("─", 76) .. "┘ "
-    end
-
+--- Return the whole screen as 24 lines of 80 columns, joined by "\n".
+function Chip8:render_frame()
+    local style = self.use_ascii and ASCII_STYLE or UNICODE_STYLE
+    local theme = COLOR_THEMES[self.theme_idx]
+    local lines = {
+        style.title,
+        build_display_top(style, self.current_rom_title),
+    }
+    append_display_rows(lines, style, self.vm, theme)
+    lines[#lines + 1] = self:build_display_bottom(style)
+    self:append_register_panel(lines, style)
     return table.concat(lines, "\n")
 end
 
@@ -1132,93 +1298,119 @@ local function take_due_ticks(last_time, now, rate)
     return due, last_time + due / rate
 end
 
---- Run the input, CPU and render loop until the user quits.
---- Expects `term` to be in raw mode; the caller restores it.
+--- Load the built-in ROM that follows the current one in ROM_ORDER.
+function Chip8:load_next_rom()
+    local current_index = 1
+    for index, key in ipairs(ROM_ORDER) do
+        if key == self.current_rom_key then
+            current_index = index
+        end
+    end
+    self:load_builtin(ROM_ORDER[current_index % #ROM_ORDER + 1])
+end
+
+--- Change the CPU speed by `change` Hz, within the allowed range.
+function Chip8:change_speed(change)
+    local cpu_hz = self.cpu_hz + change
+    self.cpu_hz = math.max(MIN_SPEED_HZ, math.min(MAX_SPEED_HZ, cpu_hz))
+end
+
+-- What each hotkey action does, except "quit", which ends the main loop.
+local ACTIONS = {
+    pause = function(chip)
+        chip.paused = not chip.paused
+    end,
+    step = function(chip)
+        if chip.paused then
+            chip:step()
+        end
+    end,
+    reset = function(chip)
+        chip:reload_rom()
+    end,
+    next_rom = function(chip)
+        chip:load_next_rom()
+    end,
+    theme = function(chip)
+        chip.theme_idx = chip.theme_idx % #COLOR_THEMES + 1
+    end,
+    faster = function(chip)
+        chip:change_speed(SPEED_STEP_HZ)
+    end,
+    slower = function(chip)
+        chip:change_speed(-SPEED_STEP_HZ)
+    end,
+}
+
+--- Apply every key typed since the last call.
+--- Returns false when the user asked to quit.
+function Chip8:handle_input(term)
+    local key = term:read_key()
+    while key do
+        local action = HOTKEYS[key]
+        if action == "quit" then
+            return false
+        elseif action then
+            ACTIONS[action](self)
+        elseif KEY_MAP[key] then
+            self:press_key(KEY_MAP[key])
+        end
+        key = term:read_key()
+    end
+    return true
+end
+
+--- Run the CPU cycles due at time `now` and update `clock`.
+function Chip8:run_due_cycles(clock, now)
+    if self.paused then
+        clock.last_cycle_sec = now
+        return
+    end
+    local cycles
+    cycles, clock.last_cycle_sec = take_due_ticks(
+        clock.last_cycle_sec, now, self.cpu_hz
+    )
+    for _ = 1, cycles do
+        self:step()
+    end
+end
+
+--- Run the timer ticks due at time `now`, update `clock` and ring the bell.
+--- Returns whether there were any.
+function Chip8:run_due_timer_ticks(clock, now, term)
+    local ticks
+    ticks, clock.last_timer_sec = take_due_ticks(
+        clock.last_timer_sec, now, TIMER_HZ
+    )
+    for _ = 1, ticks do
+        if self:tick_60hz() then
+            term:beep()
+        end
+    end
+    return ticks > 0
+end
+
+--- Run the input, CPU and render loop until the user quits or a termination
+--- signal arrives. Expects `term` to be in raw mode; the caller restores it.
 function Chip8:run_main_loop(term, initial_rom_key)
     if initial_rom_key then
         self:load_builtin(initial_rom_key)
     end
-
-    local running = true
-    local last_timer_sec = term:get_time_sec()
-    local last_cycle_sec = last_timer_sec
+    local start = term:get_time_sec()
+    local clock = { last_cycle_sec = start, last_timer_sec = start }
 
     io.write("\27[2J\27[H") -- Clear screen & home cursor
     io.flush()
 
-    local current_rom_idx = 1
-    for idx, key in ipairs(ROM_ORDER) do
-        if key == self.current_rom_key then
-            current_rom_idx = idx
-            break
-        end
-    end
-
-    while running and not term:has_exit_signal() do
+    while not term:has_exit_signal() do
         local now = term:get_time_sec()
-
-        -- 1. Read keyboard inputs
-        local key = term:read_key()
-        while key and running do
-            local action = HOTKEYS[key]
-            if action == "quit" then
-                running = false
-            elseif action == "pause" then
-                self.paused = not self.paused
-            elseif action == "step" then
-                if self.paused then self:step() end
-            elseif action == "reset" then
-                self:reload_rom()
-            elseif action == "next_rom" then
-                current_rom_idx = (current_rom_idx % #ROM_ORDER) + 1
-                self:load_builtin(ROM_ORDER[current_rom_idx])
-            elseif action == "theme" then
-                self.theme_idx = (self.theme_idx % #COLOR_THEMES) + 1
-            elseif action == "faster" then
-                self.cpu_hz = math.min(
-                    MAX_SPEED_HZ, self.cpu_hz + SPEED_STEP_HZ
-                )
-            elseif action == "slower" then
-                self.cpu_hz = math.max(
-                    MIN_SPEED_HZ, self.cpu_hz - SPEED_STEP_HZ
-                )
-            else
-                -- Check Chip-8 Hex Keypad mapping
-                local hex_val = KEY_MAP[key]
-                if hex_val ~= nil then
-                    self:press_key(hex_val)
-                end
-            end
-            key = term:read_key()
+        if not self:handle_input(term) then
+            return
         end
-
-        -- 2. Execute CPU cycles
-        if self.paused then
-            last_cycle_sec = now
-        else
-            local cycles
-            cycles, last_cycle_sec = take_due_ticks(
-                last_cycle_sec, now, self.cpu_hz
-            )
-            for _ = 1, cycles do
-                self:step()
-            end
+        self:run_due_cycles(clock, now)
+        if self:run_due_timer_ticks(clock, now, term) then
+            term:draw_frame(self:render_frame())
         end
-
-        -- 3. Decrement 60 Hz hardware timers
-        local ticks
-        ticks, last_timer_sec = take_due_ticks(last_timer_sec, now, TIMER_HZ)
-        for _ = 1, ticks do
-            if self:tick_60hz() then
-                term:beep()
-            end
-        end
-        if ticks > 0 then
-            -- Render frame to terminal
-            local frame = self:render_frame()
-            term:draw_frame(frame)
-        end
-
         term:sleep_ms(2)
     end
 end
@@ -1303,117 +1495,96 @@ local function run_corax_diagnostic(chip)
     return passed, failed
 end
 
-local function run_self_tests()
-    print("=== Running Internal Self-Tests for ffi_chip8.lua ===")
-    local chip = Chip8.new()
+--- Write the 16-bit opcode `op` at `address` and execute it.
+local function execute_opcode(chip, address, op)
+    chip.vm.memory[address] = bit.rshift(op, 8)
+    chip.vm.memory[address + 1] = bit.band(op, 0xFF)
+    chip.vm.pc = address
+    chip:step()
+end
 
-    -- 1. FFI Struct verification
+--- Assert that ADD or SUB (`op`, on V0 and V1) gives `result` and `flag`.
+local function check_arithmetic(chip, op, operands, result, flag)
+    chip.vm.V[0] = operands[1]
+    chip.vm.V[1] = operands[2]
+    execute_opcode(chip, 0x200, op)
+    assert(
+        chip.vm.V[0] == result and chip.vm.V[0xF] == flag,
+        chip:disassemble(op) .. " failed"
+    )
+end
+
+--- Return the number of terminal columns `text` takes, ignoring colors.
+local function measure_width(text)
+    local plain = text:gsub("\27%[[%d;]*m", "")
+    -- Every byte except UTF-8 continuation bytes starts a character.
+    local _, character_count = plain:gsub("[^\128-\191]", "")
+    -- Characters of four bytes are emoji, which take two columns.
+    local _, emoji_count = plain:gsub("[\240-\247]", "")
+    return character_count + emoji_count
+end
+
+local function test_struct_layout()
     assert(
         ffi.sizeof("Chip8VM")
             == 4096 + 16 + 2 + 2 + 1 + 1 + 32 + 2 + 2048 + 16 + 4,
         "Chip8VM size mismatch"
     )
-    print("  ✔ PASS: Chip8VM struct size and layout")
+end
 
-    -- 2. Fontset loaded at 0x050
+local function test_fontset(chip)
     assert(chip.vm.memory[0x050] == 0xF0, "Fontset 0 byte 0 mismatch")
     assert(chip.vm.memory[0x050 + 5] == 0x20, "Fontset 1 byte 0 mismatch")
-    print("  ✔ PASS: COSMAC VIP Fontset loaded at 0x050")
+end
 
-    -- 3. Jumps & Subroutines (JP, CALL, RET)
-    chip:reset()
-    chip.vm.memory[0x200] = 0x12
-    chip.vm.memory[0x201] = 0x50 -- JP 0x250
-    chip:step()
-    assert(chip.vm.pc == 0x250, "JP 0x250 failed")
-
-    chip.vm.memory[0x250] = 0x23
-    chip.vm.memory[0x251] = 0x00 -- CALL 0x300
-    chip:step()
+local function test_jumps(chip)
+    local vm = chip.vm
+    execute_opcode(chip, 0x200, 0x1250)
+    assert(vm.pc == 0x250, "JP 0x250 failed")
+    execute_opcode(chip, 0x250, 0x2300)
     assert(
-        chip.vm.pc == 0x300 and chip.vm.sp == 1 and chip.vm.stack[0] == 0x252,
+        vm.pc == 0x300 and vm.sp == 1 and vm.stack[0] == 0x252,
         "CALL 0x300 failed"
     )
+    execute_opcode(chip, 0x300, 0x00EE)
+    assert(vm.pc == 0x252 and vm.sp == 0, "RET failed")
+end
 
-    chip.vm.memory[0x300] = 0x00
-    chip.vm.memory[0x301] = 0xEE -- RET
-    chip:step()
-    assert(chip.vm.pc == 0x252 and chip.vm.sp == 0, "RET failed")
-    print("  ✔ PASS: JP, CALL, RET instructions")
+local function test_arithmetic(chip)
+    check_arithmetic(chip, 0x8014, { 10, 20 }, 30, 0)
+    check_arithmetic(chip, 0x8014, { 250, 10 }, 4, 1)
+    check_arithmetic(chip, 0x8015, { 20, 5 }, 15, 1)
+    check_arithmetic(chip, 0x8015, { 5, 10 }, 251, 0)
+end
 
-    -- 4. Arithmetic & Logic (ADD, SUB, AND, OR, XOR, SHL, SHR)
-    chip:reset()
-    chip.vm.V[0] = 10
-    chip.vm.V[1] = 20
-    chip.vm.memory[0x200] = 0x80
-    chip.vm.memory[0x201] = 0x14 -- ADD V0, V1
-    chip:step()
-    assert(chip.vm.V[0] == 30 and chip.vm.V[0xF] == 0, "ADD V0, V1 failed")
-
-    -- Carry overflow
-    chip.vm.V[0] = 250
-    chip.vm.V[1] = 10
-    chip.vm.memory[0x202] = 0x80
-    chip.vm.memory[0x203] = 0x14 -- ADD V0, V1
-    chip:step()
-    assert(chip.vm.V[0] == 4 and chip.vm.V[0xF] == 1, "ADD carry failed")
-
-    -- SUB borrow
-    chip.vm.V[0] = 20
-    chip.vm.V[1] = 5
-    chip.vm.memory[0x204] = 0x80
-    chip.vm.memory[0x205] = 0x15 -- SUB V0, V1
-    chip:step()
-    assert(chip.vm.V[0] == 15 and chip.vm.V[0xF] == 1, "SUB no-borrow failed")
-
-    chip.vm.V[0] = 5
-    chip.vm.V[1] = 10
-    chip.vm.memory[0x206] = 0x80
-    chip.vm.memory[0x207] = 0x15 -- SUB V0, V1
-    chip:step()
-    assert(chip.vm.V[0] == 251 and chip.vm.V[0xF] == 0, "SUB borrow failed")
-    print("  ✔ PASS: Arithmetic instructions (ADD, SUB with carry/borrow)")
-
-    -- 5. BCD conversion (Fx33)
-    chip:reset()
+local function test_bcd(chip)
+    local memory = chip.vm.memory
     chip.vm.V[2] = 237
     chip.vm.I = 0x400
-    chip.vm.memory[0x200] = 0xF2
-    chip.vm.memory[0x201] = 0x33 -- LD B, V2
-    chip:step()
+    execute_opcode(chip, 0x200, 0xF233)
     assert(
-        chip.vm.memory[0x400] == 2
-            and chip.vm.memory[0x401] == 3
-            and chip.vm.memory[0x402] == 7,
+        memory[0x400] == 2 and memory[0x401] == 3 and memory[0x402] == 7,
         "BCD failed"
     )
-    print("  ✔ PASS: BCD binary-coded decimal conversion")
+end
 
-    -- 6. Graphics drawing & collision (Dxyn)
-    chip:reset()
-    chip.vm.memory[0x300] = 0xFF -- 8 horizontal pixels
+local function test_drawing(chip)
+    chip.vm.memory[0x300] = 0xFF
     chip.vm.I = 0x300
     chip.vm.V[0] = 10
     chip.vm.V[1] = 5
-    chip.vm.memory[0x200] = 0xD0
-    chip.vm.memory[0x201] = 0x11 -- DRW V0, V1, 1
-    chip:step()
-    assert(chip.vm.V[0xF] == 0, "Initial draw should have VF=0")
-    for c = 0, 7 do
-        assert(chip.vm.gfx[5 * 64 + 10 + c] == 1, "Pixel not set")
+    -- The second draw turns the same pixels off and reports a collision.
+    for collision = 0, 1 do
+        execute_opcode(chip, 0x200, 0xD011)
+        assert(chip.vm.V[0xF] == collision, "DRW set the wrong VF")
+        for column = 0, 7 do
+            local pixel = chip.vm.gfx[5 * CHIP8_WIDTH + 10 + column]
+            assert(pixel == 1 - collision, "DRW set the wrong pixel")
+        end
     end
+end
 
-    -- Draw again at same position -> XOR turns them off, collision VF=1
-    chip.vm.memory[0x202] = 0xD0
-    chip.vm.memory[0x203] = 0x11
-    chip:step()
-    assert(chip.vm.V[0xF] == 1, "Collision overwrite should set VF=1")
-    for c = 0, 7 do
-        assert(chip.vm.gfx[5 * 64 + 10 + c] == 0, "Pixel not toggled off")
-    end
-    print("  ✔ PASS: DRW sprite drawing, XOR toggling, and collision detection")
-
-    -- 7. Built-in ROMs validation
+local function test_builtin_roms(chip)
     for key, rom in pairs(BUILTIN_ROMS) do
         chip:load_builtin(key)
         assert(
@@ -1422,59 +1593,52 @@ local function run_self_tests()
         )
         chip:step()
     end
-    print("  ✔ PASS: All 7 built-in ROMs load and step properly")
+end
 
-    -- 8. Corax+ Diagnostic Opcode Test
+local function test_corax(chip)
     local passed, failed = run_corax_diagnostic(chip)
     assert(
         passed == CORAX_CHECK_COUNT and failed == 0,
         string.format("Corax+: %d passed, %d failed", passed, failed)
     )
-    print("  ✔ PASS: Corax+ Diagnostic Opcode Suite executed successfully")
+end
 
-    -- 9. 80-Column Frame Layout Verification
-    chip.use_ascii = false
-    local frame = chip:render_frame()
-    local line_count = 0
-    for line in frame:gmatch("[^\r\n]+") do
-        line_count = line_count + 1
-        -- Strip ANSI color escapes for visual width check
-        local plain = line:gsub("\27%[[%d;]*m", "")
-        -- Count Unicode double-width or standard characters
-        local char_count = 0
-        local i = 1
-        while i <= #plain do
-            local b = plain:byte(i)
-            if b < 128 then
-                char_count = char_count + 1
-                i = i + 1
-            elseif b >= 192 and b < 224 then
-                char_count = char_count + 1
-                i = i + 2
-            elseif b >= 224 and b < 240 then
-                -- 3-byte UTF-8 (e.g. ╔, ║, ▀, █, etc.)
-                -- Check if emoji (👾: 4-byte or special)
-                char_count = char_count + 1
-                i = i + 3
-            elseif b >= 240 then
-                -- 4-byte UTF-8 emoji (👾): takes 2 terminal columns
-                char_count = char_count + 2
-                i = i + 4
-            else
-                i = i + 1
-            end
-        end
+local function test_frame_width(chip)
+    for line in chip:render_frame():gmatch("[^\n]+") do
+        local width = measure_width(line)
         assert(
-            char_count == 80,
-            string.format(
-                "Line %d width is %d != 80: '%s'", line_count, char_count, plain
-            )
+            width == 80, string.format("Width is %d, not 80: %s", width, line)
         )
     end
-    print("  ✔ PASS: Uniform 80-column terminal frame geometry")
+end
 
+local SELF_TESTS = {
+    { "Chip8VM struct size and layout", test_struct_layout },
+    { "COSMAC VIP Fontset loaded at 0x050", test_fontset },
+    { "JP, CALL, RET instructions", test_jumps },
+    {
+        "Arithmetic instructions (ADD, SUB with carry/borrow)",
+        test_arithmetic,
+    },
+    { "BCD binary-coded decimal conversion", test_bcd },
+    {
+        "DRW sprite drawing, XOR toggling, and collision detection",
+        test_drawing,
+    },
+    { "All 7 built-in ROMs load and step properly", test_builtin_roms },
+    { "Corax+ Diagnostic Opcode Suite executed successfully", test_corax },
+    { "Uniform 80-column terminal frame geometry", test_frame_width },
+}
+
+--- Run the built-in tests, each on a new emulator. Raises on a failure.
+local function run_self_tests()
+    print("=== Running Internal Self-Tests for ffi_chip8.lua ===")
+    for _, test in ipairs(SELF_TESTS) do
+        local name, run_test = test[1], test[2]
+        run_test(Chip8.new())
+        print("  ✔ PASS: " .. name)
+    end
     print("\nAll Chip-8 self-tests completed successfully!\n")
-    return true
 end
 
 -- =============================================================================
@@ -1627,7 +1791,9 @@ local function main(args)
 
     if options.snapshot then
         -- Run a few cycles to allow initial frame draw
-        for _ = 1, 200 do chip:step() end
+        for _ = 1, 200 do
+            chip:step()
+        end
         local frame = chip:render_frame()
         print(frame)
         return 0
