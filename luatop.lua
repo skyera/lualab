@@ -5946,8 +5946,7 @@ function input.click_process(state, row)
 end
 
 --- Handles a click on the process table. `table_layout` holds the screen rows
---- of the category tabs (nil if hidden) and of the column titles, and the
---- groups of optional columns that are shown.
+--- of the category tabs (nil if hidden) and of the column titles.
 function input.click_process_table(state, x, y, table_layout)
     local row = y - table_layout.header_y
     if y == table_layout.tabs_y then
@@ -5957,7 +5956,9 @@ function input.click_process_table(state, x, y, table_layout)
             input.select_category(state, category)
         end
     elseif row == 0 then
-        local sort_mode = process_sort_mode_at_x(x, table_layout.columns)
+        local sort_mode = process_sort_mode_at_x(
+            x, session.get_process_columns(state)
+        )
         if sort_mode then
             input.click_column(state, sort_mode)
         end
@@ -5975,10 +5976,6 @@ function input.click_zoomed_pane(state, x, y)
         input.click_process_table(state, x, y, {
             tabs_y = 3,
             header_y = 4,
-            columns = {
-                extended = state.last_w >= 80,
-                io = state.last_w >= 105,
-            },
         })
     end
 end
@@ -6003,7 +6000,6 @@ function input.click_grid(state, x, y)
     input.click_process_table(state, x, y, {
         tabs_y = has_tabs and first_row or nil,
         header_y = has_tabs and first_row + 1 or first_row,
-        columns = { io = state.last_w >= 115 },
     })
 end
 
@@ -6147,6 +6143,15 @@ function session.update_process_list(state)
         and find_process_index(shown, state.dialog_process.pid)
         or state.sel_proc
     state.sel_proc = math.max(1, math.min(selected, #shown))
+end
+
+--- Returns which optional columns the process table shows: `extended` for
+--- virtual memory and nice level, `io` for the disk rates.
+function session.get_process_columns(state)
+    if state.zoomed_pane then
+        return { extended = state.last_w >= 80, io = state.last_w >= 105 }
+    end
+    return { io = state.last_w >= 115 }
 end
 
 --- Sends the signal that was chosen in the signal dialog, if any. Call it after
@@ -6757,6 +6762,152 @@ function render.draw_zoomed_pane(out, state)
 end
 
 --------------------------------------------------------------------------------
+-- Process pane
+--------------------------------------------------------------------------------
+
+--- Returns the title with the number of processes, sorting, tree and filter.
+function render.format_process_title(state)
+    local category = PROCESS_CATEGORIES[state.selected_category_idx]
+    local is_filtered = #state.filter_query > 0
+    local count = tostring(state.raw_total_procs)
+    if category.id ~= "all" or is_filtered then
+        count = #state.procs .. "/" .. count
+    end
+    if category.id ~= "all" and not state.last_has_pills then
+        count = string.format("%s [Cat: %s]", count, category.label)
+    end
+    return string.format("[4] Processes%s: %s [Sort: %s%s] [Tree: %s] %s",
+        render.format_focus(state, 4), count, state.sort_mode:upper(),
+        state.sort_reverse and "▲" or "▼", state.in_tree_mode and "ON" or "OFF",
+        is_filtered and "[Filter: /" .. state.filter_query .. "]" or "")
+end
+
+--- Returns the column titles. `columns` tells which optional columns to show,
+--- see session.get_process_columns().
+function render.format_process_header(state, columns)
+    local function format_title(name, sort_mode, width)
+        return format_sort_header(
+            name, sort_mode, width, state.sort_mode, state.sort_reverse
+        )
+    end
+    local virtual, nice, disk = "", "", ""
+    if columns.extended then
+        virtual = " " .. format_title("VIRT", "vsize", 9)
+        nice = " " .. format_title("NICE", "nice", 5)
+    end
+    if columns.io then
+        disk = " " .. format_title("DISK R", "ior", 9)
+            .. " " .. format_title("DISK W", "iow", 9)
+    end
+    local command = state.in_tree_mode
+        and C.title_col .. "PROCESS TREE [Space: Fold]" .. C.table_hdr
+        or format_title("COMMAND", "name", 15)
+    return "  " .. C.table_hdr .. table.concat({
+        format_title("PID", "pid", 7),
+        format_title("USER", "user", 8),
+        format_title("%CPU", "cpu", 7),
+        format_title("%MEM", "mem", 7),
+        -- Like %MEM, so sorting by memory marks both columns.
+        format_title("RES", "mem", 9) .. virtual,
+        format_title("TH", "threads", 4) .. nice,
+        string.format("%-5s", "STAT"),
+        format_title("TIME+", "time", 9) .. disk,
+        command,
+    }, " ") .. C.reset
+end
+
+--- Returns the CPU use and the memory of a process. A folded process includes
+--- those below it.
+function render.get_shown_use(process, in_tree_mode)
+    local cpu_pct, memory_kb = process.cpu_pct or 0, process.res_kb or 0
+    if in_tree_mode and process.is_collapsed then
+        cpu_pct = math.max(cpu_pct, process.total_sub_cpu or 0)
+        memory_kb = math.max(memory_kb, process.total_sub_res or 0)
+    end
+    return cpu_pct, memory_kb
+end
+
+function render.pick_process_cpu_color(cpu_pct)
+    if cpu_pct > 50 then
+        return C.cpu_high
+    elseif cpu_pct > 15 then
+        return C.cpu_mid
+    end
+    return C.reset
+end
+
+--- Returns the row of a process. `columns` is as in format_process_header().
+function render.format_process(process, is_selected, in_tree_mode, columns)
+    local cpu_pct, memory_kb = render.get_shown_use(process, in_tree_mode)
+    local virtual, nice, disk = "", "", ""
+    if columns.extended then
+        virtual = string.format(" %-9s", format_bytes(process.vsize_kb or 0))
+        nice = string.format(" %-5d", process.nice or 0)
+    end
+    if columns.io then
+        disk = string.format(" %-9s %-9s",
+            format_rate(process.io_read_rate or 0),
+            format_rate(process.io_write_rate or 0))
+    end
+    local row = string.format(
+        "%-7d %-8s %s%s%s %5.1f%% %-9s%s %-4d%s %s %s%s %s",
+        process.pid or 0, truncate(process.username or "user", 8),
+        render.pick_process_cpu_color(cpu_pct), format_cpu_percent(cpu_pct),
+        is_selected and C.sel_bg or C.reset, process.mem_pct or 0,
+        format_bytes(memory_kb), virtual, process.threads or 1, nice,
+        get_state_badge(process.state, is_selected, C),
+        format_time_plus(process.cpu_time_sec or 0), disk,
+        in_tree_mode and format_tree_command(process)
+            or process.cmdline or process.comm or ""
+    )
+    if is_selected then
+        return C.sel_bg .. "▶ " .. row .. C.reset
+    end
+    return "  " .. row
+end
+
+function render.format_no_match(filter_query)
+    return string.format(
+        "  %sNo processes matching filter '/%s'%s  %s[Esc: Clear]%s", C.dim,
+        truncate(filter_query, 24), C.reset, C.title_col, C.reset
+    )
+end
+
+--- Returns the visible rows of the process list, scrolled so that the selected
+--- process is among them. Fills up with empty rows.
+function render.build_process_rows(state, columns)
+    local first = math.max(1, state.sel_proc - state.last_visible_rows + 1)
+    local rows = {}
+    for row = 1, state.last_visible_rows do
+        local index = first + row - 1
+        local process = state.procs[index]
+        rows[row] = process and render.format_process(
+            process, index == state.sel_proc, state.in_tree_mode, columns
+        ) or ""
+    end
+    if #state.procs == 0 and #state.filter_query > 0 and #rows >= 2 then
+        rows[2] = render.format_no_match(state.filter_query)
+    end
+    return rows
+end
+
+function render.draw_process_pane(out, state)
+    local y, width = state.last_proc_y, state.last_w
+    draw_pane(out, 1, y, width, state.last_h - y,
+        render.format_process_title(state), state.focused_pane == 4)
+    local columns = session.get_process_columns(state)
+    local rows = render.build_process_rows(state, columns)
+    table.insert(rows, 1, render.format_process_header(state, columns))
+    if state.last_has_pills then
+        table.insert(rows, 1, render_category_pills(
+            PROCESS_CATEGORIES, state.selected_category_idx,
+            state.category_counts, width, C
+        ))
+    end
+    render.draw_rows(out, 1, y, width, rows)
+end
+
+--------------------------------------------------------------------------------
 -- Dialogs
 --------------------------------------------------------------------------------
 
@@ -6859,6 +7010,87 @@ function render.write_frame(out, state)
     io.flush()
 end
 
+--------------------------------------------------------------------------------
+-- The whole screen
+--------------------------------------------------------------------------------
+
+function render.draw_grid(out, state)
+    local layout = render.update_layout(state)
+    render.draw_cpu_pane(out, state, layout)
+    render.draw_memory_pane(out, state, layout)
+    render.draw_network_pane(out, state, layout)
+    render.draw_process_pane(out, state)
+end
+
+--- Draws everything. This only overwrites rows and does not clear the screen,
+--- which would flicker.
+function render.draw_screen(state)
+    local out = {}
+    render.draw_header(out, state)
+    if state.zoomed_pane then
+        render.draw_zoomed_pane(out, state)
+    else
+        render.draw_grid(out, state)
+    end
+    render.draw_open_dialog(out, state)
+    render.draw_footer(out, state)
+    render.write_frame(out, state)
+end
+
+-- =============================================================================
+-- Main loop
+-- =============================================================================
+
+-- How long to wait for a key before checking the terminal size and the timer.
+session.KEY_TIMEOUT_MS = 60
+
+--- Clears the screen and returns true if the terminal size has changed.
+function session.update_terminal_size(state)
+    local width, height = get_terminal_size()
+    if width == state.last_w and height == state.last_h then
+        return false
+    end
+    state.last_w, state.last_h = width, height
+    io.write("\27[H\27[2J")
+    return true
+end
+
+--- Reads new data if it is time to. Returns whether it did.
+function session.refresh_if_due(state)
+    local now_clock = monotonic_now()
+    if not session.is_refresh_due(state, now_clock) then
+        return false
+    end
+    session.read_snapshot(state, now_clock)
+    return true
+end
+
+--- Shows the screen and handles input until the user quits.
+function session.run(state)
+    while true do
+        local needs_redraw = session.update_terminal_size(state)
+        local event = read_key(session.KEY_TIMEOUT_MS)
+        -- End of input must quit from every mode. Treating it as a "q" key
+        -- hung search and command editing, which append "q" as text.
+        if event == "EOF" then
+            return
+        end
+        if event then
+            needs_redraw = true
+            if input.handle_input(state, event) == "quit" then
+                return
+            end
+        end
+        session.pin_dialog_process(state)
+        if session.refresh_if_due(state) or needs_redraw then
+            session.update_process_list(state)
+            session.send_requested_signal(state)
+            session.read_dialog_command(state)
+            render.draw_screen(state)
+        end
+    end
+end
+
 local function main(args)
     local options, usage_error = parse_cli_args(args or {})
     if not options then
@@ -6888,241 +7120,7 @@ local function main(args)
 
     session.warm_up()
 
-    while true do
-        local term_w, term_h = get_terminal_size()
-        local needs_redraw = false
-
-        if term_w ~= state.last_w or term_h ~= state.last_h then
-            state.last_w, state.last_h = term_w, term_h
-            needs_redraw = true
-            io.write("\27[H\27[2J")
-        end
-
-        -- Poll keyboard input
-        local k = read_key(60)
-
-        -- End of input must quit from every mode. Treating it as a "q" key
-        -- hung search and command editing, which append "q" as text.
-        if k == "EOF" then
-            break
-        end
-
-        if k then
-            needs_redraw = true
-
-            if input.handle_input(state, k) == "quit" then
-                break
-            end
-        end
-
-        session.pin_dialog_process(state)
-
-        local now_clock = monotonic_now()
-        local is_refresh_due = session.is_refresh_due(state, now_clock)
-        if is_refresh_due then
-            session.read_snapshot(state, now_clock)
-        end
-        if is_refresh_due or needs_redraw then
-            session.update_process_list(state)
-            session.send_requested_signal(state)
-            session.read_dialog_command(state)
-
-            local active_cat = PROCESS_CATEGORIES[state.selected_category_idx]
-
-            -- =================================================================
-            -- Render Frame
-            -- =================================================================
-            local out = {}
-
-            render.draw_header(out, state)
-
-            if state.zoomed_pane then
-                render.draw_zoomed_pane(out, state)
-            else
-            local layout = render.update_layout(state)
-            render.draw_cpu_pane(out, state, layout)
-            render.draw_memory_pane(out, state, layout)
-            render.draw_network_pane(out, state, layout)
-
-            -- 4. Processes Table / Tree Pane (Bottom)
-            local act4 = (state.focused_pane == 4) and " (Active)" or ""
-            local proc_y = state.last_proc_y
-            local dir_sym = state.sort_reverse and "▲" or "▼"
-            local sort_tag = string.format(
-                "[Sort: %s%s]", state.sort_mode:upper(), dir_sym
-            )
-            local tree_tag = state.in_tree_mode and "[Tree: ON]"
-                or "[Tree: OFF]"
-            local filter_tag = #state.filter_query > 0
-                and string.format("[Filter: /%s]", state.filter_query)
-                or ""
-            local count_tag = (
-                active_cat.id ~= "all" or #state.filter_query > 0
-            )
-                and string.format("%d/%d", #state.procs, state.raw_total_procs)
-                or string.format("%d", state.raw_total_procs)
-            local cat_pill_tag = (
-                not state.last_has_pills and active_cat.id ~= "all"
-            )
-                and string.format("[Cat: %s] ", active_cat.label)
-                or ""
-            local proc_title = string.format(
-                "[4] Processes%s: %s %s%s %s %s", act4, count_tag, cat_pill_tag,
-                sort_tag, tree_tag, filter_tag
-            )
-
-            draw_pane(
-                out, 1, proc_y, term_w, term_h - proc_y, proc_title,
-                (state.focused_pane == 4)
-            )
-
-            local table_header_y = proc_y + 1
-            if state.last_has_pills then
-                local pills_str = render_category_pills(
-                    PROCESS_CATEGORIES, state.selected_category_idx,
-                    state.category_counts,
-                    term_w, C
-                )
-                table.insert(
-                    out, draw_box_row(1, proc_y + 1, term_w, pills_str)
-                )
-                table_header_y = proc_y + 2
-            end
-
-            -- Columns: PID (7), USER (8), %CPU (7), %MEM (7), RES (9), TH (4),
-            -- STAT (5), COMMAND (rest)
-            local function col_hdr(name, mode_key, width)
-                return format_sort_header(
-                    name, mode_key, width, state.sort_mode, state.sort_reverse
-                )
-            end
-
-            local h_pid     = col_hdr("PID", "pid", 7)
-            local h_user    = col_hdr("USER", "user", 8)
-            local h_cpu     = col_hdr("%CPU", "cpu", 7)
-            local h_mem     = col_hdr("%MEM", "mem", 7)
-            local h_res     = (state.sort_mode == "mem")
-                and col_hdr("RES", "mem", 9)
-                or string.format("%-9s", "RES")
-            local h_th      = col_hdr("TH", "threads", 4)
-            local h_stat    = string.format("%-5s", "STAT")
-            local h_time    = col_hdr("TIME+", "time", 9)
-            local h_cmd     = state.in_tree_mode
-                and (C.title_col .. "PROCESS TREE [Space: Fold]" .. C.table_hdr)
-                or col_hdr("COMMAND", "name", 15)
-
-            local show_io_cols = (term_w >= 115)
-            local io_hdr_str = ""
-            if show_io_cols then
-                local h_ior = col_hdr("DISK R", "ior", 9)
-                local h_iow = col_hdr("DISK W", "iow", 9)
-                io_hdr_str = string.format(" %s %s", h_ior, h_iow)
-            end
-
-            local th_str = string.format("  %s%s %s %s %s %s %s %s %s%s %s%s",
-                C.table_hdr, h_pid, h_user, h_cpu, h_mem, h_res, h_th, h_stat,
-                h_time, io_hdr_str, h_cmd, C.reset)
-            table.insert(out, draw_box_row(1, table_header_y, term_w, th_str))
-
-            local visible_rows = state.last_visible_rows
-            local page_offset = 1
-            if state.sel_proc > visible_rows then
-                page_offset = state.sel_proc - visible_rows + 1
-            end
-
-            for i = 1, visible_rows do
-                local p_idx = page_offset + i - 1
-                local pr = state.procs[p_idx]
-                if pr then
-                    local is_sel = (p_idx == state.sel_proc)
-                    local cpu_val = (
-                        state.in_tree_mode
-                            and pr.is_collapsed
-                            and pr.total_sub_cpu > pr.cpu_pct
-                    )
-                        and pr.total_sub_cpu
-                        or pr.cpu_pct
-                    local res_val = (
-                        state.in_tree_mode
-                            and pr.is_collapsed
-                            and pr.total_sub_res > pr.res_kb
-                    )
-                        and pr.total_sub_res
-                        or pr.res_kb
-                    local cpu_col = cpu_val > 50 and C.cpu_high
-                        or (cpu_val > 15 and C.cpu_mid or C.reset)
-                    local user_str = truncate(pr.username or "user", 8)
-
-                    local cmd_display
-                    if state.in_tree_mode then
-                        cmd_display = format_tree_command(pr)
-                    else
-                        cmd_display = pr.cmdline
-                    end
-
-                    local io_val_str = ""
-                    if show_io_cols then
-                        io_val_str = string.format(
-                            " %-9s %-9s",
-                            format_rate(pr.io_read_rate or 0),
-                            format_rate(pr.io_write_rate or 0)
-                        )
-                    end
-
-                    local time_str = format_time_plus(pr.cpu_time_sec or 0)
-                    local badge_str = get_state_badge(pr.state, is_sel, C)
-                    local row_content = string.format(
-                        "%-7d %-8s %s%s%s %5.1f%% %-9s %-4d %s %s%s %s",
-                        pr.pid, user_str, cpu_col, format_cpu_percent(cpu_val),
-                        (is_sel and C.sel_bg or C.reset), pr.mem_pct,
-                        format_bytes(res_val), pr.threads or 1, badge_str,
-                        time_str, io_val_str, cmd_display)
-
-                    if is_sel then
-                        table.insert(
-                            out,
-                            draw_box_row(
-                                1, table_header_y + i, term_w,
-                                C.sel_bg .. "▶ " .. row_content .. C.reset
-                            )
-                        )
-                    else
-                        table.insert(
-                            out,
-                            draw_box_row(
-                                1, table_header_y + i, term_w,
-                                "  " .. row_content
-                            )
-                        )
-                    end
-                else
-                    if i == 2
-                        and #state.procs == 0
-                        and #state.filter_query > 0 then
-                        local empty_msg = string.format(
-                            "  %sNo processes matching filter '/%s'%s  %s[Esc: Clear]%s",
-                            C.dim, truncate(state.filter_query, 24), C.reset,
-                            C.title_col, C.reset)
-                        table.insert(
-                            out,
-                            draw_box_row(
-                                1, table_header_y + i, term_w, empty_msg
-                            )
-                        )
-                    else
-                        table.insert(
-                            out, draw_box_row(1, table_header_y + i, term_w, "")
-                        )
-                    end
-                end
-            end
-            end
-
-            render.draw_open_dialog(out, state)
-            render.draw_footer(out, state)
-            render.write_frame(out, state)
-        end
-    end
+    session.run(state)
 
     disable_raw_mode()
     print("\n\27[1;36mExited luatop cleanly. Goodbye!\27[0m")
