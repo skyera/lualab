@@ -2934,6 +2934,7 @@ else
                                 vsize_kb = math.floor(vsize / 1024),
                                 uid = uid,
                                 username = username,
+                                start_time = start_time,
                                 io_read_bytes = io_read_bytes,
                                 io_write_bytes = io_write_bytes,
                                 io_read_rate = io_read_rate,
@@ -3486,6 +3487,29 @@ local function pad_visible(text, width)
     return text .. string.rep(" ", math.max(0, width - visual_len(text)))
 end
 
+--- Returns the index of the process with `pid` in `procs`, or nil.
+local function find_process_index(procs, pid)
+    for index, process in ipairs(procs) do
+        if process.pid == pid then
+            return index
+        end
+    end
+    return nil
+end
+
+--- Returns the current record of `process` from the unfiltered list `procs`.
+-- When it is gone, or its PID now belongs to a process with another start
+-- time, returns the old record with has_exited set.
+local function follow_process(process, procs)
+    local index = find_process_index(procs, process.pid)
+    local current = index and procs[index]
+    if current and current.start_time == process.start_time then
+        return current
+    end
+    process.has_exited = true
+    return process
+end
+
 --- Builds the process inspector modal for one process record.
 local function build_inspector_modal(process)
     local _, badge_symbol, badge_char, badge_name, badge_color =
@@ -3521,7 +3545,8 @@ local function build_inspector_modal(process)
             format_rate(process.io_write_rate or 0), format_bytes(write_total)),
     }
     return {
-        title = string.format("Process Inspector: PID %d", process.pid),
+        title = string.format("Process Inspector: PID %d%s", process.pid,
+            process.has_exited and " (exited)" or ""),
         width = INSPECTOR_MODAL_W,
         body = body,
         footer = string.format(
@@ -4792,10 +4817,10 @@ local function main(args)
     local show_renice_modal = false
     local show_diagnostic_modal = false
     local sel_signal_idx = 1
-    local target_signal_pid = nil
-    local target_signal_comm = nil
-    local target_renice_pid = nil
-    local target_renice_comm = nil
+    -- The process the open dialog is about. The list is sorted again on every
+    -- refresh, so its row number would soon mean another process.
+    local dialog_process = nil
+    local was_dialog_open = false
     local sel_diagnostic_preset = 1
     local diagnostic_custom_cmd = ""
     local diagnostic_is_editing = false
@@ -4835,6 +4860,27 @@ local function main(args)
     local next_refresh_time = 0
     local procs = {}
     local snapshot = nil
+
+    --- Returns whether dialog_process still runs; tells the user if not.
+    local function check_dialog_process()
+        if not dialog_process.has_exited then
+            return true
+        end
+        status_flash_msg = string.format("PID %d (%s) has exited",
+            dialog_process.pid, dialog_process.comm or "process")
+        status_flash_expiry = monotonic_now() + 3.0
+        return false
+    end
+
+    --- Closes the diagnostic dialog and runs `command` on its process.
+    local function run_diagnostic(command)
+        show_diagnostic_modal = false
+        if check_dialog_process() then
+            execute_diagnostic_command(command, dialog_process)
+            io.write("\27[H\27[2J")
+            next_refresh_time = 0
+        end
+    end
 
     -- Warm up telemetry (CPU and processes) so the very first frame renders
     -- realistic percentages
@@ -4907,22 +4953,13 @@ local function main(args)
                             elseif k.y == my + mh - 2
                                 and k.x >= mx
                                 and k.x <= mx + mw then
-                                local pr = procs[sel_proc]
-                                    or {
-                                        pid = 0,
-                                        comm = "process",
-                                        username = "user"
-                                    }
                                 local cmd_to_run = (
                                     diagnostic_custom_cmd
                                         and #diagnostic_custom_cmd > 0
                                 )
                                     and diagnostic_custom_cmd
                                     or presets[sel_diagnostic_preset].cmd
-                                show_diagnostic_modal = false
-                                execute_diagnostic_command(cmd_to_run, pr)
-                                io.write("\27[H\27[2J")
-                                next_refresh_time = 0
+                                run_diagnostic(cmd_to_run)
                             elseif k.x < mx
                                 or k.x > mx + mw
                                 or k.y < my
@@ -4938,10 +4975,6 @@ local function main(args)
                         show_inspector = false
                         show_signal_modal = false
                         show_renice_modal = false
-                        target_signal_pid = nil
-                        target_signal_comm = nil
-                        target_renice_pid = nil
-                        target_renice_comm = nil
                     elseif zoomed_pane then
                         if k.y == 2 then
                             -- Clicked title bar of zoomed pane: unzoom
@@ -5144,22 +5177,12 @@ local function main(args)
                     show_inspector = false
                 elseif k == "k" then
                     show_inspector = false
-                    local pr = procs[sel_proc]
-                    if pr then
-                        show_signal_modal = true
-                        sel_signal_idx = 1
-                        target_signal_pid = pr.pid
-                        target_signal_comm = pr.comm
-                    end
+                    show_signal_modal = true
+                    sel_signal_idx = 1
                 elseif k == "R" or k == "r" then
                     show_inspector = false
-                    local pr = procs[sel_proc]
-                    if pr then
-                        renice_val = pr.nice or 0
-                        show_renice_modal = true
-                        target_renice_pid = pr.pid
-                        target_renice_comm = pr.comm
-                    end
+                    renice_val = dialog_process.nice or 0
+                    show_renice_modal = true
                 elseif k == ":" or k == "!" or k == "o" or k == "O" then
                     show_inspector = false
                     show_diagnostic_modal = true
@@ -5170,8 +5193,6 @@ local function main(args)
             elseif show_signal_modal then
                 if k == "ESC" or k == "q" then
                     show_signal_modal = false
-                    target_signal_pid = nil
-                    target_signal_comm = nil
                 elseif k == "UP" or k == "k" then
                     sel_signal_idx = math.max(1, sel_signal_idx - 1)
                 elseif k == "DOWN" or k == "j" then
@@ -5191,8 +5212,6 @@ local function main(args)
             elseif show_renice_modal then
                 if k == "ESC" or k == "q" then
                     show_renice_modal = false
-                    target_renice_pid = nil
-                    target_renice_comm = nil
                 elseif k == "LEFT"
                     or k == "DOWN"
                     or k == "h"
@@ -5208,11 +5227,9 @@ local function main(args)
                     renice_val = math.min(19, renice_val + 1)
                 elseif k == "ENTER" then
                     show_renice_modal = false
-                    local r_pid = target_renice_pid
-                        or (procs[sel_proc] and procs[sel_proc].pid)
-                    local r_comm = target_renice_comm
-                        or (procs[sel_proc] and procs[sel_proc].comm)
-                    if r_pid then
+                    local r_pid = dialog_process.pid
+                    local r_comm = dialog_process.comm
+                    if check_dialog_process() then
                         local ok = renice_process(r_pid, renice_val)
                         if ok then
                             status_flash_msg = string.format(
@@ -5228,8 +5245,6 @@ local function main(args)
                         end
                         status_flash_expiry = monotonic_now() + 3.0
                     end
-                    target_renice_pid = nil
-                    target_renice_comm = nil
                 end
             elseif show_diagnostic_modal then
                 local presets = get_diagnostic_presets()
@@ -5238,17 +5253,12 @@ local function main(args)
                     diagnostic_custom_cmd = ""
                     diagnostic_is_editing = false
                 elseif k == "ENTER" then
-                    local pr = procs[sel_proc]
-                        or { pid = 0, comm = "process", username = "user" }
                     local cmd_to_run = (
                         diagnostic_custom_cmd and #diagnostic_custom_cmd > 0
                     )
                         and diagnostic_custom_cmd
                         or presets[sel_diagnostic_preset].cmd
-                    show_diagnostic_modal = false
-                    execute_diagnostic_command(cmd_to_run, pr)
-                    io.write("\27[H\27[2J")
-                    next_refresh_time = 0
+                    run_diagnostic(cmd_to_run)
                 elseif (
                     k == "1" or k == "2" or k == "3" or k == "4" or k == "5"
                 )
@@ -5257,12 +5267,7 @@ local function main(args)
                     if p_num and p_num <= #presets then
                         sel_diagnostic_preset = p_num
                         diagnostic_custom_cmd = presets[p_num].cmd
-                        local pr = procs[sel_proc]
-                            or { pid = 0, comm = "process", username = "user" }
-                        show_diagnostic_modal = false
-                        execute_diagnostic_command(diagnostic_custom_cmd, pr)
-                        io.write("\27[H\27[2J")
-                        next_refresh_time = 0
+                        run_diagnostic(diagnostic_custom_cmd)
                     end
                 elseif k == "UP"
                     or (k == "k" and not diagnostic_is_editing) then
@@ -5551,16 +5556,12 @@ local function main(args)
                     if pr then
                         show_signal_modal = true
                         sel_signal_idx = 1
-                        target_signal_pid = pr.pid
-                        target_signal_comm = pr.comm
                     end
                 elseif k == "R" or k == "F7" or k == "F8" then
                     local pr = procs[sel_proc]
                     if pr then
                         renice_val = pr.nice or 0
                         show_renice_modal = true
-                        target_renice_pid = pr.pid
-                        target_renice_comm = pr.comm
                     end
                 elseif k == ":" or k == "!" or k == "o" or k == "O" then
                     show_diagnostic_modal = true
@@ -5578,6 +5579,22 @@ local function main(args)
                 end
             end
         end
+
+        -- Pin the process under the cursor when a dialog opens. This uses the
+        -- list on screen, before the refresh below can reorder it.
+        local is_dialog_open = show_inspector or show_signal_modal
+            or show_renice_modal or show_diagnostic_modal
+        if is_dialog_open and not was_dialog_open then
+            dialog_process = procs[sel_proc]
+            if not dialog_process then
+                is_dialog_open = false
+                show_inspector = false
+                show_diagnostic_modal = false
+                status_flash_msg = "No process selected"
+                status_flash_expiry = monotonic_now() + 2.0
+            end
+        end
+        was_dialog_open = is_dialog_open
 
         local curr_clock = monotonic_now()
         -- next_refresh_time == 0 asks for a refresh right now (first frame, or
@@ -5611,6 +5628,9 @@ local function main(args)
             local storage, gpus = snapshot.storage, snapshot.gpus
             local load_str, task_str = snapshot.load_str, snapshot.task_str
             procs = snapshot.procs
+            if dialog_process then
+                dialog_process = follow_process(dialog_process, procs)
+            end
 
             -- Category metrics & counts across all discovered processes
             raw_total_procs = #procs
@@ -5652,15 +5672,16 @@ local function main(args)
                 )
             end
 
+            if is_dialog_open then
+                sel_proc = find_process_index(procs, dialog_process.pid)
+                    or sel_proc
+            end
             sel_proc = math.max(1, math.min(sel_proc, math.max(1, #procs)))
 
             -- Execute signal if requested
-            if k == "__SEND_SIGNAL__"
-                and (target_signal_pid or procs[sel_proc]) then
-                local t_pid = target_signal_pid or procs[sel_proc].pid
-                local t_comm = target_signal_comm
-                    or procs[sel_proc].comm
-                    or "process"
+            if k == "__SEND_SIGNAL__" and check_dialog_process() then
+                local t_pid = dialog_process.pid
+                local t_comm = dialog_process.comm or "process"
                 local sig_info = SIGNALS[sel_signal_idx] or SIGNALS[1]
                 local sig = sig_info.sig
                 local ok, err = send_signal_to_process(t_pid, sig)
@@ -5675,8 +5696,6 @@ local function main(args)
                         sig_info.name, t_pid, err or "Access denied")
                 end
                 status_flash_expiry = monotonic_now() + 3.0
-                target_signal_pid = nil
-                target_signal_comm = nil
             end
 
             -- =================================================================
@@ -6373,30 +6392,23 @@ local function main(args)
             end
 
             -- 5. Modal Overlays (Inspector, Signal Modal, Help)
-            local selected_process = procs[sel_proc]
             local modal = nil
-            if show_inspector and selected_process then
-                modal = build_inspector_modal(selected_process)
-            elseif show_signal_modal
-                and (target_signal_pid or selected_process) then
-                modal = build_signal_modal(
-                    target_signal_pid or selected_process.pid,
-                    target_signal_comm or selected_process.comm or "unknown",
-                    sel_signal_idx)
-            elseif show_renice_modal
-                and (target_renice_pid or selected_process) then
-                local shown = selected_process or {}
+            if show_inspector then
+                modal = build_inspector_modal(dialog_process)
+            elseif show_signal_modal then
+                modal = build_signal_modal(dialog_process.pid,
+                    dialog_process.comm or "unknown", sel_signal_idx)
+            elseif show_renice_modal then
                 modal = build_renice_modal({
-                    pid = target_renice_pid or shown.pid or 0,
-                    comm = target_renice_comm or shown.comm or "unknown",
-                    current_nice = shown.nice or renice_val or 0,
+                    pid = dialog_process.pid,
+                    comm = dialog_process.comm or "unknown",
+                    current_nice = dialog_process.nice or 0,
                     new_nice = renice_val,
                 }, term_w)
             elseif show_diagnostic_modal then
-                local pr = selected_process
-                    or { pid = 0, comm = "process", username = "user" }
-                draw_diagnostic_modal(out, pr, diagnostic_custom_cmd,
-                    sel_diagnostic_preset, term_w, term_h, C)
+                draw_diagnostic_modal(out, dialog_process,
+                    diagnostic_custom_cmd, sel_diagnostic_preset, term_w,
+                    term_h, C)
             elseif show_help then
                 modal = build_help_modal()
             end
@@ -7164,6 +7176,7 @@ local M = {
     fit_modal_rows                = fit_modal_rows,
     render_modal_frame            = render_modal_frame,
     build_inspector_modal         = build_inspector_modal,
+    follow_process                = follow_process,
     build_signal_modal            = build_signal_modal,
     build_renice_modal            = build_renice_modal,
     build_help_modal              = build_help_modal,

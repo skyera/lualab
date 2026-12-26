@@ -6,6 +6,7 @@ cleanup."""
 import fcntl
 import os
 import pty
+import re
 import select
 import signal
 import struct
@@ -297,8 +298,63 @@ def test_keypress_redraws_without_new_telemetry():
           "gathered %d times" % gathers)
 
 
+def start_busy_process(tag):
+    """Starts a process that uses one CPU and has `tag` in its arguments."""
+    return subprocess.Popen(
+        [sys.executable, "-c", "while True: pass", tag]
+    )
+
+
+def inspected_pids(output):
+    """Returns the PIDs in the inspector titles of `output`, in order."""
+    return [int(pid) for pid in
+            re.findall(r"Process Inspector: PID (\d+)", output)]
+
+
+def test_dialog_stays_on_its_process():
+    print("\n▶ luatop dialogs keep their process")
+    tag = "luatop-pin-%d" % os.getpid()
+    first, second = start_busy_process(tag), start_busy_process(tag)
+    s = Session()
+    try:
+        second.send_signal(signal.SIGSTOP)
+        s.read(1.0)
+        s.send("/" + tag + "\r")
+        s.read(2.5)
+        s.send("i")
+        check("the inspector opens on the busiest process",
+              set(inspected_pids(s.read(0.5))) == {first.pid})
+
+        # Now the other process moves to the top of the list.
+        first.send_signal(signal.SIGSTOP)
+        second.send_signal(signal.SIGCONT)
+        shown = inspected_pids(s.read(3.0))
+        check("the inspector stays on its process when the order changes",
+              set(shown) == {first.pid},
+              "opened on %d, showed %s" % (first.pid, sorted(set(shown))))
+
+        s.send("k")
+        first.kill()
+        first.wait()
+        s.read(1.5)
+        s.send("\r")
+        out = s.read(0.8)
+        check("a signal is not sent after the process has exited",
+              "has exited" in out and "Sent SIGTERM" not in out)
+        check("the other process is left alone", second.poll() is None)
+        s.send("q")  # The first q clears the filter, the second one quits.
+        s.read(0.5)
+        s.send("q")
+        check("exit status 0 afterwards", s.finish() == 0)
+    finally:
+        for process in (first, second):
+            process.kill()
+            process.wait()
+
+
 def main():
     test_startup_and_quit()
+    test_dialog_stays_on_its_process()
     test_keypress_redraws_without_new_telemetry()
     test_modals_on_short_terminals()
     test_runtime_error_restores_terminal()
