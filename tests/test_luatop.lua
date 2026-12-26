@@ -3084,6 +3084,55 @@ TestRunner.describe("Windows system information", function()
     end)
 end)
 
+-- Windows graphics cards
+TestRunner.describe("Opening the NVIDIA library", function()
+    if jit.os ~= "Windows" then
+        return
+    end
+
+    --- Returns a stand-in for nvml.dll that reports `device_count` cards.
+    local function fake_nvml(init_status, device_count)
+        return {
+            nvmlInit_v2 = function()
+                return init_status
+            end,
+            nvmlDeviceGetCount_v2 = function(count)
+                count[0] = device_count
+                return 0
+            end,
+        }
+    end
+
+    --- Opens the library with a loader that finds `library` at `path` only.
+    local function open_nvml(path, library)
+        return btop.windows.open_nvml(function(name)
+            if name ~= path then
+                error("cannot load " .. name)
+            end
+            return library
+        end)
+    end
+
+    TestRunner.it("should count the cards", function()
+        local library = fake_nvml(0, 2)
+        local opened, count = open_nvml("nvml", library)
+        assert_eq(opened, library, "library")
+        assert_eq(count, 2, "cards")
+    end)
+
+    TestRunner.it("should look in the NVIDIA folder too", function()
+        local library = fake_nvml(0, 1)
+        local path = "C:\\Program Files\\NVIDIA Corporation\\NVSMI\\nvml.dll"
+        assert_eq(open_nvml(path, library), library)
+    end)
+
+    TestRunner.it("should give up without a usable library", function()
+        assert_eq(open_nvml("elsewhere", {}), nil, "no library")
+        assert_eq(open_nvml("nvml", fake_nvml(9, 1)), nil, "failed start")
+        assert_eq(open_nvml("nvml", fake_nvml(0, 0)), nil, "no cards")
+    end)
+end)
+
 -- Windows key input
 TestRunner.describe("Keys from a Windows console", function()
     local MAX_KEYS = 20

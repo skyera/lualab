@@ -1536,12 +1536,14 @@ if is_windows then
             ) == 0
     end
 
-    local function read_adapter_name(row)
+    --- Converts UTF-16 text of at most `max_units`, which ends at the first
+    --- zero, to UTF-8 that is safe to draw.
+    local function read_wide_string(text, max_units)
         local length = 0
-        while length < ADAPTER_NAME_UNITS and row.Alias[length] ~= 0 do
+        while length < max_units and text[length] ~= 0 do
             length = length + 1
         end
-        return sanitize_process_text(utf16_to_utf8(row.Alias, length))
+        return sanitize_process_text(utf16_to_utf8(text, length))
     end
 
     --- Returns { name, rx, tx } for each connected adapter, or nil and an
@@ -1558,7 +1560,7 @@ if is_windows then
             local row = interface_table.Table[index]
             if is_connected_adapter(row) then
                 adapters[#adapters + 1] = {
-                    name = read_adapter_name(row),
+                    name = read_wide_string(row.Alias, ADAPTER_NAME_UNITS),
                     rx = tonumber(row.InOctets),
                     tx = tonumber(row.OutOctets),
                 }
@@ -1661,176 +1663,201 @@ if is_windows then
     local nvml_device_count = 0
     local dxgi_cached_gpus = nil
 
-    local function init_gpu_probes()
-        if gpu_initialized then return end
-        gpu_initialized = true
+    local NVML_DECLARATIONS = [[
+        typedef void* nvmlDevice_t;
+        typedef struct {
+            unsigned long long total;
+            unsigned long long free;
+            unsigned long long used;
+        } nvmlMemory_t;
+        typedef struct {
+            unsigned int gpu;
+            unsigned int memory;
+        } nvmlUtilization_t;
+        int nvmlInit_v2(void);
+        int nvmlShutdown(void);
+        int nvmlDeviceGetCount_v2(unsigned int *deviceCount);
+        int nvmlDeviceGetHandleByIndex_v2(
+            unsigned int index, nvmlDevice_t *device);
+        int nvmlDeviceGetName(
+            nvmlDevice_t device, char *name, unsigned int length);
+        int nvmlDeviceGetMemoryInfo(
+            nvmlDevice_t device, nvmlMemory_t *memory);
+        int nvmlDeviceGetUtilizationRates(
+            nvmlDevice_t device, nvmlUtilization_t *utilization);
+        int nvmlDeviceGetTemperature(
+            nvmlDevice_t device, int sensorType,
+            unsigned int *temp);
+    ]]
+    local NVML_PATHS = {
+        "nvml",
+        "C:\\Program Files\\NVIDIA Corporation\\NVSMI\\nvml.dll",
+    }
 
-        -- 1. Try NVML (NVIDIA)
-        local ok, lib = pcall(ffi.load, "nvml")
+    --- Opens the NVIDIA library with `load`, which works like ffi.load.
+    --- Returns the library and the number of cards, or nil when there is no
+    --- library or no card.
+    function windows.open_nvml(load)
+        local ok, library
+        for _, path in ipairs(NVML_PATHS) do
+            ok, library = pcall(load, path)
+            if ok then
+                break
+            end
+        end
         if not ok then
-            ok, lib = pcall(
-                ffi.load,
-                "C:\\Program Files\\NVIDIA Corporation\\NVSMI\\nvml.dll"
-            )
+            return nil
         end
-        if ok then
-            pcall(function()
-                ffi.cdef[[
-                    typedef void* nvmlDevice_t;
-                    typedef struct {
-                        unsigned long long total;
-                        unsigned long long free;
-                        unsigned long long used;
-                    } nvmlMemory_t;
-                    typedef struct {
-                        unsigned int gpu;
-                        unsigned int memory;
-                    } nvmlUtilization_t;
-                    int nvmlInit_v2(void);
-                    int nvmlShutdown(void);
-                    int nvmlDeviceGetCount_v2(unsigned int *deviceCount);
-                    int nvmlDeviceGetHandleByIndex_v2(
-                        unsigned int index, nvmlDevice_t *device);
-                    int nvmlDeviceGetName(
-                        nvmlDevice_t device, char *name, unsigned int length);
-                    int nvmlDeviceGetMemoryInfo(
-                        nvmlDevice_t device, nvmlMemory_t *memory);
-                    int nvmlDeviceGetUtilizationRates(
-                        nvmlDevice_t device, nvmlUtilization_t *utilization);
-                    int nvmlDeviceGetTemperature(
-                        nvmlDevice_t device, int sensorType,
-                        unsigned int *temp);
-                ]]
-            end)
-            local init_ok = false
-            pcall(function()
-                if lib.nvmlInit_v2() == 0 then init_ok = true end
-            end)
-            if init_ok then
-                local cnt = ffi.new("unsigned int[1]")
-                if lib.nvmlDeviceGetCount_v2(cnt) == 0 and cnt[0] > 0 then
-                    nvml_handle = lib
-                    nvml_device_count = cnt[0]
-                    return
-                end
-            end
+        -- Fails harmlessly when something else has declared the same names.
+        pcall(ffi.cdef, NVML_DECLARATIONS)
+        -- An old library may lack these functions, which raises an error.
+        local has_started, status = pcall(function()
+            return library.nvmlInit_v2()
+        end)
+        if not has_started or status ~= 0 then
+            return nil
         end
+        local count = ffi.new("unsigned int[1]")
+        if library.nvmlDeviceGetCount_v2(count) ~= 0 or count[0] == 0 then
+            return nil
+        end
+        return library, count[0]
+    end
 
-        -- 2. Fallback to DXGI for AMD / Intel / generic GPUs on Windows
-        local dx_ok, dxgi = pcall(ffi.load, "dxgi")
-        if dx_ok then
-            pcall(function()
-                ffi.cdef[[
-                    typedef struct {
-                        uint16_t Description[128];
-                        uint32_t VendorId;
-                        uint32_t DeviceId;
-                        uint32_t SubSysId;
-                        uint32_t Revision;
-                        size_t DedicatedVideoMemory;
-                        size_t DedicatedSystemMemory;
-                        size_t SharedSystemMemory;
-                        struct {
-                            uint32_t LowPart;
-                            int32_t HighPart;
-                        } AdapterLuid;
-                    } DXGI_ADAPTER_DESC;
+    -- DXGI lists the cards of every maker, but not their load.
+    local DXGI_DECLARATIONS = [[
+        typedef struct {
+            uint16_t Description[128];
+            uint32_t VendorId;
+            uint32_t DeviceId;
+            uint32_t SubSysId;
+            uint32_t Revision;
+            size_t DedicatedVideoMemory;
+            size_t DedicatedSystemMemory;
+            size_t SharedSystemMemory;
+            struct {
+                uint32_t LowPart;
+                int32_t HighPart;
+            } AdapterLuid;
+        } DXGI_ADAPTER_DESC;
 
-                    typedef struct IDXGIAdapterVtbl {
-                        void* QueryInterface;
-                        void* AddRef;
-                        uint32_t (*Release)(void* this);
-                        void* SetPrivateData;
-                        void* SetPrivateDataInterface;
-                        void* GetPrivateData;
-                        void* GetParent;
-                        void* EnumOutputs;
-                        int (*GetDesc)(void* this, DXGI_ADAPTER_DESC* pDesc);
-                    } IDXGIAdapterVtbl;
+        typedef struct IDXGIAdapterVtbl {
+            void* QueryInterface;
+            void* AddRef;
+            uint32_t (*Release)(void* this);
+            void* SetPrivateData;
+            void* SetPrivateDataInterface;
+            void* GetPrivateData;
+            void* GetParent;
+            void* EnumOutputs;
+            int (*GetDesc)(void* this, DXGI_ADAPTER_DESC* pDesc);
+        } IDXGIAdapterVtbl;
 
-                    typedef struct IDXGIAdapter {
-                        IDXGIAdapterVtbl* lpVtbl;
-                    } IDXGIAdapter;
+        typedef struct IDXGIAdapter {
+            IDXGIAdapterVtbl* lpVtbl;
+        } IDXGIAdapter;
 
-                    typedef struct IDXGIFactoryVtbl {
-                        void* QueryInterface;
-                        void* AddRef;
-                        uint32_t (*Release)(void* this);
-                        void* SetPrivateData;
-                        void* SetPrivateDataInterface;
-                        void* GetPrivateData;
-                        void* GetParent;
-                        int (*EnumAdapters)(
-                            void* this, uint32_t Adapter,
-                            IDXGIAdapter** ppAdapter);
-                    } IDXGIFactoryVtbl;
+        typedef struct IDXGIFactoryVtbl {
+            void* QueryInterface;
+            void* AddRef;
+            uint32_t (*Release)(void* this);
+            void* SetPrivateData;
+            void* SetPrivateDataInterface;
+            void* GetPrivateData;
+            void* GetParent;
+            int (*EnumAdapters)(
+                void* this, uint32_t Adapter,
+                IDXGIAdapter** ppAdapter);
+        } IDXGIFactoryVtbl;
 
-                    typedef struct IDXGIFactory {
-                        IDXGIFactoryVtbl* lpVtbl;
-                    } IDXGIFactory;
+        typedef struct IDXGIFactory {
+            IDXGIFactoryVtbl* lpVtbl;
+        } IDXGIFactory;
 
-                    typedef struct {
-                        uint32_t Data1;
-                        uint16_t Data2;
-                        uint16_t Data3;
-                        uint8_t Data4[8];
-                    } GUID;
-                    int CreateDXGIFactory(const GUID* riid, void** ppFactory);
-                ]]
-            end)
-            local IID_IDXGIFactory = ffi.new(
-                "GUID",
-                {
-                    0x7b7166ec,
-                    0x21c7,
-                    0x44ae,
-                    {0xb2, 0x1a, 0xc9, 0xae, 0x32, 0x1a, 0xe3, 0x69}
-                }
-            )
-            local ppFactory = ffi.new("void*[1]")
-            local ok_f = pcall(function()
-                return dxgi.CreateDXGIFactory(IID_IDXGIFactory, ppFactory)
-            end)
-            if ok_f and ppFactory[0] ~= nil then
-                local factory = ffi.cast("IDXGIFactory*", ppFactory[0])
-                local pAdapter = ffi.new("IDXGIAdapter*[1]")
-                local idx = 0
-                dxgi_cached_gpus = {}
-                while factory.lpVtbl.EnumAdapters(factory, idx, pAdapter)
-                    == 0 do
-                    local adapter = pAdapter[0]
-                    local desc = ffi.new("DXGI_ADAPTER_DESC")
-                    if adapter.lpVtbl.GetDesc(adapter, desc) == 0 then
-                        local vram_bytes = tonumber(desc.DedicatedVideoMemory)
-                        if vram_bytes > 0 then
-                            local chars = {}
-                            for ci = 0, 127 do
-                                local c = desc.Description[ci]
-                                if c == 0 then break end
-                                table.insert(
-                                    chars, string.char(bit.band(c, 0xFF))
-                                )
-                            end
-                            local name = table.concat(chars)
-                            if not name:find("Basic Render Driver") then
-                                table.insert(dxgi_cached_gpus, {
-                                    name = name,
-                                    mem_total_kb = math.floor(
-                                        vram_bytes / 1024
-                                    ),
-                                    mem_used_kb = 0,
-                                    mem_used_pct = 0,
-                                    temp_c = nil,
-                                    util_pct = nil,
-                                })
-                            end
-                        end
-                    end
-                    adapter.lpVtbl.Release(adapter)
-                    idx = idx + 1
-                end
-                factory.lpVtbl.Release(factory)
-            end
+        typedef struct {
+            uint32_t Data1;
+            uint16_t Data2;
+            uint16_t Data3;
+            uint8_t Data4[8];
+        } GUID;
+        int CreateDXGIFactory(const GUID* riid, void** ppFactory);
+    ]]
+    local ADAPTER_DESCRIPTION_UNITS = 128
+
+    --- Returns the DXGI factory, which lists the graphics cards, or nil.
+    local function create_dxgi_factory()
+        local has_library, dxgi = pcall(ffi.load, "dxgi")
+        if not has_library then
+            return nil
+        end
+        pcall(ffi.cdef, DXGI_DECLARATIONS)
+        local factory_id = ffi.new("GUID", {
+            0x7b7166ec, 0x21c7, 0x44ae,
+            { 0xb2, 0x1a, 0xc9, 0xae, 0x32, 0x1a, 0xe3, 0x69 },
+        })
+        local factory = ffi.new("void *[1]")
+        local ok = pcall(function()
+            return dxgi.CreateDXGIFactory(factory_id, factory)
+        end)
+        if not ok or factory[0] == nil then
+            return nil
+        end
+        return ffi.cast("IDXGIFactory *", factory[0])
+    end
+
+    --- Returns the record of one card, or nil for one without its own memory
+    --- and for the software renderer of Windows.
+    local function read_dxgi_adapter(adapter)
+        local description = ffi.new("DXGI_ADAPTER_DESC")
+        if adapter.lpVtbl.GetDesc(adapter, description) ~= 0 then
+            return nil
+        end
+        local memory_bytes = tonumber(description.DedicatedVideoMemory)
+        local name = read_wide_string(
+            description.Description, ADAPTER_DESCRIPTION_UNITS
+        )
+        if memory_bytes == 0 or name:find("Basic Render Driver") then
+            return nil
+        end
+        return {
+            name = name,
+            mem_total_kb = math.floor(memory_bytes / 1024),
+            mem_used_kb = 0,
+            mem_used_pct = 0,
+        }
+    end
+
+    --- Returns the records of all cards, or nil when DXGI is unavailable.
+    local function list_dxgi_gpus()
+        local factory = create_dxgi_factory()
+        if not factory then
+            return nil
+        end
+        local gpus = {}
+        local adapter = ffi.new("IDXGIAdapter *[1]")
+        local index = 0
+        while factory.lpVtbl.EnumAdapters(factory, index, adapter) == 0 do
+            gpus[#gpus + 1] = read_dxgi_adapter(adapter[0])
+            adapter[0].lpVtbl.Release(adapter[0])
+            index = index + 1
+        end
+        factory.lpVtbl.Release(factory)
+        return gpus
+    end
+
+    --- Looks for graphics cards, once: with NVML, which also reports their
+    --- load, or else with DXGI.
+    local function init_gpu_probes()
+        if gpu_initialized then
+            return
+        end
+        gpu_initialized = true
+        local library, count = windows.open_nvml(ffi.load)
+        if library then
+            nvml_handle = library
+            nvml_device_count = count
+        else
+            dxgi_cached_gpus = list_dxgi_gpus()
         end
     end
 
