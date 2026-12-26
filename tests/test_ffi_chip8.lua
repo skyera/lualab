@@ -840,6 +840,19 @@ assert_test(
     "Rejects unknown quirks"
 )
 
+-- 30. A sound must ring the bell once, not on every tick
+chip:reset()
+chip.vm.sound_timer = 3
+local bell_count = 0
+for _ = 1, 5 do
+    if chip:tick_60hz() then
+        bell_count = bell_count + 1
+    end
+end
+assert_test(bell_count == 1, "One sound rings the bell once")
+chip.vm.sound_timer = 1
+assert_test(chip:tick_60hz(), "The next sound rings the bell again")
+
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")
 os.exit(0)

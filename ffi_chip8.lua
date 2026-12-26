@@ -616,6 +616,7 @@ function Chip8:reset()
     end
 
     for i = 0, 15 do self.key_decay[i] = 0 end
+    self.was_sounding = false
     self.last_opcode = 0
     self.last_disasm = "RESET"
 end
@@ -928,16 +929,18 @@ function Chip8:step()
     return true
 end
 
--- Decrement 60 Hz timers & handle key decay
+--- Decrement the 60 Hz timers and release keys whose hold time is over.
+--- Returns true when a sound starts.
 function Chip8:tick_60hz()
     local vm = self.vm
     if vm.delay_timer > 0 then
         vm.delay_timer = vm.delay_timer - 1
     end
-    local beep = false
-    if vm.sound_timer > 0 then
+    local is_sounding = vm.sound_timer > 0
+    local beep = is_sounding and not self.was_sounding
+    self.was_sounding = is_sounding
+    if is_sounding then
         vm.sound_timer = vm.sound_timer - 1
-        beep = true
     end
 
     -- Decay key states so released keys don't stay held forever
