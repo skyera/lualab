@@ -863,6 +863,28 @@ if ffi.os ~= "Windows" then
     assert_test(line_breaks == 23, "A frame uses 24 rows and does not scroll")
 end
 
+-- 32. The status line must show the CPU state
+chip:reset()
+chip.use_ascii = true
+chip.vm.memory[0x200] = 0x61
+chip.vm.memory[0x201] = 0x2A -- LD V1, 0x2A
+chip:step()
+local running_frame = chip:render_frame()
+assert_test(
+    running_frame:find("RUNNING  LD   V1, 0x2A", 1, true),
+    "Status line shows the state and the last instruction"
+)
+assert_test(not running_frame:find("BEEP", 1, true), "No sound, no BEEP")
+chip.paused = true
+chip.vm.sound_timer = 5
+local paused_frame = chip:render_frame()
+assert_test(paused_frame:find("PAUSED", 1, true), "Status line shows PAUSED")
+assert_test(paused_frame:find("BEEP", 1, true), "Status line shows BEEP")
+check_frame_width(paused_frame, "Status line")
+chip.use_ascii = false
+check_frame_width(chip:render_frame(), "Unicode status line")
+chip.paused = false
+
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")
 os.exit(0)

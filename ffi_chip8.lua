@@ -2,7 +2,7 @@
 --[[
     ffi_chip8.lua
     Retro Chip-8 CPU Emulator & Virtual Machine in pure LuaJIT FFI.
-    
+
     Features:
       - Complete 35-opcode Chip-8 CPU emulator with a choice of COSMAC VIP or
         SUPER-CHIP behavior.
@@ -609,7 +609,6 @@ function Chip8.new()
     for i = 0, 15 do self.key_decay[i] = 0 end
 
     self.last_opcode = 0
-    self.last_disasm = "NOP"
     self.cpu_hz = DEFAULT_SPEED_HZ
     self.paused = false
     self.theme_idx = 1
@@ -630,7 +629,6 @@ function Chip8:reset()
     for i = 0, 15 do self.key_decay[i] = 0 end
     self.was_sounding = false
     self.last_opcode = 0
-    self.last_disasm = "RESET"
 end
 
 --- Reset the VM and copy the binary string `data` to the program area.
@@ -716,7 +714,8 @@ function Chip8:disassemble(op)
     local kk  = bit.band(op, 0xFF)
     local nnn = bit.band(op, 0x0FFF)
 
-    if op == 0x00E0 then return "CLS"
+    if op == 0 then return "-"
+    elseif op == 0x00E0 then return "CLS"
     elseif op == 0x00EE then return "RET"
     elseif o == 0 then return string.format("SYS  0x%03X", nnn)
     elseif o == 1 then return string.format("JP   0x%03X", nnn)
@@ -778,7 +777,6 @@ function Chip8:step()
     vm.cycle_count = vm.cycle_count + 1
 
     self.last_opcode = op
-    self.last_disasm = self:disassemble(op)
 
     local o   = bit.rshift(op, 12)
     local x   = bit.band(bit.rshift(op, 8), 0x0F)
@@ -1063,13 +1061,19 @@ function Chip8:render_frame()
         end
     end
 
-    -- Bottom border of display
+    -- Bottom border of display, with the CPU state
+    local status = string.format(
+        " %-7s  %-14s  %-4s ",
+        self.paused and "PAUSED" or "RUNNING",
+        self:disassemble(self.last_opcode),
+        vm.sound_timer > 0 and "BEEP" or ""
+    )
     if self.use_ascii then
-        lines[#lines + 1] =
-            "       +----------------------------------------------------------------+       "
+        lines[#lines + 1] = "       +--" .. status
+            .. string.rep("-", 62 - #status) .. "+       "
     else
-        lines[#lines + 1] =
-            "       └────────────────────────────────────────────────────────────────┘       "
+        lines[#lines + 1] = "       └──" .. status
+            .. string.rep("─", 62 - #status) .. "┘       "
     end
 
     -- CPU Status & Registers Section (80 columns: 1 space + 78 chars + 1 space)
@@ -1080,11 +1084,6 @@ function Chip8:render_frame()
         "V8:%02X V9:%02X VA:%02X VB:%02X VC:%02X VD:%02X VE:%02X VF:%02X",
         vm.V[8], vm.V[9], vm.V[10], vm.V[11], vm.V[12], vm.V[13], vm.V[14],
         vm.V[15])
-
-    local state_str = self.paused and "PAUSED " or "RUNNING"
-    local sound_ind = (vm.sound_timer > 0) and "♪ BEEP!" or "      "
-    local disasm_str = self.last_disasm
-    if #disasm_str > 14 then disasm_str = disasm_str:sub(1, 14) end
 
     local stat1 = string.format("PC:%04X  SP:%02X  DT:%02X",
         vm.pc, vm.sp, vm.delay_timer)
