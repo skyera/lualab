@@ -2711,8 +2711,9 @@ TestRunner.describe("Modal layout on small terminals", function()
         local diagnostic_frame = RENDERERS.diagnostic(120, 30):gsub(
             "\27%[[%d;]*m", ""
         )
+        local second_preset = btop.get_diagnostic_presets()[2].name
         assert_true(
-            diagnostic_frame:find("▶ [2] Live Syscall Trace", 1, true) ~= nil,
+            diagnostic_frame:find("▶ [2] " .. second_preset, 1, true) ~= nil,
             "preset row 2")
         assert_true(diagnostic_frame:find("[Enter] Execute", 1, true) ~= nil,
             "diagnostic footer at full size")
