@@ -221,6 +221,10 @@ if is_windows then
         int32_t NtQuerySystemInformation(
             int SystemInformationClass, void *SystemInformation,
             uint32_t SystemInformationLength, uint32_t *ReturnLength);
+        int32_t NtQueryInformationProcess(
+            HANDLE ProcessHandle, int ProcessInformationClass,
+            void *ProcessInformation, uint32_t ProcessInformationLength,
+            uint32_t *ReturnLength);
 
         typedef struct _MIB_IF_ROW2 {
             uint64_t InterfaceLuid;
@@ -1267,8 +1271,30 @@ local function parse_command_line(raw)
     return cmdline, arguments
 end
 
+--- Returns the part of a Windows command line after the program, or "".
+-- Windows keeps one string, in which even a path with spaces may be unquoted.
+-- `exe` is the file name of the program and helps to find where it ends.
+local function split_windows_arguments(command_line, exe)
+    if command_line:sub(1, 1) == '"' then
+        return command_line:match('^"[^"]*"%s*(.*)$') or ""
+    end
+    local name_start, name_end = command_line:lower():find(
+        exe:lower(), 1, true
+    )
+    if name_start then
+        local folder = command_line:sub(1, name_start - 1)
+        -- Otherwise the name was found in an argument.
+        local is_program = folder:find("^%a:[\\/]") or not folder:find("%s")
+        if is_program then
+            return command_line:match("^%S*%s*(.*)$", name_end + 1)
+        end
+    end
+    return command_line:match("^%S*%s*(.*)$")
+end
+
 --- Reads the command line of `pid`, much further than the process list does.
--- Returns nil when it is empty or unavailable, as it always is on Windows.
+-- Returns nil when it is empty or unavailable, and on Windows, where the
+-- process list already has all of it.
 local function read_full_command(pid)
     if is_windows then
         return nil
@@ -1889,6 +1915,31 @@ if is_windows then
     local process_buffer_size = 1024 * 1024
     local process_buffer = ffi.new("uint8_t[?]", process_buffer_size)
 
+    local PROCESS_COMMAND_LINE_CLASS = 60
+    -- A UNICODE_STRING and the longest text that it can describe.
+    local COMMAND_LINE_BUFFER_BYTES = ffi.sizeof("UNICODE_STRING") + 65536
+    local command_line_buffer = ffi.new(
+        "uint8_t[?]", COMMAND_LINE_BUFFER_BYTES
+    )
+
+    --- Returns the command line of an open process, or nil when it has none
+    --- or Windows does not give it to us.
+    local function read_command_line(process_handle)
+        local status = ntdll.NtQueryInformationProcess(
+            process_handle, PROCESS_COMMAND_LINE_CLASS, command_line_buffer,
+            COMMAND_LINE_BUFFER_BYTES, nil
+        )
+        if status < 0 then
+            return nil
+        end
+        local text = ffi.cast("UNICODE_STRING *", command_line_buffer)
+        local raw = utf16_to_utf8(text.Buffer, text.Length / 2)
+        local command_line = sanitize_process_text(
+            raw:match("^%s*(.-)[%z%s]*$")
+        )
+        return command_line ~= "" and command_line or nil
+    end
+
     --- Fills process_buffer with one record per process, enlarging it first
     --- when it is too small. Returns true, or nil and an error.
     local function query_process_records()
@@ -1970,6 +2021,8 @@ if is_windows then
             local threads = tonumber(pe.cntThreads) or 1
             local elapsed_sec = 0
             local cpu_time_sec = 0
+            -- Stays nil for the processes that we may not open.
+            local command_line = nil
 
             active_pids[pid] = true
 
@@ -2011,6 +2064,7 @@ if is_windows then
                             clock = now_clock
                         }
                     end
+                    command_line = read_command_line(h)
                     kernel32.CloseHandle(h)
                 end
             end
@@ -2058,7 +2112,8 @@ if is_windows then
                 elapsed_sec = elapsed_sec,
                 cpu_time_sec = cpu_time_sec,
                 comm = exe,
-                cmdline = exe,
+                cmdline = command_line or exe,
+                arguments = split_windows_arguments(command_line or exe, exe),
                 state = proc_state,
                 nice = 0,
                 cpu_pct = cpu_pct,
@@ -3726,7 +3781,9 @@ local function format_tree_command(process)
     local command = process.comm or ""
     local cmdline = process.cmdline or ""
     if process.arguments then
-        command = command .. " " .. process.arguments
+        if process.arguments ~= "" then
+            command = command .. " " .. process.arguments
+        end
     elseif cmdline:find(" ", 1, true) then
         command = cmdline -- A title that the program set for itself
     end
@@ -7660,6 +7717,7 @@ local M = {
     build_inspector_modal         = build_inspector_modal,
     follow_process                = follow_process,
     parse_command_line            = parse_command_line,
+    split_windows_arguments       = split_windows_arguments,
     wrap_text                     = wrap_text,
     format_tree_command           = format_tree_command,
     build_signal_modal            = build_signal_modal,

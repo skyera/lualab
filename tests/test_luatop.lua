@@ -2804,6 +2804,45 @@ TestRunner.describe("Command lines", function()
         assert_eq((btop.parse_command_line("a\0\27[2J\n")), "a ?[2J")
     end)
 
+    TestRunner.it("should find the arguments on Windows", function()
+        local split = btop.split_windows_arguments
+        assert_eq(split([["C:\Program Files\x.exe" -a "b c"]], "x.exe"),
+            [[-a "b c"]], "quoted path")
+        assert_eq(split([[C:\Program Files\X.EXE -a]], "x.exe"), "-a",
+            "unquoted path with a space")
+        assert_eq(split([[C:\bin\x.exe   -a]], "x.exe"), "-a", "short path")
+        assert_eq(split("x -a", "x.exe"), "-a", "name without extension")
+        assert_eq(split([[x --open C:\bin\x.exe -b]], "x.exe"),
+            [[--open C:\bin\x.exe -b]], "program name in an argument")
+    end)
+
+    TestRunner.it("should find no arguments when there are none", function()
+        local split = btop.split_windows_arguments
+        assert_eq(split([["C:\Program Files\x.exe"]], "x.exe"), "")
+        assert_eq(split([[C:\Program Files\x.exe]], "x.exe"), "")
+        assert_eq(split("x.exe ", "x.exe"), "")
+        assert_eq(split([["C:\broken]], "x.exe"), "", "missing quote")
+        assert_eq(split("", "x.exe"), "")
+    end)
+
+    TestRunner.it("should read the arguments of a Windows process", function()
+        if jit.os ~= "Windows" then
+            return
+        end
+        os.execute("start /b ping -n 3 -w 98765 127.0.0.1 >NUL 2>&1")
+        local found
+        for _, listed in ipairs(
+            btop.read_process_table(1, btop.monotonic_now())
+        ) do
+            if listed.cmdline:find("-w 98765", 1, true)
+                and listed.comm:lower() == "ping.exe" then
+                found = listed
+            end
+        end
+        assert_true(found, "ping with its arguments")
+        assert_eq(found.arguments, "-n 3 -w 98765 127.0.0.1")
+    end)
+
     TestRunner.it("should wrap text at spaces and split long words", function()
         assert_eq(table.concat(btop.wrap_text("aa bb cc", 5), "|"), "aa bb|cc")
         assert_eq(table.concat(btop.wrap_text("abcdefgh", 3), "|"),
@@ -2867,6 +2906,10 @@ TestRunner.describe("Command lines", function()
         assert_eq((describe_command({
             comm = "bash", cmdline = "/bin/bash",
         })), "bash")
+        assert_eq((describe_command({
+            comm = "x.exe", cmdline = [["C:\Program Files\x.exe"]],
+            arguments = "",
+        })), "x.exe", "path with a space but no arguments")
     end)
 end)
 
