@@ -6170,6 +6170,228 @@ function session.send_requested_signal(state)
     end
 end
 
+--- Reads the full command line for the inspector. After the process has exited,
+--- the last one stays on screen.
+function session.read_dialog_command(state)
+    local process = state.dialog_process
+    if state.show_inspector and not process.has_exited then
+        state.dialog_command = read_full_command(process.pid)
+            or state.dialog_command
+    end
+end
+
+-- =============================================================================
+-- Drawing
+-- =============================================================================
+
+-- Functions that append parts of the screen to `out`, a list of strings. They
+-- are fields for the same reason as those of `session`.
+local render = {}
+
+-- Terminal widths from which the header and the footer show more.
+local SHOW_MORE_FROM_WIDTH = {
+    MEDIUM_FOOTER = 85, MEDIUM_HEADER = 90, WIDE_FOOTER = 115,
+    WIDE_HEADER = 120,
+}
+
+--------------------------------------------------------------------------------
+-- Header
+--------------------------------------------------------------------------------
+
+function render.format_temperature(temp_c)
+    if not temp_c then
+        return ""
+    end
+    return string.format(" (\27[1;38;2;251;191;36m%.0f°C\27[0m)", temp_c)
+end
+
+--- Returns the name and temperature of the first GPU for the header.
+function render.format_header_gpu(gpu)
+    if not gpu then
+        return ""
+    end
+    local name = gpu.name:gsub("^NVIDIA%s+", ""):gsub("^AMD%s+", "")
+    return string.format(" │ GPU: \27[1;97m%s\27[0m%s", truncate(name, 16),
+        render.format_temperature(gpu.temp_c))
+end
+
+function render.format_zombies(count)
+    if count == 0 then
+        return ""
+    end
+    return string.format(" │ \27[1;38;2;247;118;142m⚠ %d ZOMBIE%s\27[0m",
+        count, count > 1 and "S" or "")
+end
+
+--- Returns the theme, the refresh interval and whether luatop is paused.
+function render.format_settings(state)
+    return string.format(
+        " │ Theme: \27[38;2;125;207;255m%s\27[0m │ \27[1;93m%.1fs\27[0m%s",
+        C.name, state.refresh_interval_ms / 1000.0,
+        state.is_paused and "\27[1;38;2;239;68;68m [PAUSED]\27[0m" or ""
+    )
+end
+
+--- Returns the start of the header, which all but narrow terminals show.
+function render.format_header_start(state, tasks)
+    return string.format(
+        "  \27[1;38;2;56;189;248m⚡ LUATOP v2.2\27[0m"
+            .. " │ \27[1;38;2;167;139;250m%s\27[0m"
+            .. " │ Load: \27[1;97m%s\27[0m │ Tasks: \27[1;97m%s\27[0m",
+        state.os_name, state.snapshot.load_str, tasks
+    )
+end
+
+function render.format_wide_header(state)
+    local snapshot = state.snapshot
+    local frequency = snapshot.freq_ghz
+        and string.format(" │ CPU: \27[1;97m%.2f GHz\27[0m", snapshot.freq_ghz)
+        or ""
+    return render.format_header_start(state, snapshot.task_str)
+        .. render.format_zombies(state.category_counts.zombies)
+        .. frequency
+        .. render.format_temperature(snapshot.temp_c)
+        .. render.format_header_gpu(snapshot.gpus[1])
+        .. render.format_settings(state)
+end
+
+function render.format_medium_header(state)
+    local task_str = state.snapshot.task_str
+    local tasks = task_str:match("^[^,]+") or task_str
+    return render.format_header_start(state, tasks)
+        .. render.format_settings(state)
+end
+
+function render.format_narrow_header(state)
+    local load_str = state.snapshot.load_str
+    local process_count = state.snapshot.task_str:match("^(%d+) procs")
+        or #state.procs
+    return string.format(
+        "  \27[1;38;2;56;189;248m⚡ LUATOP\27[0m"
+            .. " │ Load: \27[1;97m%s\27[0m │ %sp%s",
+        load_str:match("^[^,]+") or load_str, process_count,
+        render.format_settings(state)
+    )
+end
+
+function render.draw_header(out, state)
+    local width = state.last_w
+    local text
+    if width >= SHOW_MORE_FROM_WIDTH.WIDE_HEADER then
+        text = render.format_wide_header(state)
+    elseif width >= SHOW_MORE_FROM_WIDTH.MEDIUM_HEADER then
+        text = render.format_medium_header(state)
+    else
+        text = render.format_narrow_header(state)
+    end
+    table.insert(
+        out, string.format("\27[1;1H%s\27[K", truncate(text, width))
+    )
+end
+
+--------------------------------------------------------------------------------
+-- Dialogs
+--------------------------------------------------------------------------------
+
+--- Returns the open dialog for draw_modal(), or nil. The diagnostic dialog is
+--- not included, because it has a drawing function of its own.
+function render.build_open_modal(state)
+    local process = state.dialog_process
+    if state.show_inspector then
+        return build_inspector_modal(
+            process, state.dialog_command, state.last_w, state.last_h
+        )
+    elseif state.show_signal_modal then
+        return build_signal_modal(
+            process.pid, process.comm or "unknown", state.sel_signal_idx
+        )
+    elseif state.show_renice_modal then
+        return build_renice_modal({
+            pid = process.pid,
+            comm = process.comm or "unknown",
+            current_nice = process.nice or 0,
+            new_nice = state.renice_val,
+        }, state.last_w)
+    elseif state.show_help then
+        return build_help_modal()
+    end
+    return nil
+end
+
+function render.draw_open_dialog(out, state)
+    local width, height = state.last_w, state.last_h
+    local modal = render.build_open_modal(state)
+    if modal then
+        draw_modal(out, modal, width, height)
+    elseif state.show_diagnostic_modal then
+        draw_diagnostic_modal(out, state.dialog_process,
+            state.diagnostic_custom_cmd, state.sel_diagnostic_preset,
+            width, height, C)
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Footer
+--------------------------------------------------------------------------------
+
+--- Returns the most important keys, as many as fit the width.
+function render.format_key_hints(state)
+    local pane_hints = state.zoomed_pane
+        and "[Tab] Cycle Pane  [z/Esc] Restore Grid"
+        or string.format("[Tab] Pane %d  [z] Zoom", state.focused_pane)
+    if state.last_w >= SHOW_MORE_FROM_WIDTH.WIDE_FOOTER then
+        return pane_hints .. "  [/] Filter  [[]/[]] Category  "
+            .. (state.in_tree_mode and "[Space] Fold" or "[t] Tree")
+            .. "  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag  "
+            .. "[c/m/p/n/u/s/d] Sort  [C] CPU  [T] Theme  [?] Help  [q] Quit"
+    elseif state.last_w >= SHOW_MORE_FROM_WIDTH.MEDIUM_FOOTER then
+        return pane_hints .. "  [/] Filter  [[]/[]] Category  [t] Tree  "
+            .. "[Enter] Inspect  [o/:] Diag  [c/m/p] Sort  [C] CPU  "
+            .. "[T] Theme  [?] Help  [q] Quit"
+    end
+    return pane_hints .. "  [/] Filter  [?] Help  [q] Quit"
+end
+
+--- Returns the search line, a message, or the keys and the active filter.
+function render.format_footer(state)
+    if state.in_search_mode then
+        return string.format(
+            "\27[1;38;2;254;231;21mSearch: \27[0m\27[4m%s\27[0m\27[5m_\27[0m"
+                .. "  \27[90m(Enter confirm, Esc cancel)\27[0m",
+            state.filter_query
+        )
+    elseif #state.status_flash_msg > 0
+        and monotonic_now() < state.status_flash_expiry then
+        return string.format(
+            "\27[1;38;2;34;197;94m✔ %s\27[0m", state.status_flash_msg
+        )
+    end
+    local filter = ""
+    if #state.filter_query > 0 then
+        filter = string.format(
+            "\27[1;38;2;251;191;36mFilter: /%s\27[0m  ", state.filter_query
+        )
+    end
+    return filter .. C.dim .. render.format_key_hints(state)
+end
+
+function render.draw_footer(out, state)
+    table.insert(out, string.format(
+        "\27[%d;1H\27[2K%s", state.last_h,
+        truncate("  " .. render.format_footer(state), state.last_w - 1)
+    ))
+end
+
+--- Writes a frame in one piece, so that the terminal does not flicker.
+function render.write_frame(out, state)
+    local frame = table.concat(out)
+    if state.sync_updates then
+        frame = "\27[?2026h" .. frame .. "\27[?2026l"
+    end
+    io.write(frame)
+    io.flush()
+end
+
 local function main(args)
     local options, usage_error = parse_cli_args(args or {})
     if not options then
@@ -6236,6 +6458,7 @@ local function main(args)
         if is_refresh_due or needs_redraw then
             session.update_process_list(state)
             session.send_requested_signal(state)
+            session.read_dialog_command(state)
 
             local cores, overall_cpu = state.snapshot.cores,
                 state.snapshot.overall_cpu
@@ -6243,9 +6466,6 @@ local function main(args)
                 state.snapshot.freq_ghz
             local mem, net = state.snapshot.mem, state.snapshot.net
             local storage, gpus = state.snapshot.storage, state.snapshot.gpus
-            local load_str, task_str = state.snapshot.load_str,
-                state.snapshot.task_str
-            local zombie_count = state.category_counts.zombies
             local active_cat = PROCESS_CATEGORIES[state.selected_category_idx]
 
             -- =================================================================
@@ -6253,79 +6473,7 @@ local function main(args)
             -- =================================================================
             local out = {}
 
-            -- Responsive Top Banner
-            local pause_ind = state.is_paused
-                and "\27[1;38;2;239;68;68m [PAUSED]\27[0m"
-                or ""
-            local theme_ind = string.format(
-                " │ Theme: \27[38;2;125;207;255m%s\27[0m", C.name
-            )
-            local zombie_str = zombie_count > 0
-                and string.format(
-                    " │ \27[1;38;2;247;118;142m⚠ %d ZOMBIE%s\27[0m",
-                    zombie_count,
-                    zombie_count > 1 and "S" or ""
-                )
-                or ""
-            local rate_str = string.format(
-                " │ \27[1;93m%.1fs\27[0m%s",
-                state.refresh_interval_ms / 1000.0,
-                pause_ind
-            )
-            local os_badge = string.format(
-                " │ \27[1;38;2;167;139;250m%s\27[0m", state.os_name
-            )
-
-            local header_content
-            if term_w >= 120 then
-                local freq_ghz_str = freq_ghz
-                    and string.format(
-                        " │ CPU: \27[1;97m%.2f GHz\27[0m", freq_ghz
-                    )
-                    or ""
-                local temp_str = temp_c
-                    and string.format(
-                        " (\27[1;38;2;251;191;36m%.0f°C\27[0m)", temp_c
-                    )
-                    or ""
-                local gpu_hdr = ""
-                if #gpus > 0 then
-                    local g0 = gpus[1]
-                    local g0_short = g0.name:gsub("^NVIDIA%s+", "")
-                        :gsub("^AMD%s+", "")
-                    g0_short = truncate(g0_short, 16)
-                    local g0_temp = g0.temp_c
-                        and string.format(
-                            " (\27[1;38;2;251;191;36m%d°C\27[0m)", g0.temp_c
-                        )
-                        or ""
-                    gpu_hdr = string.format(
-                        " │ GPU: \27[1;97m%s\27[0m%s", g0_short, g0_temp
-                    )
-                end
-                header_content = string.format(
-                    "  \27[1;38;2;56;189;248m⚡ LUATOP v2.2\27[0m%s │ Load: \27[1;97m%s\27[0m │ Tasks: \27[1;97m%s\27[0m%s%s%s%s%s%s",
-                    os_badge, load_str, task_str, zombie_str, freq_ghz_str,
-                    temp_str, gpu_hdr, theme_ind, rate_str)
-            elseif term_w >= 90 then
-                local short_tasks = task_str:match("^[^,]+") or task_str
-                header_content = string.format(
-                    "  \27[1;38;2;56;189;248m⚡ LUATOP v2.2\27[0m%s │ Load: \27[1;97m%s\27[0m │ Tasks: \27[1;97m%s\27[0m%s%s",
-                    os_badge, load_str, short_tasks, theme_ind, rate_str)
-            else
-                local short_load = load_str:match("^[^,]+") or load_str
-                local proc_cnt = task_str:match("^(%d+) procs")
-                    or tostring(#state.procs)
-                header_content = string.format(
-                    "  \27[1;38;2;56;189;248m⚡ LUATOP\27[0m │ Load: \27[1;97m%s\27[0m │ %sp%s%s",
-                    short_load, proc_cnt, theme_ind, rate_str)
-            end
-            table.insert(
-                out,
-                string.format(
-                    "\27[1;1H%s\27[K", truncate(header_content, term_w)
-                )
-            )
+            render.draw_header(out, state)
 
             if state.zoomed_pane then
                 state.last_top_h = 0
@@ -6945,121 +7093,9 @@ local function main(args)
             end
             end
 
-            -- 5. Modal Overlays (Inspector, Signal Modal, Help)
-            local modal = nil
-            if state.show_inspector then
-                if not state.dialog_process.has_exited then
-                    state.dialog_command = read_full_command(
-                        state.dialog_process.pid
-                    )
-                        or state.dialog_command
-                end
-                modal = build_inspector_modal(
-                    state.dialog_process, state.dialog_command, term_w, term_h
-                )
-            elseif state.show_signal_modal then
-                modal = build_signal_modal(state.dialog_process.pid,
-                    state.dialog_process.comm or "unknown",
-                    state.sel_signal_idx)
-            elseif state.show_renice_modal then
-                modal = build_renice_modal({
-                    pid = state.dialog_process.pid,
-                    comm = state.dialog_process.comm or "unknown",
-                    current_nice = state.dialog_process.nice or 0,
-                    new_nice = state.renice_val,
-                }, term_w)
-            elseif state.show_diagnostic_modal then
-                draw_diagnostic_modal(out, state.dialog_process,
-                    state.diagnostic_custom_cmd, state.sel_diagnostic_preset,
-                    term_w,
-                    term_h, C)
-            elseif state.show_help then
-                modal = build_help_modal()
-            end
-            if modal then
-                draw_modal(out, modal, term_w, term_h)
-            end
-
-            -- 6. Footer Line & Search / Status
-            local footer_y = term_h
-            local footer_line
-
-            if state.in_search_mode then
-                local raw_footer = string.format(
-                    "  \27[1;38;2;254;231;21mSearch: \27[0m\27[4m%s\27[0m\27[5m_\27[0m  \27[90m(Enter confirm, Esc cancel)\27[0m",
-                    state.filter_query
-                )
-                footer_line = string.format(
-                    "\27[%d;1H\27[2K%s", footer_y,
-                    truncate(raw_footer, term_w - 1)
-                )
-            elseif monotonic_now() < state.status_flash_expiry
-                and #state.status_flash_msg > 0 then
-                local raw_footer = string.format(
-                    "  \27[1;38;2;34;197;94m✔ %s\27[0m", state.status_flash_msg
-                )
-                footer_line = string.format(
-                    "\27[%d;1H\27[2K%s", footer_y,
-                    truncate(raw_footer, term_w - 1)
-                )
-            else
-                local f_status = #state.filter_query > 0
-                    and string.format(
-                        "\27[1;38;2;251;191;36mFilter: /%s\27[0m  ",
-                        state.filter_query
-                    )
-                    or ""
-                local zoom_hint = state.zoomed_pane and "[z/Esc] Restore Grid"
-                    or "[z] Zoom"
-                local focus_hint = state.zoomed_pane and "[Tab] Cycle Pane"
-                    or string.format("[Tab] Pane %d", state.focused_pane)
-                local help_str
-                if term_w >= 115 then
-                    help_str = state.in_tree_mode
-                        and string.format(
-                            "%s  %s  [/] Filter  [[]/[]] Category  "
-                                .. "[Space] Fold  [Enter] Inspect  [K] Kill  "
-                                .. "[R] Renice  [o/:] Diag  "
-                                .. "[c/m/p/n/u/s/d] Sort  [C] CPU  "
-                                .. "[T] Theme  [?] Help  [q] Quit",
-                            focus_hint, zoom_hint
-                        )
-                        or string.format(
-                            "%s  %s  [/] Filter  [[]/[]] Category  "
-                                .. "[t] Tree  [Enter] Inspect  [K] Kill  "
-                                .. "[R] Renice  [o/:] Diag  "
-                                .. "[c/m/p/n/u/s/d] Sort  [C] CPU  "
-                                .. "[T] Theme  [?] Help  [q] Quit",
-                            focus_hint, zoom_hint
-                        )
-                elseif term_w >= 85 then
-                    help_str = string.format(
-                        "%s  %s  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [o/:] Diag  [c/m/p] Sort  [C] CPU  [T] Theme  [?] Help  [q] Quit",
-                        focus_hint, zoom_hint
-                    )
-                else
-                    help_str = string.format(
-                        "%s  %s  [/] Filter  [?] Help  [q] Quit",
-                        focus_hint, zoom_hint
-                    )
-                end
-                local raw_footer = string.format(
-                    "  %s%s%s", f_status, C.dim, help_str
-                )
-                footer_line = string.format(
-                    "\27[%d;1H\27[2K%s", footer_y,
-                    truncate(raw_footer, term_w - 1)
-                )
-            end
-            table.insert(out, footer_line)
-
-            local frame = table.concat(out)
-            if state.sync_updates then
-                io.write("\27[?2026h" .. frame .. "\27[?2026l")
-            else
-                io.write(frame)
-            end
-            io.flush()
+            render.draw_open_dialog(out, state)
+            render.draw_footer(out, state)
+            render.write_frame(out, state)
         end
     end
 
