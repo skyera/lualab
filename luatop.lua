@@ -5884,6 +5884,161 @@ function input.handle_key(state, key)
     return nil
 end
 
+--------------------------------------------------------------------------------
+-- Mouse
+--------------------------------------------------------------------------------
+
+local MOUSE = { LEFT = 0, WHEEL_UP = 64, WHEEL_DOWN = 65 }
+local WHEEL_ROWS = 3
+local NETWORK_PANE_H = 3
+
+--- Handles a click while the diagnostic dialog is open: on a preset, on the
+--- command, on the line that runs it, or outside, which closes the dialog.
+function input.click_diagnostic_dialog(state, x, y)
+    local left, top, width, height, is_compact =
+        diagnostic_modal_geometry(state.last_w, state.last_h)
+    local right, bottom = left + width, top + height
+    if x < left or x > right or y < top or y > bottom then
+        state.show_diagnostic_modal = false
+        return
+    end
+    local preset = y - top - (is_compact and 3 or 4)
+    if preset >= 1 and preset <= #get_diagnostic_presets() then
+        input.select_diagnostic_preset(state, preset)
+    elseif y == top + 1 then
+        state.diagnostic_is_editing = true
+    elseif y == bottom - 2 then
+        input.run_diagnostic(state, input.get_diagnostic_command(state))
+    end
+end
+
+--- Sorts by the clicked column, or reverses the order if it already does.
+function input.click_column(state, sort_mode)
+    if state.sort_mode == sort_mode then
+        state.sort_reverse = not state.sort_reverse
+    else
+        state.sort_mode = sort_mode
+        state.sort_reverse = false
+    end
+    input.flash_status(state, 2.0, "Sort: %s (%s)", sort_mode:upper(),
+        state.sort_reverse and "ASC" or "DESC")
+end
+
+--- Selects the process in the `row`th visible row. A click on the selected one
+--- folds it if it has children in the tree, or else opens the inspector.
+function input.click_process(state, row)
+    local first = math.max(1, state.sel_proc - state.last_visible_rows + 1)
+    local index = first + row - 1
+    local process = state.procs[index]
+    if not process then
+        return
+    end
+    if index ~= state.sel_proc then
+        state.sel_proc = index
+    elseif state.in_tree_mode and process.has_children then
+        input.toggle_fold(state, process)
+    else
+        state.show_inspector = true
+    end
+end
+
+--- Handles a click on the process table. `table_layout` holds the screen rows
+--- of the category tabs (nil if hidden) and of the column titles, and the
+--- groups of optional columns that are shown.
+function input.click_process_table(state, x, y, table_layout)
+    local row = y - table_layout.header_y
+    if y == table_layout.tabs_y then
+        local category = get_category_tab_at_x(x, PROCESS_CATEGORIES,
+            state.category_counts, state.selected_category_idx)
+        if category then
+            input.select_category(state, category)
+        end
+    elseif row == 0 then
+        local sort_mode = process_sort_mode_at_x(x, table_layout.columns)
+        if sort_mode then
+            input.click_column(state, sort_mode)
+        end
+    elseif row >= 1 and row <= state.last_visible_rows then
+        input.click_process(state, row)
+    end
+end
+
+function input.click_zoomed_pane(state, x, y)
+    if y == 2 then
+        -- The title bar
+        state.zoomed_pane = nil
+        input.flash_status(state, 1.5, "Restored 4-Pane Grid")
+    elseif state.zoomed_pane == 4 then
+        input.click_process_table(state, x, y, {
+            tabs_y = 3,
+            header_y = 4,
+            columns = {
+                extended = state.last_w >= 80,
+                io = state.last_w >= 105,
+            },
+        })
+    end
+end
+
+--- Returns the number of the pane at a position of the grid, or nil.
+function input.find_pane_at(state, x, y)
+    local top_end = state.last_top_h + 1
+    if y >= 2 and y <= top_end then
+        return x <= state.last_left_w and 1 or 2
+    elseif y > top_end and y <= top_end + NETWORK_PANE_H then
+        return 3
+    elseif y >= state.last_proc_y and y < state.last_h then
+        return 4
+    end
+    return nil
+end
+
+function input.click_grid(state, x, y)
+    state.focused_pane = input.find_pane_at(state, x, y) or state.focused_pane
+    local first_row = state.last_proc_y + 1
+    local has_tabs = state.last_has_pills
+    input.click_process_table(state, x, y, {
+        tabs_y = has_tabs and first_row or nil,
+        header_y = has_tabs and first_row + 1 or first_row,
+        columns = { io = state.last_w >= 115 },
+    })
+end
+
+function input.handle_click(state, x, y)
+    if state.show_diagnostic_modal then
+        input.click_diagnostic_dialog(state, x, y)
+    elseif state.show_help or state.show_inspector or state.show_signal_modal
+        or state.show_renice_modal then
+        state.show_help = false
+        state.show_inspector = false
+        state.show_signal_modal = false
+        state.show_renice_modal = false
+    elseif state.zoomed_pane then
+        input.click_zoomed_pane(state, x, y)
+    else
+        input.click_grid(state, x, y)
+    end
+end
+
+function input.handle_mouse(state, event)
+    if event.btn == MOUSE.WHEEL_UP then
+        input.move_selection(state, -WHEEL_ROWS)
+    elseif event.btn == MOUSE.WHEEL_DOWN then
+        input.move_selection(state, WHEEL_ROWS)
+    elseif event.btn == MOUSE.LEFT and not event.release then
+        input.handle_click(state, event.x, event.y)
+    end
+end
+
+--- Handles what read_key() returned: a key or a mouse event. Returns "quit" if
+--- luatop should exit.
+function input.handle_input(state, event)
+    if type(event) == "table" then
+        return input.handle_mouse(state, event)
+    end
+    return input.handle_key(state, event)
+end
+
 local function main(args)
     local options, usage_error = parse_cli_args(args or {})
     if not options then
@@ -5944,279 +6099,7 @@ local function main(args)
         if k then
             needs_redraw = true
 
-            if type(k) == "table" and k.type == "mouse" then
-                if k.btn == 64 then
-                    -- Wheel Up: scroll process list up
-                    state.sel_proc = math.max(1, state.sel_proc - 3)
-                elseif k.btn == 65 then
-                    -- Wheel Down: scroll process list down
-                    state.sel_proc = state.sel_proc + 3
-                elseif k.btn == 0 and not k.release then
-                    -- Left Click Press
-                    if state.show_diagnostic_modal then
-                        local mx, my, mw, mh, compact =
-                            diagnostic_modal_geometry(term_w, term_h)
-                        local presets = get_diagnostic_presets()
-                        local header_offset = compact and 3 or 4
-                        local preset_clicked = false
-
-                        for p_i = 1, #presets do
-                            local row_y = my + header_offset + p_i
-                            if k.y == row_y
-                                and k.x >= mx
-                                and k.x <= mx + mw then
-                                state.sel_diagnostic_preset = p_i
-                                state.diagnostic_custom_cmd = presets[p_i].cmd
-                                state.diagnostic_is_editing = false
-                                preset_clicked = true
-                                break
-                            end
-                        end
-
-                        if not preset_clicked then
-                            if k.y == my + 1
-                                and k.x >= mx
-                                and k.x <= mx + mw then
-                                state.diagnostic_is_editing = true
-                            elseif k.y == my + mh - 2
-                                and k.x >= mx
-                                and k.x <= mx + mw then
-                                local cmd_to_run = (
-                                    state.diagnostic_custom_cmd
-                                        and #state.diagnostic_custom_cmd > 0
-                                )
-                                    and state.diagnostic_custom_cmd
-                                    or presets[state.sel_diagnostic_preset].cmd
-                                input.run_diagnostic(state, cmd_to_run)
-                            elseif k.x < mx
-                                or k.x > mx + mw
-                                or k.y < my
-                                or k.y > my + mh then
-                                state.show_diagnostic_modal = false
-                            end
-                        end
-                    elseif state.show_help
-                        or state.show_inspector
-                        or state.show_signal_modal
-                        or state.show_renice_modal then
-                        state.show_help = false
-                        state.show_inspector = false
-                        state.show_signal_modal = false
-                        state.show_renice_modal = false
-                    elseif state.zoomed_pane then
-                        if k.y == 2 then
-                            -- Clicked title bar of zoomed pane: unzoom
-                            state.zoomed_pane = nil
-                            state.status_flash_msg = "Restored 4-Pane Grid"
-                            state.status_flash_expiry = monotonic_now() + 1.5
-                        elseif state.zoomed_pane == 4 then
-                            local pills_y = 3
-                            local table_header_y = 4
-                            local visible_rows = state.last_visible_rows
-                            local show_io = (term_w >= 105)
-
-                            if k.y == pills_y then
-                                local clicked_cat = get_category_tab_at_x(
-                                    k.x, PROCESS_CATEGORIES,
-                                    state.category_counts,
-                                    state.selected_category_idx
-                                )
-                                if clicked_cat then
-                                    state.selected_category_idx = clicked_cat
-                                    state.sel_proc = 1
-                                    local cat = PROCESS_CATEGORIES[
-                                        state.selected_category_idx
-                                    ]
-                                    state.status_flash_msg = string.format(
-                                        "Category: [%s] (%d processes)",
-                                        cat.label,
-                                        state.category_counts[cat.id] or 0
-                                    )
-                                    state.status_flash_expiry = monotonic_now()
-                                        + 1.5
-                                end
-                            elseif k.y == table_header_y then
-                                local new_mode = process_sort_mode_at_x(k.x, {
-                                    extended = (term_w >= 80),
-                                    io = show_io,
-                                })
-
-                                if new_mode then
-                                    if state.sort_mode == new_mode then
-                                        state.sort_reverse =
-                                            not state.sort_reverse
-                                    else
-                                        state.sort_mode = new_mode
-                                        state.sort_reverse = false
-                                    end
-                                    state.status_flash_msg = string.format(
-                                        "Sort: %s (%s)",
-                                        state.sort_mode:upper(),
-                                        state.sort_reverse and "ASC" or "DESC"
-                                    )
-                                    state.status_flash_expiry = monotonic_now()
-                                        + 2.0
-                                end
-                            elseif k.y > table_header_y
-                                and k.y <= table_header_y + visible_rows then
-                                local page_offset = 1
-                                if state.sel_proc > visible_rows then
-                                    page_offset = state.sel_proc - visible_rows
-                                        + 1
-                                end
-                                local target_idx = page_offset + (
-                                    k.y - table_header_y - 1
-                                )
-                                if target_idx >= 1
-                                    and target_idx <= #state.procs then
-                                    if target_idx == state.sel_proc then
-                                        if state.in_tree_mode
-                                            and state.procs[state.sel_proc]
-                                            and state.procs[
-                                                state.sel_proc
-                                            ].has_children
-                                        then
-                                            local p = state.procs[
-                                                state.sel_proc
-                                            ]
-                                            if state.collapsed_pids[p.pid] then
-                                                state.collapsed_pids[p.pid] =
-                                                    nil
-                                                state.status_flash_msg =
-                                                    string.format(
-                                                    "Expanded %s (PID %d)",
-                                                    p.comm, p.pid
-                                                )
-                                            else
-                                                state.collapsed_pids[p.pid] =
-                                                    true
-                                                state.status_flash_msg =
-                                                    string.format(
-                                                    "Folded %s (%d sub-processes)",
-                                                    p.comm, p.child_count or 0
-                                                )
-                                            end
-                                            state.status_flash_expiry =
-                                                monotonic_now()
-                                                + 2.0
-                                        else
-                                            state.show_inspector = true
-                                        end
-                                    else
-                                        state.sel_proc = target_idx
-                                    end
-                                end
-                            end
-                        end
-                    else
-                        local net_h = 3
-                        local proc_y = state.last_proc_y
-                        local pills_y = proc_y + 1
-                        local table_header_y = state.last_has_pills
-                            and (proc_y + 2)
-                            or (proc_y + 1)
-                        local visible_rows = state.last_visible_rows
-                        local show_io = (term_w >= 115)
-
-                        -- Determine clicked pane
-                        if k.y >= 2 and k.y <= state.last_top_h + 1 then
-                            state.focused_pane = (k.x <= state.last_left_w)
-                                and 1
-                                or 2
-                        elseif k.y >= state.last_top_h + 2
-                            and k.y <= state.last_top_h + 1 + net_h then
-                            state.focused_pane = 3
-                        elseif k.y >= proc_y and k.y <= term_h - 1 then
-                            state.focused_pane = 4
-                        end
-
-                        if state.last_has_pills and k.y == pills_y then
-                            local clicked_cat = get_category_tab_at_x(
-                                k.x, PROCESS_CATEGORIES, state.category_counts,
-                                state.selected_category_idx
-                            )
-                            if clicked_cat then
-                                state.selected_category_idx = clicked_cat
-                                state.sel_proc = 1
-                                local cat = PROCESS_CATEGORIES[
-                                    state.selected_category_idx
-                                ]
-                                state.status_flash_msg = string.format(
-                                    "Category: [%s] (%d processes)",
-                                    cat.label,
-                                    state.category_counts[cat.id] or 0
-                                )
-                                state.status_flash_expiry = monotonic_now()
-                                    + 1.5
-                            end
-                        elseif k.y == table_header_y then
-                            -- Clicked column header
-                            local new_mode = process_sort_mode_at_x(
-                                k.x, { io = show_io }
-                            )
-
-                            if new_mode then
-                                if state.sort_mode == new_mode then
-                                    state.sort_reverse = not state.sort_reverse
-                                else
-                                    state.sort_mode = new_mode
-                                    state.sort_reverse = false
-                                end
-                                state.status_flash_msg = string.format(
-                                    "Sort: %s (%s)", state.sort_mode:upper(),
-                                    state.sort_reverse and "ASC" or "DESC"
-                                )
-                                state.status_flash_expiry = monotonic_now()
-                                    + 2.0
-                            end
-                        elseif k.y > table_header_y
-                            and k.y <= table_header_y + visible_rows then
-                            -- Clicked a process row
-                            local page_offset = 1
-                            if state.sel_proc > visible_rows then
-                                page_offset = state.sel_proc - visible_rows + 1
-                            end
-                            local target_idx = page_offset + (
-                                k.y - table_header_y - 1
-                            )
-                            if target_idx >= 1
-                                and target_idx <= #state.procs then
-                                if target_idx == state.sel_proc then
-                                    if state.in_tree_mode
-                                        and state.procs[state.sel_proc]
-                                        and state.procs[
-                                            state.sel_proc
-                                        ].has_children then
-                                        local p = state.procs[state.sel_proc]
-                                        if state.collapsed_pids[p.pid] then
-                                            state.collapsed_pids[p.pid] = nil
-                                            state.status_flash_msg =
-                                                string.format(
-                                                "Expanded %s (PID %d)", p.comm,
-                                                p.pid
-                                            )
-                                        else
-                                            state.collapsed_pids[p.pid] = true
-                                            state.status_flash_msg =
-                                                string.format(
-                                                "Folded %s (%d sub-processes)",
-                                                p.comm, p.child_count or 0
-                                            )
-                                        end
-                                        state.status_flash_expiry =
-                                            monotonic_now()
-                                            + 2.0
-                                    else
-                                        state.show_inspector = true
-                                    end
-                                else
-                                    state.sel_proc = target_idx
-                                end
-                            end
-                        end
-                    end
-                end
-            elseif input.handle_key(state, k) == "quit" then
+            if input.handle_input(state, k) == "quit" then
                 break
             end
         end
