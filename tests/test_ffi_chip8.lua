@@ -625,6 +625,69 @@ assert_test(
     "Reset reloads a ROM that came from a file"
 )
 
+-- 22. Bad command lines must fail with a clear message
+--- Run the emulator with `arguments`. Returns whether it exited with status
+--- 0 and everything it printed.
+local function run_emulator(arguments)
+    local output_path = os.tmpname()
+    local status = os.execute(
+        "luajit ffi_chip8.lua " .. arguments .. " > " .. output_path .. " 2>&1"
+    )
+    local output_file = assert(io.open(output_path, "rb"))
+    local output = output_file:read("*a")
+    output_file:close()
+    os.remove(output_path)
+    return status == 0 or status == true, output
+end
+
+--- Write `size` zero bytes to a temporary ROM file and return its path.
+local function write_blank_rom(size)
+    local path = os.tmpname()
+    local file = assert(io.open(path, "wb"))
+    file:write(("\0"):rep(size))
+    file:close()
+    return path
+end
+
+local oversized_rom = write_blank_rom(3585)
+local empty_rom = write_blank_rom(0)
+local largest_rom = write_blank_rom(3584)
+local bad_command_lines = {
+    { "--rom nope", "unknown ROM 'nope'" },
+    { "--rom", "--rom needs a value" },
+    { "--rom --snapshot", "--rom needs a value" },
+    { "--theme 9", "--theme must be a whole number from 1 to 5" },
+    { "--theme 0", "--theme must be" },
+    { "--theme 1.5", "--theme must be" },
+    { "--speed abc", "--speed must be a whole number from 100 to 3000" },
+    { "--speed 0", "--speed must be" },
+    { "--bogus", "unknown option '--bogus'" },
+    { "one.ch8 two.ch8", "only one ROM file" },
+    { "missing.ch8", "missing.ch8" },
+    { ".", "read ROM file" },
+    { oversized_rom, "3585 bytes" },
+    { empty_rom, "is empty" },
+}
+for _, case in ipairs(bad_command_lines) do
+    local arguments, message = case[1], case[2]
+    local succeeded, output = run_emulator("--snapshot " .. arguments)
+    assert_test(
+        not succeeded and output:find(message, 1, true),
+        "Rejects '" .. arguments .. "'"
+    )
+end
+assert_test(
+    (run_emulator("--snapshot " .. largest_rom)),
+    "Accepts a ROM that exactly fills the memory"
+)
+os.remove(oversized_rom)
+os.remove(empty_rom)
+os.remove(largest_rom)
+assert_test(
+    (run_emulator("--snapshot --rom PONG --theme 5 --speed 3000")),
+    "Accepts valid options"
+)
+
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")
 os.exit(0)

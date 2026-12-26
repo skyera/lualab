@@ -140,7 +140,12 @@ local FONTSET_ADDR = 0x050
 local PROGRAM_ADDR = 0x200
 local MEMORY_SIZE = 4096
 local ADDRESS_MASK = 0x0FFF
+local MAX_ROM_SIZE = MEMORY_SIZE - PROGRAM_ADDR
 local TIMER_HZ = 60
+local DEFAULT_SPEED_HZ = 700
+local MIN_SPEED_HZ = 100
+local MAX_SPEED_HZ = 3000
+local SPEED_STEP_HZ = 100
 -- After a stall, catch up on at most this much emulated time.
 local MAX_CATCH_UP_SEC = 0.1
 
@@ -447,7 +452,7 @@ function Chip8.new()
 
     self.last_opcode = 0
     self.last_disasm = "NOP"
-    self.cpu_hz = 700        -- CPU clock speed in Hz (typical 500-1000 Hz)
+    self.cpu_hz = DEFAULT_SPEED_HZ
     self.paused = false
     self.theme_idx = 1
     self.use_ascii = false
@@ -477,7 +482,7 @@ function Chip8:load_rom_bytes(data, title, key)
     self.current_rom_title = title
     self.current_rom_key = key
 
-    for i = 1, math.min(#data, MEMORY_SIZE - PROGRAM_ADDR) do
+    for i = 1, math.min(#data, MAX_ROM_SIZE) do
         self.vm.memory[PROGRAM_ADDR + i - 1] = data:byte(i)
     end
 end
@@ -496,11 +501,38 @@ function Chip8:load_rom_hex(hex_str, title, key)
     self:load_rom_bytes(data, title or "Custom ROM", key or "custom")
 end
 
+--- Read a ROM file and check that it fits in memory.
+--- Returns its contents, or nil and an error message.
+local function read_rom_file(path)
+    local file, open_error = io.open(path, "rb")
+    if not file then
+        return nil, "open ROM file: " .. open_error
+    end
+    local data, read_error = file:read("*a")
+    file:close()
+
+    if not data then
+        return nil, "read ROM file: " .. path .. ": " .. read_error
+    end
+    if #data == 0 then
+        return nil, "ROM file is empty: " .. path
+    end
+    if #data > MAX_ROM_SIZE then
+        return nil, string.format(
+            "ROM file is too large: %s: %d bytes, the limit is %d",
+            path, #data, MAX_ROM_SIZE
+        )
+    end
+    return data
+end
+
+--- Load a ROM file. Returns true, or false and an error message; on failure
+--- the current ROM is left as it was.
 function Chip8:load_rom_file(path)
-    local f = io.open(path, "rb")
-    if not f then return false, "Cannot open file: " .. tostring(path) end
-    local data = f:read("*a")
-    f:close()
+    local data, err = read_rom_file(path)
+    if not data then
+        return false, err
+    end
 
     local name = path:match("([^/\\]+)%.ch8$")
         or path:match("([^/\\]+)$")
@@ -992,9 +1024,13 @@ function Chip8:run_main_loop(term, initial_rom_key)
             elseif action == "theme" then
                 self.theme_idx = (self.theme_idx % #COLOR_THEMES) + 1
             elseif action == "faster" then
-                self.cpu_hz = math.min(3000, self.cpu_hz + 100)
+                self.cpu_hz = math.min(
+                    MAX_SPEED_HZ, self.cpu_hz + SPEED_STEP_HZ
+                )
             elseif action == "slower" then
-                self.cpu_hz = math.max(100, self.cpu_hz - 100)
+                self.cpu_hz = math.max(
+                    MIN_SPEED_HZ, self.cpu_hz - SPEED_STEP_HZ
+                )
             else
                 -- Check Chip-8 Hex Keypad mapping
                 local hex_val = KEY_MAP[key]
@@ -1069,7 +1105,7 @@ Options:
   --snapshot           Render a single non-interactive frame and exit
   --ascii              Use pure ASCII characters for display & borders
   --rom <name>         Launch with built-in ROM (ibm, pong, brix, tetris, ufo, corax, maze)
-  --speed <hz>         Set CPU speed in Hz (default: 700)
+  --speed <hz>         Set CPU speed in Hz, 100-3000 (default: 700)
   --theme <1-5>        Color theme (1:Green, 2:Amber, 3:Cyan, 4:Mono, 5:Neon)
 
 Keypad Controls (QWERTY -> Chip-8 16-key Hex):
@@ -1273,61 +1309,137 @@ end
 -- =============================================================================
 -- 8. MAIN ENTRYPOINT
 -- =============================================================================
-local function main(args)
-    local rom_to_load = "ibm"
-    local custom_file = nil
-    local snapshot_mode = false
-    local ascii_mode = false
-    local theme_id = 1
-    local speed_hz = 700
+--- Convert `text` to a whole number in the range `min` to `max`.
+--- Returns the number, or nil and an error message naming `option`.
+local function parse_whole_number(option, text, min, max)
+    local number = tonumber(text)
+    local is_valid = number
+        and number >= min
+        and number <= max
+        and number == math.floor(number)
+    if not is_valid then
+        return nil, string.format(
+            "%s must be a whole number from %d to %d, got '%s'",
+            option, min, max, text
+        )
+    end
+    return number
+end
 
+local FLAG_OPTIONS = {
+    ["--help"] = "help",
+    ["-h"] = "help",
+    ["--test"] = "test",
+    ["--snapshot"] = "snapshot",
+    ["--ascii"] = "ascii",
+}
+
+-- Each parser returns the option's value, or nil and an error message.
+local VALUE_OPTIONS = {
+    ["--rom"] = function(text)
+        local key = text:lower()
+        if not BUILTIN_ROMS[key] then
+            return nil, string.format(
+                "unknown ROM '%s', choose one of: %s",
+                text, table.concat(ROM_ORDER, ", ")
+            )
+        end
+        return key
+    end,
+    ["--theme"] = function(text)
+        return parse_whole_number("--theme", text, 1, #COLOR_THEMES)
+    end,
+    ["--speed"] = function(text)
+        return parse_whole_number(
+            "--speed", text, MIN_SPEED_HZ, MAX_SPEED_HZ
+        )
+    end,
+}
+
+--- Parse the value of `option` into `options`.
+--- Returns true, or nil and an error message.
+local function parse_option_value(options, option, text)
+    if not text or text:match("^%-%-") then
+        return nil, option .. " needs a value"
+    end
+    local value, err = VALUE_OPTIONS[option](text)
+    if not value then
+        return nil, err
+    end
+    options[option:sub(3)] = value
+    return true
+end
+
+--- Parse command-line arguments.
+--- Returns an options table, or nil and an error message.
+local function parse_arguments(args)
+    local options = { rom = "ibm", theme = 1, speed = DEFAULT_SPEED_HZ }
     local i = 1
     while i <= #args do
-        local a = args[i]
-        if a == "--help" or a == "-h" then
-            print_help()
-            return 0
-        elseif a == "--test" then
-            local ok = run_self_tests()
-            return ok and 0 or 1
-        elseif a == "--snapshot" then
-            snapshot_mode = true
-        elseif a == "--ascii" then
-            ascii_mode = true
-        elseif a == "--rom" and i + 1 <= #args then
+        local argument = args[i]
+        if FLAG_OPTIONS[argument] then
+            options[FLAG_OPTIONS[argument]] = true
+        elseif VALUE_OPTIONS[argument] then
             i = i + 1
-            rom_to_load = args[i]:lower()
-        elseif a == "--theme" and i + 1 <= #args then
-            i = i + 1
-            theme_id = tonumber(args[i]) or 1
-        elseif a == "--speed" and i + 1 <= #args then
-            i = i + 1
-            speed_hz = tonumber(args[i]) or 700
-        elseif not a:match("^%-%-") then
-            custom_file = a
+            local ok, err = parse_option_value(options, argument, args[i])
+            if not ok then
+                return nil, err
+            end
+        elseif argument:match("^%-") then
+            return nil, "unknown option '" .. argument .. "'"
+        elseif options.rom_file then
+            return nil, "only one ROM file can be loaded"
+        else
+            options.rom_file = argument
         end
         i = i + 1
     end
+    return options
+end
 
+--- Create an emulator set up as `options` asks.
+--- Returns it, or nil and an error message.
+local function create_emulator(options)
     local chip = Chip8.new()
-    chip.use_ascii = ascii_mode
-    chip.theme_idx = theme_id
-    chip.cpu_hz = speed_hz
+    chip.use_ascii = options.ascii or false
+    chip.theme_idx = options.theme
+    chip.cpu_hz = options.speed
 
-    if custom_file then
-        local ok, err = chip:load_rom_file(custom_file)
+    if options.rom_file then
+        local ok, err = chip:load_rom_file(options.rom_file)
         if not ok then
-            io.stderr:write("Error loading ROM: " .. tostring(err) .. "\n")
-            return 1
+            return nil, err
         end
     else
-        if not BUILTIN_ROMS[rom_to_load] then
-            rom_to_load = "ibm"
-        end
-        chip:load_builtin(rom_to_load)
+        chip:load_builtin(options.rom)
+    end
+    return chip
+end
+
+local function main(args)
+    local options, usage_error = parse_arguments(args)
+    if not options then
+        io.stderr:write(
+            "Error: ", usage_error, "\nRun with --help to see the options.\n"
+        )
+        return 1
+    end
+    if options.help then
+        print_help()
+        return 0
+    end
+    if options.test then
+        run_self_tests()
+        return 0
     end
 
-    if snapshot_mode then
+    local chip, load_error = create_emulator(options)
+    if not chip then
+        io.stderr:write("Error: ", load_error, "\n")
+        return 1
+    end
+
+    if options.snapshot then
         -- Run a few cycles to allow initial frame draw
         for _ = 1, 200 do chip:step() end
         local frame = chip:render_frame()
