@@ -268,7 +268,7 @@ local function build_snapshot(world)
         storage = build_storage(count, world.mount_count),
         gpus = world.is_bare and {} or build_gpus(count),
         procs = processes,
-        process_error = world.has_error and "read /proc: Permission denied"
+        read_error = world.has_error and "read /proc: Permission denied"
             or nil,
         load_str = "1.25 0.75 0.50", task_str = "3/812",
         category_counts = luatop.count_process_categories(processes),

@@ -24,6 +24,9 @@ local USER_NAME = "test_user"
 -- `processes` lists { pid, exe, threads, created, cpu_time, memory_kb, session,
 -- command, is_protected }.
 local system = { processes = {}, time = START_TIME, open_handles = 0 }
+local PAGE_BYTES = 4096
+-- Classes of NtQuerySystemInformation
+local PAGE_FILE_CLASS = 18
 
 local function set_filetime(filetime, value)
     filetime.dwLowDateTime = value % 2 ^ 32
@@ -71,6 +74,16 @@ local kernel32 = {
 
 function kernel32.GetSystemInfo(info)
     info.dwNumberOfProcessors = 4
+    info.dwPageSize = PAGE_BYTES
+end
+
+--- Half of 1000 KB of memory is in use, and all that programs may reserve.
+function kernel32.GlobalMemoryStatusEx(status)
+    status.ullTotalPhys = 1000 * 1024
+    status.ullAvailPhys = 500 * 1024
+    status.ullTotalPageFile = 3000 * 1024
+    status.ullAvailPageFile = 0
+    return 1
 end
 
 function kernel32.CreateToolhelp32Snapshot()
@@ -126,7 +139,28 @@ end
 
 local ntdll = {}
 
-function ntdll.NtQuerySystemInformation(_, buffer)
+--- Writes system.page_files, a list of { total_kb, used_kb }.
+local function query_page_files(buffer, length)
+    if system.page_files_status then
+        return system.page_files_status
+    end
+    local record_size = real_ffi.sizeof("SYSTEM_PAGEFILE_INFORMATION")
+    for index, file in ipairs(system.page_files) do
+        local record = real_ffi.cast("SYSTEM_PAGEFILE_INFORMATION *",
+            buffer + (index - 1) * record_size)
+        local is_last = index == #system.page_files
+        record.NextEntryOffset = is_last and 0 or record_size
+        record.TotalSize = file[1] * 1024 / PAGE_BYTES
+        record.TotalInUse = file[2] * 1024 / PAGE_BYTES
+    end
+    length[0] = #system.page_files * record_size
+    return 0
+end
+
+function ntdll.NtQuerySystemInformation(class, buffer, _, length)
+    if class == PAGE_FILE_CLASS then
+        return query_page_files(buffer, length)
+    end
     local record_size = real_ffi.sizeof("SYSTEM_PROCESS_INFORMATION")
     for index, process in ipairs(system.processes) do
         local record = real_ffi.cast("SYSTEM_PROCESS_INFORMATION *",
@@ -276,7 +310,37 @@ local function test_reused_pid()
     assert_equal(process.cpu_pct, 0, "CPU use since it started is unknown")
 end
 
+local function test_swap_is_the_use_of_the_page_files()
+    system.page_files = { { 800, 80 }, { 200, 20 } }
+    local memory, err = luatop.read_memory_stats()
+    assert_equal(err, nil, "error")
+    assert_equal(memory.used_pct, 50, "memory")
+    assert_equal(memory.swap_total_kb, 1000, "size of both files")
+    assert_equal(memory.swap_used_kb, 100, "use of both files")
+    assert_equal(memory.swap_pct, 10, "percentage")
+end
+
+local function test_no_page_file()
+    system.page_files = {}
+    local memory, err = luatop.read_memory_stats()
+    assert_equal(err, nil, "error")
+    assert_equal(memory.swap_total_kb, 0, "size")
+    assert_equal(memory.swap_pct, 0, "percentage")
+end
+
+local function test_unreadable_page_files()
+    system.page_files_status = -1
+    local memory, err = luatop.read_memory_stats()
+    system.page_files_status = nil
+    assert_equal(err, "read page files: NTSTATUS 0xffffffff", "error")
+    assert_equal(memory.used_kb, 500, "memory is still known")
+end
+
 local TESTS = {
+    { "swap is the use of the page files",
+        test_swap_is_the_use_of_the_page_files },
+    { "no page file", test_no_page_file },
+    { "unreadable page files", test_unreadable_page_files },
     { "process details", test_process_details },
     { "program name comes first", test_program_name_comes_first },
     { "protected process", test_protected_process },

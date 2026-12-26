@@ -288,6 +288,13 @@ if is_windows then
             int32_t BasePriority;
             uintptr_t UniqueProcessId;
         } SYSTEM_PROCESS_INFORMATION;
+        typedef struct _SYSTEM_PAGEFILE_INFORMATION {
+            uint32_t NextEntryOffset;
+            uint32_t TotalSize;
+            uint32_t TotalInUse;
+            uint32_t PeakUsage;
+            UNICODE_STRING PageFileName;
+        } SYSTEM_PAGEFILE_INFORMATION;
         int32_t NtQuerySystemInformation(
             int SystemInformationClass, void *SystemInformation,
             uint32_t SystemInformationLength, uint32_t *ReturnLength);
@@ -1333,6 +1340,20 @@ end
 if is_windows then
     kernel32 = kernel32 or ffi.load("kernel32")
     psapi = psapi or ffi.load("psapi")
+    local ntdll = ffi.load("ntdll")
+
+    --- Fills `buffer` with system information of `class`. Returns the number
+    --- of bytes, or nil and an error that starts with `purpose`.
+    local function query_system_information(class, buffer, purpose)
+        local length = ffi.new("uint32_t[1]")
+        local status = ntdll.NtQuerySystemInformation(
+            class, buffer, ffi.sizeof(buffer), length
+        )
+        if status < 0 then
+            return nil, purpose .. ": NTSTATUS 0x" .. bit.tohex(status)
+        end
+        return tonumber(length[0])
+    end
 
     local function filetime_to_num(ft)
         return tonumber(
@@ -1462,6 +1483,35 @@ if is_windows then
         return nil, freq_ghz
     end
 
+    local PAGE_FILE_INFORMATION_CLASS = 18
+    -- More than Windows needs for the 16 page files that it allows.
+    local page_file_buffer = ffi.new("uint8_t[?]", 64 * 1024)
+
+    --- Returns the size of all page files and how much of it is in use, in KB,
+    --- or nil and an error.
+    local function read_page_file_use()
+        local length, err = query_system_information(
+            PAGE_FILE_INFORMATION_CLASS, page_file_buffer, "read page files"
+        )
+        if not length then
+            return nil, err
+        end
+        local total_pages, used_pages, offset = 0, 0, 0
+        while offset < length do
+            local file = ffi.cast(
+                "SYSTEM_PAGEFILE_INFORMATION *", page_file_buffer + offset
+            )
+            total_pages = total_pages + file.TotalSize
+            used_pages = used_pages + file.TotalInUse
+            local is_last = file.NextEntryOffset == 0
+            offset = is_last and length or offset + file.NextEntryOffset
+        end
+        local page_kb = sys_info.dwPageSize / 1024
+        return total_pages * page_kb, used_pages * page_kb
+    end
+
+    -- Returns the memory use, and an error when that of the page files is
+    -- unknown.
     read_memory_stats = function()
         local mem_status = ffi.new("MEMORYSTATUSEX")
         mem_status.dwLength = ffi.sizeof(mem_status)
@@ -1477,18 +1527,14 @@ if is_windows then
         local used_kb  = math.max(0, total_kb - avail_kb)
         local used_pct = (total_kb > 0) and ((used_kb / total_kb) * 100.0) or 0
 
-        local pagefile_total_kb = tonumber(mem_status.ullTotalPageFile / 1024)
-        local pagefile_avail_kb = tonumber(mem_status.ullAvailPageFile / 1024)
-        local swap_total_kb = math.max(0, pagefile_total_kb - total_kb)
-        local swap_used_kb  = math.min(
-            swap_total_kb,
-            math.max(0, (pagefile_total_kb - pagefile_avail_kb) - used_kb)
-        )
-        local swap_pct = (swap_total_kb > 0)
-            and math.min(
-                100.0, math.max(0.0, (swap_used_kb / swap_total_kb) * 100.0)
-            )
-            or 0
+        -- Not from ullTotalPageFile: that is what programs may reserve, used
+        -- or not.
+        local swap_total_kb, swap_used_kb = read_page_file_use()
+        local swap_err
+        if not swap_total_kb then
+            swap_err = swap_used_kb
+            swap_total_kb, swap_used_kb = 0, 0
+        end
 
         return {
             total_kb = total_kb,
@@ -1499,8 +1545,9 @@ if is_windows then
             used_pct = used_pct,
             swap_total_kb = swap_total_kb,
             swap_used_kb = swap_used_kb,
-            swap_pct = swap_pct,
-        }
+            swap_pct = swap_total_kb > 0
+                and swap_used_kb / swap_total_kb * 100 or 0,
+        }, swap_err
     end
 
     local CP_UTF8 = 65001
@@ -1898,7 +1945,6 @@ if is_windows then
         return gpus
     end
 
-    local ntdll = ffi.load("ntdll")
     local SYSTEM_PROCESS_INFORMATION_CLASS = 5
     local STATUS_INFO_LENGTH_MISMATCH = bit.tobit(0xC0000004)
     -- Room for processes that start between two calls.
@@ -4505,7 +4551,7 @@ local MAX_INTERVAL_MS = 5000
 local function gather_snapshot(now_clock)
     local cores, overall_cpu = read_cpu_stats()
     local temp_c, freq_ghz = read_cpu_sensors()
-    local mem = read_memory_stats()
+    local mem, memory_error = read_memory_stats()
     local procs, process_error = read_process_table(
         mem.total_kb or 1, now_clock
     )
@@ -4520,7 +4566,7 @@ local function gather_snapshot(now_clock)
         storage = read_storage_stats(now_clock),
         gpus = read_gpu_stats(),
         procs = procs,
-        process_error = process_error,
+        read_error = process_error or memory_error,
         load_str = load_str,
         task_str = task_str,
         category_counts = count_process_categories(procs),
@@ -5430,8 +5476,8 @@ function session.read_snapshot(state, now_clock)
     state.next_refresh_time = now_clock + state.refresh_interval_ms / 1000.0
     local snapshot = gather_snapshot(now_clock)
     state.snapshot = snapshot
-    if snapshot.process_error then
-        state.status_flash_msg = snapshot.process_error
+    if snapshot.read_error then
+        state.status_flash_msg = snapshot.read_error
         state.status_flash_expiry = now_clock + 3.0
     end
     push_history(state.cpu_history, snapshot.overall_cpu, MAX_HISTORY)
