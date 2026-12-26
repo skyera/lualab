@@ -103,6 +103,16 @@ function kernel32.GlobalMemoryStatusEx(status)
     return 1
 end
 
+--- Windows caches 300 KB, or fails with system.last_error.
+function kernel32.K32GetPerformanceInfo(info)
+    if system.is_cache_unknown then
+        return 0
+    end
+    info.SystemCache = 300 * 1024 / PAGE_BYTES
+    info.PageSize = PAGE_BYTES
+    return 1
+end
+
 function kernel32.CreateToolhelp32Snapshot()
     next_index = 1
     return open_handle(1)
@@ -593,7 +603,34 @@ local function test_missing_gpu_counters()
     assert_equal(counters.memory ~= nil, true, "memory is still known")
 end
 
+local function test_cached_memory()
+    system.page_files = {}
+    local memory, err = luatop.read_memory_stats()
+    assert_equal(err, nil, "error")
+    assert_equal(memory.cached_kb, 300, "cached")
+    assert_equal(memory.buffers_kb, nil, "Windows has no buffers")
+    system.is_cache_unknown, system.last_error = true, 8
+    memory, err = luatop.read_memory_stats()
+    system.is_cache_unknown = nil
+    assert_equal(err, "read cache size: Windows error 8", "error")
+    assert_equal(memory.cached_kb, 0, "unknown cache")
+    assert_equal(memory.used_kb, 500, "memory is still known")
+end
+
+local function test_no_buffers_in_the_memory_pane()
+    system.page_files = {}
+    local memory = luatop.read_memory_stats()
+    local details = luatop.build_zoomed_memory_rows(memory, 100)[2]
+    assert_equal(details:find("Buffers"), nil, "buffers")
+    assert_equal(details:find("Cached") ~= nil, true, "cached")
+    memory.buffers_kb = 10
+    details = luatop.build_zoomed_memory_rows(memory, 100)[2]
+    assert_equal(details:find("Buffers") ~= nil, true, "buffers of Linux")
+end
+
 local TESTS = {
+    { "cached memory", test_cached_memory },
+    { "no buffers in the memory pane", test_no_buffers_in_the_memory_pane },
     { "use of the right GPU", test_use_of_the_right_gpu },
     { "unknown GPU use", test_unknown_gpu_use },
     { "missing GPU counters", test_missing_gpu_counters },

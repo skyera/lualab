@@ -230,6 +230,25 @@ if is_windows then
         } MEMORYSTATUSEX;
         int GlobalMemoryStatusEx(MEMORYSTATUSEX *lpBuffer);
 
+        typedef struct _PERFORMANCE_INFORMATION {
+            uint32_t cb;
+            size_t CommitTotal;
+            size_t CommitLimit;
+            size_t CommitPeak;
+            size_t PhysicalTotal;
+            size_t PhysicalAvailable;
+            size_t SystemCache;
+            size_t KernelTotal;
+            size_t KernelPaged;
+            size_t KernelNonpaged;
+            size_t PageSize;
+            uint32_t HandleCount;
+            uint32_t ProcessCount;
+            uint32_t ThreadCount;
+        } PERFORMANCE_INFORMATION;
+        int K32GetPerformanceInfo(
+            PERFORMANCE_INFORMATION *pPerformanceInformation, uint32_t cb);
+
         typedef struct tagPROCESSENTRY32 {
             uint32_t dwSize;
             uint32_t cntUsage;
@@ -1604,15 +1623,25 @@ if is_windows then
         return total_pages * page_kb, used_pages * page_kb
     end
 
-    -- Returns the memory use, and an error when that of the page files is
-    -- unknown.
+    --- Returns the size of the file cache in KB, or nil and an error.
+    local function read_cache_size()
+        local info = ffi.new("PERFORMANCE_INFORMATION")
+        info.cb = ffi.sizeof(info)
+        if kernel32.K32GetPerformanceInfo(info, info.cb) == 0 then
+            return nil, "read cache size: Windows error "
+                .. kernel32.GetLastError()
+        end
+        return tonumber(info.SystemCache) * tonumber(info.PageSize) / 1024
+    end
+
+    -- Returns the memory use, and an error when that of the page files or of
+    -- the cache is unknown. Windows has no buffers_kb.
     read_memory_stats = function()
         local mem_status = ffi.new("MEMORYSTATUSEX")
         mem_status.dwLength = ffi.sizeof(mem_status)
         if kernel32.GlobalMemoryStatusEx(mem_status) == 0 then
             return {
-                total_kb = 1, used_kb = 0, avail_kb = 1, buffers_kb = 0,
-                cached_kb = 0,
+                total_kb = 1, used_kb = 0, avail_kb = 1, cached_kb = 0,
                 used_pct = 0, swap_total_kb = 0, swap_used_kb = 0, swap_pct = 0
             }
         end
@@ -1629,19 +1658,19 @@ if is_windows then
             swap_err = swap_used_kb
             swap_total_kb, swap_used_kb = 0, 0
         end
+        local cached_kb, cache_err = read_cache_size()
 
         return {
             total_kb = total_kb,
             used_kb = used_kb,
             avail_kb = avail_kb,
-            buffers_kb = 0,
-            cached_kb = 0,
+            cached_kb = cached_kb or 0,
             used_pct = used_pct,
             swap_total_kb = swap_total_kb,
             swap_used_kb = swap_used_kb,
             swap_pct = swap_total_kb > 0
                 and swap_used_kb / swap_total_kb * 100 or 0,
-        }, swap_err
+        }, swap_err or cache_err
     end
 
     local CP_UTF8 = 65001
@@ -6699,13 +6728,16 @@ function render.build_zoomed_memory_rows(mem, width)
     local style = { separator = " / ", gap = "  ", min_bar_w = 6 }
     -- Not all platforms report free and buffer memory.
     local free_kb = mem.free_kb or math.max(0, mem.total_kb - mem.used_kb)
+    local buffers = mem.buffers_kb and string.format(
+        "  │  %sBuffers:%s %s", C.dim, C.reset, format_bytes(mem.buffers_kb)
+    ) or ""
     local details = string.format(
         "    %sFree:%s %s  │  %sAvailable:%s %s  │  %sCached:%s %s"
-            .. "  │  %sBuffers:%s %s",
+            .. "%s",
         C.dim, C.reset, format_bytes(free_kb),
         C.dim, C.reset, format_bytes(mem.avail_kb),
         C.dim, C.reset, format_bytes(mem.cached_kb),
-        C.dim, C.reset, format_bytes(mem.buffers_kb)
+        buffers
     )
     local ram, swap = render.format_ram_and_swap(mem, width - 4, style)
     return { "  " .. ram, details, "  " .. swap }
@@ -7754,6 +7786,7 @@ local M = {
     read_memory_stats             = read_memory_stats,
     read_network_stats            = read_network_stats,
     build_network_stats           = build_network_stats,
+    build_zoomed_memory_rows      = render.build_zoomed_memory_rows,
     build_device_rows             = render.build_device_rows,
     windows                       = windows,
     read_storage_stats            = read_storage_stats,
