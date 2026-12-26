@@ -303,7 +303,7 @@ function Terminal.new()
         self.pollfd       = ffi.new("struct pollfd[1]")
         self.pollfd[0].fd = 0
         self.pollfd[0].events = 1 -- POLLIN
-        self.buf          = ffi.new("char[64]")
+        self.buf          = ffi.new("uint8_t[64]")
     end
 
     return self
@@ -371,7 +371,10 @@ function Terminal:read_key()
                 if record[0].EventType == 0x0001
                     and record[0].Event.KeyEvent.bKeyDown ~= 0 then
                     local c = record[0].Event.KeyEvent.uChar.AsciiChar
-                    if c ~= 0 then return string.char(c) end
+                    if c ~= 0 then
+                        -- AsciiChar is signed: map -128..-1 to 128..255
+                        return string.char(bit.band(c, 0xFF))
+                    end
                 end
             end
         end
@@ -922,10 +925,10 @@ end
 -- =============================================================================
 -- 6. INTERACTIVE APPLICATION LOOP
 -- =============================================================================
-function Chip8:run_interactive(initial_rom_key)
-    local term = Terminal.new()
-    term:enable_raw_mode()
 
+--- Run the input, CPU and render loop until the user quits.
+--- Expects `term` to be in raw mode; the caller restores it.
+function Chip8:run_main_loop(term, initial_rom_key)
     if initial_rom_key then
         self:load_builtin(initial_rom_key)
     end
@@ -1015,9 +1018,23 @@ function Chip8:run_interactive(initial_rom_key)
 
         term:sleep_ms(2)
     end
+end
 
+--- Run the emulator in the terminal, restoring the terminal on any exit.
+--- Returns true after a normal quit, or nil and a traceback on failure.
+function Chip8:run_interactive(initial_rom_key)
+    local term = Terminal.new()
+    term:enable_raw_mode()
+    local ok, err = xpcall(function()
+        self:run_main_loop(term, initial_rom_key)
+    end, debug.traceback)
     term:disable_raw_mode()
+
+    if not ok then
+        return nil, err
+    end
     print("\n[CHIP-8 Emulator terminated gracefully.]\n")
+    return true
 end
 
 -- =============================================================================
@@ -1302,7 +1319,11 @@ local function main(args)
         return 0
     end
 
-    chip:run_interactive()
+    local ok, err = chip:run_interactive()
+    if not ok then
+        io.stderr:write("\nError: emulator stopped: " .. err .. "\n")
+        return 1
+    end
     return 0
 end
 

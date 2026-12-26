@@ -444,6 +444,54 @@ assert_test(
     "Tetris draws both playfield walls"
 )
 
+-- 17. A failure in the main loop must still restore the terminal
+local function run_with_failing_input()
+    local terminal = chip8.Terminal
+    local saved_enable = terminal.enable_raw_mode
+    local saved_disable = terminal.disable_raw_mode
+    local saved_read_key = terminal.read_key
+    local saved_write = io.write
+    local restored = false
+
+    terminal.enable_raw_mode = function() end
+    terminal.disable_raw_mode = function()
+        restored = true
+    end
+    terminal.read_key = function()
+        error("simulated input failure")
+    end
+    -- Keep the clear-screen escape out of the test output.
+    io.write = function() end -- luacheck: ignore 122
+    local call_ok, ok, err = pcall(chip.run_interactive, chip)
+    io.write = saved_write -- luacheck: ignore 122
+
+    terminal.enable_raw_mode = saved_enable
+    terminal.disable_raw_mode = saved_disable
+    terminal.read_key = saved_read_key
+    return restored, call_ok and ok == nil and err
+end
+
+local was_restored, loop_error = run_with_failing_input()
+assert_test(was_restored, "Terminal is restored when the main loop fails")
+assert_test(
+    loop_error and loop_error:find("simulated input failure", 1, true),
+    "Main loop failure is returned to the caller"
+)
+
+-- 18. Non-ASCII input must be ignored, not crash the emulator
+if ffi.os ~= "Windows" then
+    local pipe = io.popen(
+        "(printf '\\303'; sleep 0.3; printf '\\033')"
+        .. " | timeout 5 luajit ffi_chip8.lua 2>&1"
+    )
+    local output = pipe:read("*a")
+    pipe:close()
+    assert_test(
+        output:find("terminated gracefully", 1, true),
+        "Non-ASCII key byte is ignored"
+    )
+end
+
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")
 os.exit(0)
