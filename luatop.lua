@@ -202,6 +202,26 @@ if is_windows then
         int GetProcessMemoryInfo(
             HANDLE hProcess, PROCESS_MEMORY_COUNTERS *ppmc, uint32_t cb);
 
+        typedef struct _UNICODE_STRING {
+            uint16_t Length;
+            uint16_t MaximumLength;
+            uint16_t *Buffer;
+        } UNICODE_STRING;
+        typedef struct _SYSTEM_PROCESS_INFORMATION {
+            uint32_t NextEntryOffset;
+            uint32_t NumberOfThreads;
+            uint64_t Reserved[3];
+            FILETIME CreateTime;
+            FILETIME UserTime;
+            FILETIME KernelTime;
+            UNICODE_STRING ImageName;
+            int32_t BasePriority;
+            uintptr_t UniqueProcessId;
+        } SYSTEM_PROCESS_INFORMATION;
+        int32_t NtQuerySystemInformation(
+            int SystemInformationClass, void *SystemInformation,
+            uint32_t SystemInformationLength, uint32_t *ReturnLength);
+
         int GetDiskFreeSpaceExA(
             const char *lpDirectoryName, uint64_t *lpFreeBytesAvailableToCaller,
             uint64_t *lpTotalNumberOfBytes, uint64_t *lpTotalNumberOfFreeBytes);
@@ -1696,12 +1716,68 @@ if is_windows then
         return gpus
     end
 
+    local ntdll = ffi.load("ntdll")
+    local SYSTEM_PROCESS_INFORMATION_CLASS = 5
+    local STATUS_INFO_LENGTH_MISMATCH = bit.tobit(0xC0000004)
+    -- Room for processes that start between two calls.
+    local PROCESS_BUFFER_SPARE_BYTES = 64 * 1024
+    local process_buffer_size = 1024 * 1024
+    local process_buffer = ffi.new("uint8_t[?]", process_buffer_size)
+
+    --- Fills process_buffer with one record per process, enlarging it first
+    --- when it is too small. Returns true, or nil and an error.
+    local function query_process_records()
+        local needed = ffi.new("uint32_t[1]")
+        local status
+        repeat
+            status = ntdll.NtQuerySystemInformation(
+                SYSTEM_PROCESS_INFORMATION_CLASS, process_buffer,
+                process_buffer_size, needed
+            )
+            local is_too_small = status == STATUS_INFO_LENGTH_MISMATCH
+            if is_too_small then
+                process_buffer_size = PROCESS_BUFFER_SPARE_BYTES
+                    + math.max(process_buffer_size, tonumber(needed[0]))
+                process_buffer = ffi.new("uint8_t[?]", process_buffer_size)
+            end
+        until not is_too_small
+        if status < 0 then
+            return nil, "read process start times: NTSTATUS 0x"
+                .. bit.tohex(status)
+        end
+        return true
+    end
+
+    --- Returns the start time of every process by PID, in 100 ns units.
+    -- Unlike GetProcessTimes, this includes the processes that we may not
+    -- open. On failure the table is empty, and an error follows.
+    local function read_process_start_times()
+        local ok, err = query_process_records()
+        if not ok then
+            return {}, err
+        end
+        local start_times = {}
+        local offset = 0
+        repeat
+            local record = ffi.cast(
+                "SYSTEM_PROCESS_INFORMATION *", process_buffer + offset
+            )
+            start_times[tonumber(record.UniqueProcessId)] =
+                filetime_to_num(record.CreateTime)
+            local next_offset = tonumber(record.NextEntryOffset)
+            offset = offset + next_offset
+        until next_offset == 0
+        return start_times
+    end
+
     local prev_win_proc_times = {}
     local win_proc_user_cache = {}
 
+    -- Returns the processes, and an error when their start times are unknown.
     read_process_table = function(mem_total_kb, now_clock)
         local snap = kernel32.CreateToolhelp32Snapshot(0x02, 0)
         if snap == ffi.cast("void*", -1) or snap == nil then return {} end
+        local start_times, start_times_err = read_process_start_times()
 
         local pe = ffi.new("PROCESSENTRY32")
         pe.dwSize = ffi.sizeof(pe)
@@ -1813,6 +1889,7 @@ if is_windows then
             table.insert(procs, {
                 pid = pid,
                 ppid = ppid,
+                start_time = start_times[pid],
                 elapsed_sec = elapsed_sec,
                 cpu_time_sec = cpu_time_sec,
                 comm = exe,
@@ -1845,7 +1922,7 @@ if is_windows then
             end
         end
 
-        return procs
+        return procs, start_times_err
     end
 
     terminate_process = function(pid)
@@ -3258,6 +3335,25 @@ end
 -- =============================================================================
 -- 6. Process Tree Construction Engine
 -- =============================================================================
+-- The System process on Windows. Its PID is never reused, but its first
+-- children (Registry, Secure System) have slightly earlier start times.
+local WINDOWS_SYSTEM_PID = 4
+
+--- Returns whether the parent of `process` is in `by_pid`.
+-- One that started after `process` is not its parent: it got the PID after
+-- the real parent had exited.
+local function has_listed_parent(process, by_pid)
+    local parent = by_pid[process.ppid]
+    if not parent or parent == process then
+        return false
+    end
+    if parent.pid == WINDOWS_SYSTEM_PID
+        or not parent.start_time or not process.start_time then
+        return true
+    end
+    return parent.start_time <= process.start_time
+end
+
 --- Marks `process` and everything below it in `reached`, by PID.
 local function mark_subtree(process, children, reached)
     if reached[process.pid] then
@@ -3331,7 +3427,7 @@ local function build_process_tree(
     end
 
     for _, p in ipairs(procs) do
-        if p.ppid and p.ppid ~= p.pid and by_pid[p.ppid] then
+        if has_listed_parent(p, by_pid) then
             table.insert(children[p.ppid], p)
             by_pid[p.ppid].has_children = true
         else
@@ -4840,7 +4936,9 @@ local function gather_snapshot(now_clock)
     local cores, overall_cpu = read_cpu_stats()
     local temp_c, freq_ghz = read_cpu_sensors()
     local mem = read_memory_stats()
-    local procs = read_process_table(mem.total_kb or 1, now_clock)
+    local procs, process_error = read_process_table(
+        mem.total_kb or 1, now_clock
+    )
     local load_str, task_str = read_loadavg(overall_cpu, #procs)
     return {
         cores = cores,
@@ -4852,6 +4950,7 @@ local function gather_snapshot(now_clock)
         storage = read_storage_stats(now_clock),
         gpus = read_gpu_stats(),
         procs = procs,
+        process_error = process_error,
         load_str = load_str,
         task_str = task_str,
         category_counts = count_process_categories(procs),
@@ -5816,6 +5915,10 @@ local function main(args)
             if gather_now then
                 next_refresh_time = curr_clock + (refresh_interval_ms / 1000.0)
                 snapshot = gather_snapshot(curr_clock)
+                if snapshot.process_error then
+                    status_flash_msg = snapshot.process_error
+                    status_flash_expiry = curr_clock + 3.0
+                end
                 push_history(cpu_history, snapshot.overall_cpu, max_history)
                 push_history(mem_history, snapshot.mem.used_pct, max_history)
                 push_history(rx_history, snapshot.net.rx_rate, max_history)

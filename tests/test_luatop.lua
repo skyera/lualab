@@ -510,13 +510,15 @@ TestRunner.describe("6. Process Tree Hierarchy & Sorting", function()
         assert_eq(#tree, 2, "both processes of the loop are shown")
     end)
 
-    --- Builds a tree from { pid, ppid } pairs, sorted by PID. Returns its rows
-    --- as "<prefix><pid>:<number of descendants>", one per line.
+    --- Builds a tree from { pid, ppid, start_time } records, sorted by PID; the
+    --- start time is optional. Returns its rows as
+    --- "<prefix><pid>:<number of descendants>", one per line.
     local function describe_tree(links)
         local procs = {}
         for index, link in ipairs(links) do
             procs[index] = {
-                pid = link[1], ppid = link[2], cpu_pct = 1, res_kb = 1,
+                pid = link[1], ppid = link[2], start_time = link[3],
+                cpu_pct = 1, res_kb = 1,
             }
         end
         local rows = {}
@@ -549,6 +551,60 @@ TestRunner.describe("6. Process Tree Hierarchy & Sorting", function()
             { 1, 0 }, { 10, 20 }, { 20, 10 }, { 30, 40 }, { 40, 30 },
         })
         assert_eq(tree, "1:0\n10:1\n└─ 20:0\n30:1\n└─ 40:0")
+    end)
+
+    TestRunner.it("should not use a newer process as the parent", function()
+        local tree = describe_tree({ { 10, 0, 500 }, { 20, 10, 100 } })
+        assert_eq(tree, "10:0\n20:0", "PID 10 was reused")
+    end)
+
+    TestRunner.it("should keep parents that may be the real ones", function()
+        local kept = "10:1\n└─ 20:0"
+        assert_eq(describe_tree({ { 10, 0, 100 }, { 20, 10, 500 } }), kept,
+            "older parent")
+        assert_eq(describe_tree({ { 10, 0, 100 }, { 20, 10, 100 } }), kept,
+            "same start time")
+        assert_eq(describe_tree({ { 10, 0 }, { 20, 10, 100 } }), kept,
+            "unknown parent start time")
+        assert_eq(describe_tree({ { 10, 0, 500 }, { 20, 10 } }), kept,
+            "unknown child start time")
+    end)
+
+    TestRunner.it("should keep the children of the System process", function()
+        -- Registry (PID 280 here) starts just before System, its parent.
+        local tree = describe_tree({ { 4, 0, 500 }, { 280, 4, 499 } })
+        assert_eq(tree, "4:1\n└─ 280:0")
+    end)
+
+    TestRunner.it("should know when every process started", function()
+        local procs, err = btop.read_process_table(1, btop.monotonic_now())
+        assert_eq(err, nil, "read error")
+        local known = 0
+        for _, process in ipairs(procs) do
+            if process.start_time then
+                known = known + 1
+            end
+        end
+        -- A process may exit while the list is being read.
+        assert_true(known > 0 and known >= #procs * 0.95,
+            string.format("%d of %d start times", known, #procs))
+    end)
+
+    TestRunner.it("should notice a reused PID in an open dialog", function()
+        local procs = btop.read_process_table(1, btop.monotonic_now())
+        local current
+        for _, process in ipairs(procs) do
+            if process.start_time and process.start_time > 0 then
+                current = process
+            end
+        end
+        assert_true(current, "a process with a start time")
+        assert_eq(btop.follow_process(current, procs), current, "same process")
+        local earlier = {
+            pid = current.pid, start_time = current.start_time - 1e7,
+        }
+        assert_eq(btop.follow_process(earlier, procs), earlier, "reused PID")
+        assert_true(earlier.has_exited, "the first process has exited")
     end)
 end)
 
