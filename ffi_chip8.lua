@@ -1263,6 +1263,31 @@ Emulator Hotkeys:
 ]])
 end
 
+-- Corax+ draws one of these two sprites after each of its checks, always with
+-- the instruction DRW VA, VB, 4.
+local CORAX_CHECK_COUNT = 22
+local CORAX_DRAW_RESULT = 0xDAB4
+local CORAX_PASS_SPRITE = 0x4A5
+local CORAX_FAIL_SPRITE = 0x4A1
+
+--- Run the Corax+ ROM on `chip` and count the results it draws.
+--- Returns the number of passed and of failed checks.
+local function run_corax_diagnostic(chip)
+    local passed, failed = 0, 0
+    chip:load_builtin("corax")
+    for _ = 1, 5000 do
+        chip:step()
+        if chip.last_opcode == CORAX_DRAW_RESULT then
+            if chip.vm.I == CORAX_PASS_SPRITE then
+                passed = passed + 1
+            elseif chip.vm.I == CORAX_FAIL_SPRITE then
+                failed = failed + 1
+            end
+        end
+    end
+    return passed, failed
+end
+
 local function run_self_tests()
     print("=== Running Internal Self-Tests for ffi_chip8.lua ===")
     local chip = Chip8.new()
@@ -1384,19 +1409,12 @@ local function run_self_tests()
     end
     print("  ✔ PASS: All 7 built-in ROMs load and step properly")
 
-    -- 8. Run Corax+ Diagnostic Opcode Test for 50,000 cycles
-    chip:load_builtin("corax")
-    for _ = 1, 50000 do
-        chip:step()
-        if chip.vm.delay_timer > 0 then
-            chip.vm.delay_timer = chip.vm.delay_timer - 1
-        end
-    end
-    local active_pixels = 0
-    for i = 0, 64 * 32 - 1 do
-        if chip.vm.gfx[i] == 1 then active_pixels = active_pixels + 1 end
-    end
-    assert(active_pixels > 200, "Corax+ should have rendered test checkmarks")
+    -- 8. Corax+ Diagnostic Opcode Test
+    local passed, failed = run_corax_diagnostic(chip)
+    assert(
+        passed == CORAX_CHECK_COUNT and failed == 0,
+        string.format("Corax+: %d passed, %d failed", passed, failed)
+    )
     print("  ✔ PASS: Corax+ Diagnostic Opcode Suite executed successfully")
 
     -- 9. 80-Column Frame Layout Verification
@@ -1614,5 +1632,6 @@ return {
     FONTSET = FONTSET,
     KEY_MAP = KEY_MAP,
     HOTKEYS = HOTKEYS,
-    build_termios_cdef = build_termios_cdef
+    build_termios_cdef = build_termios_cdef,
+    run_corax_diagnostic = run_corax_diagnostic
 }

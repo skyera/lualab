@@ -6,6 +6,7 @@
 --]]
 
 local ffi = require("ffi")
+local bit = require("bit")
 local chip8 = require("ffi_chip8")
 
 print("=== Running Unit Tests for ffi_chip8.lua (Chip-8 CPU Emulator) ===")
@@ -357,20 +358,13 @@ for _, key in ipairs(
 end
 
 -- 12. Corax+ Diagnostic Opcode Suite (50,000 steps)
-chip:load_builtin("corax")
-for _ = 1, 50000 do
-    chip:step()
-    if chip.vm.delay_timer > 0 then
-        chip.vm.delay_timer = chip.vm.delay_timer - 1
-    end
-end
-local corax_pixels = 0
-for i = 0, 64 * 32 - 1 do
-    if chip.vm.gfx[i] == 1 then corax_pixels = corax_pixels + 1 end
-end
+local corax_passed, corax_failed = chip8.run_corax_diagnostic(chip)
 assert_test(
-    corax_pixels > 200,
-    "Corax+ Diagnostic Opcode test completed with checkmarks rendered"
+    corax_passed == 22 and corax_failed == 0,
+    string.format(
+        "Corax+ passes all 22 opcode checks (%d passed, %d failed)",
+        corax_passed, corax_failed
+    )
 )
 
 -- 13. Terminal Frame Column Width Checks
@@ -763,6 +757,54 @@ if ffi.os ~= "Windows" then
         output:find("\27[?25h", 1, true),
         "The terminal is restored after SIGTERM"
     )
+end
+
+-- 26. The Corax+ check must notice a broken CPU
+local real_step = chip.step
+chip.step = function(self)
+    local result = real_step(self)
+    if bit.rshift(self.last_opcode, 12) == 8 then
+        self.vm.V[0] = 0
+        self.vm.V[5] = 0
+        self.vm.V[6] = 0
+        self.vm.V[7] = 0
+    end
+    return result
+end
+local _, broken_failures = chip8.run_corax_diagnostic(chip)
+chip.step = nil
+assert_test(broken_failures > 0, "Corax+ reports failures on a broken CPU")
+
+-- 27. VF after the 8xy_ instructions, which Corax+ hardly checks
+--- Run 8xyn with x = 1 and y = 2, starting with VF = 7.
+--- Returns Vx and VF.
+local function run_arithmetic(operation, vx, vy)
+    chip:reset()
+    chip.vm.V[1] = vx
+    chip.vm.V[2] = vy
+    chip.vm.V[0xF] = 7
+    chip.vm.memory[0x200] = 0x81
+    chip.vm.memory[0x201] = 0x20 + operation
+    chip:step()
+    return chip.vm.V[1], chip.vm.V[0xF]
+end
+
+local arithmetic_cases = {
+    -- name, operation, vx, vy, expected Vx, expected VF
+    { "LD keeps VF", 0x0, 1, 9, 9, 7 },
+    { "OR clears VF", 0x1, 0x0F, 0xF0, 0xFF, 0 },
+    { "AND clears VF", 0x2, 0x3C, 0x0F, 0x0C, 0 },
+    { "XOR clears VF", 0x3, 0xFF, 0x0F, 0xF0, 0 },
+    { "ADD without carry", 0x4, 200, 55, 255, 0 },
+    { "ADD with carry", 0x4, 200, 56, 0, 1 },
+    { "SUB of equal values", 0x5, 5, 5, 0, 1 },
+    { "SUB with borrow", 0x5, 5, 6, 255, 0 },
+    { "SUBN of equal values", 0x7, 5, 5, 0, 1 },
+    { "SUBN with borrow", 0x7, 6, 5, 255, 0 },
+}
+for _, case in ipairs(arithmetic_cases) do
+    local vx, vf = run_arithmetic(case[2], case[3], case[4])
+    assert_test(vx == case[5] and vf == case[6], case[1])
 end
 
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
