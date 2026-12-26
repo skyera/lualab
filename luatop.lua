@@ -1183,6 +1183,41 @@ local function sanitize_process_text(text)
     return printable
 end
 
+-- Bytes of each command line read for the process list and its search.
+local LIST_COMMAND_BYTES = 4096
+-- Bytes read for the inspector.
+local FULL_COMMAND_BYTES = 128 * 1024
+
+--- Converts the contents of /proc/<pid>/cmdline, where NUL ends each argument.
+-- Returns the command line, and the part after the program name. The latter is
+-- nil without arguments or when the program replaced its command line with a
+-- title, as nginx does.
+local function parse_command_line(raw)
+    local trimmed = raw:gsub("[%z%s]+$", "")
+    local arguments = trimmed:match("^[^%z]*%z(.*)$")
+    local cmdline = sanitize_process_text((trimmed:gsub("%z", " ")))
+    if arguments then
+        arguments = sanitize_process_text((arguments:gsub("%z", " ")))
+    end
+    return cmdline, arguments
+end
+
+--- Reads the command line of `pid`, much further than the process list does.
+-- Returns nil when it is empty or unavailable, as it always is on Windows.
+local function read_full_command(pid)
+    if is_windows then
+        return nil
+    end
+    local file = io.open("/proc/" .. pid .. "/cmdline", "r")
+    if not file then
+        return nil
+    end
+    local raw = file:read(FULL_COMMAND_BYTES) or ""
+    file:close()
+    local cmdline = parse_command_line(raw)
+    return cmdline ~= "" and cmdline or nil
+end
+
 if is_windows then
     kernel32 = kernel32 or ffi.load("kernel32")
     psapi = psapi or ffi.load("psapi")
@@ -2864,14 +2899,14 @@ else
                                 or 0
 
                             local cmdline = comm
+                            local arguments
                             local cmd_f = io.open(proc_path .. "/cmdline", "r")
                             if cmd_f then
-                                local raw_cmd = cmd_f:read(512) or ""
+                                local raw_cmd = cmd_f:read(LIST_COMMAND_BYTES)
                                 cmd_f:close()
-                                if #raw_cmd > 0 then
-                                    local arguments = raw_cmd:gsub("%z", " ")
-                                    arguments = arguments:gsub("%s+$", "")
-                                    cmdline = sanitize_process_text(arguments)
+                                if raw_cmd then
+                                    cmdline, arguments =
+                                        parse_command_line(raw_cmd)
                                 end
                             end
 
@@ -2925,6 +2960,7 @@ else
                                 cpu_time_sec = cpu_time_sec,
                                 comm = comm,
                                 cmdline = cmdline,
+                                arguments = arguments,
                                 state = state,
                                 nice = nice,
                                 threads = threads,
@@ -3303,6 +3339,74 @@ end
 -- =============================================================================
 -- 6. TUI Layout & Drawing Engine
 -- =============================================================================
+local UTF8_CHARACTER = "^[%z\1-\127\194-\244][\128-\191]*"
+
+--- Splits `text` into characters; invalid UTF-8 bytes become "?".
+local function split_characters(text)
+    local characters = {}
+    local position = 1
+    while position <= #text do
+        local character = text:match(UTF8_CHARACTER, position)
+        characters[#characters + 1] = character or "?"
+        position = position + (character and #character or 1)
+    end
+    return characters
+end
+
+--- Returns the last index of the line that starts at `first`, breaking at a
+--- space if there is one, and the first index of the next line.
+local function find_line_break(characters, first, width)
+    local last = first + width - 1
+    if last >= #characters then
+        return #characters, #characters + 1
+    end
+    for index = last + 1, first + 1, -1 do
+        if characters[index] == " " then
+            return index - 1, index + 1
+        end
+    end
+    return last, last + 1
+end
+
+--- Wraps `text` to lines of at most `width` columns. Always returns a line.
+local function wrap_text(text, width)
+    local characters = split_characters(text)
+    local lines = {}
+    local first = 1
+    while first <= #characters do
+        local last, next_first = find_line_break(characters, first, width)
+        lines[#lines + 1] = table.concat(characters, "", first, last)
+        first = next_first
+    end
+    if #lines == 0 then
+        lines[1] = ""
+    end
+    return lines
+end
+
+--- Formats the command cell of a tree row: branches, fold badge, program name
+--- and arguments.
+local function format_tree_command(process)
+    local fold_badge = ""
+    if process.has_children and process.is_collapsed then
+        fold_badge = string.format(
+            "\27[1;33m[+%d]\27[0m ", process.child_count or 0
+        )
+    elseif process.has_children then
+        fold_badge = "\27[36m[-]\27[0m "
+    end
+
+    local command = process.comm or ""
+    local cmdline = process.cmdline or ""
+    if process.arguments then
+        command = command .. " " .. process.arguments
+    elseif cmdline:find(" ", 1, true) then
+        command = cmdline -- A title that the program set for itself
+    end
+    return C.tree_branch .. (process.tree_prefix or "") .. C.reset
+        .. fold_badge .. command
+end
+
 local function draw_box_row(x, y, w, text)
     local clr = truncate(text, w - 2)
     local vlen = visual_len(clr)
@@ -3465,6 +3569,12 @@ local SIGNALS = {
 }
 
 local INSPECTOR_MODAL_W = 74
+-- Long command lines widen the inspector up to this many columns.
+local INSPECTOR_MAX_W = 120
+local INSPECTOR_COMMAND_LABEL = " Command:   "
+-- Rows of the inspector besides the command: both borders, the eight detail
+-- rows, a blank row, the footer, and the terminal row a modal leaves free.
+local INSPECTOR_OTHER_ROWS = 13
 local SIGNAL_MODAL_W = 68
 local RENICE_MODAL_W = 64
 local HELP_MODAL_W = 74
@@ -3510,16 +3620,50 @@ local function follow_process(process, procs)
     return process
 end
 
+--- Builds the command rows of an inspector `modal_w` columns wide.
+-- Uses at most `max_rows` rows; the last one then counts the hidden lines.
+local function build_command_rows(command, modal_w, max_rows)
+    local label_w = #INSPECTOR_COMMAND_LABEL
+    local label = bold_label(INSPECTOR_COMMAND_LABEL)
+    if max_rows <= 1 then
+        return { label .. command }
+    end
+
+    -- One column stays free on the right, besides both borders.
+    local lines = wrap_text(command, math.max(1, modal_w - 3 - label_w))
+    local shown = #lines
+    if shown > max_rows then
+        shown = max_rows - 1
+    end
+    local rows = { label .. lines[1] }
+    for index = 2, shown do
+        rows[index] = string.rep(" ", label_w) .. lines[index]
+    end
+    if shown < #lines then
+        rows[shown + 1] = string.format("%s%s... (+%d more lines)%s",
+            string.rep(" ", label_w), C.dim, #lines - shown, C.reset)
+    end
+    return rows
+end
+
 --- Builds the process inspector modal for one process record.
-local function build_inspector_modal(process)
+-- `command` is the full command line; without it the shorter one from the
+-- process list is shown. The box grows with it as far as the terminal allows.
+local function build_inspector_modal(process, command, term_w, term_h)
+    command = command or process.cmdline or process.comm or ""
+    term_w = term_w or 80
+    term_h = term_h or 24
+    local wanted_w = visual_len(command) + #INSPECTOR_COMMAND_LABEL + 3
+    local width = math.max(
+        INSPECTOR_MODAL_W, math.min(INSPECTOR_MAX_W, wanted_w)
+    )
     local _, badge_symbol, badge_char, badge_name, badge_color =
         get_state_badge(process.state, false, C)
     local state_text = string.format("%s%s %s (%s)%s",
         badge_color, badge_symbol, badge_char, badge_name, C.reset)
     local read_total = math.floor((process.io_read_bytes or 0) / 1024)
     local write_total = math.floor((process.io_write_bytes or 0) / 1024)
-    local body = {
-        string.format(" %s   %s", bold_label("Command:"), process.cmdline),
+    local details = {
         string.format(" %s    %s", bold_label("Binary:"), process.comm),
         string.format(" %s      %-8s (UID: %d)",
             bold_label("User:"), process.username, process.uid or 0),
@@ -3544,10 +3688,16 @@ local function build_inspector_modal(process)
             format_rate(process.io_read_rate or 0), format_bytes(read_total),
             format_rate(process.io_write_rate or 0), format_bytes(write_total)),
     }
+    local body = build_command_rows(
+        command, modal_width(width, term_w), term_h - INSPECTOR_OTHER_ROWS
+    )
+    for _, row in ipairs(details) do
+        body[#body + 1] = row
+    end
     return {
         title = string.format("Process Inspector: PID %d%s", process.pid,
             process.has_exited and " (exited)" or ""),
-        width = INSPECTOR_MODAL_W,
+        width = width,
         body = body,
         footer = string.format(
             "  %s[k] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector%s",
@@ -4540,16 +4690,7 @@ local function render_zoomed_pane(out, pane_idx, state, term_w, term_h)
 
                 local cmd_display
                 if in_tree_mode then
-                    local fold_badge = ""
-                    if pr.has_children then
-                        fold_badge = pr.is_collapsed
-                            and string.format(
-                                "\27[1;33m[+%d]\27[0m ", pr.child_count or 0
-                            )
-                            or "\27[36m[-]\27[0m "
-                    end
-                    cmd_display = C.tree_branch .. (pr.tree_prefix or "")
-                        .. C.reset .. fold_badge .. (pr.comm or "")
+                    cmd_display = format_tree_command(pr)
                 else
                     cmd_display = pr.cmdline or pr.comm or ""
                 end
@@ -4820,6 +4961,7 @@ local function main(args)
     -- The process the open dialog is about. The list is sorted again on every
     -- refresh, so its row number would soon mean another process.
     local dialog_process = nil
+    local dialog_command = nil
     local was_dialog_open = false
     local sel_diagnostic_preset = 1
     local diagnostic_custom_cmd = ""
@@ -5586,6 +5728,7 @@ local function main(args)
             or show_renice_modal or show_diagnostic_modal
         if is_dialog_open and not was_dialog_open then
             dialog_process = procs[sel_proc]
+            dialog_command = nil
             if not dialog_process then
                 is_dialog_open = false
                 show_inspector = false
@@ -6321,16 +6464,7 @@ local function main(args)
 
                     local cmd_display
                     if in_tree_mode then
-                        local fold_badge = ""
-                        if pr.has_children then
-                            fold_badge = pr.is_collapsed
-                                and string.format(
-                                    "\27[1;33m[+%d]\27[0m ", pr.child_count
-                                )
-                                or "\27[36m[-]\27[0m "
-                        end
-                        cmd_display = C.tree_branch .. pr.tree_prefix .. C.reset
-                            .. fold_badge .. pr.comm
+                        cmd_display = format_tree_command(pr)
                     else
                         cmd_display = pr.cmdline
                     end
@@ -6394,7 +6528,13 @@ local function main(args)
             -- 5. Modal Overlays (Inspector, Signal Modal, Help)
             local modal = nil
             if show_inspector then
-                modal = build_inspector_modal(dialog_process)
+                if not dialog_process.has_exited then
+                    dialog_command = read_full_command(dialog_process.pid)
+                        or dialog_command
+                end
+                modal = build_inspector_modal(
+                    dialog_process, dialog_command, term_w, term_h
+                )
             elseif show_signal_modal then
                 modal = build_signal_modal(dialog_process.pid,
                     dialog_process.comm or "unknown", sel_signal_idx)
@@ -7177,6 +7317,9 @@ local M = {
     render_modal_frame            = render_modal_frame,
     build_inspector_modal         = build_inspector_modal,
     follow_process                = follow_process,
+    parse_command_line            = parse_command_line,
+    wrap_text                     = wrap_text,
+    format_tree_command           = format_tree_command,
     build_signal_modal            = build_signal_modal,
     build_renice_modal            = build_renice_modal,
     build_help_modal              = build_help_modal,

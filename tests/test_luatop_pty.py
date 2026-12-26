@@ -352,8 +352,41 @@ def test_dialog_stays_on_its_process():
             process.wait()
 
 
+def test_full_command_line():
+    print("\n▶ luatop full command lines")
+    tag = "luatop-args-%d" % os.getpid()
+    filler = ["--option-%02d=value" % index for index in range(60)]
+    process = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(30)"]
+        + filler + [tag]
+    )
+    s = Session(rows=40, cols=130)
+    try:
+        s.read(1.0)
+        s.send("/" + tag + "\r")
+        out = s.read(1.5)
+        check("search finds text after the first 512 bytes",
+              "\u25b6 %d " % process.pid in out)
+        s.send("i")
+        out = s.read(0.8)
+        check("the inspector shows the last argument", tag in out)
+        s.send("\x1b")
+        s.read(0.5)
+        s.send("t")
+        check("tree mode shows arguments",
+              "import time; time.sleep(30)" in s.read(0.8))
+        s.send("q")
+        s.read(0.5)
+        s.send("q")
+        check("exit status 0 afterwards", s.finish() == 0)
+    finally:
+        process.kill()
+        process.wait()
+
+
 def main():
     test_startup_and_quit()
+    test_full_command_line()
     test_dialog_stays_on_its_process()
     test_keypress_redraws_without_new_telemetry()
     test_modals_on_short_terminals()

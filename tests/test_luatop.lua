@@ -2541,6 +2541,97 @@ TestRunner.describe("Modal layout on small terminals", function()
     end)
 end)
 
+-- Full command lines
+TestRunner.describe("Command lines", function()
+    local function strip_escapes(frame)
+        return (frame:gsub("\27%[[%d;?]*%a", "\n"))
+    end
+
+    local function inspect(process, command, width, height)
+        local modal = btop.build_inspector_modal(
+            process, command, width, height
+        )
+        return strip_escapes(btop.render_modal_frame(modal, width, height))
+    end
+
+    TestRunner.it("should split a command line into its parts", function()
+        local cmdline, arguments = btop.parse_command_line(
+            "/bin/ls\0-l\0two words\0"
+        )
+        assert_eq(cmdline, "/bin/ls -l two words")
+        assert_eq(arguments, "-l two words")
+        cmdline, arguments = btop.parse_command_line("nginx: worker\0\0")
+        assert_eq(cmdline, "nginx: worker")
+        assert_eq(arguments, nil)
+        assert_eq((btop.parse_command_line("a\0\27[2J\n")), "a ?[2J")
+    end)
+
+    TestRunner.it("should wrap text at spaces and split long words", function()
+        assert_eq(table.concat(btop.wrap_text("aa bb cc", 5), "|"), "aa bb|cc")
+        assert_eq(table.concat(btop.wrap_text("abcdefgh", 3), "|"),
+            "abc|def|gh")
+        assert_eq(table.concat(btop.wrap_text("a bcdefg", 3), "|"),
+            "a|bcd|efg")
+        assert_eq(table.concat(btop.wrap_text("ééé éé", 3), "|"), "ééé|éé")
+        assert_eq(table.concat(btop.wrap_text("a\255b", 9), "|"), "a?b")
+        assert_eq(#btop.wrap_text("", 9), 1)
+    end)
+
+    local process = {
+        pid = 7, ppid = 1, comm = "tool", cmdline = "tool", state = "S",
+        username = "user", res_kb = 1,
+    }
+    local words = {}
+    for index = 1, 60 do
+        words[index] = string.format("--option-%02d=x", index)
+    end
+    local long_command = "tool " .. table.concat(words, " ")
+
+    TestRunner.it("should show a whole long command line", function()
+        local frame = inspect(process, long_command, 130, 40)
+        for _, word in ipairs(words) do
+            assert_true(frame:find(word, 1, true), word .. " is missing")
+        end
+        assert_true(frame:find("Close Inspector", 1, true), "footer")
+        assert_true(not frame:find("more lines", 1, true), "nothing hidden")
+    end)
+
+    TestRunner.it("should say how many lines do not fit", function()
+        local frame = inspect(process, long_command, 80, 24)
+        local hidden = tonumber(frame:match("%(%+(%d+) more lines%)"))
+        assert_true(hidden and hidden > 0, "hidden line count")
+        assert_true(frame:find("Disk I/O:", 1, true), "details stay visible")
+        assert_true(frame:find("Close Inspector", 1, true), "footer")
+    end)
+
+    TestRunner.it("should fit every terminal size", function()
+        for height = 4, 40, 3 do
+            for width = 20, 140, 17 do
+                local frame = inspect(process, long_command, width, height)
+                assert_true(frame:find("[k]", 1, true), "footer at "
+                    .. width .. "x" .. height)
+            end
+        end
+    end)
+
+    TestRunner.it("should show arguments in tree mode", function()
+        local function describe_command(fields)
+            fields.tree_prefix = ""
+            return strip_escapes(btop.format_tree_command(fields))
+                :gsub("\n", "")
+        end
+        assert_eq((describe_command({
+            comm = "python3", cmdline = "python3 a.py", arguments = "a.py",
+        })), "python3 a.py")
+        assert_eq((describe_command({
+            comm = "nginx", cmdline = "nginx: worker process",
+        })), "nginx: worker process")
+        assert_eq((describe_command({
+            comm = "bash", cmdline = "/bin/bash",
+        })), "bash")
+    end)
+end)
+
 -- Summary
 print("\n--------------------------------------------------")
 local total = TestRunner.passed + TestRunner.failed
