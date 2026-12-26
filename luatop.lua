@@ -1119,25 +1119,33 @@ local function count_process_categories(procs, current_user)
     return counts
 end
 
+-- Below this width the category tabs have short labels.
+local COMPACT_TABS_BELOW_WIDTH = 68
+local COMPACT_TAB_LABELS = {
+    user = "Usr", system = "Sys", active = "Act", zombies = "Zom",
+}
+-- Screen column of the first tab: after the border and two spaces.
+local FIRST_TAB_X = 4
+
+--- Returns the text of a category tab without its brackets.
+local function format_category_tab(category, count, max_w)
+    local is_compact = max_w and max_w < COMPACT_TABS_BELOW_WIDTH
+    local label = is_compact and COMPACT_TAB_LABELS[category.id]
+        or category.label
+    return string.format("%s: %d", label, count)
+end
+
 local function render_category_pills(
     categories, active_cat_idx, counts, max_w, theme
 )
     local t = theme or C
-    local is_compact = max_w and (max_w < 68)
     local out = {}
     table.insert(out, " ")
 
     for idx, cat in ipairs(categories) do
         local count = counts[cat.id] or 0
         local is_active = (idx == active_cat_idx)
-        local label = cat.label
-        if is_compact then
-            if cat.id == "user" then label = "Usr"
-            elseif cat.id == "system" then label = "Sys"
-            elseif cat.id == "active" then label = "Act"
-            elseif cat.id == "zombies" then label = "Zom" end
-        end
-        local pill_text = string.format("%s: %d", label, count)
+        local pill_text = format_category_tab(cat, count, max_w)
 
         if is_active then
             local active_style = t.border_focus or "\27[1;36m"
@@ -1185,27 +1193,17 @@ end
 local function get_category_tab_at_x(
     click_x, categories, counts, active_idx, max_w
 )
-    local is_compact = max_w and (max_w < 68)
-    local cur_x = 2
+    local start_x = FIRST_TAB_X
     for idx, cat in ipairs(categories) do
-        local count = counts[cat.id] or 0
-        local label = cat.label
-        if is_compact then
-            if cat.id == "user" then label = "Usr"
-            elseif cat.id == "system" then label = "Sys"
-            elseif cat.id == "active" then label = "Act"
-            elseif cat.id == "zombies" then label = "Zom" end
-        end
-        local pill_w = visual_len(string.format("[%s: %d]", label, count))
+        local text = format_category_tab(cat, counts[cat.id] or 0, max_w)
+        local tab_w = visual_len(text) + 2 -- the brackets
         if idx == active_idx then
-            pill_w = pill_w + 2 -- account for ▶ and ◀
+            tab_w = tab_w + 2 -- the arrows ▶ and ◀
         end
-        local start_x = cur_x + 1
-        local end_x = start_x + pill_w
-        if click_x >= start_x and click_x <= end_x then
+        if click_x >= start_x and click_x < start_x + tab_w then
             return idx
         end
-        cur_x = end_x + 1
+        start_x = start_x + tab_w + 1 -- a space between tabs
     end
     return nil
 end
@@ -5949,7 +5947,7 @@ function input.click_process_table(state, x, y, table_layout)
     local row = y - table_layout.header_y
     if y == table_layout.tabs_y then
         local category = get_category_tab_at_x(x, PROCESS_CATEGORIES,
-            state.category_counts, state.selected_category_idx)
+            state.category_counts, state.selected_category_idx, state.last_w)
         if category then
             input.select_category(state, category)
         end

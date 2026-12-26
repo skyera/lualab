@@ -1253,6 +1253,53 @@ TestRunner.describe(
         assert_eq(hit_oob, nil, "Click at x=250 is out of bounds")
     end)
 
+    --- Returns the tab drawn at each screen column, or nil between tabs, and
+    --- the number of columns.
+    local function find_drawn_tabs(counts, active_index, width)
+        local cats = btop.PROCESS_CATEGORIES
+        local text = btop.render_category_pills(
+            cats, active_index, counts, width
+        )
+        -- One byte per column; the border takes the first one.
+        text = " " .. text:gsub("\27%[[%d;]*m", "")
+            :gsub("▶", "<"):gsub("◀", ">")
+        local tabs = {}
+        local tab, start = 0, 1
+        while tab < #cats do
+            local first, last = text:find("<?%[%a+: %d+%]>?", start)
+            assert(first, "tab " .. tab + 1 .. " is not drawn")
+            tab = tab + 1
+            for x = first, last do
+                tabs[x] = tab
+            end
+            start = last + 1
+        end
+        return tabs, #text
+    end
+
+    TestRunner.it("should select the tab drawn at every column", function()
+        local cats = btop.PROCESS_CATEGORIES
+        local counts = {
+            all = 200, user = 100, system = 90, active = 10, zombies = 1,
+        }
+        for _, width in ipairs({ 60, 67, 68, 100 }) do
+            for active_index = 1, #cats do
+                local tabs, columns = find_drawn_tabs(
+                    counts, active_index, width
+                )
+                for x = 1, columns do
+                    local hit = btop.get_category_tab_at_x(
+                        x, cats, counts, active_index, width
+                    )
+                    assert_eq(hit, tabs[x], string.format(
+                        "width %d, tab %d active, column %d",
+                        width, active_index, x
+                    ))
+                end
+            end
+        end
+    end)
+
     TestRunner.it(
         "should render zoomed process pane with category pills and state badges across viewport boundaries",
         function()

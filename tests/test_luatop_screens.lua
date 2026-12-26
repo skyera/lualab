@@ -108,6 +108,10 @@ local SCENARIOS = {
             .. "click:5,2",
     },
     {
+        name = "mouse on short category tabs", size = "60x30",
+        keys = "click:45,17 z click:35,3",
+    },
+    {
         name = "mouse in the diagnostics dialog", size = "120x40",
         keys = "DOWN o click:60,14 x click:60,19 click:60,25 o click:60,16 "
             .. "click:1,1 o click:60,30",
