@@ -2773,6 +2773,13 @@ else
         if not description then
             return nil
         end
+        -- "Advanced Micro Devices, Inc. [AMD/ATI] Navi 23 [Radeon RX 6600]"
+        local amd_device = description:match(
+            "^Advanced Micro.-%[AMD.-%]%s+(.+)"
+        )
+        if amd_device then
+            return "AMD " .. (amd_device:match("%[(.-)%]") or amd_device)
+        end
         local product = description:match("%[(.-)%]")
         if not product or product:find("^%x%x%x%x") then
             return (description:gsub("^Corporation%s+", ""))

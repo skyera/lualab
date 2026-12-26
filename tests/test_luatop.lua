@@ -2935,6 +2935,47 @@ TestRunner.describe("Linux disks and network interfaces", function()
         assert_eq(gpu.mem_used_kb, nil, "unknown memory use is not 0")
         assert_eq(gpu.freq_ghz, nil, "the highest frequency is not the current")
     end)
+
+    --- Returns the name of graphics card `index` if lspci describes it as
+    --- `description`. Use each index only once, as luatop keeps the names.
+    local function read_card_name(index, description)
+        local path = "/sys/class/drm/card" .. index .. "/device/uevent"
+        local real_open, real_popen = io.open, io.popen
+        local function make_file(text)
+            local file = assert(io.tmpfile())
+            file:write(text)
+            file:seek("set")
+            return file
+        end
+        -- luacheck: push ignore 122 (restored below)
+        io.open = function(name, mode)
+            if name == path then
+                return make_file("PCI_SLOT_NAME=0000:03:00.0\n")
+            elseif name:find("^/sys/class/drm/") then
+                return nil, "No such file or directory"
+            end
+            return real_open(name, mode)
+        end
+        io.popen = function()
+            return make_file("03:00.0 VGA compatible controller: "
+                .. description .. "\n")
+        end
+        local ok, gpus = pcall(btop.read_gpu_stats)
+        io.open, io.popen = real_open, real_popen
+        -- luacheck: pop
+        assert(ok, gpus)
+        return gpus[1].name
+    end
+
+    TestRunner.it("should show the model of a graphics card", function()
+        local amd = "Advanced Micro Devices, Inc. [AMD/ATI] "
+        assert_eq(read_card_name(5, amd .. "Navi 23 [Radeon RX 6600] (rev c7)"),
+            "AMD Radeon RX 6600", "AMD")
+        assert_eq(read_card_name(6, amd .. "Phoenix (rev c1)"),
+            "AMD Phoenix", "AMD without a product name")
+        assert_eq(read_card_name(7, "Intel Corporation Skylake-S GT2 "
+            .. "[HD Graphics 530] (rev 06)"), "Intel HD Graphics 530", "Intel")
+    end)
 end)
 
 -- Windows network adapters
