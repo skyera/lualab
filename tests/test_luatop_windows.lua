@@ -27,6 +27,7 @@ local system = { processes = {}, time = START_TIME, open_handles = 0 }
 local PAGE_BYTES = 4096
 -- Classes of NtQuerySystemInformation
 local PAGE_FILE_CLASS = 18
+local CORE_TIMES_CLASS = 8
 
 local function set_filetime(filetime, value)
     filetime.dwLowDateTime = value % 2 ^ 32
@@ -75,6 +76,18 @@ local kernel32 = {
 function kernel32.GetSystemInfo(info)
     info.dwNumberOfProcessors = 4
     info.dwPageSize = PAGE_BYTES
+end
+
+--- All cores together, as the sum of system.cores.
+function kernel32.GetSystemTimes(idle, kernel, user)
+    for index, filetime in ipairs({ idle, kernel, user }) do
+        local sum = 0
+        for _, core in ipairs(system.cores) do
+            sum = sum + core[index]
+        end
+        set_filetime(filetime, sum)
+    end
+    return 1
 end
 
 --- Half of 1000 KB of memory is in use, and all that programs may reserve.
@@ -157,7 +170,26 @@ local function query_page_files(buffer, length)
     return 0
 end
 
+--- Writes system.cores, a list of { idle, kernel, user } times.
+local function query_core_times(buffer, length)
+    if system.cores_status then
+        return system.cores_status
+    end
+    local records = real_ffi.cast(
+        "SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION *", buffer
+    )
+    for index, core in ipairs(system.cores) do
+        local record = records[index - 1]
+        record.IdleTime, record.KernelTime, record.UserTime = unpack(core)
+    end
+    length[0] = #system.cores * real_ffi.sizeof(records[0])
+    return 0
+end
+
 function ntdll.NtQuerySystemInformation(class, buffer, _, length)
+    if class == CORE_TIMES_CLASS then
+        return query_core_times(buffer, length)
+    end
     if class == PAGE_FILE_CLASS then
         return query_page_files(buffer, length)
     end
@@ -336,7 +368,37 @@ local function test_unreadable_page_files()
     assert_equal(memory.used_kb, 500, "memory is still known")
 end
 
+local function test_each_core_has_its_own_load()
+    system.cores = { { 100, 200, 300 }, { 100, 200, 300 }, { 0, 0, 0 } }
+    luatop.read_cpu_stats()
+    -- Kernel time includes idle time. The cores were busy for 0, 75 and 100 of
+    -- 100 units.
+    system.cores = { { 200, 300, 300 }, { 125, 250, 350 }, { 0, 40, 60 } }
+    local cores, overall, err = luatop.read_cpu_stats()
+    assert_equal(err, nil, "error")
+    assert_equal(#cores, 3, "cores")
+    assert_equal(cores[1].name, "cpu0", "name")
+    assert_equal(cores[1].pct, 0, "idle core")
+    assert_equal(cores[2].pct, 75, "second core")
+    assert_equal(cores[3].pct, 100, "busy core")
+    assert_equal(string.format("%.2f", overall), "58.33", "all cores")
+    assert_equal(luatop.read_cpu_stats()[3].pct, 0, "no time has passed")
+end
+
+local function test_unreadable_core_times()
+    system.cores = { { 0, 0, 0 } }
+    luatop.read_cpu_stats()
+    system.cores, system.cores_status = { { 50, 50, 50 } }, -1
+    local cores, overall, err = luatop.read_cpu_stats()
+    system.cores_status = nil
+    assert_equal(#cores, 0, "cores")
+    assert_equal(overall, 50, "all cores together are still known")
+    assert_equal(err, "read CPU cores: NTSTATUS 0xffffffff", "error")
+end
+
 local TESTS = {
+    { "each core has its own load", test_each_core_has_its_own_load },
+    { "unreadable core times", test_unreadable_core_times },
     { "swap is the use of the page files",
         test_swap_is_the_use_of_the_page_files },
     { "no page file", test_no_page_file },

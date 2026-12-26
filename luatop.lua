@@ -288,6 +288,13 @@ if is_windows then
             int32_t BasePriority;
             uintptr_t UniqueProcessId;
         } SYSTEM_PROCESS_INFORMATION;
+        typedef struct _SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION {
+            int64_t IdleTime;
+            int64_t KernelTime;
+            int64_t UserTime;
+            int64_t Reserved1[2];
+            uint32_t Reserved2;
+        } SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION;
         typedef struct _SYSTEM_PAGEFILE_INFORMATION {
             uint32_t NextEntryOffset;
             uint32_t TotalSize;
@@ -1365,43 +1372,85 @@ if is_windows then
     kernel32.GetSystemInfo(sys_info)
     local num_cores = math.max(1, tonumber(sys_info.dwNumberOfProcessors))
 
-    local prev_idle_t = 0
-    local prev_kern_t = 0
-    local prev_user_t = 0
+    local CORE_TIMES_CLASS = 8
+    local MAX_CORES = 256
+    local core_times_buffer = ffi.new(
+        "SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION[?]", MAX_CORES
+    )
+    local CORE_TIMES_BYTES = ffi.sizeof(core_times_buffer[0])
 
+    -- Times of the last refresh: { idle, kernel, user }, where kernel includes
+    -- idle.
+    local previous_total_times = nil
+    local previous_core_times = {}
+
+    --- Returns how busy a core was between two times, in percent, or 0 without
+    --- `previous`.
+    local function compute_busy_percent(previous, current)
+        if not previous then
+            return 0
+        end
+        local idle = current.idle - previous.idle
+        local total = current.kernel - previous.kernel
+            + current.user - previous.user
+        if total <= 0 then
+            return 0
+        end
+        return math.min(100, math.max(0, (total - idle) / total * 100))
+    end
+
+    --- Returns the times of all cores together, or nil.
+    local function read_total_times()
+        local idle, kernel, user = ffi.new("FILETIME"), ffi.new("FILETIME"),
+            ffi.new("FILETIME")
+        if kernel32.GetSystemTimes(idle, kernel, user) == 0 then
+            return nil
+        end
+        return {
+            idle = filetime_to_num(idle),
+            kernel = filetime_to_num(kernel),
+            user = filetime_to_num(user),
+        }
+    end
+
+    --- Returns the times of each core, or an empty list and an error.
+    local function read_core_times()
+        local length, err = query_system_information(
+            CORE_TIMES_CLASS, core_times_buffer, "read CPU cores"
+        )
+        if not length then
+            return {}, err
+        end
+        local times = {}
+        for index = 0, length / CORE_TIMES_BYTES - 1 do
+            local core = core_times_buffer[index]
+            times[index + 1] = {
+                idle = tonumber(core.IdleTime),
+                kernel = tonumber(core.KernelTime),
+                user = tonumber(core.UserTime),
+            }
+        end
+        return times
+    end
+
+    -- Returns the load of each core and of all together, and an error when that
+    -- of the cores is unknown.
     read_cpu_stats = function()
-        local idle_ft = ffi.new("FILETIME")
-        local kern_ft = ffi.new("FILETIME")
-        local user_ft = ffi.new("FILETIME")
-        if kernel32.GetSystemTimes(idle_ft, kern_ft, user_ft) == 0 then
-            return {}, 0
-        end
-        local idle_t = filetime_to_num(idle_ft)
-        local kern_t = filetime_to_num(kern_ft)
-        local user_t = filetime_to_num(user_ft)
+        local total_times = read_total_times()
+        local overall_pct = total_times
+            and compute_busy_percent(previous_total_times, total_times) or 0
+        previous_total_times = total_times
 
-        local overall_pct = 0
-        if prev_kern_t > 0 then
-            local d_idle = idle_t - prev_idle_t
-            local d_kern = kern_t - prev_kern_t
-            local d_user = user_t - prev_user_t
-            local total_sys = d_kern + d_user
-            local busy = (d_kern - d_idle) + d_user
-            if total_sys > 0 then
-                overall_pct = math.min(
-                    100.0, math.max(0.0, (busy / total_sys) * 100.0)
-                )
-            end
-        end
-        prev_idle_t = idle_t
-        prev_kern_t = kern_t
-        prev_user_t = user_t
-
+        local core_times, err = read_core_times()
         local cores = {}
-        for i = 1, num_cores do
-            table.insert(cores, { name = "cpu" .. (i - 1), pct = overall_pct })
+        for index, times in ipairs(core_times) do
+            cores[index] = {
+                name = "cpu" .. (index - 1),
+                pct = compute_busy_percent(previous_core_times[index], times),
+            }
         end
-        return cores, overall_pct
+        previous_core_times = core_times
+        return cores, overall_pct, err
     end
 
     local cached_cpu_model = nil
@@ -4549,7 +4598,7 @@ local MAX_INTERVAL_MS = 5000
 -- This is the expensive step (it scans all of /proc), so the main loop runs
 -- it on the refresh timer only and redraws from the snapshot in between.
 local function gather_snapshot(now_clock)
-    local cores, overall_cpu = read_cpu_stats()
+    local cores, overall_cpu, cpu_error = read_cpu_stats()
     local temp_c, freq_ghz = read_cpu_sensors()
     local mem, memory_error = read_memory_stats()
     local procs, process_error = read_process_table(
@@ -4566,7 +4615,7 @@ local function gather_snapshot(now_clock)
         storage = read_storage_stats(now_clock),
         gpus = read_gpu_stats(),
         procs = procs,
-        read_error = process_error or memory_error,
+        read_error = process_error or memory_error or cpu_error,
         load_str = load_str,
         task_str = task_str,
         category_counts = count_process_categories(procs),
