@@ -113,6 +113,10 @@ local test_suites = {
             "luatop — LuaJIT FFI Real-Time System & Hardware Monitor Suite"
     },
     {
+        file = "tests/test_luatop_screens.lua",
+        description = "luatop — Recorded Screens for Scripted Keys Suite"
+    },
+    {
         file = "tests/test_hwinfo_tui.lua",
         description = "hwinfo_tui — Tabbed Hardware Inventory TUI Suite"
     },
