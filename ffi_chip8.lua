@@ -138,6 +138,7 @@ local CHIP8_WIDTH  = 64
 local CHIP8_HEIGHT = 32
 local FONTSET_ADDR = 0x050
 local PROGRAM_ADDR = 0x200
+local ADDRESS_MASK = 0x0FFF
 
 local FONTSET = {
     0xF0, 0x90, 0x90, 0x90, 0xF0, -- 0
@@ -565,6 +566,12 @@ function Chip8:disassemble(op)
     return string.format("UNK  0x%04X", op)
 end
 
+--- Map any address to the 4 KB memory. FFI arrays are not bounds-checked, and
+--- I can hold values up to 0xFFFF, so every access through I must use this.
+local function wrap_address(address)
+    return bit.band(address, ADDRESS_MASK)
+end
+
 -- Execute a single instruction cycle
 function Chip8:step()
     local vm = self.vm
@@ -663,7 +670,7 @@ function Chip8:step()
         for r = 0, n - 1 do
             local py = y0 + r
             if py < CHIP8_HEIGHT then
-                local sprite_byte = vm.memory[vm.I + r]
+                local sprite_byte = vm.memory[wrap_address(vm.I + r)]
                 for c = 0, 7 do
                     local px = x0 + c
                     if px < CHIP8_WIDTH then
@@ -716,19 +723,20 @@ function Chip8:step()
             vm.I = FONTSET_ADDR + bit.band(vm.V[x], 0x0F) * 5
         elseif kk == 0x33 then
             local val = vm.V[x]
-            vm.memory[vm.I]     = math.floor(val / 100)
-            vm.memory[vm.I + 1] = math.floor((val % 100) / 10)
-            vm.memory[vm.I + 2] = val % 10
+            vm.memory[wrap_address(vm.I)] = math.floor(val / 100)
+            vm.memory[wrap_address(vm.I + 1)] =
+                math.floor((val % 100) / 10)
+            vm.memory[wrap_address(vm.I + 2)] = val % 10
         elseif kk == 0x55 then
             for i = 0, x do
-                vm.memory[vm.I + i] = vm.V[i]
+                vm.memory[wrap_address(vm.I + i)] = vm.V[i]
             end
             if self.quirks.load_store_inc_i then
                 vm.I = vm.I + x + 1
             end
         elseif kk == 0x65 then
             for i = 0, x do
-                vm.V[i] = vm.memory[vm.I + i]
+                vm.V[i] = vm.memory[wrap_address(vm.I + i)]
             end
             if self.quirks.load_store_inc_i then
                 vm.I = vm.I + x + 1

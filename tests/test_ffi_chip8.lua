@@ -492,6 +492,52 @@ if ffi.os ~= "Windows" then
     )
 end
 
+-- 19. Memory access through I must wrap at 4 KB, not leave the array
+local LAST_ADDRESS = 0xFFF
+
+--- Run one instruction with I at the last byte of memory.
+local function step_at_memory_end(opcode_high, opcode_low)
+    chip.vm.pc = 0x200
+    chip.vm.memory[0x200] = opcode_high
+    chip.vm.memory[0x201] = opcode_low
+    chip.vm.I = LAST_ADDRESS
+    chip:step()
+end
+
+chip:reset()
+chip.vm.V[0] = 0xAA
+chip.vm.V[1] = 0xBB
+step_at_memory_end(0xF1, 0x55)
+assert_test(
+    chip.vm.memory[LAST_ADDRESS] == 0xAA and chip.vm.memory[0] == 0xBB,
+    "LD [I], Vx wraps to address 0"
+)
+assert_test(chip.vm.V[0] == 0xAA, "LD [I], Vx does not overwrite registers")
+
+chip:reset()
+chip.vm.memory[LAST_ADDRESS] = 0x11
+chip.vm.memory[0] = 0x22
+step_at_memory_end(0xF1, 0x65)
+assert_test(
+    chip.vm.V[0] == 0x11 and chip.vm.V[1] == 0x22,
+    "LD Vx, [I] wraps to address 0"
+)
+
+chip:reset()
+chip.vm.V[2] = 237
+step_at_memory_end(0xF2, 0x33)
+assert_test(
+    chip.vm.memory[LAST_ADDRESS] == 2
+        and chip.vm.memory[0] == 3
+        and chip.vm.memory[1] == 7,
+    "LD B, Vx wraps to address 0"
+)
+
+chip:reset()
+chip.vm.memory[0] = 0x80
+step_at_memory_end(0xD0, 0x02)
+assert_test(chip.vm.gfx[64] == 1, "DRW reads sprite rows wrapped to address 0")
+
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")
 os.exit(0)
