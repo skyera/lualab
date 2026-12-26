@@ -239,9 +239,10 @@ def test_modals_on_short_terminals():
         check(label + " closes and quits with status 0", s.finish() == 0)
 
 
-def count_gathers(keys_before, burst, settle=0.5):
-    """Runs luatop, sends keys_before, then `burst` one key at a time, and
-    returns (telemetry reads, burst output, exit status, seconds running)."""
+def count_gathers(keys_before, burst, settle=0.5, wait_after=0.3):
+    """Runs luatop, sends keys_before, then `burst` one key at a time, waits
+    `wait_after` seconds and quits. Returns (telemetry reads, burst output,
+    exit status, seconds running)."""
     with tempfile.TemporaryDirectory(prefix="luatop_pty_") as folder:
         count_path = os.path.join(folder, "count")
         os.environ["LUATOP_GATHER_COUNT"] = count_path
@@ -256,7 +257,7 @@ def count_gathers(keys_before, burst, settle=0.5):
         for key in burst:
             s.send(key)
             out += s.read(0.03)
-        out += s.read(0.3)
+        out += s.read(wait_after)
         s.send("\x1b")
         s.read(0.2)
         s.send("q")
@@ -294,7 +295,9 @@ def test_keypress_redraws_without_new_telemetry():
           "No processes matching filter" in out and gathers == 1,
           "gathered %d times" % gathers)
 
-    gathers, out, status, _ = count_gathers(" ", " ", settle=0.3)
+    # The next read is due 1 s after the first one, so stay well beyond that.
+    gathers, out, status, _ = count_gathers(" ", " ", settle=0.3,
+                                            wait_after=1.5)
     check("unpausing reads telemetry again", gathers >= 2,
           "gathered %d times" % gathers)
 
