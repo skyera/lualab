@@ -3107,16 +3107,18 @@ TestRunner.describe("GPU memory use", function()
         end
     end)
 
-    TestRunner.it("should not invent the use on Windows", function()
+    TestRunner.it("should measure a plausible use on Windows", function()
         if jit.os ~= "Windows" then
             return
         end
         for _, gpu in ipairs(btop.read_gpu_stats()) do
-            -- Only NVIDIA's library measures it, together with the load.
-            if not gpu.util_pct then
-                assert_eq(gpu.mem_used_kb, nil, gpu.name .. " used memory")
-                assert_eq(gpu.mem_used_pct, nil, gpu.name .. " percentage")
+            local use, pct = gpu.mem_used_kb, gpu.mem_used_pct
+            assert_eq(use == nil, pct == nil, gpu.name .. " percentage")
+            if use then
+                assert_true(use >= 0 and pct >= 0 and pct <= 100, gpu.name)
             end
+            local load_pct = gpu.util_pct or 0
+            assert_true(load_pct >= 0 and load_pct <= 100, gpu.name .. " load")
         end
     end)
 end)

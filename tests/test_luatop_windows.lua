@@ -511,7 +511,92 @@ local function test_io_of_a_process()
     assert_equal(read_processes(43)[100].io_read_rate, 0, "reused PID")
 end
 
+local INTEL_LUID = "luid_0x00000000_0x0000d3b1"
+local AMD_LUID = "luid_0x00000001_0x0000d3b1"
+
+local function test_use_of_the_right_gpu()
+    local cards = {
+        { name = "Intel", luid = INTEL_LUID, mem_total_kb = 1000 },
+        { name = "AMD", luid = AMD_LUID, mem_total_kb = 4000 },
+    }
+    local amd_name = "luid_0x00000001_0x0000D3B1_phys_0"
+    local gpus = luatop.windows.add_gpu_use(cards, {
+        [INTEL_LUID .. "_phys_0"] = 100 * 1024,
+        [amd_name] = 1000 * 1024,
+    }, {
+        ["pid_4_" .. amd_name .. "_eng_0_engtype_3D"] = 30,
+        ["pid_8_" .. amd_name .. "_eng_0_engtype_3D"] = 12.6,
+        ["pid_8_" .. amd_name .. "_eng_1_engtype_Copy"] = 20,
+        ["pid_8_" .. INTEL_LUID .. "_phys_0_eng_0_engtype_3D"] = 0,
+    })
+    assert_equal(gpus[1].mem_used_kb, 100, "memory of the first card")
+    assert_equal(gpus[1].util_pct, 0, "idle card")
+    assert_equal(gpus[2].name, "AMD", "name")
+    assert_equal(gpus[2].mem_used_kb, 1000, "memory of the second card")
+    assert_equal(gpus[2].mem_used_pct, 25, "percentage")
+    assert_equal(gpus[2].util_pct, 43, "busiest engine, of all processes")
+    assert_equal(cards[2].mem_used_kb, nil, "the known card is unchanged")
+end
+
+local function test_unknown_gpu_use()
+    local cards = { { name = "AMD", luid = AMD_LUID, mem_total_kb = 4000 } }
+    local gpu = luatop.windows.add_gpu_use(cards, nil, nil)[1]
+    assert_equal(gpu.mem_total_kb, 4000, "size")
+    assert_equal(gpu.mem_used_kb, nil, "no counters: memory")
+    assert_equal(gpu.util_pct, nil, "no counters: load")
+    gpu = luatop.windows.add_gpu_use(cards, {
+        [INTEL_LUID .. "_phys_0"] = 100,
+    }, {
+        ["pid_8_" .. INTEL_LUID .. "_phys_0_eng_0_engtype_3D"] = 50,
+    })[1]
+    assert_equal(gpu.mem_used_kb, nil, "counters of another card: memory")
+    assert_equal(gpu.util_pct, nil, "counters of another card: load")
+end
+
+--- Returns a library like pdh, where the counters with `missing` in their
+--- path do not exist. Its closed_count counts the closed queries.
+local function simulate_pdh(missing)
+    local pdh = { closed_count = 0 }
+    function pdh.PdhOpenQueryA()
+        return 0
+    end
+    function pdh.PdhAddEnglishCounterA(_, path, _, counter)
+        if path:find(missing) then
+            return -1
+        end
+        counter[0] = real_ffi.cast("void *", 1)
+        return 0
+    end
+    function pdh.PdhCollectQueryData()
+        return 0
+    end
+    function pdh.PdhCloseQuery()
+        pdh.closed_count = pdh.closed_count + 1
+        return 0
+    end
+    return pdh
+end
+
+local function open_simulated_counters(pdh)
+    return luatop.windows.open_gpu_counters(function()
+        return pdh
+    end)
+end
+
+local function test_missing_gpu_counters()
+    assert_equal(luatop.windows.open_gpu_counters(error), nil, "no library")
+    local pdh = simulate_pdh("GPU")
+    assert_equal(open_simulated_counters(pdh), nil, "no counters")
+    assert_equal(pdh.closed_count, 1, "closed queries")
+    local counters = open_simulated_counters(simulate_pdh("Engine"))
+    assert_equal(counters.engines, nil, "no load")
+    assert_equal(counters.memory ~= nil, true, "memory is still known")
+end
+
 local TESTS = {
+    { "use of the right GPU", test_use_of_the_right_gpu },
+    { "unknown GPU use", test_unknown_gpu_use },
+    { "missing GPU counters", test_missing_gpu_counters },
     { "disk speed of all disks", test_disk_speed_of_all_disks },
     { "new disk is no disk activity", test_new_disk_is_no_disk_activity },
     { "unreadable disk", test_unreadable_disk },

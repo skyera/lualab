@@ -386,6 +386,24 @@ if is_windows then
             uint32_t *lpBytesReturned, void *lpOverlapped);
         uint32_t GetLastError(void);
 
+        typedef struct _PDH_FMT_COUNTERVALUE_ITEM_A {
+            char *szName;
+            struct {
+                uint32_t CStatus;
+                double doubleValue;
+            } FmtValue;
+        } PDH_FMT_COUNTERVALUE_ITEM_A;
+        int32_t PdhOpenQueryA(
+            const char *szDataSource, uintptr_t dwUserData, void **phQuery);
+        int32_t PdhAddEnglishCounterA(
+            void *hQuery, const char *szFullCounterPath, uintptr_t dwUserData,
+            void **phCounter);
+        int32_t PdhCollectQueryData(void *hQuery);
+        int32_t PdhGetFormattedCounterArrayA(
+            void *hCounter, uint32_t dwFormat, uint32_t *lpdwBufferSize,
+            uint32_t *lpdwItemCount, PDH_FMT_COUNTERVALUE_ITEM_A *ItemBuffer);
+        int32_t PdhCloseQuery(void *hQuery);
+
         typedef struct _OSVERSIONINFOW {
             uint32_t dwOSVersionInfoSize;
             uint32_t dwMajorVersion;
@@ -2022,9 +2040,13 @@ if is_windows then
         if memory_bytes == 0 or name:find("Basic Render Driver") then
             return nil
         end
+        local luid = description.AdapterLuid
         return {
             name = name,
             mem_total_kb = math.floor(memory_bytes / 1024),
+            -- How the performance counters name this card
+            luid = "luid_0x" .. bit.tohex(luid.HighPart) .. "_0x"
+                .. bit.tohex(luid.LowPart),
         }
     end
 
@@ -2046,8 +2068,141 @@ if is_windows then
         return gpus
     end
 
+    do
+        local PDH_FORMAT_DOUBLE = 0x200
+        local PDH_MORE_DATA = bit.tobit(0x800007D2)
+        local PDH_LAST_VALID_STATUS = 1
+        local MEMORY_PATH = "\\GPU Adapter Memory(*)\\Dedicated Usage"
+        local ENGINE_PATH = "\\GPU Engine(*)\\Utilization Percentage"
+        local buffer_size = 64 * 1024
+        local buffer = ffi.new("uint8_t[?]", buffer_size)
+
+        --- Opens the performance counters of all graphics cards. Returns pdh
+        --- (the library), query, memory and engines, or nil without counters.
+        --- `memory` or `engines` is nil if only the other one exists.
+        function windows.open_gpu_counters(load)
+            local has_library, pdh = pcall(load, "pdh")
+            local query = ffi.new("void *[1]")
+            if not has_library or pdh.PdhOpenQueryA(nil, 0, query) ~= 0 then
+                return nil
+            end
+            local function add_counter(path)
+                local counter = ffi.new("void *[1]")
+                local status = pdh.PdhAddEnglishCounterA(
+                    query[0], path, 0, counter
+                )
+                return status == 0 and counter[0] or nil
+            end
+            local counters = {
+                pdh = pdh, query = query[0],
+                memory = add_counter(MEMORY_PATH),
+                engines = add_counter(ENGINE_PATH),
+            }
+            if not counters.memory and not counters.engines then
+                pdh.PdhCloseQuery(query[0])
+                return nil
+            end
+            -- The load is measured from one collection to the next.
+            pdh.PdhCollectQueryData(query[0])
+            return counters
+        end
+
+        --- Returns the values of a counter by name, or nil if it has none.
+        local function read_counter(pdh, counter)
+            local size = ffi.new("uint32_t[1]")
+            local count = ffi.new("uint32_t[1]")
+            local items, status
+            repeat
+                size[0] = buffer_size
+                items = ffi.cast("PDH_FMT_COUNTERVALUE_ITEM_A *", buffer)
+                status = pdh.PdhGetFormattedCounterArrayA(
+                    counter, PDH_FORMAT_DOUBLE, size, count, items
+                )
+                local is_too_small = status == PDH_MORE_DATA
+                if is_too_small then
+                    buffer_size = math.max(buffer_size * 2, size[0])
+                    buffer = ffi.new("uint8_t[?]", buffer_size)
+                end
+            until not is_too_small
+            if status ~= 0 then
+                return nil
+            end
+            local values = {}
+            for index = 0, count[0] - 1 do
+                local item = items[index]
+                if item.FmtValue.CStatus <= PDH_LAST_VALID_STATUS then
+                    values[ffi.string(item.szName)] = item.FmtValue.doubleValue
+                end
+            end
+            return values
+        end
+
+        --- Returns the used bytes of a card, or nil if they are unknown.
+        local function sum_gpu_memory(luid, memory)
+            local used_bytes
+            for name, bytes in pairs(memory or {}) do
+                if name:lower():find(luid, 1, true) then
+                    used_bytes = (used_bytes or 0) + bytes
+                end
+            end
+            return used_bytes
+        end
+
+        --- Returns the load of the busiest engine of a card in percent, like
+        --- the Task Manager, or nil if it is unknown.
+        local function find_gpu_load(luid, engines)
+            local loads = {}
+            local highest
+            for name, load_pct in pairs(engines or {}) do
+                -- Each process has its own value for the same engine.
+                local engine = name:lower():match("luid_.*")
+                if engine and engine:find(luid, 1, true) then
+                    loads[engine] = (loads[engine] or 0) + load_pct
+                    highest = math.max(highest or 0, loads[engine])
+                end
+            end
+            return highest and math.min(100, math.floor(highest + 0.5))
+        end
+
+        --- Returns copies of the cards with their use. `memory` has the used
+        --- bytes and `engines` the load in percent, both by counter name, or
+        --- nil.
+        function windows.add_gpu_use(cards, memory, engines)
+            local gpus = {}
+            for index, card in ipairs(cards) do
+                local used_bytes = sum_gpu_memory(card.luid, memory)
+                local used_kb = used_bytes and math.floor(used_bytes / 1024)
+                gpus[index] = {
+                    name = card.name,
+                    util_pct = find_gpu_load(card.luid, engines),
+                    mem_total_kb = card.mem_total_kb,
+                    mem_used_kb = used_kb,
+                    mem_used_pct = used_kb
+                        and math.min(100, used_kb / card.mem_total_kb * 100),
+                }
+            end
+            return gpus
+        end
+
+        --- Returns copies of the cards with what the counters tell now.
+        function windows.measure_gpus(cards, counters)
+            local memory, engines
+            if counters
+                and counters.pdh.PdhCollectQueryData(counters.query) == 0
+            then
+                memory = counters.memory
+                    and read_counter(counters.pdh, counters.memory)
+                engines = counters.engines
+                    and read_counter(counters.pdh, counters.engines)
+            end
+            return windows.add_gpu_use(cards, memory, engines)
+        end
+    end
+
+    local gpu_counters
+
     --- Looks for graphics cards, once: with NVML, which also reports their
-    --- load, or else with DXGI.
+    --- load, or else with DXGI and the performance counters.
     local function init_gpu_probes()
         if gpu_initialized then
             return
@@ -2059,6 +2214,9 @@ if is_windows then
             nvml_device_count = count
         else
             dxgi_cached_gpus = list_dxgi_gpus()
+            if dxgi_cached_gpus and #dxgi_cached_gpus > 0 then
+                gpu_counters = windows.open_gpu_counters(ffi.load)
+            end
         end
     end
 
@@ -2096,7 +2254,7 @@ if is_windows then
                 end
             end
         elseif dxgi_cached_gpus and #dxgi_cached_gpus > 0 then
-            return dxgi_cached_gpus
+            return windows.measure_gpus(dxgi_cached_gpus, gpu_counters)
         end
         return gpus
     end
