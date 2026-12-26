@@ -590,6 +590,31 @@ TestRunner.describe("7. Theme Palette & String Formatting", function()
         )
     end)
 
+    TestRunner.it("should bring back every theme unchanged", function()
+        local function copy_themes()
+            local copy = {}
+            for key, theme in pairs(btop.get_themes()) do
+                copy[key] = {}
+                for color, code in pairs(theme) do
+                    copy[key][color] = code
+                end
+            end
+            return copy
+        end
+        local before = copy_themes()
+        assert_eq(before.tokyo_night.name, "Tokyo Night", "first theme")
+        for key in pairs(before) do
+            btop.set_theme(key)
+        end
+        btop.set_theme("tokyo_night")
+        for key, theme in pairs(before) do
+            for color, code in pairs(theme) do
+                assert_eq(btop.get_themes()[key][color], code,
+                    key .. " " .. color)
+            end
+        end
+    end)
+
     TestRunner.it(
         "should calculate visual string lengths ignoring ANSI escape codes",
         function()

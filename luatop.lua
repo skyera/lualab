@@ -826,12 +826,12 @@ local THEMES = {
     }
 }
 
-local current_theme_key = "tokyo_night"
-local C = THEMES[current_theme_key]
-C.reset = "\27[0m"
-C.bold  = "\27[1m"
-C.dim   = "\27[2m"
+local current_theme_key
+-- The colors in use: a copy, because set_theme() overwrites them.
+local C = {}
 
+--- Uses the colors of a theme from now on. Returns false if there is no such
+--- theme.
 local function set_theme(theme_name)
     if THEMES[theme_name] then
         current_theme_key = theme_name
@@ -844,6 +844,7 @@ local function set_theme(theme_name)
     end
     return false
 end
+set_theme("tokyo_night")
 
 local theme_order = { "tokyo_night", "dracula", "nord", "cyberpunk", "monokai" }
 local function cycle_theme()
