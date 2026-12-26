@@ -2076,7 +2076,9 @@ else
     local prev_net_times = {}
     local prev_net_clock = 0
 
-    read_network_stats = function(now_clock)
+    -- Like read_process_table, the next two functions time their own reads and
+    -- ignore the time of the refresh that callers pass.
+    read_network_stats = function()
         local f = io.open("/proc/net/dev", "r")
         if not f then
             return {
@@ -2089,6 +2091,7 @@ else
             }
         end
 
+        local read_clock = monotonic_now()
         local ifaces = {}
         local primary = nil
         local max_traffic = -1
@@ -2109,7 +2112,7 @@ else
                 local tx_rate = 0
 
                 if prev and prev_net_clock > 0 then
-                    local dt = now_clock - prev_net_clock
+                    local dt = read_clock - prev_net_clock
                     if dt > 0 then
                         local d_rx = rx_bytes - prev.rx
                         local d_tx = tx_bytes - prev.tx
@@ -2136,7 +2139,7 @@ else
             end
         end
         f:close()
-        prev_net_clock = now_clock
+        prev_net_clock = read_clock
 
         primary = primary
             or (
@@ -2163,7 +2166,7 @@ else
     local prev_disk_times = {}
     local prev_disk_clock = 0
 
-    read_storage_stats = function(now_clock)
+    read_storage_stats = function()
         local mounts = {}
         local candidates = {}
         local seen_devs = {}
@@ -2240,6 +2243,7 @@ else
         local write_speed = 0
         local f_disk = io.open("/proc/diskstats", "r")
         if f_disk then
+            local read_clock = monotonic_now()
             local total_r_bytes = 0
             local total_w_bytes = 0
             for line in f_disk:lines() do
@@ -2262,7 +2266,7 @@ else
             f_disk:close()
 
             if prev_disk_clock > 0 and prev_disk_times.r ~= nil then
-                local dt = now_clock - prev_disk_clock
+                local dt = read_clock - prev_disk_clock
                 if dt > 0 then
                     local d_r = total_r_bytes - prev_disk_times.r
                     local d_w = total_w_bytes - prev_disk_times.w
@@ -2271,7 +2275,7 @@ else
                 end
             end
             prev_disk_times = { r = total_r_bytes, w = total_w_bytes }
-            prev_disk_clock = now_clock
+            prev_disk_clock = read_clock
         end
 
         return {

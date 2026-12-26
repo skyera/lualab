@@ -2582,6 +2582,77 @@ TestRunner.describe("Modal layout on small terminals", function()
     end)
 end)
 
+-- Network and disk rates
+TestRunner.describe("Rates when the counters are read late", function()
+    if jit.os ~= "Linux" then
+        return
+    end
+    local BYTES_PER_SECOND = 100e6
+    local start = btop.monotonic_now()
+
+    --- Returns the contents of a counter file that grows at a fixed rate, or
+    --- nil for any other path.
+    local function fake_counters(path)
+        local elapsed = btop.monotonic_now() - start
+        local bytes = math.floor(elapsed * BYTES_PER_SECOND)
+        if path == "/proc/net/dev" then
+            return string.format(
+                "eth9: %d 0 0 0 0 0 0 0 %d 0 0 0 0 0 0 0\n", bytes, bytes
+            )
+        elseif path == "/proc/diskstats" then
+            local sectors = math.floor(bytes / 512)
+            return string.format(
+                "8 0 sda 1 1 %d 1 1 1 %d 1\n", sectors, sectors
+            )
+        end
+        return nil
+    end
+
+    --- Calls `read_stats` twice with fake counters. The second time it gets a
+    --- time that is 0.2 s old, as if luatop had been held up.
+    local function read_late(read_stats)
+        local real_open = io.open
+        local function open(path, mode)
+            local text = fake_counters(path)
+            if not text then
+                return real_open(path, mode)
+            end
+            local file = assert(io.tmpfile())
+            file:write(text)
+            file:seek("set")
+            return file
+        end
+
+        io.open = open -- luacheck: ignore 122 (restored below)
+        local ok, result = pcall(function()
+            read_stats(btop.monotonic_now())
+            os.execute("sleep 0.4")
+            return read_stats(btop.monotonic_now() - 0.2)
+        end)
+        io.open = real_open -- luacheck: ignore 122
+        assert(ok, result)
+        return result
+    end
+
+    local function assert_rate(rate, name)
+        local error_ratio = math.abs(rate / BYTES_PER_SECOND - 1)
+        assert_true(error_ratio < 0.05,
+            string.format("%s is %.1f MB/s, not 100", name, rate / 1e6))
+    end
+
+    TestRunner.it("should report the real network speed", function()
+        local net = read_late(btop.read_network_stats)
+        assert_rate(net.rx_rate, "download")
+        assert_rate(net.tx_rate, "upload")
+    end)
+
+    TestRunner.it("should report the real disk speed", function()
+        local storage = read_late(btop.read_storage_stats)
+        assert_rate(storage.read_speed, "read")
+        assert_rate(storage.write_speed, "write")
+    end)
+end)
+
 -- CPU column
 TestRunner.describe("CPU percentage column", function()
     TestRunner.it("should always take six columns", function()
