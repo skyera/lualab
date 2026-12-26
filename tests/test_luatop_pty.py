@@ -141,7 +141,8 @@ def test_end_of_input_quits_from_every_mode():
         ("search mode with a query", b"/abc"),
         ("diagnostic command editing", b": x"),
         ("help dialog", b"?"),
-        ("signal dialog", b"k"),
+        # The process list is still empty when the first key arrives.
+        ("signal dialog", b"jK"),
     ]
     for name, keys in cases:
         code = run_with_piped_input(keys)

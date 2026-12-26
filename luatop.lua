@@ -4084,7 +4084,8 @@ local function build_inspector_modal(process, command, term_w, term_h)
         width = width,
         body = body,
         footer = string.format(
-            "  %s[k] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector%s",
+            "  %s[K] Kill   [R] Renice   [o/:] Diag   "
+                .. "[Enter / Esc] Close Inspector%s",
             C.title_col, C.reset),
     }
 end
@@ -4200,7 +4201,7 @@ local function build_help_modal()
         "   [, ]           Cycle category tabs ([All], [User], [System], ...)",
         "   t, F5          Toggle Process Tree view   Space Fold/Pause",
         "   Enter, i       Inspect process details modal",
-        "   k, R           Open signal dispatcher, Renice modal",
+        "   K, R           Open signal dispatcher, Renice modal",
         "   o, :, !        Open process diagnostic runner (lsof, strace, etc.)",
         help_heading("Display & Sorting:"),
         "   c, m, p, n     Sort by CPU, Memory, PID, or Name",
@@ -5701,7 +5702,7 @@ local function main(args)
             elseif show_inspector then
                 if k == "ESC" or k == "ENTER" or k == "q" or k == "i" then
                     show_inspector = false
-                elseif k == "k" then
+                elseif k == "K" or k == "k" then
                     show_inspector = false
                     show_signal_modal = true
                     sel_signal_idx = 1
@@ -6077,7 +6078,7 @@ local function main(args)
                     show_help = true
                 elseif k == "ENTER" or k == "i" then
                     show_inspector = true
-                elseif k == "k" then
+                elseif k == "K" then
                     local pr = procs[sel_proc]
                     if pr then
                         show_signal_modal = true
@@ -6977,11 +6978,19 @@ local function main(args)
                 if term_w >= 115 then
                     help_str = in_tree_mode
                         and string.format(
-                            "%s  %s  [/] Filter  [[]/[]] Category  [Space] Fold  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag  [c/m/p/n/u/s/d] Sort  [C] CPU  [T] Theme  [?] Help  [q] Quit",
+                            "%s  %s  [/] Filter  [[]/[]] Category  "
+                                .. "[Space] Fold  [Enter] Inspect  [K] Kill  "
+                                .. "[R] Renice  [o/:] Diag  "
+                                .. "[c/m/p/n/u/s/d] Sort  [C] CPU  "
+                                .. "[T] Theme  [?] Help  [q] Quit",
                             focus_hint, zoom_hint
                         )
                         or string.format(
-                            "%s  %s  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag  [c/m/p/n/u/s/d] Sort  [C] CPU  [T] Theme  [?] Help  [q] Quit",
+                            "%s  %s  [/] Filter  [[]/[]] Category  "
+                                .. "[t] Tree  [Enter] Inspect  [K] Kill  "
+                                .. "[R] Renice  [o/:] Diag  "
+                                .. "[c/m/p/n/u/s/d] Sort  [C] CPU  "
+                                .. "[T] Theme  [?] Help  [q] Quit",
                             focus_hint, zoom_hint
                         )
                 elseif term_w >= 85 then

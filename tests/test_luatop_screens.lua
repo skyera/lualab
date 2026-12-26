@@ -81,7 +81,8 @@ local SCENARIOS = {
     {
         name = "signals", size = "100x30",
         keys = "DOWN i k DOWN j UP k DOWN ENTER wait:3500 i k exit:1200 "
-            .. "wait:1000 ENTER wait:3500 p r g i k ENTER",
+            .. "wait:1000 ENTER wait:3500 p r g i k ENTER "
+            .. "wait:3500 G K q K ENTER wait:3500 i K ENTER",
     },
     {
         name = "renice", size = "100x30",

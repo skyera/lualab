@@ -135,7 +135,7 @@
 +\027[36;2H  2021    daemon   \027[0m  2.7%\027[0m   0.0% 1.7 M     6    \027[2m○\027[0m S     2:47.34   2.7 KB/s  53.1 KB/s /usr/bin/worker-21 --id=2021    |
 +\027[37;2H  2015    daemon   \027[0m  2.6%\027[0m   0.0% 1.5 M     7    \027[2m○\027[0m S     2:40.82   2.6 KB/s  51.1 KB/s /usr/bin/worker-15 --id=2015    |
 +\027[38;2H  2009    daemon   \027[0m  2.5%\027[0m   0.0% 1.3 M     1    \027[2m○\027[0m S     2:34.30   2.5 KB/s  49.0 KB/s /usr/bin/worker-9 --id=2009     |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 2 wait:1000
 =2
 +\027[2;1H\027[38;2;65;72;104m╭ \027[1;38;2;192;202;245m[1] CPU: 26.0% [55°C 4.20GHz] [Core i9-9900K @ 3.60GHz]\027[38;2;65;72;104m  \027[2mUsage: \027[38;2;158;206;106m▇█\027[0m\027[38;2;65;72;104m \027[38;2;65;72;104m╮\027[0m|
@@ -1488,7 +1488,7 @@
 +\027[36;2H  2021    daemon   \027[0m  2.7%\027[0m   0.0% 1.7 M     6    \027[2m○\027[0m S     2:47.34   2.7 KB/s  53.1 KB/s /usr/bin/worker-21 --id=2021    |
 +\027[37;2H  2015    daemon   \027[0m  2.6%\027[0m   0.0% 1.5 M     7    \027[2m○\027[0m S     2:40.82   2.6 KB/s  51.1 KB/s /usr/bin/worker-15 --id=2015    |
 +\027[38;2H  2009    daemon   \027[0m  2.5%\027[0m   0.0% 1.3 M     1    \027[2m○\027[0m S     2:34.30   2.5 KB/s  49.0 KB/s /usr/bin/worker-9 --id=2009     |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 2 ]
 =65
 +\027[16;1H\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244m[4] Processes (Active): 6/51 [Sort: CPU▼] [Tree: OFF] \027[1;38;2;136;192;208m ──────────────────────────────────────────────────────────────\027[1;38;2;136;192;208m╮\027[0m|
@@ -1818,7 +1818,7 @@
 +\027[36;2H  2008    daemon   \027[0m  2.4%\027[0m   0.0% 1.3 M     7    \027[2m○\027[0m S     2:28.09   2.4 KB/s  47.0 KB/s \027[38;2;76;86;106m├─ \027[0mworker-8 --id=2008           |
 +\027[37;2H  2002    daemon   \027[0m  2.3%\027[0m   0.0% 1.0 M     1    \027[2m○\027[0m S     2:21.57   2.2 KB/s  45.0 KB/s \027[38;2;76;86;106m├─ \027[0mworker-2 --id=2002           |
 +\027[38;2H  2037    daemon   \027[0m  2.2%\027[0m   0.0% 2.3 M     1    \027[2m○\027[0m S     2:17.58   2.2 KB/s  43.7 KB/s \027[38;2;76;86;106m├─ \027[0mworker-37                    |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [Space] Fold  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] D...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [Space] Fold  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] D...\027[0m\027[?2026l|
 > 13 SPACE
 =113
 +\027[19;2H\027[48;2;67;76;94m\027[1;38;2;255;255;255m▶ 1       root     \027[1;38;2;191;97;106m444.7%\027[48;2;67;76;94m\027[1;38;2;255;255;255m   0.1% 5.32 G    2    \027[2m○\027[48;2;67;76;94m\027[1;38;2;255;255;255m S     0:06.15  100 B/s    2.0 KB/s \027[38;2;76;86;106m\027[0m\027[1;33m[+48]\027[0m systemd --id=1\027[0m             |
@@ -1957,7 +1957,7 @@
 +\027[36;2H  2012    daemon   \027[0m  1.1%\027[0m   0.0% 1.4 M     4    \027[2m○\027[0m S     1:08.39   1.1 KB/s  21.7 KB/s /usr/bin/worker-12 --id=2012    |
 +\027[37;2H  2018    daemon   \027[0m  1.2%\027[0m   0.0% 1.6 M     3    \027[2m○\027[0m S     1:14.91   1.2 KB/s  23.8 KB/s /usr/bin/worker-18 --id=2018    |
 +\027[38;2H  2024    daemon   \027[0m  1.3%\027[0m   0.0% 1.8 M     2    \027[2m○\027[0m S     1:21.43   1.3 KB/s  25.9 KB/s /usr/bin/worker-24 --id=2024    |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 25 ]
 =65
 +\027[16;1H\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244m[4] Processes (Active): 6/51 [Sort: CPU▲] [Tree: OFF] \027[1;38;2;136;192;208m ──────────────────────────────────────────────────────────────\027[1;38;2;136;192;208m╮\027[0m|
@@ -4270,7 +4270,7 @@
 +\027[41;2H  2032    daemon   \027[0m  2.2%\027[0m   0.0% 2.1 M     3    \027[2m○\027[0m S     2:17.27   2.2 KB/s  43.6 KB/s /usr/bin/worker-32 --id=2032                                            |
 +\027[42;2H  2026    daemon   \027[0m  2.1%\027[0m   0.0% 1.9 M     4    \027[2m○\027[0m S     2:10.75   2.1 KB/s  41.5 KB/s /usr/bin/worker-26 --id=2026                                            |
 +\027[43;2H  2020    daemon   \027[0m  2.0%\027[0m   0.0% 1.7 M     5    \027[2m○\027[0m S     2:04.23   2.0 KB/s  39.5 KB/s /usr/bin/worker-20 --id=2020                                            |
-+\027[45;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag  [c/m/p/n/u/s/d] Sort  [C] CPU  [T] Them...\027[0m\027[?2026l|
++\027[45;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag  [c/m/p/n/u/s/d] Sort  [C] CPU  [T] Them...\027[0m\027[?2026l|
 > 2 1
 =2
 +\027[2;1H\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244m[1] CPU (Active): 23.0% [55°C 4.20GHz] [Core i9-9900K @ 3.60GHz]\027[1;38;2;136;192;208m ── \027[2mUsage: \027[38;2;163;190;140m█\027[0m\027[1;38;2;136;192;208m \027[1;38;2;136;192;208m╮\027[0m|
@@ -4784,7 +4784,7 @@
 +\027[36;2H  2021    daemon   \027[0m  2.7%\027[0m   0.0% 1.7 M     6    \027[2m○\027[0m S     2:47.34   2.7 KB/s  53.1 KB/s /usr/bin/worker-21 --id=2021    |
 +\027[37;2H  2015    daemon   \027[0m  2.6%\027[0m   0.0% 1.5 M     7    \027[2m○\027[0m S     2:40.82   2.6 KB/s  51.1 KB/s /usr/bin/worker-15 --id=2015    |
 +\027[38;2H  2009    daemon   \027[0m  2.5%\027[0m   0.0% 1.3 M     1    \027[2m○\027[0m S     2:34.30   2.5 KB/s  49.0 KB/s /usr/bin/worker-9 --id=2009     |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 2 ?
 =133
 +\027[9;23H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244mHelp & Keybindings\027[1;38;2;136;192;208m ────────────────────────────────────────────────────╮\027[0m|
@@ -4821,7 +4821,7 @@
 +\027[19;24H   [, ]           Cycle category tabs ([All], [User], [System], ...)    |
 +\027[20;24H   t, F5          Toggle Process Tree view   Space Fold/Pause           |
 +\027[21;24H   Enter, i       Inspect process details modal                         |
-+\027[22;24H   k, R           Open signal dispatcher, Renice modal                  |
++\027[22;24H   K, R           Open signal dispatcher, Renice modal                  |
 +\027[23;24H   o, :, !        Open process diagnostic runner (lsof, strace, etc.)   |
 +\027[24;24H \027[1;38;2;236;239;244mDisplay & Sorting:\027[0m                                                     |
 +\027[25;24H   c, m, p, n     Sort by CPU, Memory, PID, or Name                     |
@@ -4829,12 +4829,12 @@
 +\027[27;24H   C, T           CPU view mode, Cycle color themes                     |
 +\027[28;24H                                                                        |
 +\027[29;24H  \027[2m[Esc / Enter / ?] Close Help Dialog\027[0m                                   |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 3 x
 =176
 > 4 ESC
 =133
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 5 h
 =133
 +\027[9;23H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244mHelp & Keybindings\027[1;38;2;136;192;208m ────────────────────────────────────────────────────╮\027[0m|
@@ -4871,7 +4871,7 @@
 +\027[19;24H   [, ]           Cycle category tabs ([All], [User], [System], ...)    |
 +\027[20;24H   t, F5          Toggle Process Tree view   Space Fold/Pause           |
 +\027[21;24H   Enter, i       Inspect process details modal                         |
-+\027[22;24H   k, R           Open signal dispatcher, Renice modal                  |
++\027[22;24H   K, R           Open signal dispatcher, Renice modal                  |
 +\027[23;24H   o, :, !        Open process diagnostic runner (lsof, strace, etc.)   |
 +\027[24;24H \027[1;38;2;236;239;244mDisplay & Sorting:\027[0m                                                     |
 +\027[25;24H   c, m, p, n     Sort by CPU, Memory, PID, or Name                     |
@@ -4879,10 +4879,10 @@
 +\027[27;24H   C, T           CPU view mode, Cycle color themes                     |
 +\027[28;24H                                                                        |
 +\027[29;24H  \027[2m[Esc / Enter / ?] Close Help Dialog\027[0m                                   |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 6 q
 =133
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 7 DOWN
 =113
 +\027[19;2H  1201    tester   \027[1;38;2;191;97;106m212.0%\027[0m  26.2% 4.01 G    5    \027[38;2;163;190;140m●\027[0m R     3:37:18 207.0 KB/s  4.04 MB/s /usr/bin/firefox --id=1201      |
@@ -4913,8 +4913,8 @@
 +\027[21;24H \027[1mMemory:\027[0m    RES: 244 M │ VIRT: 732 M                                    |
 +\027[22;24H \027[1mDisk I/O:\027[0m  Read:  95.2 KB/s (Tot: 1.1 M) │ Write:  1.86 MB/s (Tot: 3...\027[0m|
 +\027[23;24H                                                                        |
-+\027[24;24H  \027[1;38;2;236;239;244m[k] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[24;24H  \027[1;38;2;236;239;244m[K] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 9 wait:1000
 =2
 +\027[2;1H\027[38;2;76;86;106m╭ \027[1;38;2;236;239;244m[1] CPU: 26.0% [55°C 4.20GHz] [Core i9-9900K @ 3.60GHz]\027[38;2;76;86;106m  \027[2mUsage: \027[38;2;163;190;140m▇█\027[0m\027[38;2;76;86;106m \027[38;2;76;86;106m╮\027[0m|
@@ -4958,7 +4958,7 @@
 =25
 > 10 i
 =133
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 11 ENTER
 =133
 +\027[13;23H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244mProcess Inspector: PID 1200\027[1;38;2;136;192;208m ───────────────────────────────────────────╮\027[0m|
@@ -4984,8 +4984,8 @@
 +\027[21;24H \027[1mMemory:\027[0m    RES: 244 M │ VIRT: 732 M                                    |
 +\027[22;24H \027[1mDisk I/O:\027[0m  Read:  95.2 KB/s (Tot: 1.1 M) │ Write:  1.86 MB/s (Tot: 3...\027[0m|
 +\027[23;24H                                                                        |
-+\027[24;24H  \027[1;38;2;236;239;244m[k] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[24;24H  \027[1;38;2;236;239;244m[K] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 12 k
 =133
 +\027[14;26H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244mDispatch Signal to PID 1200 (luajit)\027[1;38;2;136;192;208m ────────────────────────────╮\027[0m|
@@ -5010,10 +5010,10 @@
 +\027[22;27H   [18] SIGCONT  - Resume paused process execution                |
 +\027[23;27H                                                                  |
 +\027[24;27H  \027[2m[↑/↓] Select   [Enter] Send   [Esc] Cancel\027[0m                      |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 13 ESC
 =133
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 14 i
 =133
 +\027[13;23H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244mProcess Inspector: PID 1200\027[1;38;2;136;192;208m ───────────────────────────────────────────╮\027[0m|
@@ -5039,8 +5039,8 @@
 +\027[21;24H \027[1mMemory:\027[0m    RES: 244 M │ VIRT: 732 M                                    |
 +\027[22;24H \027[1mDisk I/O:\027[0m  Read:  95.2 KB/s (Tot: 1.1 M) │ Write:  1.86 MB/s (Tot: 3...\027[0m|
 +\027[23;24H                                                                        |
-+\027[24;24H  \027[1;38;2;236;239;244m[k] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[24;24H  \027[1;38;2;236;239;244m[K] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 15 R
 =133
 +\027[15;28H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244mRenice Process: PID 1200 (luajit)\027[1;38;2;136;192;208m ───────────────────────────╮\027[0m|
@@ -5059,10 +5059,10 @@
 +\027[20;29H  Level: \027[1mAbove Normal Priority\027[0m                                |
 +\027[21;29H                                                              |
 +\027[22;29H  \027[2m[←/→, +/-] Adjust   [Enter] Apply   [Esc] Cancel\027[0m            |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 16 q
 =133
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 17 i
 =133
 +\027[13;23H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244mProcess Inspector: PID 1200\027[1;38;2;136;192;208m ───────────────────────────────────────────╮\027[0m|
@@ -5088,8 +5088,8 @@
 +\027[21;24H \027[1mMemory:\027[0m    RES: 244 M │ VIRT: 732 M                                    |
 +\027[22;24H \027[1mDisk I/O:\027[0m  Read:  95.2 KB/s (Tot: 1.1 M) │ Write:  1.86 MB/s (Tot: 3...\027[0m|
 +\027[23;24H                                                                        |
-+\027[24;24H  \027[1;38;2;236;239;244m[k] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[24;24H  \027[1;38;2;236;239;244m[K] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 18 o
 =133
 +\027[13;18H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244mProcess Diagnostic Runner [PID 1200: luajit]\027[1;38;2;136;192;208m ────────────────────────────────────╮\027[0m|
@@ -5118,7 +5118,7 @@
 +\027[23;19H                                                                                  |
 +\027[24;19H \027[2mTokens: %p (PID), %c (Binary), %u (User)\027[0m                                         |
 +\027[25;19H  \027[1m[Enter] Execute   [1-5] Run Preset   [↑/↓] Select   [Esc] Cancel\027[0m                |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 19 ESC
 =2
 +\027[2;1H\027[38;2;76;86;106m╭ \027[1;38;2;236;239;244m[1] CPU: 29.0% [55°C 4.20GHz] [Core i9-9900K @ 3.60GHz]\027[38;2;76;86;106m  \027[2mUsage: \027[38;2;163;190;140m▆▇█\027[0m\027[38;2;76;86;106m \027[38;2;76;86;106m╮\027[0m|
@@ -5159,7 +5159,7 @@
 +\027[36;2H  2026    daemon   \027[0m  2.7%\027[0m   0.0% 1.9 M     4    \027[2m○\027[0m S     2:47.65   2.7 KB/s  53.2 KB/s /usr/bin/worker-26 --id=2026    |
 +\027[37;2H  2020    daemon   \027[0m  2.6%\027[0m   0.0% 1.7 M     5    \027[2m○\027[0m S     2:41.13   2.6 KB/s  51.2 KB/s /usr/bin/worker-20 --id=2020    |
 +\027[38;2H  2014    daemon   \027[0m  2.5%\027[0m   0.0% 1.5 M     6    \027[2m○\027[0m S     2:34.61   2.5 KB/s  49.1 KB/s /usr/bin/worker-14 --id=2014    |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 20 i
 =133
 +\027[13;23H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244mProcess Inspector: PID 1200\027[1;38;2;136;192;208m ───────────────────────────────────────────╮\027[0m|
@@ -5185,8 +5185,8 @@
 +\027[21;24H \027[1mMemory:\027[0m    RES: 244 M │ VIRT: 732 M                                    |
 +\027[22;24H \027[1mDisk I/O:\027[0m  Read:  95.2 KB/s (Tot: 1.1 M) │ Write:  1.86 MB/s (Tot: 3...\027[0m|
 +\027[23;24H                                                                        |
-+\027[24;24H  \027[1;38;2;236;239;244m[k] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[24;24H  \027[1;38;2;236;239;244m[K] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 21 exit:1200
 > 22 wait:1000
 =2
@@ -5238,7 +5238,7 @@
 =24
 > 23 q
 =133
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 24 size:60x20
 +\027[H\027[2J|
 > 25 wait:100
@@ -5336,7 +5336,7 @@
 +\027[11;3H   [, ]           Cycle category tabs ([All], [User...|
 +\027[12;3H   t, F5          Toggle Process Tree view   Space ...|
 +\027[13;3H   Enter, i       Inspect process details modal       |
-+\027[14;3H   k, R           Open signal dispatcher, Renice modal|
++\027[14;3H   K, R           Open signal dispatcher, Renice modal|
 +\027[15;3H   o, :, !        Open process diagnostic runner (l...|
 +\027[16;3H \027[1;38;2;236;239;244mDisplay & Sorting:\027[0m                                   |
 +\027[17;3H   c, m, p, n     Sort by CPU, Memory, PID, or Name   |
@@ -5370,7 +5370,7 @@
 +\027[11;3H \027[1mMemory:\027[0m    RES: 879 M │ VIRT: 2.57 G                 |
 +\027[12;3H \027[1mDisk I/O:\027[0m  Read:  43.9 KB/s (Tot: 1.1 M) │ Write: ...\027[0m|
 +\027[13;3H                                                      |
-+\027[14;3H  \027[1;38;2;236;239;244m[k] Kill   [R] Renice   [o/:] Diag   [Enter / Esc...\027[0m|
++\027[14;3H  \027[1;38;2;236;239;244m[K] Kill   [R] Renice   [o/:] Diag   [Enter / Esc...\027[0m|
 +\027[20;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [?] Help  [q] Quit\027[?2026l|
 > 29 ESC
 =60
@@ -5515,7 +5515,7 @@
 +\027[16;14H \027[1mMemory:\027[0m    RES: 244 M │ VIRT: 732 M                                    |
 +\027[17;14H \027[1mDisk I/O:\027[0m  Read:  95.2 KB/s (Tot: 1.1 M) │ Write:  1.86 MB/s (Tot: 3...\027[0m|
 +\027[18;14H                                                                        |
-+\027[19;14H  \027[1;38;2;236;239;244m[k] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
++\027[19;14H  \027[1;38;2;236;239;244m[K] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
 +\027[30;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [o/:] Diag  [...\027[0m\027[?2026l|
 > 4 k
 =103
@@ -5628,7 +5628,7 @@
 +\027[16;14H \027[1mMemory:\027[0m    RES: 244 M │ VIRT: 732 M                                    |
 +\027[17;14H \027[1mDisk I/O:\027[0m  Read:  95.2 KB/s (Tot: 1.1 M) │ Write:  1.86 MB/s (Tot: 3...\027[0m|
 +\027[18;14H                                                                        |
-+\027[19;14H  \027[1;38;2;236;239;244m[k] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
++\027[19;14H  \027[1;38;2;236;239;244m[K] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
 +\027[30;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [o/:] Diag  [...\027[0m\027[?2026l|
 > 13 k
 =103
@@ -5790,7 +5790,7 @@
 +\027[16;14H \027[1mMemory:\027[0m    RES: 13.7 M │ VIRT: 41.0 M                                  |
 +\027[17;14H \027[1mDisk I/O:\027[0m  Read:  100 B/s (Tot: 0 B) │ Write:   2.0 KB/s (Tot: 2 K)    |
 +\027[18;14H                                                                        |
-+\027[19;14H  \027[1;38;2;236;239;244m[k] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
++\027[19;14H  \027[1;38;2;236;239;244m[K] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
 +\027[30;1H\027[2K  \027[1;38;2;34;197;94m✔ Sort: PID (ASC)\027[0m\027[?2026l|
 > 22 k
 =103
@@ -5821,7 +5821,195 @@
 +<signal 15 to 1>\027[?2026h|
 =102
 +\027[30;1H\027[2K  \027[1;38;2;34;197;94m✔ Failed to send SIGTERM to PID 1: Operation not permitted\027[0m\027[?2026l|
-> 24 EOF
+> 24 wait:3500
++\027[?2026h|
+=1
++\027[2;1H\027[38;2;76;86;106m╭ \027[1;38;2;236;239;244m[1] CPU: 35.0% [55°C 4.20GHz] [i9-9900K]\027[38;2;76;86;106m  \027[2mUsage: \027[38;2;163;190;140m▅▆▆▇█\027[0m\027[38;2;76;86;106m \027[38;2;76;86;106m╮\027[0m|
+=19
++\027[3;2H\027[2mC0 \027[0m \027[38;2;163;190;140m■■■■\027[90m·········\027[0m  38%\027[0m \027[2mC1 \027[0m \027[38;2;235;203;139m■■■■■■\027[90m·······\027[0m  51%\027[0m   |
++\027[4;2H\027[2mC2 \027[0m \027[38;2;235;203;139m■■■■■■■■\027[90m·····\027[0m  64%\027[0m \027[2mC3 \027[0m \027[38;2;235;203;139m■■■■■■■■■■\027[90m···\027[0m  77%\027[0m   |
++\027[5;2H\027[2mC4 \027[0m \027[1;38;2;191;97;106m■■■■■■■■■■■\027[90m··\027[0m  90%\027[0m \027[2mC5 \027[0m \027[38;2;163;190;140m\027[90m·············\027[0m   2%\027[0m   |
++\027[6;2H\027[2mC6 \027[0m \027[38;2;163;190;140m■\027[90m············\027[0m  15%\027[0m \027[2mC7 \027[0m \027[38;2;163;190;140m■■■\027[90m··········\027[0m  28%\027[0m   |
++\027[7;2H\027[2mC8 \027[0m \027[38;2;163;190;140m■■■■■\027[90m········\027[0m  41%\027[0m \027[2mC9 \027[0m \027[38;2;235;203;139m■■■■■■■\027[90m······\027[0m  54%\027[0m   |
++\027[8;2H\027[2mC10\027[0m \027[38;2;235;203;139m■■■■■■■■\027[90m·····\027[0m  67%\027[0m \027[2mC11\027[0m \027[38;2;235;203;139m■■■■■■■■■■\027[90m···\027[0m  80%\027[0m   |
++\027[9;2H\027[2mC12\027[0m \027[1;38;2;191;97;106m■■■■■■■■■■■■\027[90m·\027[0m  93%\027[0m \027[2mC13\027[0m \027[38;2;163;190;140m\027[90m·············\027[0m   5%\027[0m   |
++\027[10;2H\027[2mC14\027[0m \027[38;2;163;190;140m■■\027[90m···········\027[0m  18%\027[0m \027[2mC15\027[0m \027[38;2;163;190;140m■■■■\027[90m·········\027[0m  31%\027[0m   |
+=1
++\027[2;51H\027[38;2;76;86;106m╭ \027[1;38;2;236;239;244m[2] Memory, GPU & Storage\027[38;2;76;86;106m ─────── \027[2mTrend: \027[38;2;180;142;173m▇▇▇▇█\027[0m\027[38;2;76;86;106m \027[38;2;76;86;106m╮\027[0m|
+=19
++\027[3;52H\027[1mRAM \027[0m\027[38;2;180;142;173m■■■■■■■■■■\027[90m············\027[0m \027[0m 48.8%\027[0m \027[2m6.68 G/15.26 G\027[0m|
+=2
++\027[6;52H\027[1mGPU \027[0m\027[1;38;2;236;239;244mGeForce RTX 4090\027[0m  \027[1;38;2;251;191;36m61°C\027[0m │ Core: \027[1;97m35%\027[0m          |
++\027[7;52H\027[1mVRAM\027[0m \027[38;2;180;142;173m■■■■■■\027[90m···············\027[0m  30.0%\027[0m \027[2m6.00 G/24.00 G\027[0m|
+=3
++\027[11;52H  \027[2mDisk I/O: \027[38;2;163;190;140mRead  7.15 MB/s\027[0m │ \027[38;2;235;203;139mWrite 205.1 KB/s\027[0m  |
+=4
++\027[14;2H  \027[1mRX:\027[0m  1.19 MB/s \027[38;2;143;188;187m▂▃▅▆█\027[0m \027[2mTotal: 1.16 G\027[0m   │   \027[1mTX:\027[0m 135.6 KB/s \027[38;2;129;161;193m▂▃▅▆█\027[0m \027[2mTotal: 167 M\027[0m                      |
+=38
++\027[30;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [o/:] Diag  [...\027[0m\027[?2026l|
+> 25 G
+=93
++\027[19;2H  2031    daemon   \027[0m  2.7%\027[0m   0.0% 2.1 M     2    \027[2m○\027[0m S     2:47.96 /usr/bin/worker-31                |
++\027[20;2H  2032    daemon   \027[0m  3.4%\027[0m   0.0% 2.1 M     3    \027[2m○\027[0m S     3:31.07 /usr/bin/worker-32 --id=2032      |
++\027[21;2H  2033    daemon   \027[0m  0.0%\027[0m   0.0% 2.2 M     4    \027[2m○\027[0m S     0:02.03 /usr/bin/worker-33 --id=2033      |
++\027[22;2H  2034    daemon   \027[0m  0.7%\027[0m   0.0% 2.2 M     5    \027[2m○\027[0m S     0:45.14 /usr/bin/worker-34                |
++\027[23;2H  2035    daemon   \027[0m  1.4%\027[0m   0.0% 2.2 M     6    \027[2m○\027[0m S     1:28.25 /usr/bin/worker-35 --id=2035      |
++\027[24;2H  2036    daemon   \027[0m  2.1%\027[0m   0.0% 2.3 M     7    \027[2m○\027[0m S     2:11.36 /usr/bin/worker-36 --id=2036      |
++\027[25;2H  2037    daemon   \027[0m  2.8%\027[0m   0.0% 2.3 M     1    \027[2m○\027[0m S     2:54.48 /usr/bin/worker-37                |
++\027[26;2H  2038    daemon   \027[0m  3.5%\027[0m   0.0% 2.3 M     2    \027[2m○\027[0m S     3:37.59 /usr/bin/worker-38 --id=2038      |
++\027[27;2H  2039    daemon   \027[0m  0.1%\027[0m   0.0% 2.4 M     3    \027[2m○\027[0m S     0:08.55 /usr/bin/worker-39 --id=2039      |
++\027[28;2H\027[48;2;67;76;94m\027[1;38;2;255;255;255m▶ 2040    daemon   \027[0m  0.8%\027[48;2;67;76;94m\027[1;38;2;255;255;255m   0.0% 2.4 M     4    \027[2m○\027[48;2;67;76;94m\027[1;38;2;255;255;255m S     0:51.66 /usr/bin/worker-40 \027[0m               |
+=1
+> 26 K
+=103
++\027[9;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244mDispatch Signal to PID 2040 (worker-40)\027[1;38;2;136;192;208m ─────────────────────────╮\027[0m|
++\027[10;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[11;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[12;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[13;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[14;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[15;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[16;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[17;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[18;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[19;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[20;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╰──────────────────────────────────────────────────────────────────╯\027[0m|
++\027[10;17H Select a POSIX signal to send:                                   |
++\027[11;17H                                                                  |
++\027[12;17H\027[48;2;67;76;94m\027[1;38;2;255;255;255m▶  [15] SIGTERM  - Graceful termination request (Recommended)\027[0m     |
++\027[13;17H   [ 9] SIGKILL  - Immediate forced kill (Uncatchable)            |
++\027[14;17H   [ 1] SIGHUP   - Hangup / reload configuration                  |
++\027[15;17H   [ 2] SIGINT   - Terminal interrupt (Equivalent to Ctrl+C)      |
++\027[16;17H   [19] SIGSTOP  - Pause / freeze process execution               |
++\027[17;17H   [18] SIGCONT  - Resume paused process execution                |
++\027[18;17H                                                                  |
++\027[19;17H  \027[2m[↑/↓] Select   [Enter] Send   [Esc] Cancel\027[0m                      |
++\027[30;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [o/:] Diag  [...\027[0m\027[?2026l|
+> 27 q
+=103
++\027[30;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [o/:] Diag  [...\027[0m\027[?2026l|
+> 28 K
+=103
++\027[9;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244mDispatch Signal to PID 2040 (worker-40)\027[1;38;2;136;192;208m ─────────────────────────╮\027[0m|
++\027[10;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[11;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[12;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[13;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[14;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[15;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[16;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[17;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[18;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[19;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[20;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╰──────────────────────────────────────────────────────────────────╯\027[0m|
++\027[10;17H Select a POSIX signal to send:                                   |
++\027[11;17H                                                                  |
++\027[12;17H\027[48;2;67;76;94m\027[1;38;2;255;255;255m▶  [15] SIGTERM  - Graceful termination request (Recommended)\027[0m     |
++\027[13;17H   [ 9] SIGKILL  - Immediate forced kill (Uncatchable)            |
++\027[14;17H   [ 1] SIGHUP   - Hangup / reload configuration                  |
++\027[15;17H   [ 2] SIGINT   - Terminal interrupt (Equivalent to Ctrl+C)      |
++\027[16;17H   [19] SIGSTOP  - Pause / freeze process execution               |
++\027[17;17H   [18] SIGCONT  - Resume paused process execution                |
++\027[18;17H                                                                  |
++\027[19;17H  \027[2m[↑/↓] Select   [Enter] Send   [Esc] Cancel\027[0m                      |
++\027[30;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [o/:] Diag  [...\027[0m\027[?2026l|
+> 29 ENTER
++<signal 15 to 2040>\027[?2026h|
+=102
++\027[30;1H\027[2K  \027[1;38;2;34;197;94m✔ Sent SIGTERM (15) to PID 2040 (worker-40)\027[0m\027[?2026l|
+> 30 wait:3500
++\027[?2026h|
+=1
++\027[2;1H\027[38;2;76;86;106m╭ \027[1;38;2;236;239;244m[1] CPU: 38.0% [55°C 4.20GHz] [i9-9900K]\027[38;2;76;86;106m  \027[2mUsage: \027[38;2;163;190;140m▅▅▆▆▇█\027[0m\027[38;2;76;86;106m \027[38;2;76;86;106m╮\027[0m|
+=19
++\027[3;2H\027[2mC0 \027[0m \027[38;2;163;190;140m■■■■■\027[90m········\027[0m  43%\027[0m \027[2mC1 \027[0m \027[38;2;235;203;139m■■■■■■■\027[90m······\027[0m  56%\027[0m   |
++\027[4;2H\027[2mC2 \027[0m \027[38;2;235;203;139m■■■■■■■■\027[90m·····\027[0m  69%\027[0m \027[2mC3 \027[0m \027[1;38;2;191;97;106m■■■■■■■■■■\027[90m···\027[0m  82%\027[0m   |
++\027[5;2H\027[2mC4 \027[0m \027[1;38;2;191;97;106m■■■■■■■■■■■■\027[90m·\027[0m  95%\027[0m \027[2mC5 \027[0m \027[38;2;163;190;140m\027[90m·············\027[0m   7%\027[0m   |
++\027[6;2H\027[2mC6 \027[0m \027[38;2;163;190;140m■■\027[90m···········\027[0m  20%\027[0m \027[2mC7 \027[0m \027[38;2;163;190;140m■■■■\027[90m·········\027[0m  33%\027[0m   |
++\027[7;2H\027[2mC8 \027[0m \027[38;2;163;190;140m■■■■■\027[90m········\027[0m  46%\027[0m \027[2mC9 \027[0m \027[38;2;235;203;139m■■■■■■■\027[90m······\027[0m  59%\027[0m   |
++\027[8;2H\027[2mC10\027[0m \027[38;2;235;203;139m■■■■■■■■■\027[90m····\027[0m  72%\027[0m \027[2mC11\027[0m \027[1;38;2;191;97;106m■■■■■■■■■■■\027[90m··\027[0m  85%\027[0m   |
++\027[9;2H\027[2mC12\027[0m \027[1;38;2;191;97;106m■■■■■■■■■■■■\027[90m·\027[0m  98%\027[0m \027[2mC13\027[0m \027[38;2;163;190;140m■\027[90m············\027[0m  10%\027[0m   |
++\027[10;2H\027[2mC14\027[0m \027[38;2;163;190;140m■■\027[90m···········\027[0m  23%\027[0m \027[2mC15\027[0m \027[38;2;163;190;140m■■■■\027[90m·········\027[0m  36%\027[0m   |
+=1
++\027[2;51H\027[38;2;76;86;106m╭ \027[1;38;2;236;239;244m[2] Memory, GPU & Storage\027[38;2;76;86;106m ────── \027[2mTrend: \027[38;2;180;142;173m▇▇▇▇▇█\027[0m\027[38;2;76;86;106m \027[38;2;76;86;106m╮\027[0m|
+=19
++\027[3;52H\027[1mRAM \027[0m\027[38;2;180;142;173m■■■■■■■■■■\027[90m············\027[0m \027[0m 49.8%\027[0m \027[2m6.68 G/15.26 G\027[0m|
+=2
++\027[6;52H\027[1mGPU \027[0m\027[1;38;2;236;239;244mGeForce RTX 4090\027[0m  \027[1;38;2;251;191;36m61°C\027[0m │ Core: \027[1;97m36%\027[0m          |
++\027[7;52H\027[1mVRAM\027[0m \027[38;2;180;142;173m■■■■■■\027[90m···············\027[0m  31.0%\027[0m \027[2m6.00 G/24.00 G\027[0m|
+=3
++\027[11;52H  \027[2mDisk I/O: \027[38;2;163;190;140mRead  8.58 MB/s\027[0m │ \027[38;2;235;203;139mWrite 246.1 KB/s\027[0m  |
+=4
++\027[14;2H  \027[1mRX:\027[0m  1.43 MB/s \027[38;2;143;188;187m▂▃▄▅▆█\027[0m \027[2mTotal: 1.16 G\027[0m   │   \027[1mTX:\027[0m 162.8 KB/s \027[38;2;129;161;193m▂▃▄▅▆█\027[0m \027[2mTotal: 167 M\027[0m                    |
+=28
++\027[19;2H  2031    daemon   \027[0m  3.0%\027[0m   0.0% 2.1 M     2    \027[2m○\027[0m S     3:06.41 /usr/bin/worker-31                |
++\027[20;2H  2032    daemon   \027[0m  3.7%\027[0m   0.0% 2.1 M     3    \027[2m○\027[0m S     3:49.52 /usr/bin/worker-32 --id=2032      |
++\027[21;2H  2033    daemon   \027[0m  0.3%\027[0m   0.0% 2.2 M     4    \027[2m○\027[0m S     0:20.48 /usr/bin/worker-33 --id=2033      |
++\027[22;2H  2034    daemon   \027[0m  1.0%\027[0m   0.0% 2.2 M     5    \027[2m○\027[0m S     1:03.59 /usr/bin/worker-34                |
++\027[23;2H  2035    daemon   \027[0m  1.7%\027[0m   0.0% 2.2 M     6    \027[2m○\027[0m S     1:46.70 /usr/bin/worker-35 --id=2035      |
++\027[24;2H  2036    daemon   \027[0m  2.4%\027[0m   0.0% 2.3 M     7    \027[2m○\027[0m S     2:29.81 /usr/bin/worker-36 --id=2036      |
++\027[25;2H  2037    daemon   \027[0m  3.1%\027[0m   0.0% 2.3 M     1    \027[2m○\027[0m S     3:12.93 /usr/bin/worker-37                |
++\027[26;2H  2038    daemon   \027[0m  3.8%\027[0m   0.0% 2.3 M     2    \027[2m○\027[0m S     3:56.04 /usr/bin/worker-38 --id=2038      |
++\027[27;2H  2039    daemon   \027[0m  0.4%\027[0m   0.0% 2.4 M     3    \027[2m○\027[0m S     0:27.00 /usr/bin/worker-39 --id=2039      |
++\027[28;2H\027[48;2;67;76;94m\027[1;38;2;255;255;255m▶ 2040    daemon   \027[0m  1.1%\027[48;2;67;76;94m\027[1;38;2;255;255;255m   0.0% 2.4 M     4    \027[2m○\027[48;2;67;76;94m\027[1;38;2;255;255;255m S     1:10.11 /usr/bin/worker-40 \027[0m               |
++\027[30;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [o/:] Diag  [...\027[0m\027[?2026l|
+> 31 i
+=103
++\027[8;13H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244mProcess Inspector: PID 2040\027[1;38;2;136;192;208m ───────────────────────────────────────────╮\027[0m|
++\027[9;13H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                        │\027[0m|
++\027[10;13H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                        │\027[0m|
++\027[11;13H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                        │\027[0m|
++\027[12;13H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                        │\027[0m|
++\027[13;13H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                        │\027[0m|
++\027[14;13H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                        │\027[0m|
++\027[15;13H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                        │\027[0m|
++\027[16;13H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                        │\027[0m|
++\027[17;13H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                        │\027[0m|
++\027[18;13H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                        │\027[0m|
++\027[19;13H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                        │\027[0m|
++\027[20;13H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╰────────────────────────────────────────────────────────────────────────╯\027[0m|
++\027[9;14H\027[1m Command:   \027[0m/usr/bin/full-command --pid 2040                            |
++\027[10;14H \027[1mBinary:\027[0m    worker-40                                                   |
++\027[11;14H \027[1mUser:\027[0m      daemon   (UID: 1000)                                        |
++\027[12;14H \027[1mState:\027[0m     \027[2m○ S (Sleeping)\027[0m           \027[1mThreads:\027[0m  4                        |
++\027[13;14H \027[1mPPID:\027[0m      1         \027[1mNice:\027[0m     -2                                      |
++\027[14;14H \027[1mTIME+ (CPU):\027[0m   1:10.11  \027[1mElapsed:\027[0m    1d 03:12                           |
++\027[15;14H \027[1mCPU%:\027[0m     1.1%      \027[1mMemory%:\027[0m 0.0%                                      |
++\027[16;14H \027[1mMemory:\027[0m    RES: 2.4 M │ VIRT: 7.3 M                                    |
++\027[17;14H \027[1mDisk I/O:\027[0m  Read:   1.1 KB/s (Tot: 1.9 M) │ Write:  22.3 KB/s (Tot: 5...\027[0m|
++\027[18;14H                                                                        |
++\027[19;14H  \027[1;38;2;236;239;244m[K] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
++\027[30;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [o/:] Diag  [...\027[0m\027[?2026l|
+> 32 K
+=103
++\027[9;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244mDispatch Signal to PID 2040 (worker-40)\027[1;38;2;136;192;208m ─────────────────────────╮\027[0m|
++\027[10;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[11;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[12;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[13;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[14;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[15;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[16;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[17;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[18;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[19;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m│                                                                  │\027[0m|
++\027[20;16H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╰──────────────────────────────────────────────────────────────────╯\027[0m|
++\027[10;17H Select a POSIX signal to send:                                   |
++\027[11;17H                                                                  |
++\027[12;17H\027[48;2;67;76;94m\027[1;38;2;255;255;255m▶  [15] SIGTERM  - Graceful termination request (Recommended)\027[0m     |
++\027[13;17H   [ 9] SIGKILL  - Immediate forced kill (Uncatchable)            |
++\027[14;17H   [ 1] SIGHUP   - Hangup / reload configuration                  |
++\027[15;17H   [ 2] SIGINT   - Terminal interrupt (Equivalent to Ctrl+C)      |
++\027[16;17H   [19] SIGSTOP  - Pause / freeze process execution               |
++\027[17;17H   [18] SIGCONT  - Resume paused process execution                |
++\027[18;17H                                                                  |
++\027[19;17H  \027[2m[↑/↓] Select   [Enter] Send   [Esc] Cancel\027[0m                      |
++\027[30;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [o/:] Diag  [...\027[0m\027[?2026l|
+> 33 ENTER
++<signal 15 to 2040>\027[?2026h|
+=102
++\027[30;1H\027[2K  \027[1;38;2;34;197;94m✔ Sent SIGTERM (15) to PID 2040 (worker-40)\027[0m\027[?2026l|
+> 34 EOF
 +<raw mode off>\010\027[1;36mExited luatop cleanly. Goodbye!\027[0m\010|
 # renice, 100x30
 > 0 start
@@ -6784,7 +6972,7 @@
 +\027[36;2H  2021    daemon   \027[0m  2.7%\027[0m   0.0% 1.7 M     6    \027[2m○\027[0m S     2:47.34   2.7 KB/s  53.1 KB/s /usr/bin/worker-21 --id=2021    |
 +\027[37;2H  2015    daemon   \027[0m  2.6%\027[0m   0.0% 1.5 M     7    \027[2m○\027[0m S     2:40.82   2.6 KB/s  51.1 KB/s /usr/bin/worker-15 --id=2015    |
 +\027[38;2H  2009    daemon   \027[0m  2.5%\027[0m   0.0% 1.3 M     1    \027[2m○\027[0m S     2:34.30   2.5 KB/s  49.0 KB/s /usr/bin/worker-9 --id=2009     |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 2 wheel:down
 =113
 +\027[19;2H  1201    tester   \027[1;38;2;191;97;106m212.0%\027[0m  26.2% 4.01 G    5    \027[38;2;163;190;140m●\027[0m R     3:37:18 207.0 KB/s  4.04 MB/s /usr/bin/firefox --id=1201      |
@@ -6867,7 +7055,7 @@
 =1
 +\027[39;1H\027[38;2;76;86;106m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\027[0m|
 =22
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 1  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 1  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 5 click:100,5
 =2
 +\027[2;1H\027[38;2;76;86;106m╭ \027[1;38;2;236;239;244m[1] CPU: 23.0% [55°C 4.20GHz] [Core i9-9900K @ 3.60GHz]\027[38;2;76;86;106m  \027[2mUsage: \027[38;2;163;190;140m█\027[0m\027[38;2;76;86;106m \027[38;2;76;86;106m╮\027[0m|
@@ -6912,7 +7100,7 @@
 =1
 +\027[12;61H\027[1;38;2;136;192;208m╰──────────────────────────────────────────────────────────╯\027[0m|
 =82
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 2  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 2  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 6 click:10,15
 =31
 +\027[2;61H\027[38;2;76;86;106m╭ \027[1;38;2;236;239;244m[2] Memory, GPU & Storage\027[38;2;76;86;106m ───────────────────── \027[2mTrend: \027[38;2;180;142;173m█\027[0m\027[38;2;76;86;106m \027[38;2;76;86;106m╮\027[0m|
@@ -6941,7 +7129,7 @@
 =1
 +\027[15;1H\027[1;38;2;136;192;208m╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\027[0m|
 =69
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 3  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 3  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 7 click:20,17
 =60
 +\027[13;1H\027[38;2;76;86;106m╭ \027[1;38;2;236;239;244m[3] Network (eth0)\027[38;2;76;86;106m ──────────────────────────────────────────────────────────────────────────────────────────────────\027[38;2;76;86;106m╮\027[0m|
@@ -7122,7 +7310,7 @@
 +\027[21;24H \027[1mMemory:\027[0m    RES: 8.8 M │ VIRT: 26.4 M                                   |
 +\027[22;24H \027[1mDisk I/O:\027[0m  Read:  300 B/s (Tot: 390 K) │ Write:   5.9 KB/s (Tot: 1.1 M)|
 +\027[23;24H                                                                        |
-+\027[24;24H  \027[1;38;2;236;239;244m[k] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
++\027[24;24H  \027[1;38;2;236;239;244m[K] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
 +\027[40;1H\027[2K  \027[1;38;2;34;197;94m✔ Sort: PID (ASC)\027[0m\027[?2026l|
 > 14 click:5,22
 =133
@@ -7612,7 +7800,7 @@
 +\027[16;14H \027[1mMemory:\027[0m    RES: 8.8 M │ VIRT: 26.4 M                                   |
 +\027[17;14H \027[1mDisk I/O:\027[0m  Read:  300 B/s (Tot: 390 K) │ Write:   5.9 KB/s (Tot: 1.1 M)|
 +\027[18;14H                                                                        |
-+\027[19;14H  \027[1;38;2;236;239;244m[k] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
++\027[19;14H  \027[1;38;2;236;239;244m[K] Kill   [R] Renice   [o/:] Diag   [Enter / Esc] Close Inspector\027[0m    |
 +\027[30;1H\027[2K  \027[1;38;2;34;197;94m✔ Sort: PID (ASC)\027[0m\027[?2026l|
 > 9 ESC
 =82
@@ -8003,7 +8191,7 @@
 +\027[36;2H  2021    daemon   \027[0m  2.7%\027[0m   0.0% 1.7 M     6    \027[2m○\027[0m S     2:47.34   2.7 KB/s  53.1 KB/s /usr/bin/worker-21 --id=2021    |
 +\027[37;2H  2015    daemon   \027[0m  2.6%\027[0m   0.0% 1.5 M     7    \027[2m○\027[0m S     2:40.82   2.6 KB/s  51.1 KB/s /usr/bin/worker-15 --id=2015    |
 +\027[38;2H  2009    daemon   \027[0m  2.5%\027[0m   0.0% 1.3 M     1    \027[2m○\027[0m S     2:34.30   2.5 KB/s  49.0 KB/s /usr/bin/worker-9 --id=2009     |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 2 DOWN
 =113
 +\027[19;2H  1201    tester   \027[1;38;2;191;97;106m212.0%\027[0m  26.2% 4.01 G    5    \027[38;2;163;190;140m●\027[0m R     3:37:18 207.0 KB/s  4.04 MB/s /usr/bin/firefox --id=1201      |
@@ -8037,7 +8225,7 @@
 +\027[23;19H                                                                                  |
 +\027[24;19H \027[2mTokens: %p (PID), %c (Binary), %u (User)\027[0m                                         |
 +\027[25;19H  \027[1m[Enter] Execute   [1-5] Run Preset   [↑/↓] Select   [Esc] Cancel\027[0m                |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 4 click:60,14
 =160
 > 5 x
@@ -8094,7 +8282,7 @@
 +\027[36;2H  2003    daemon   \027[0m  2.7%\027[0m   0.0% 1.1 M     2    \027[2m○\027[0m S     2:46.23   2.6 KB/s  52.8 KB/s /usr/bin/worker-3 --id=2003     |
 +\027[37;2H  2038    daemon   \027[0m  2.6%\027[0m   0.0% 2.3 M     2    \027[2m○\027[0m S     2:42.24   2.6 KB/s  51.5 KB/s /usr/bin/worker-38 --id=2038    |
 +\027[38;2H  2032    daemon   \027[0m  2.5%\027[0m   0.0% 2.1 M     3    \027[2m○\027[0m S     2:35.72   2.5 KB/s  49.5 KB/s /usr/bin/worker-32 --id=2032    |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 8 o
 +\027[?2026h|
 =132
@@ -8124,12 +8312,12 @@
 +\027[23;19H                                                                                  |
 +\027[24;19H \027[2mTokens: %p (PID), %c (Binary), %u (User)\027[0m                                         |
 +\027[25;19H  \027[1m[Enter] Execute   [1-5] Run Preset   [↑/↓] Select   [Esc] Cancel\027[0m                |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 9 click:60,16
 =160
 > 10 click:1,1
 =133
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 11 o
 =133
 +\027[13;18H\027[48;2;46;52;64m\027[1;38;2;136;192;208m╭ \027[1;38;2;236;239;244mProcess Diagnostic Runner [PID 1200: luajit]\027[1;38;2;136;192;208m ────────────────────────────────────╮\027[0m|
@@ -8158,10 +8346,10 @@
 +\027[23;19H                                                                                  |
 +\027[24;19H \027[2mTokens: %p (PID), %c (Binary), %u (User)\027[0m                                         |
 +\027[25;19H  \027[1m[Enter] Execute   [1-5] Run Preset   [↑/↓] Select   [Esc] Cancel\027[0m                |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 12 click:60,30
 =133
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 13 EOF
 +<raw mode off>\010\027[1;36mExited luatop cleanly. Goodbye!\027[0m\010|
 # no GPU and few sensors, 120x40
@@ -8292,7 +8480,7 @@
 +\027[36;2H  2003    daemon   \027[0m  2.4%\027[0m   0.0% 1.1 M     2    \027[2m○\027[0m S     2:27.78   2.3 KB/s  46.9 KB/s /usr/bin/worker-3 --id=2003     |
 +\027[37;2H  2038    daemon   \027[0m  2.3%\027[0m   0.0% 2.3 M     2    \027[2m○\027[0m S     2:23.79   2.3 KB/s  45.7 KB/s /usr/bin/worker-38 --id=2038    |
 +\027[38;2H  2032    daemon   \027[0m  2.2%\027[0m   0.0% 2.1 M     3    \027[2m○\027[0m S     2:17.27   2.2 KB/s  43.6 KB/s /usr/bin/worker-32 --id=2032    |
-+\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
++\027[40;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag ...\027[0m\027[?2026l|
 > 2 wait:1000
 =2
 +\027[2;1H\027[38;2;76;86;106m╭ \027[1;38;2;236;239;244m[1] CPU: 26.0% [Core i9-9900K @ 3.60GHz]\027[38;2;76;86;106m ───── \027[2mUsage: \027[38;2;163;190;140m▇█\027[0m\027[38;2;76;86;106m \027[38;2;76;86;106m╮\027[0m|
@@ -8888,7 +9076,7 @@
 +\027[41;2H  2038    daemon   \027[0m  2.3%\027[0m   0.0% 2.3 M     2    \027[2m○\027[0m S     2:23.79   2.3 KB/s  45.7 KB/s /usr/bin/worker-38 --id=2038                                                                                    |
 +\027[42;2H  2032    daemon   \027[0m  2.2%\027[0m   0.0% 2.1 M     3    \027[2m○\027[0m S     2:17.27   2.2 KB/s  43.6 KB/s /usr/bin/worker-32 --id=2032                                                                                    |
 +\027[43;2H  2026    daemon   \027[0m  2.1%\027[0m   0.0% 1.9 M     4    \027[2m○\027[0m S     2:10.75   2.1 KB/s  41.5 KB/s /usr/bin/worker-26 --id=2026                                                                                    |
-+\027[45;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [k] Kill  [R] Renice  [o/:] Diag  [c/m/p/n/u/s/d] Sort  [C] CPU  [T] Theme  [?] Help  [q] Quit\027[?2026l|
++\027[45;1H\027[2K  \027[2m[Tab] Pane 4  [z] Zoom  [/] Filter  [[]/[]] Category  [t] Tree  [Enter] Inspect  [K] Kill  [R] Renice  [o/:] Diag  [c/m/p/n/u/s/d] Sort  [C] CPU  [T] Theme  [?] Help  [q] Quit\027[?2026l|
 > 2 C
 =26
 +\027[5;2H  Busy cores: 127/128   View: SUMMARY                                                             |

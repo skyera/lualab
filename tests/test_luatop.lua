@@ -2885,7 +2885,7 @@ TestRunner.describe("Command lines", function()
         for height = 4, 40, 3 do
             for width = 20, 140, 17 do
                 local frame = inspect(process, long_command, width, height)
-                assert_true(frame:find("[k]", 1, true), "footer at "
+                assert_true(frame:find("[K]", 1, true), "footer at "
                     .. width .. "x" .. height)
             end
         end
