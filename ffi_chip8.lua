@@ -4,7 +4,8 @@
     Retro Chip-8 CPU Emulator & Virtual Machine in pure LuaJIT FFI.
     
     Features:
-      - Complete 35-opcode Chip-8 CPU emulator with cycle-accurate execution.
+      - Complete 35-opcode Chip-8 CPU emulator with a choice of COSMAC VIP or
+        SUPER-CHIP behavior.
       - 64x32 monochrome display rendered with Unicode half-blocks (▀/▄/█) or ASCII.
       - Standard COSMAC VIP font set and 16-key hexadecimal keypad mapping.
       - 60 Hz hardware delay and sound timers.
@@ -258,6 +259,20 @@ local HOTKEYS = {
     ["="] = "faster",
     ["-"] = "slower",
     ["_"] = "slower",
+}
+
+-- Instructions that behave differently on the two original machines.
+local QUIRK_PRESETS = {
+    vip = {
+        shift_vy = true,         -- 8xy6 and 8xyE shift Vy into Vx
+        load_store_inc_i = true, -- Fx55 and Fx65 advance I
+        logic_resets_vf = true,  -- 8xy1, 8xy2 and 8xy3 set VF to 0
+    },
+    schip = {
+        shift_vy = false,
+        load_store_inc_i = false,
+        logic_resets_vf = false,
+    },
 }
 
 -- Color themes for phosphor display
@@ -577,13 +592,7 @@ Chip8.__index = Chip8
 function Chip8.new()
     local self = setmetatable({}, Chip8)
     self.vm = ffi.new("Chip8VM")
-    self.quirks = {
-        -- SCHIP/modern shift quirk: false = Vx >>= 1, true = Vx = Vy >> 1
-        shift_vy = false,
-        -- COSMAC VIP quirk: I = I + x + 1 on Fx55 / Fx65
-        load_store_inc_i = true,
-        logic_resets_vf = true,  -- 8xy1, 8xy2, 8xy3 set VF = 0
-    }
+    self.quirks = QUIRK_PRESETS.vip
     self.key_decay = {}
     for i = 0, 15 do self.key_decay[i] = 0 end
 
@@ -711,9 +720,9 @@ function Chip8:disassemble(op)
         elseif n == 3 then return string.format("XOR  V%X, V%X", x, y)
         elseif n == 4 then return string.format("ADD  V%X, V%X", x, y)
         elseif n == 5 then return string.format("SUB  V%X, V%X", x, y)
-        elseif n == 6 then return string.format("SHR  V%X", x)
+        elseif n == 6 then return string.format("SHR  V%X, V%X", x, y)
         elseif n == 7 then return string.format("SUBN V%X, V%X", x, y)
-        elseif n == 0xE then return string.format("SHL  V%X", x)
+        elseif n == 0xE then return string.format("SHL  V%X, V%X", x, y)
         end
     elseif o == 9 and n == 0 then return string.format("SNE  V%X, V%X", x, y)
     elseif o == 0xA then return string.format("LD   I, 0x%03X", nnn)
@@ -1244,6 +1253,8 @@ Options:
   --ascii              Use pure ASCII characters for display & borders
   --rom <name>         Launch with built-in ROM (ibm, pong, brix, tetris, ufo, corax, maze)
   --speed <hz>         Set CPU speed in Hz, 100-3000 (default: 700)
+  --quirks <name>      Behave like: vip (COSMAC VIP, default) or schip
+                       (SUPER-CHIP); try schip if a newer ROM misbehaves
   --theme <1-5>        Color theme (1:Green, 2:Amber, 3:Cyan, 4:Mono, 5:Neon)
 
 Keypad Controls (QWERTY -> Chip-8 16-key Hex):
@@ -1502,6 +1513,13 @@ local VALUE_OPTIONS = {
         end
         return key
     end,
+    ["--quirks"] = function(text)
+        local quirks = QUIRK_PRESETS[text:lower()]
+        if not quirks then
+            return nil, "--quirks must be vip or schip, got '" .. text .. "'"
+        end
+        return quirks
+    end,
     ["--theme"] = function(text)
         return parse_whole_number("--theme", text, 1, #COLOR_THEMES)
     end,
@@ -1529,7 +1547,12 @@ end
 --- Parse command-line arguments.
 --- Returns an options table, or nil and an error message.
 local function parse_arguments(args)
-    local options = { rom = "ibm", theme = 1, speed = DEFAULT_SPEED_HZ }
+    local options = {
+        rom = "ibm",
+        theme = 1,
+        speed = DEFAULT_SPEED_HZ,
+        quirks = QUIRK_PRESETS.vip,
+    }
     local i = 1
     while i <= #args do
         local argument = args[i]
@@ -1560,6 +1583,7 @@ local function create_emulator(options)
     chip.use_ascii = options.ascii or false
     chip.theme_idx = options.theme
     chip.cpu_hz = options.speed
+    chip.quirks = options.quirks
 
     if options.rom_file then
         local ok, err = chip:load_rom_file(options.rom_file)
@@ -1634,6 +1658,7 @@ return {
     FONTSET = FONTSET,
     KEY_MAP = KEY_MAP,
     HOTKEYS = HOTKEYS,
+    QUIRK_PRESETS = QUIRK_PRESETS,
     build_termios_cdef = build_termios_cdef,
     run_corax_diagnostic = run_corax_diagnostic
 }

@@ -227,7 +227,7 @@ assert_test(chip.vm.V[1] == 0x00, "XOR Vx, Vy performs bitwise XOR")
 -- Shift SHR / SHL
 chip.vm.V[5] = 0x81 -- 1000 0001
 chip.vm.memory[0x20A] = 0x85
-chip.vm.memory[0x20B] = 0x06 -- SHR V5
+chip.vm.memory[0x20B] = 0x56 -- SHR V5, V5
 chip:step()
 assert_test(
     chip.vm.V[5] == 0x40 and chip.vm.V[0xF] == 1,
@@ -236,7 +236,7 @@ assert_test(
 
 chip.vm.V[5] = 0x81 -- 1000 0001
 chip.vm.memory[0x20C] = 0x85
-chip.vm.memory[0x20D] = 0x0E -- SHL V5
+chip.vm.memory[0x20D] = 0x5E -- SHL V5, V5
 chip:step()
 assert_test(
     chip.vm.V[5] == 0x02 and chip.vm.V[0xF] == 1,
@@ -811,6 +811,34 @@ end
 local _, first_maze = run_emulator("--snapshot --ascii --rom maze")
 local _, second_maze = run_emulator("--snapshot --ascii --rom maze")
 assert_test(first_maze ~= second_maze, "Maze differs on every run")
+
+-- 29. Quirks must follow one machine consistently
+local shift_right, shift_right_vf = run_arithmetic(0x6, 0x10, 0x05)
+assert_test(
+    shift_right == 0x02 and shift_right_vf == 1,
+    "COSMAC VIP: SHR shifts Vy into Vx"
+)
+
+chip.quirks = chip8.QUIRK_PRESETS.schip
+shift_right, shift_right_vf = run_arithmetic(0x6, 0x10, 0x05)
+assert_test(
+    shift_right == 0x08 and shift_right_vf == 0,
+    "SUPER-CHIP: SHR shifts Vx in place"
+)
+local _, or_vf = run_arithmetic(0x1, 1, 2)
+assert_test(or_vf == 7, "SUPER-CHIP: OR keeps VF")
+step_at_memory_end(0xF1, 0x65)
+assert_test(chip.vm.I == LAST_ADDRESS, "SUPER-CHIP: LD Vx, [I] keeps I")
+chip.quirks = chip8.QUIRK_PRESETS.vip
+
+assert_test(
+    (run_emulator("--snapshot --quirks schip")), "Accepts --quirks schip"
+)
+local quirks_ok, quirks_output = run_emulator("--snapshot --quirks nope")
+assert_test(
+    not quirks_ok and quirks_output:find("vip or schip", 1, true),
+    "Rejects unknown quirks"
+)
 
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")
