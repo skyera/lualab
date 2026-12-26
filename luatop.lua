@@ -597,15 +597,10 @@ else
 
     -- Raw mode, size and key input come from the shared termkit module.
     enable_raw_mode = function()
-        local entered = termkit.enter({ mouse = true })
-        in_raw_mode = termkit.is_raw()
-        return entered
+        return termkit.enter({ mouse = true })
     end
 
-    disable_raw_mode = function()
-        termkit.leave()
-        in_raw_mode = termkit.is_raw()
-    end
+    disable_raw_mode = termkit.leave
 
     suspend_raw_mode = termkit.suspend
     resume_raw_mode = termkit.resume
@@ -1405,7 +1400,7 @@ if is_windows then
         }
     end
 
-    read_network_stats = function(now_clock)
+    read_network_stats = function()
         return {
             active_iface = "Ethernet",
             rx_rate = 0,
@@ -1416,7 +1411,7 @@ if is_windows then
         }
     end
 
-    read_storage_stats = function(now_clock)
+    read_storage_stats = function()
         local free_caller = ffi.new("uint64_t[1]")
         local total_bytes = ffi.new("uint64_t[1]")
         local total_free   = ffi.new("uint64_t[1]")
@@ -1781,7 +1776,7 @@ if is_windows then
 
             -- Determine user & UID
             local username = win_proc_user_cache[pid]
-            local uid = 0
+            local uid
             if not username then
                 if pid == 0 or pid == 4 then
                     username = "SYSTEM"
@@ -1803,7 +1798,7 @@ if is_windows then
 
             -- State determination: Z if 0 threads, R if consuming CPU, S if
             -- sleeping/waiting
-            local proc_state = "S"
+            local proc_state
             if threads == 0 then
                 proc_state = "Z"
             elseif cpu_pct > 0.05 then
@@ -1880,7 +1875,7 @@ if is_windows then
         return false, "Signal not supported on Windows"
     end
 
-    renice_process = function(pid, new_nice)
+    renice_process = function()
         return false
     end
 else
@@ -2247,9 +2242,11 @@ else
             local total_r_bytes = 0
             local total_w_bytes = 0
             for line in f_disk:lines() do
-                local major, minor, name, r_c, r_m, r_sec, r_t, w_c, w_m,
-                    w_sec =
-                    line:match("%s*(%d+)%s+(%d+)%s+(%S+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)%s+(%d+)")
+                -- Fields 3, 6 and 10: name, sectors read, sectors written
+                local name, r_sec, w_sec = line:match(
+                    "%d+%s+%d+%s+(%S+)%s+%d+%s+%d+%s+(%d+)"
+                    .. "%s+%d+%s+%d+%s+%d+%s+(%d+)"
+                )
                 if name
                     and (
                         name:match("^sd[a-z]$")
@@ -2285,7 +2282,7 @@ else
         }
     end
 
-    read_loadavg = function(overall_cpu, num_procs)
+    read_loadavg = function()
         local f = io.open("/proc/loadavg", "r")
         if not f then return "0.00 0.00 0.00", "0/0" end
         local content = f:read("*l") or ""
@@ -2479,15 +2476,12 @@ else
             if f_uevent then
                 local slot = nil
                 local driver = nil
-                local pci_id = nil
                 local of_compat = nil
                 for line in f_uevent:lines() do
                     local s = line:match("^PCI_SLOT_NAME=(%S+)")
                     if s then slot = s end
                     local d = line:match("^DRIVER=(%S+)")
                     if d then driver = d end
-                    local p = line:match("^PCI_ID=(%x+:%x+)")
-                    if p then pci_id = p end
                     local c = line:match("^OF_COMPATIBLE_0=(%S+)")
                     if c then of_compat = c end
                 end
@@ -4155,7 +4149,6 @@ local function execute_diagnostic_command(cmd_template, proc)
     -- Flush input before prompt
     if is_windows then
         pcall(function()
-            local kernel32 = ffi.load("kernel32")
             local hIn = kernel32.GetStdHandle(0xFFFFFFF6)
             kernel32.FlushConsoleInputBuffer(hIn)
         end)
@@ -5058,9 +5051,8 @@ local function main(args)
         active = 0,
         zombies = 0
     }
-    local last_pills_y = 0
     local last_has_pills = false
-    local raw_total_procs = 0
+    local raw_total_procs
     local cpu_history = {}
     local mem_history = {}
     local gpu_history = {}
@@ -5108,7 +5100,6 @@ local function main(args)
     end)
 
     while true do
-        local now_clock = monotonic_now()
         local term_w, term_h = get_terminal_size()
         local needs_redraw = false
 
@@ -6071,7 +6062,6 @@ local function main(args)
                 last_top_h = top_h
                 last_proc_y = top_h + 2 + net_h
                 last_has_pills = (bot_h >= 7)
-                last_pills_y = last_proc_y + 1
                 last_visible_rows = last_has_pills and math.max(1, bot_h - 4)
                     or math.max(1, bot_h - 3)
 
@@ -6408,7 +6398,6 @@ local function main(args)
                 table.insert(
                     out, draw_box_row(left_w + 1, row_y, right_w, io_str)
                 )
-                row_y = row_y + 1
             end
 
             -- 3. Network I/O Pane (Middle)
@@ -6442,8 +6431,6 @@ local function main(args)
             local filter_tag = #filter_query > 0
                 and string.format("[Filter: /%s]", filter_query)
                 or ""
-            local active_cat = PROCESS_CATEGORIES[selected_category_idx]
-                or PROCESS_CATEGORIES[1]
             local count_tag = (active_cat.id ~= "all" or #filter_query > 0)
                 and string.format("%d/%d", #procs, raw_total_procs)
                 or string.format("%d", raw_total_procs)
@@ -6630,7 +6617,7 @@ local function main(args)
 
             -- 6. Footer Line & Search / Status
             local footer_y = term_h
-            local footer_line = ""
+            local footer_line
 
             if in_search_mode then
                 local raw_footer = string.format(
