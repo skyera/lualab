@@ -138,6 +138,8 @@ local DEFAULT_MOUNT_COUNT = 2
 -- =============================================================================
 
 -- pid, ppid, user, command, CPU %, memory in KB
+-- No memory size here may give exactly half of a last digit, such as 26.25%:
+-- versions of LuaJIT round that differently.
 local PROCESS_ROWS = {
     { 1, 0, "root", "systemd", 0.1, 14000 },
     { 2, 0, "root", "[kthreadd]", 0.0, 0 },
@@ -146,7 +148,7 @@ local PROCESS_ROWS = {
     { 900, 400, "root", "sshd-session", 0.4, 11000 },
     { 1000, 900, "tester", "bash", 0.5, 6000 },
     { 1200, 1000, "tester", "luajit", 97.5, 250000 },
-    { 1201, 1000, "tester", "firefox", 212.0, 4200000 },
+    { 1201, 1000, "tester", "firefox", 212.0, 4201000 },
     { 1202, 1201, "tester", "Web Content", 45.0, 900000 },
     { 1203, 1201, "tester", "日本語-editor", 7.0, 120000 },
     { 1300, 1, "tester", "defunct-child", 0.0, 0 },
@@ -222,7 +224,8 @@ local function build_storage(count, mount_count)
         mount("/home/tester/data", 2000, 1200),
     }
     for i = #mounts + 1, mount_count do
-        mounts[i] = mount("/mnt/disk" .. i, i, i / 2)
+        -- Not exactly half, which versions of LuaJIT round differently
+        mounts[i] = mount("/mnt/disk" .. i, i, i / 2 + 0.001)
     end
     return {
         mounts = mounts,
