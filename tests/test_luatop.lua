@@ -2886,16 +2886,18 @@ TestRunner.describe("Linux disks and network interfaces", function()
         assert_eq(net.rx_total, 900000000, "total")
     end)
 
-    TestRunner.it("should survive GPU files that cannot be read", function()
-        local base = "/sys/class/drm/card0/device/"
+    --- Returns the GPUs of a computer with a simulated AMD card. Reading the
+    --- file `unreadable` of its driver fails.
+    local function read_simulated_gpus(unreadable)
+        local base = "/sys/class/drm/card0/"
         local files = {
-            uevent = "DRIVER=amdgpu\n",
-            mem_info_vram_total = "8589934592\n",
-            mem_info_vram_used = "1073741824\n",
-            gpu_busy_percent = "7\n",
+            ["device/uevent"] = "DRIVER=amdgpu\n",
+            ["device/mem_info_vram_total"] = "8589934592\n",
+            ["device/mem_info_vram_used"] = "1073741824\n",
+            ["device/gpu_busy_percent"] = "7\n",
+            gt_max_freq_mhz = "2500\n",
         }
         local real_open = io.open
-        local unreadable
         local function open(path, mode)
             local name = path:match("^" .. base .. "(.*)$")
             if not name then
@@ -2911,15 +2913,27 @@ TestRunner.describe("Linux disks and network interfaces", function()
             file:seek("set")
             return file
         end
-        for name in pairs(files) do
-            if name ~= "uevent" then
-                unreadable = name
-                io.open = open -- luacheck: ignore 122 (restored below)
-                local ok, gpus = pcall(btop.read_gpu_stats)
-                io.open = real_open -- luacheck: ignore 122
-                assert_true(ok, name .. ": " .. tostring(gpus))
-            end
-        end
+        io.open = open -- luacheck: ignore 122 (restored below)
+        local ok, gpus = pcall(btop.read_gpu_stats)
+        io.open = real_open -- luacheck: ignore 122
+        assert(ok, gpus)
+        return gpus
+    end
+
+    TestRunner.it("should survive GPU files that cannot be read", function()
+        local gpu = read_simulated_gpus()[1]
+        assert_eq(gpu.util_pct, 7, "use")
+        assert_eq(gpu.mem_used_kb, 1048576, "used memory")
+        gpu = read_simulated_gpus("device/gpu_busy_percent")[1]
+        assert_eq(gpu.util_pct, nil, "unknown use")
+        gpu = read_simulated_gpus("device/mem_info_vram_total")[1]
+        assert_eq(gpu.mem_total_kb, nil, "unknown total memory")
+    end)
+
+    TestRunner.it("should not guess GPU values", function()
+        local gpu = read_simulated_gpus("device/mem_info_vram_used")[1]
+        assert_eq(gpu.mem_used_kb, nil, "unknown memory use is not 0")
+        assert_eq(gpu.freq_ghz, nil, "the highest frequency is not the current")
     end)
 end)
 

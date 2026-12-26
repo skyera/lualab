@@ -2634,401 +2634,417 @@ else
         return cached_linux_cpu
     end
 
-    -- Linux GPU Telemetry (NVML + DRM Sysfs)
-    local linux_gpu_inited = false
-    local linux_nvml_lib = nil
-    local linux_nvml_cnt = 0
-    -- GPU display names by DRM card index, kept across refreshes so lspci runs
-    -- once per card. false = looked up before and unresolved.
-    local cached_drm_names = {}
+    -- NVIDIA graphics cards, through the library of their driver
 
-    local function init_linux_gpu()
-        if linux_gpu_inited then return end
-        linux_gpu_inited = true
+    local NVML_DECLARATIONS = [[
+        typedef void* nvmlDevice_t;
+        typedef struct {
+            unsigned long long total;
+            unsigned long long free;
+            unsigned long long used;
+        } nvmlMemory_t;
+        typedef struct {
+            unsigned int gpu;
+            unsigned int memory;
+        } nvmlUtilization_t;
+        int nvmlInit_v2(void);
+        int nvmlShutdown(void);
+        int nvmlDeviceGetCount_v2(unsigned int *deviceCount);
+        int nvmlDeviceGetHandleByIndex_v2(
+            unsigned int index, nvmlDevice_t *device);
+        int nvmlDeviceGetName(
+            nvmlDevice_t device, char *name, unsigned int length);
+        int nvmlDeviceGetMemoryInfo(
+            nvmlDevice_t device, nvmlMemory_t *memory);
+        int nvmlDeviceGetUtilizationRates(
+            nvmlDevice_t device, nvmlUtilization_t *utilization);
+        int nvmlDeviceGetTemperature(
+            nvmlDevice_t device, int sensorType,
+            unsigned int *temp);
+    ]]
 
-        local ok, lib = pcall(ffi.load, "libnvidia-ml.so.1")
-        if not ok then ok, lib = pcall(ffi.load, "libnvidia-ml.so") end
-        if ok then
-            pcall(function()
-                ffi.cdef[[
-                    typedef void* nvmlDevice_t;
-                    typedef struct {
-                        unsigned long long total;
-                        unsigned long long free;
-                        unsigned long long used;
-                    } nvmlMemory_t;
-                    typedef struct {
-                        unsigned int gpu;
-                        unsigned int memory;
-                    } nvmlUtilization_t;
-                    int nvmlInit_v2(void);
-                    int nvmlShutdown(void);
-                    int nvmlDeviceGetCount_v2(unsigned int *deviceCount);
-                    int nvmlDeviceGetHandleByIndex_v2(
-                        unsigned int index, nvmlDevice_t *device);
-                    int nvmlDeviceGetName(
-                        nvmlDevice_t device, char *name, unsigned int length);
-                    int nvmlDeviceGetMemoryInfo(
-                        nvmlDevice_t device, nvmlMemory_t *memory);
-                    int nvmlDeviceGetUtilizationRates(
-                        nvmlDevice_t device, nvmlUtilization_t *utilization);
-                    int nvmlDeviceGetTemperature(
-                        nvmlDevice_t device, int sensorType,
-                        unsigned int *temp);
-                ]]
-            end)
-            local init_ok = false
-            pcall(function()
-                if lib.nvmlInit_v2() == 0 then init_ok = true end
-            end)
-            if init_ok then
-                local cnt = ffi.new("unsigned int[1]")
-                if lib.nvmlDeviceGetCount_v2(cnt) == 0 and cnt[0] > 0 then
-                    linux_nvml_lib = lib
-                    linux_nvml_cnt = cnt[0]
-                end
+    -- `library` stays nil without an NVIDIA card or its driver.
+    local nvml = { is_started = false, library = nil, gpu_count = 0 }
+
+    local function load_nvml()
+        for _, name in ipairs({ "libnvidia-ml.so.1", "libnvidia-ml.so" }) do
+            local ok, library = pcall(ffi.load, name)
+            if ok then
+                return library
             end
+        end
+        return nil
+    end
+
+    --- Starts the library and returns the number of its GPUs.
+    local function count_nvidia_gpus(library)
+        if library.nvmlInit_v2() ~= 0 then
+            return 0
+        end
+        local count = ffi.new("unsigned int[1]")
+        if library.nvmlDeviceGetCount_v2(count) ~= 0 then
+            return 0
+        end
+        return count[0]
+    end
+
+    local function start_nvml()
+        nvml.is_started = true
+        local library = load_nvml()
+        if not library then
+            return
+        end
+        -- Fails if the types are declared already, which does no harm.
+        pcall(ffi.cdef, NVML_DECLARATIONS)
+        local ok, count = pcall(count_nvidia_gpus, library)
+        if ok and count > 0 then
+            nvml.library, nvml.gpu_count = library, count
         end
     end
 
-    read_gpu_stats = function()
-        init_linux_gpu()
-        local gpus = {}
-        if linux_nvml_lib and linux_nvml_cnt > 0 then
-            for i = 0, linux_nvml_cnt - 1 do
-                local dev = ffi.new("nvmlDevice_t[1]")
-                if linux_nvml_lib.nvmlDeviceGetHandleByIndex_v2(i, dev)
-                    == 0 then
-                    local name_buf = ffi.new("char[64]")
-                    linux_nvml_lib.nvmlDeviceGetName(dev[0], name_buf, 64)
-                    local mem = ffi.new("nvmlMemory_t")
-                    linux_nvml_lib.nvmlDeviceGetMemoryInfo(dev[0], mem)
-                    local util = ffi.new("nvmlUtilization_t")
-                    linux_nvml_lib.nvmlDeviceGetUtilizationRates(dev[0], util)
-                    local temp = ffi.new("unsigned int[1]")
-                    local has_temp = (
-                        linux_nvml_lib.nvmlDeviceGetTemperature(dev[0], 0, temp)
-                            == 0
-                    )
+    --- Returns the record of an NVIDIA GPU, or nil if it cannot be read.
+    local function read_nvidia_gpu(index)
+        local device = ffi.new("nvmlDevice_t[1]")
+        if nvml.library.nvmlDeviceGetHandleByIndex_v2(index, device) ~= 0 then
+            return nil
+        end
+        local name = ffi.new("char[64]")
+        nvml.library.nvmlDeviceGetName(device[0], name, 64)
+        local memory = ffi.new("nvmlMemory_t")
+        nvml.library.nvmlDeviceGetMemoryInfo(device[0], memory)
+        local use = ffi.new("nvmlUtilization_t")
+        nvml.library.nvmlDeviceGetUtilizationRates(device[0], use)
+        local temp_c = ffi.new("unsigned int[1]")
+        local has_temp = nvml.library.nvmlDeviceGetTemperature(
+            device[0], 0, temp_c
+        ) == 0
+        local total_kb = math.floor(tonumber(memory.total) / 1024)
+        local used_kb = math.floor(tonumber(memory.used) / 1024)
+        return {
+            name = ffi.string(name),
+            temp_c = has_temp and tonumber(temp_c[0]) or nil,
+            util_pct = tonumber(use.gpu),
+            mem_util_pct = tonumber(use.memory),
+            mem_total_kb = total_kb,
+            mem_used_kb = used_kb,
+            mem_used_pct = total_kb > 0 and used_kb / total_kb * 100 or 0,
+        }
+    end
 
-                    local tot_kb = math.floor(tonumber(mem.total) / 1024)
-                    local usd_kb = math.floor(tonumber(mem.used) / 1024)
-                    local pct = tot_kb > 0 and (usd_kb / tot_kb * 100.0) or 0
-                    table.insert(gpus, {
-                        name = ffi.string(name_buf),
-                        temp_c = has_temp and tonumber(temp[0]) or nil,
-                        util_pct = tonumber(util.gpu),
-                        mem_util_pct = tonumber(util.memory),
-                        mem_total_kb = tot_kb,
-                        mem_used_kb = usd_kb,
-                        mem_used_pct = pct,
-                    })
+    -- Other graphics cards, through the files of their driver
+
+    local GPU_NAMES_BY_DRIVER = {
+        i915 = "Intel HD/UHD Graphics",
+        xe = "Intel HD/UHD Graphics",
+        amdgpu = "AMD Radeon Graphics",
+        radeon = "AMD Radeon Graphics",
+        nouveau = "NVIDIA Graphics (nouveau)",
+        v3d = "Broadcom VideoCore 3D Graphics",
+        vc4 = "Broadcom VideoCore 3D Graphics",
+        ["vc4-drm"] = "Broadcom VideoCore 3D Graphics",
+        panfrost = "ARM Mali Graphics",
+        mali = "ARM Mali Graphics",
+        msm = "Qualcomm Adreno Graphics",
+        freedreno = "Qualcomm Adreno Graphics",
+    }
+    local RASPBERRY_PI_DRIVERS = { v3d = true, vc4 = true, ["vc4-drm"] = true }
+    local MAX_GRAPHICS_CARDS = 8
+
+    -- Names by card number, so that lspci runs only once for each. false means
+    -- that the card has no known name.
+    local card_names = {}
+
+    --- Returns the output of a shell command, or "".
+    local function read_command_output(command)
+        local pipe = io.popen(command .. " 2>/dev/null")
+        if not pipe then
+            return ""
+        end
+        local output = pipe:read("*a") or ""
+        pipe:close()
+        return output
+    end
+
+    --- Returns the name from a line of lspci, such as "Intel HD Graphics 530"
+    --- for "... Intel Corporation HD Graphics 530 [HD Graphics 530] (rev 06)".
+    local function parse_pci_name(line)
+        local description = line:match(":%s+(.-)%s*%(rev")
+            or line:match(":%s+(.*)")
+        if not description then
+            return nil
+        end
+        local product = description:match("%[(.-)%]")
+        if not product or product:find("^%x%x%x%x") then
+            return (description:gsub("^Corporation%s+", ""))
+        end
+        local brand = description:match("^Intel") or description:match("^AMD")
+        return brand and brand .. " " .. product or product
+    end
+
+    --- Returns slot, driver and type of a graphics card, or nil without one.
+    local function read_card_identity(directory)
+        local content = read_file(directory .. "/device/uevent")
+        if not content then
+            return nil
+        end
+        local function get_value(key)
+            return ("\n" .. content):match("\n" .. key .. "=(%S+)")
+        end
+        return {
+            slot = get_value("PCI_SLOT_NAME"),
+            driver = get_value("DRIVER"),
+            compatible = get_value("OF_COMPATIBLE_0") or "",
+        }
+    end
+
+    --- Returns the name of a graphics card, or nil if it is not a known one.
+    local function find_card_name(card)
+        if card.slot and card.slot:find("^%x+:%x+:%x+%.%x$") then
+            local line = read_command_output("lspci -s " .. card.slot)
+                :match("^[^\n]+")
+            local name = line and parse_pci_name(line)
+            if name then
+                return name
+            end
+        end
+        if RASPBERRY_PI_DRIVERS[card.driver] then
+            if card.compatible:find("2712") then
+                return "Broadcom VideoCore VII (RPi 5)"
+            elseif card.compatible:find("2711") then
+                return "Broadcom VideoCore VI (RPi 4)"
+            end
+        end
+        return GPU_NAMES_BY_DRIVER[card.driver]
+    end
+
+    --- Returns the current frequency of an Intel GPU in GHz, or nil.
+    local function read_card_frequency(directory, index)
+        for _, path in ipairs({
+            directory .. "/gt_act_freq_mhz",
+            directory .. "/device/drm/card" .. index .. "/gt_act_freq_mhz",
+            directory .. "/gt_cur_freq_mhz",
+        }) do
+            -- The actual frequency is 0 while the GPU is idle.
+            local freq_mhz = read_first_integer(path)
+            if freq_mhz and freq_mhz > 0 then
+                return freq_mhz / 1000
+            end
+        end
+        return nil
+    end
+
+    --- Returns the temperature of a thermal zone in °C, or nil.
+    local function read_zone_temperature(zone)
+        local value = read_first_integer(
+            "/sys/class/thermal/thermal_zone" .. zone .. "/temp"
+        )
+        return value and math.floor(value / 1000 + 0.5)
+    end
+
+    --- Returns the size of the GPU memory of a Raspberry Pi in bytes, or nil.
+    local function read_raspberry_pi_memory()
+        local size_mb = tonumber(
+            read_command_output("vcgencmd get_mem gpu"):match("(%d+)M")
+        )
+        return size_mb and size_mb > 0 and size_mb * 1024 * 1024 or nil
+    end
+
+    local function read_raspberry_pi_frequency()
+        local freq_hz = tonumber(
+            read_command_output("vcgencmd measure_clock core"):match("=(%d+)")
+        )
+        return freq_hz and freq_hz > 0 and freq_hz / 1e9 or nil
+    end
+
+    --- Returns the total and the used memory of a graphics card in bytes, or
+    --- nil if it has none of its own or one of them cannot be read.
+    local function read_card_memory(directory)
+        local total = read_first_integer(
+            directory .. "/device/mem_info_vram_total"
+        )
+        local used = read_first_integer(
+            directory .. "/device/mem_info_vram_used"
+        )
+        if not total or total == 0 or not used then
+            return nil
+        end
+        return total, used
+    end
+
+    --- Returns the record of a graphics card, or nil if there is none or it is
+    --- not a known one.
+    local function read_graphics_card(index)
+        local directory = "/sys/class/drm/card" .. index
+        local card = read_card_identity(directory)
+        if not card then
+            return nil
+        end
+        if card_names[index] == nil then
+            card_names[index] = find_card_name(card) or false
+        end
+        if not card_names[index] then
+            return nil
+        end
+        local total, used = read_card_memory(directory)
+        local gpu = {
+            name = card_names[index],
+            util_pct = read_first_integer(
+                directory .. "/device/gpu_busy_percent"
+            ),
+            freq_ghz = read_card_frequency(directory, index),
+        }
+        if RASPBERRY_PI_DRIVERS[card.driver] then
+            gpu.temp_c = read_zone_temperature(0)
+            gpu.freq_ghz = gpu.freq_ghz or read_raspberry_pi_frequency()
+            if not total then
+                total = read_raspberry_pi_memory()
+                used = total and math.min(4096 * 1024, total)
+            end
+        end
+        gpu.is_integrated = not total or total < 1024
+        if not gpu.is_integrated then
+            gpu.mem_total_kb = math.floor(total / 1024)
+            gpu.mem_used_kb = math.floor(used / 1024)
+            gpu.mem_used_pct = gpu.mem_used_kb / gpu.mem_total_kb * 100
+        end
+        return gpu
+    end
+
+    -- NVIDIA Jetson boards: Nano, TX1, TX2, Xavier and Orin
+
+    local TEGRA_DIRECTORIES = {
+        "/sys/devices/gpu.0",
+        "/sys/devices/57000000.gpu",
+        "/sys/devices/17000000.gp10b",
+        "/sys/devices/17000000.gv11b",
+        "/sys/devices/platform/17000000.ga10b",
+    }
+    local TEGRA_FREQUENCY_NAMES = { "%.gpu$", "gv11b", "ga10b", "gp10b" }
+    local TEGRA_NAMES = {
+        { "gm20b", "NVIDIA Tegra Maxwell GPU" },
+        { "gp10b", "NVIDIA Tegra Pascal GPU" },
+        { "gv11b", "NVIDIA Tegra Volta GPU" },
+        { "ga10b", "NVIDIA Tegra Ampere GPU" },
+    }
+
+    local function find_tegra_directory()
+        for _, directory in ipairs(TEGRA_DIRECTORIES) do
+            local file = io.open(directory .. "/load", "r")
+            if file then
+                file:close()
+                return directory
+            end
+        end
+        return nil
+    end
+
+    --- Returns the names in a directory, or nil if it cannot be read.
+    local function list_directory(path)
+        local directory = ffi.C.opendir(path)
+        if directory == nil then
+            return nil
+        end
+        local names = {}
+        local entry = ffi.C.readdir(directory)
+        while entry ~= nil do
+            table.insert(names, ffi.string(entry.d_name))
+            entry = ffi.C.readdir(directory)
+        end
+        ffi.C.closedir(directory)
+        return names
+    end
+
+    --- Returns the files that can have the frequency of a Tegra GPU.
+    local function list_tegra_frequency_files(directory)
+        local paths = {
+            directory .. "/devfreq/57000000.gpu/cur_freq",
+            "/sys/class/devfreq/57000000.gpu/cur_freq",
+            directory .. "/devfreq/cur_freq",
+        }
+        for _, name in ipairs(list_directory("/sys/class/devfreq") or {}) do
+            for _, pattern in ipairs(TEGRA_FREQUENCY_NAMES) do
+                if name:find(pattern) then
+                    table.insert(
+                        paths, "/sys/class/devfreq/" .. name .. "/cur_freq"
+                    )
+                    break
                 end
+            end
+        end
+        return paths
+    end
+
+    local function read_tegra_frequency(directory)
+        for _, path in ipairs(list_tegra_frequency_files(directory)) do
+            local freq_hz = read_first_integer(path)
+            if freq_hz and freq_hz > 0 then
+                return freq_hz / 1e9
+            end
+        end
+        return nil
+    end
+
+    local function read_tegra_temperature()
+        for zone = 0, 9 do
+            local kind = read_file(
+                "/sys/class/thermal/thermal_zone" .. zone .. "/type", "*l"
+            )
+            if kind and kind:upper():find("GPU", 1, true) then
+                local temp_c = read_zone_temperature(zone)
+                if temp_c then
+                    return temp_c
+                end
+            end
+        end
+        return nil
+    end
+
+    local function read_tegra_name()
+        local compatible = read_file("/proc/device-tree/gpu/compatible") or ""
+        for _, entry in ipairs(TEGRA_NAMES) do
+            if compatible:find(entry[1], 1, true) then
+                return entry[2]
+            end
+        end
+        return "NVIDIA Tegra GPU"
+    end
+
+    --- Returns the record of a Tegra GPU, or nil without one.
+    local function read_tegra_gpu()
+        local directory = find_tegra_directory()
+        if not directory then
+            return nil
+        end
+        -- In tenths of a percent
+        local load = read_first_integer(directory .. "/load")
+        return {
+            name = read_tegra_name(),
+            temp_c = read_tegra_temperature(),
+            util_pct = load and math.min(100, math.floor(load / 10 + 0.5)),
+            freq_ghz = read_tegra_frequency(directory),
+            is_integrated = true,
+        }
+    end
+
+    --- Returns all NVIDIA GPUs or, without any, the first other one.
+    read_gpu_stats = function()
+        if not nvml.is_started then
+            start_nvml()
+        end
+        local gpus = {}
+        if nvml.library then
+            for index = 0, nvml.gpu_count - 1 do
+                table.insert(gpus, read_nvidia_gpu(index))
             end
             return gpus
         end
-
-        -- Linux sysfs & DRM fallback (Intel iGPU / AMDGPU / Broadcom VideoCore
-        -- / DRM Cards)
-        for card_idx = 0, 7 do
-            local card_base = "/sys/class/drm/card" .. card_idx
-            local f_uevent = io.open(card_base .. "/device/uevent", "r")
-            if f_uevent then
-                local slot = nil
-                local driver = nil
-                local of_compat = nil
-                for line in f_uevent:lines() do
-                    local s = line:match("^PCI_SLOT_NAME=(%S+)")
-                    if s then slot = s end
-                    local d = line:match("^DRIVER=(%S+)")
-                    if d then driver = d end
-                    local c = line:match("^OF_COMPATIBLE_0=(%S+)")
-                    if c then of_compat = c end
-                end
-                f_uevent:close()
-
-                local gpu_name = cached_drm_names[card_idx]
-                if gpu_name == nil then
-                    if slot and slot:match("^%x+:%x+:%x+%.%x$") then
-                        local p = io.popen(
-                            "lspci -s " .. slot .. " 2>/dev/null"
-                        )
-                        if p then
-                            local l = p:read("*l")
-                            p:close()
-                            if l then
-                                local desc = l:match(":%s+(.-)%s*%(rev")
-                                    or l:match(":%s+(.*)")
-                                if desc then
-                                    local bracket = desc:match("%[(.-)%]")
-                                    if bracket
-                                        and not bracket:find("^%x%x%x%x") then
-                                        local brand = desc:find("^Intel")
-                                            and "Intel "
-                                            or (
-                                                desc:find("^AMD") and "AMD "
-                                                    or ""
-                                            )
-                                        gpu_name = brand .. bracket
-                                    else
-                                        gpu_name = desc:gsub(
-                                            "^Corporation%s+", ""
-                                        )
-                                    end
-                                end
-                            end
-                        end
-                    end
-                    if not gpu_name and driver then
-                        if driver == "i915" or driver == "xe" then
-                            gpu_name = "Intel HD/UHD Graphics"
-                        elseif driver == "amdgpu" or driver == "radeon" then
-                            gpu_name = "AMD Radeon Graphics"
-                        elseif driver == "nouveau" then
-                            gpu_name = "NVIDIA Graphics (nouveau)"
-                        elseif driver == "v3d"
-                            or driver == "vc4"
-                            or driver == "vc4-drm" then
-                            if of_compat and of_compat:find("2712") then
-                                gpu_name = "Broadcom VideoCore VII (RPi 5)"
-                            elseif of_compat and of_compat:find("2711") then
-                                gpu_name = "Broadcom VideoCore VI (RPi 4)"
-                            else gpu_name = "Broadcom VideoCore 3D Graphics"
-                            end
-                        elseif driver == "panfrost" or driver == "mali" then
-                            gpu_name = "ARM Mali Graphics"
-                        elseif driver == "msm" or driver == "freedreno" then
-                            gpu_name = "Qualcomm Adreno Graphics"
-                        end
-                    end
-                    cached_drm_names[card_idx] = gpu_name or false
-                end
-
-                if gpu_name then
-                    -- Check VRAM (discrete AMD / Intel)
-                    local tot_bytes = read_first_integer(
-                        card_base .. "/device/mem_info_vram_total"
-                    )
-                    local usd_bytes = 0
-                    if tot_bytes and tot_bytes > 0 then
-                        usd_bytes = read_first_integer(
-                            card_base .. "/device/mem_info_vram_used"
-                        ) or 0
-                    end
-
-                    -- Check utilization
-                    local util_pct = read_first_integer(
-                        card_base .. "/device/gpu_busy_percent"
-                    )
-
-                    -- Check frequency (e.g. Intel gt_act_freq_mhz or
-                    -- gt_cur_freq_mhz)
-                    local freq_ghz = nil
-                    local function read_mhz(p)
-                        local m = read_first_integer(p)
-                        return (m and m > 0) and m or nil
-                    end
-                    local mhz = read_mhz(card_base .. "/gt_act_freq_mhz")
-                        or read_mhz(
-                            card_base .. "/device/drm/card" .. card_idx
-                                .. "/gt_act_freq_mhz"
-                        )
-                        or read_mhz(card_base .. "/gt_cur_freq_mhz")
-                        or read_mhz(card_base .. "/gt_max_freq_mhz")
-                    if mhz then
-                        freq_ghz = mhz / 1000.0
-                    end
-
-                    local temp_c = nil
-
-                    -- Raspberry Pi Broadcom VideoCore Fallback Telemetry
-                    if (
-                        driver == "v3d"
-                            or driver == "vc4"
-                            or driver == "vc4-drm"
-                    ) then
-                        local raw_t = read_first_integer(
-                            "/sys/class/thermal/thermal_zone0/temp"
-                        )
-                        if raw_t then
-                            temp_c = math.floor(raw_t / 1000.0 + 0.5)
-                        end
-                        if not freq_ghz then
-                            local p = io.popen(
-                                "vcgencmd measure_clock core 2>/dev/null"
-                            )
-                            if p then
-                                local out = p:read("*a") or ""
-                                p:close()
-                                local hz = tonumber(out:match("=(%d+)"))
-                                if hz and hz > 0 then freq_ghz = hz / 1e9 end
-                            end
-                        end
-                        if not tot_bytes or tot_bytes == 0 then
-                            local p = io.popen(
-                                "vcgencmd get_mem gpu 2>/dev/null"
-                            )
-                            if p then
-                                local out = p:read("*a") or ""
-                                p:close()
-                                local m = tonumber(out:match("(%d+)M"))
-                                if m and m > 0 then
-                                    tot_bytes = m * 1024 * 1024
-                                    usd_bytes = math.min(4096 * 1024, tot_bytes)
-                                end
-                            end
-                        end
-                    end
-
-                    local tot_kb = tot_bytes and math.floor(tot_bytes / 1024)
-                        or 0
-                    local usd_kb = math.floor(usd_bytes / 1024)
-                    local mem_pct = (tot_kb > 0) and (usd_kb / tot_kb * 100.0)
-                        or nil
-
-                    table.insert(gpus, {
-                        name = gpu_name,
-                        temp_c = temp_c,
-                        util_pct = util_pct,
-                        freq_ghz = freq_ghz,
-                        mem_total_kb = tot_kb > 0 and tot_kb or nil,
-                        mem_used_kb = tot_kb > 0 and usd_kb or nil,
-                        mem_used_pct = mem_pct,
-                        is_integrated = (tot_kb == 0),
-                    })
-                    break -- Display primary display GPU
-                end
+        for index = 0, MAX_GRAPHICS_CARDS - 1 do
+            local gpu = read_graphics_card(index)
+            if gpu then
+                return { gpu }
             end
         end
-
-        -- NVIDIA Jetson / Tegra SoC GPU fallback (Nano, TX1, TX2, Xavier, Orin)
-        if #gpus == 0 then
-            local tegra_gpu_path = nil
-            local f_chk = io.open("/sys/devices/gpu.0/load", "r")
-            if f_chk then
-                f_chk:close()
-                tegra_gpu_path = "/sys/devices/gpu.0"
-            else
-                for _, p in ipairs(
-                    {
-                        "/sys/devices/57000000.gpu",
-                        "/sys/devices/17000000.gp10b",
-                        "/sys/devices/17000000.gv11b",
-                        "/sys/devices/platform/17000000.ga10b"
-                    }
-                ) do
-                    local f = io.open(p .. "/load", "r")
-                    if f then f:close(); tegra_gpu_path = p; break end
-                end
-            end
-
-            if tegra_gpu_path then
-                local util_pct = nil
-                local f_load = io.open(tegra_gpu_path .. "/load", "r")
-                if f_load then
-                    local raw = f_load:read("*a")
-                    f_load:close()
-                    local n = tonumber(raw and raw:match("%d+"))
-                    if n then
-                        util_pct = math.min(100, math.floor(n / 10 + 0.5))
-                    end
-                end
-
-                local freq_ghz = nil
-                local freq_candidates = {
-                    tegra_gpu_path .. "/devfreq/57000000.gpu/cur_freq",
-                    "/sys/class/devfreq/57000000.gpu/cur_freq",
-                    tegra_gpu_path .. "/devfreq/cur_freq"
-                }
-                for _, fc in ipairs(freq_candidates) do
-                    local f_fq = io.open(fc, "r")
-                    if f_fq then
-                        local raw_fq = f_fq:read("*a")
-                        f_fq:close()
-                        local hz = tonumber(raw_fq and raw_fq:match("%d+"))
-                        if hz and hz > 0 then freq_ghz = hz / 1e9; break end
-                    end
-                end
-                if not freq_ghz then
-                    local d_df = ffi.C.opendir("/sys/class/devfreq")
-                    if d_df ~= nil then
-                        while true do
-                            local ent = ffi.C.readdir(d_df)
-                            if ent == nil then break end
-                            local entry_name = ffi.string(ent.d_name)
-                            if entry_name:find("%.gpu$")
-                                or entry_name:find("gv11b")
-                                or entry_name:find("ga10b")
-                                or entry_name:find("gp10b") then
-                                local f_fq = io.open(
-                                    "/sys/class/devfreq/" .. entry_name
-                                        .. "/cur_freq",
-                                    "r"
-                                )
-                                if f_fq then
-                                    local raw_fq = f_fq:read("*a")
-                                    f_fq:close()
-                                    local hz = tonumber(
-                                        raw_fq and raw_fq:match("%d+")
-                                    )
-                                    if hz and hz > 0 then
-                                        freq_ghz = hz / 1e9; break
-                                    end
-                                end
-                            end
-                        end
-                        ffi.C.closedir(d_df)
-                    end
-                end
-
-                local temp_c = nil
-                for z = 0, 9 do
-                    local f_t = io.open(
-                        "/sys/class/thermal/thermal_zone" .. z .. "/type", "r"
-                    )
-                    if f_t then
-                        local ztype = f_t:read("*l") or ""
-                        f_t:close()
-                        if ztype:upper():find("GPU") then
-                            local raw_t = read_first_integer(
-                                "/sys/class/thermal/thermal_zone" .. z
-                                    .. "/temp"
-                            )
-                            if raw_t then
-                                temp_c = math.floor(raw_t / 1000 + 0.5)
-                                break
-                            end
-                        end
-                    end
-                end
-
-                local gpu_name = "NVIDIA Tegra GPU"
-                local f_comp = io.open("/proc/device-tree/gpu/compatible", "r")
-                if f_comp then
-                    local s = f_comp:read("*a") or ""
-                    f_comp:close()
-                    if s:find("gm20b") then
-                        gpu_name = "NVIDIA Tegra Maxwell GPU"
-                    elseif s:find("gp10b") then
-                        gpu_name = "NVIDIA Tegra Pascal GPU"
-                    elseif s:find("gv11b") then
-                        gpu_name = "NVIDIA Tegra Volta GPU"
-                    elseif s:find("ga10b") then
-                        gpu_name = "NVIDIA Tegra Ampere GPU"
-                    end
-                end
-
-                table.insert(gpus, {
-                    name = gpu_name,
-                    temp_c = temp_c,
-                    util_pct = util_pct,
-                    freq_ghz = freq_ghz,
-                    is_integrated = true,
-                })
-            end
-        end
-
-        return gpus
+        return { read_tegra_gpu() }
     end
 
     --- Returns the fields of /proc/<pid>/stat that luatop uses, or nil. The
@@ -3182,19 +3198,14 @@ else
 
     --- Returns the PIDs of all processes, or nil if they cannot be read.
     local function list_pids()
-        local directory = ffi.C.opendir("/proc")
-        if directory == nil then
+        local names = list_directory("/proc")
+        if not names then
             return nil
         end
         local pids = {}
-        local entry = ffi.C.readdir(directory)
-        while entry ~= nil do
-            table.insert(
-                pids, tonumber(ffi.string(entry.d_name):match("^%d+$"))
-            )
-            entry = ffi.C.readdir(directory)
+        for _, name in ipairs(names) do
+            table.insert(pids, tonumber(name:match("^%d+$")))
         end
-        ffi.C.closedir(directory)
         return pids
     end
 
