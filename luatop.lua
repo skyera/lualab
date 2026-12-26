@@ -5339,6 +5339,7 @@ local function create_dialog_state()
         dialog_process = nil,
         dialog_command = nil,
         sel_signal_idx = 1,
+        is_signal_requested = false,
         renice_val = 0,
         sel_diagnostic_preset = 1,
         diagnostic_custom_cmd = "",
@@ -5386,6 +5387,503 @@ local function create_state(options)
     return state
 end
 
+-- =============================================================================
+-- Keyboard input
+-- =============================================================================
+
+-- The functions of this section. They are fields, not local variables, because
+-- LuaJIT allows only 200 of those at the top level of a file.
+local input = {}
+
+local PAGE_ROWS = 15
+-- Moves past the end of any list; the next refresh limits it to the last row.
+local LAST_ROW = 999999
+local INTERVAL_STEP_MS = 250
+local PANE_NAMES = { "CPU", "Memory & Storage", "Network", "Processes" }
+local SORT_LABELS = {
+    cpu = "CPU", mem = "MEM", pid = "PID", name = "NAME", user = "USER",
+    threads = "THREADS", io = "DISK I/O", time = "TIME+",
+}
+local NEXT_CPU_VIEW = { auto = "summary", summary = "detail", detail = "auto" }
+
+--- Shows a message in the footer for `seconds`. The other arguments are those
+--- of string.format.
+function input.flash_status(state, seconds, ...)
+    state.status_flash_msg = string.format(...)
+    state.status_flash_expiry = monotonic_now() + seconds
+end
+
+--- Returns whether the process of the open dialog still runs; tells the user
+--- if not.
+function input.check_dialog_process(state)
+    local process = state.dialog_process
+    if not process.has_exited then
+        return true
+    end
+    input.flash_status(state, 3.0, "PID %d (%s) has exited", process.pid,
+        process.comm or "process")
+    return false
+end
+
+--- Closes the diagnostic dialog and runs `command` on its process.
+function input.run_diagnostic(state, command)
+    state.show_diagnostic_modal = false
+    if input.check_dialog_process(state) then
+        execute_diagnostic_command(command, state.dialog_process)
+        io.write("\27[H\27[2J")
+        state.next_refresh_time = 0
+    end
+end
+
+function input.select_diagnostic_preset(state, index)
+    state.sel_diagnostic_preset = index
+    state.diagnostic_custom_cmd = get_diagnostic_presets()[index].cmd
+    state.diagnostic_is_editing = false
+end
+
+function input.open_signal_dialog(state)
+    state.show_signal_modal = true
+    state.sel_signal_idx = 1
+end
+
+function input.open_renice_dialog(state, process)
+    state.show_renice_modal = true
+    state.renice_val = process.nice or 0
+end
+
+function input.open_diagnostic_dialog(state)
+    state.show_diagnostic_modal = true
+    input.select_diagnostic_preset(state, 1)
+end
+
+function input.move_selection(state, rows)
+    state.sel_proc = math.max(1, state.sel_proc + rows)
+end
+
+function input.is_printable(key)
+    return #key == 1 and key:byte() >= 32 and key:byte() <= 126
+end
+
+--------------------------------------------------------------------------------
+-- Dialogs
+--------------------------------------------------------------------------------
+
+local HELP_CLOSE_KEYS = {
+    ESC = true, ENTER = true, q = true, h = true, ["?"] = true,
+}
+
+function input.handle_help_key(state, key)
+    if HELP_CLOSE_KEYS[key] then
+        state.show_help = false
+    end
+end
+
+--- What the keys of the inspector do. Each of them closes it.
+local INSPECTOR_KEYS = {
+    ESC = function() end,
+    K = input.open_signal_dialog,
+    R = function(state)
+        input.open_renice_dialog(state, state.dialog_process)
+    end,
+    o = input.open_diagnostic_dialog,
+}
+INSPECTOR_KEYS.ENTER = INSPECTOR_KEYS.ESC
+INSPECTOR_KEYS.q = INSPECTOR_KEYS.ESC
+INSPECTOR_KEYS.i = INSPECTOR_KEYS.ESC
+INSPECTOR_KEYS.k = INSPECTOR_KEYS.K
+INSPECTOR_KEYS.r = INSPECTOR_KEYS.R
+INSPECTOR_KEYS.O = INSPECTOR_KEYS.o
+INSPECTOR_KEYS[":"] = INSPECTOR_KEYS.o
+INSPECTOR_KEYS["!"] = INSPECTOR_KEYS.o
+
+function input.handle_inspector_key(state, key)
+    local action = INSPECTOR_KEYS[key]
+    if action then
+        state.show_inspector = false
+        action(state)
+    end
+end
+
+function input.handle_signal_key(state, key)
+    if key == "ESC" or key == "q" then
+        state.show_signal_modal = false
+    elseif key == "UP" or key == "k" then
+        state.sel_signal_idx = math.max(1, state.sel_signal_idx - 1)
+    elseif key == "DOWN" or key == "j" then
+        state.sel_signal_idx = math.min(#SIGNALS, state.sel_signal_idx + 1)
+    elseif key == "ENTER" then
+        state.show_signal_modal = false
+        local signal = SIGNALS[state.sel_signal_idx]
+        input.flash_status(
+            state, 3.0, "Dispatching %s (%d)...", signal.name, signal.sig
+        )
+        -- Sent while drawing the next frame, once it is known whether the
+        -- process still runs.
+        state.is_signal_requested = true
+    end
+end
+
+function input.apply_renice(state)
+    state.show_renice_modal = false
+    if not input.check_dialog_process(state) then
+        return
+    end
+    local process = state.dialog_process
+    if renice_process(process.pid, state.renice_val) then
+        input.flash_status(state, 3.0, "Reniced PID %d (%s) to %d", process.pid,
+            process.comm or "process", state.renice_val)
+        state.next_refresh_time = 0
+    else
+        input.flash_status(state, 3.0,
+            "Failed to renice PID %d (Permission denied? Root required)",
+            process.pid)
+    end
+end
+
+local RENICE_STEPS = {
+    LEFT = -1, DOWN = -1, h = -1, j = -1, ["-"] = -1,
+    RIGHT = 1, UP = 1, l = 1, k = 1, ["+"] = 1, ["="] = 1,
+}
+
+function input.handle_renice_key(state, key)
+    if key == "ESC" or key == "q" then
+        state.show_renice_modal = false
+    elseif key == "ENTER" then
+        input.apply_renice(state)
+    elseif RENICE_STEPS[key] then
+        local nice = state.renice_val + RENICE_STEPS[key]
+        state.renice_val = math.max(-20, math.min(19, nice))
+    end
+end
+
+--- Returns the edited command, or the selected preset if it is empty.
+function input.get_diagnostic_command(state)
+    if #state.diagnostic_custom_cmd > 0 then
+        return state.diagnostic_custom_cmd
+    end
+    return get_diagnostic_presets()[state.sel_diagnostic_preset].cmd
+end
+
+--- Handles the keys that edit the command. All printable keys do, once
+--- editing has begun.
+function input.edit_diagnostic_command(state, key)
+    local command = state.diagnostic_custom_cmd
+    if key == "BACKSPACE" then
+        command = command:sub(1, -2)
+    elseif key == "SPACE" then
+        command = command .. " "
+    elseif input.is_printable(key) then
+        command = command .. key
+    else
+        return
+    end
+    state.diagnostic_is_editing = true
+    state.diagnostic_custom_cmd = command
+end
+
+--- What single letters and digits do until editing has begun.
+local DIAGNOSTIC_SHORTCUTS = { q = "ESC", k = "UP", j = "DOWN" }
+
+function input.handle_diagnostic_key(state, key)
+    local presets = get_diagnostic_presets()
+    local index = state.sel_diagnostic_preset
+    if not state.diagnostic_is_editing then
+        key = DIAGNOSTIC_SHORTCUTS[key] or key
+        local number = key:match("^[1-5]$")
+        if number then
+            if presets[tonumber(number)] then
+                input.select_diagnostic_preset(state, tonumber(number))
+                input.run_diagnostic(state, state.diagnostic_custom_cmd)
+            end
+            return
+        end
+    end
+    if key == "ESC" then
+        state.show_diagnostic_modal = false
+        state.diagnostic_custom_cmd = ""
+        state.diagnostic_is_editing = false
+    elseif key == "ENTER" then
+        input.run_diagnostic(state, input.get_diagnostic_command(state))
+    elseif key == "UP" then
+        input.select_diagnostic_preset(
+            state, index == 1 and #presets or index - 1
+        )
+    elseif key == "DOWN" then
+        input.select_diagnostic_preset(state, index % #presets + 1)
+    else
+        input.edit_diagnostic_command(state, key)
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Search
+--------------------------------------------------------------------------------
+
+--- Rows that a key moves the selection by while typing a search.
+local SEARCH_MOVES = {
+    UP = -1, DOWN = 1, PAGE_UP = -PAGE_ROWS, PAGE_DOWN = PAGE_ROWS,
+}
+
+function input.set_filter(state, query)
+    state.filter_query = query
+    state.sel_proc = 1
+end
+
+function input.handle_search_key(state, key)
+    local query = state.filter_query
+    if key == "ENTER" then
+        state.in_search_mode = false
+    elseif key == "ESC" then
+        state.in_search_mode = false
+        input.set_filter(state, state.saved_filter_query)
+    elseif key == "\21" then -- Ctrl+U: clear the query
+        input.set_filter(state, "")
+    elseif key == "\23" then -- Ctrl+W: delete the last word
+        input.set_filter(state, (query:gsub("%s*%S*$", "")))
+    elseif key == "BACKSPACE" then
+        input.set_filter(state, query:sub(1, -2))
+    elseif key == "SPACE" then
+        input.set_filter(state, query .. " ")
+    elseif input.is_printable(key) then
+        input.set_filter(state, query .. key)
+    elseif SEARCH_MOVES[key] then
+        input.move_selection(state, SEARCH_MOVES[key])
+    end
+end
+
+--------------------------------------------------------------------------------
+-- Normal mode
+--------------------------------------------------------------------------------
+
+--- Clears the filter, or asks main() to quit if there is none.
+function input.clear_filter_or_quit(state)
+    if state.filter_query == "" then
+        return "quit"
+    end
+    state.filter_query = ""
+    return nil
+end
+
+function input.restore_grid_or_clear_filter(state)
+    if state.zoomed_pane then
+        state.zoomed_pane = nil
+        input.flash_status(state, 1.5, "Restored 4-Pane Grid")
+    else
+        state.filter_query = ""
+    end
+end
+
+function input.focus_pane(state, pane)
+    state.focused_pane = pane
+    if state.zoomed_pane then
+        state.zoomed_pane = pane
+    end
+    input.flash_status(state, 1.5, "Focused [%d] %s", pane, PANE_NAMES[pane])
+end
+
+function input.toggle_zoom(state)
+    if state.zoomed_pane then
+        state.zoomed_pane = nil
+        input.flash_status(state, 2.0, "Restored 4-Pane Grid")
+        return
+    end
+    state.zoomed_pane = state.focused_pane
+    input.flash_status(
+        state, 2.0, "Maximized [%d] %s (Press [z] or [Esc] to Restore)",
+        state.zoomed_pane, PANE_NAMES[state.zoomed_pane])
+end
+
+function input.select_category(state, index)
+    state.selected_category_idx = index
+    state.sel_proc = 1
+    local category = PROCESS_CATEGORIES[index]
+    input.flash_status(
+        state, 1.5, "Category: [%s] (%d processes)", category.label,
+        state.category_counts[category.id] or 0)
+end
+
+function input.toggle_fold(state, process)
+    local is_folded = state.collapsed_pids[process.pid]
+    if is_folded then
+        state.collapsed_pids[process.pid] = nil
+        input.flash_status(state, 2.0, "Expanded %s (PID %d)", process.comm,
+            process.pid)
+    else
+        state.collapsed_pids[process.pid] = true
+        input.flash_status(
+            state, 2.0, "Folded %s (%d sub-processes)", process.comm,
+            process.child_count or 0)
+    end
+end
+
+function input.toggle_fold_or_pause(state)
+    local process = state.procs[state.sel_proc]
+    if state.in_tree_mode and process and process.has_children then
+        input.toggle_fold(state, process)
+    else
+        state.is_paused = not state.is_paused
+    end
+end
+
+function input.show_sort_mode(state)
+    input.flash_status(
+        state, 2.0, "Sort: %s (%s)", SORT_LABELS[state.sort_mode],
+        state.sort_reverse and "ASC" or "DESC")
+end
+
+function input.toggle_time_sort(state)
+    if state.sort_mode == "time" then
+        state.sort_reverse = not state.sort_reverse
+    else
+        state.sort_mode = "time"
+        state.sort_reverse = false
+    end
+    input.show_sort_mode(state)
+end
+
+function input.change_interval(state, change_ms)
+    local interval_ms = state.refresh_interval_ms + change_ms
+    state.refresh_interval_ms = math.max(
+        MIN_INTERVAL_MS, math.min(MAX_INTERVAL_MS, interval_ms)
+    )
+end
+
+--- What the keys do in normal mode. Each function gets the state and may
+--- return "quit".
+local NORMAL_KEYS = {
+    q = input.clear_filter_or_quit,
+    ESC = input.restore_grid_or_clear_filter,
+    TAB = function(state)
+        input.focus_pane(state, state.focused_pane % #PANE_NAMES + 1)
+    end,
+    SHIFT_TAB = function(state)
+        input.focus_pane(state, (state.focused_pane - 2) % #PANE_NAMES + 1)
+    end,
+    z = input.toggle_zoom,
+    ["["] = function(state)
+        local previous = state.selected_category_idx - 1
+        input.select_category(
+            state, previous > 0 and previous or #PROCESS_CATEGORIES
+        )
+    end,
+    ["]"] = function(state)
+        input.select_category(
+            state, state.selected_category_idx % #PROCESS_CATEGORIES + 1
+        )
+    end,
+    g = function(state)
+        state.sel_proc = 1
+    end,
+    G = function(state)
+        state.sel_proc = LAST_ROW
+    end,
+    SPACE = input.toggle_fold_or_pause,
+    ["/"] = function(state)
+        state.saved_filter_query = state.filter_query
+        state.in_search_mode = true
+    end,
+    t = function(state)
+        state.in_tree_mode = not state.in_tree_mode
+        state.sel_proc = 1
+    end,
+    C = function(state)
+        state.cpu_view_mode = NEXT_CPU_VIEW[state.cpu_view_mode]
+        input.flash_status(
+            state, 2.0, "CPU view: %s", state.cpu_view_mode:upper()
+        )
+    end,
+    e = input.toggle_time_sort,
+    r = function(state)
+        state.sort_reverse = not state.sort_reverse
+        input.show_sort_mode(state)
+    end,
+    T = function()
+        cycle_theme()
+    end,
+    h = function(state)
+        state.show_help = true
+    end,
+    i = function(state)
+        state.show_inspector = true
+    end,
+    K = function(state)
+        if state.procs[state.sel_proc] then
+            input.open_signal_dialog(state)
+        end
+    end,
+    R = function(state)
+        local process = state.procs[state.sel_proc]
+        if process then
+            input.open_renice_dialog(state, process)
+        end
+    end,
+    o = input.open_diagnostic_dialog,
+    ["+"] = function(state)
+        input.change_interval(state, -INTERVAL_STEP_MS)
+    end,
+    ["-"] = function(state)
+        input.change_interval(state, INTERVAL_STEP_MS)
+    end,
+}
+
+--- Other keys that do the same as a key of NORMAL_KEYS.
+local NORMAL_KEY_ALIASES = {
+    ["\t"] = "TAB", f = "z", HOME = "g", END = "G", F5 = "t", ["?"] = "h",
+    ENTER = "i", F7 = "R", F8 = "R", [":"] = "o", ["!"] = "o", O = "o",
+    ["="] = "+",
+}
+for alias, key in pairs(NORMAL_KEY_ALIASES) do
+    NORMAL_KEYS[alias] = NORMAL_KEYS[key]
+end
+
+for pane in ipairs(PANE_NAMES) do
+    NORMAL_KEYS[tostring(pane)] = function(state)
+        input.focus_pane(state, pane)
+    end
+end
+
+local MOVE_KEYS = {
+    UP = -1, k = -1, DOWN = 1, j = 1,
+    PAGE_UP = -PAGE_ROWS, PAGE_DOWN = PAGE_ROWS,
+}
+for key, rows in pairs(MOVE_KEYS) do
+    NORMAL_KEYS[key] = function(state)
+        input.move_selection(state, rows)
+    end
+end
+
+local SORT_KEYS = {
+    c = "cpu", m = "mem", p = "pid", n = "name", u = "user", s = "threads",
+    d = "io",
+}
+for key, sort_mode in pairs(SORT_KEYS) do
+    NORMAL_KEYS[key] = function(state)
+        state.sort_mode = sort_mode
+        input.show_sort_mode(state)
+    end
+end
+
+--- Passes `key` to the open dialog, the search or normal mode. Returns "quit"
+--- if luatop should exit.
+function input.handle_key(state, key)
+    if state.show_help then
+        input.handle_help_key(state, key)
+    elseif state.show_inspector then
+        input.handle_inspector_key(state, key)
+    elseif state.show_signal_modal then
+        input.handle_signal_key(state, key)
+    elseif state.show_renice_modal then
+        input.handle_renice_key(state, key)
+    elseif state.show_diagnostic_modal then
+        input.handle_diagnostic_key(state, key)
+    elseif state.in_search_mode then
+        input.handle_search_key(state, key)
+    elseif NORMAL_KEYS[key] then
+        return NORMAL_KEYS[key](state)
+    end
+    return nil
+end
+
 local function main(args)
     local options, usage_error = parse_cli_args(args or {})
     if not options then
@@ -5412,27 +5910,6 @@ local function main(args)
 
     io.write("\27[H\27[2J")
     io.flush()
-
-    --- Returns whether dialog_process still runs; tells the user if not.
-    local function check_dialog_process()
-        if not state.dialog_process.has_exited then
-            return true
-        end
-        state.status_flash_msg = string.format("PID %d (%s) has exited",
-            state.dialog_process.pid, state.dialog_process.comm or "process")
-        state.status_flash_expiry = monotonic_now() + 3.0
-        return false
-    end
-
-    --- Closes the diagnostic dialog and runs `command` on its process.
-    local function run_diagnostic(command)
-        state.show_diagnostic_modal = false
-        if check_dialog_process() then
-            execute_diagnostic_command(command, state.dialog_process)
-            io.write("\27[H\27[2J")
-            state.next_refresh_time = 0
-        end
-    end
 
     -- Warm up telemetry (CPU and processes) so the very first frame renders
     -- realistic percentages
@@ -5510,7 +5987,7 @@ local function main(args)
                                 )
                                     and state.diagnostic_custom_cmd
                                     or presets[state.sel_diagnostic_preset].cmd
-                                run_diagnostic(cmd_to_run)
+                                input.run_diagnostic(state, cmd_to_run)
                             elseif k.x < mx
                                 or k.x > mx + mw
                                 or k.y < my
@@ -5739,445 +6216,8 @@ local function main(args)
                         end
                     end
                 end
-            elseif state.show_help then
-                if k == "ESC"
-                    or k == "ENTER"
-                    or k == "q"
-                    or k == "?"
-                    or k == "h" then
-                    state.show_help = false
-                end
-            elseif state.show_inspector then
-                if k == "ESC" or k == "ENTER" or k == "q" or k == "i" then
-                    state.show_inspector = false
-                elseif k == "K" or k == "k" then
-                    state.show_inspector = false
-                    state.show_signal_modal = true
-                    state.sel_signal_idx = 1
-                elseif k == "R" or k == "r" then
-                    state.show_inspector = false
-                    state.renice_val = state.dialog_process.nice or 0
-                    state.show_renice_modal = true
-                elseif k == ":" or k == "!" or k == "o" or k == "O" then
-                    state.show_inspector = false
-                    state.show_diagnostic_modal = true
-                    state.sel_diagnostic_preset = 1
-                    state.diagnostic_custom_cmd =
-                        get_diagnostic_presets()[1].cmd
-                    state.diagnostic_is_editing = false
-                end
-            elseif state.show_signal_modal then
-                if k == "ESC" or k == "q" then
-                    state.show_signal_modal = false
-                elseif k == "UP" or k == "k" then
-                    state.sel_signal_idx = math.max(1, state.sel_signal_idx - 1)
-                elseif k == "DOWN" or k == "j" then
-                    state.sel_signal_idx = math.min(
-                        #SIGNALS, state.sel_signal_idx + 1
-                    )
-                elseif k == "ENTER" then
-                    -- Dispatch signal
-                    -- Will be executed during frame logic with pinned process
-                    state.show_signal_modal = false
-                    local sig_info = SIGNALS[state.sel_signal_idx]
-                    state.status_flash_msg = string.format(
-                        "Dispatching %s (%d)...", sig_info.name, sig_info.sig
-                    )
-                    state.status_flash_expiry = monotonic_now() + 3.0
-                    -- Flag to execute kill
-                    k = "__SEND_SIGNAL__"
-                end
-            elseif state.show_renice_modal then
-                if k == "ESC" or k == "q" then
-                    state.show_renice_modal = false
-                elseif k == "LEFT"
-                    or k == "DOWN"
-                    or k == "h"
-                    or k == "j"
-                    or k == "-" then
-                    state.renice_val = math.max(-20, state.renice_val - 1)
-                elseif k == "RIGHT"
-                    or k == "UP"
-                    or k == "l"
-                    or k == "k"
-                    or k == "+"
-                    or k == "=" then
-                    state.renice_val = math.min(19, state.renice_val + 1)
-                elseif k == "ENTER" then
-                    state.show_renice_modal = false
-                    local r_pid = state.dialog_process.pid
-                    local r_comm = state.dialog_process.comm
-                    if check_dialog_process() then
-                        local ok = renice_process(r_pid, state.renice_val)
-                        if ok then
-                            state.status_flash_msg = string.format(
-                                "Reniced PID %d (%s) to %d",
-                                r_pid, r_comm or "process", state.renice_val
-                            )
-                            state.next_refresh_time = 0
-                        else
-                            state.status_flash_msg = string.format(
-                                "Failed to renice PID %d (Permission denied? Root required)",
-                                r_pid
-                            )
-                        end
-                        state.status_flash_expiry = monotonic_now() + 3.0
-                    end
-                end
-            elseif state.show_diagnostic_modal then
-                local presets = get_diagnostic_presets()
-                if k == "ESC"
-                    or (k == "q" and not state.diagnostic_is_editing) then
-                    state.show_diagnostic_modal = false
-                    state.diagnostic_custom_cmd = ""
-                    state.diagnostic_is_editing = false
-                elseif k == "ENTER" then
-                    local cmd_to_run = (
-                        state.diagnostic_custom_cmd
-                            and #state.diagnostic_custom_cmd > 0
-                    )
-                        and state.diagnostic_custom_cmd
-                        or presets[state.sel_diagnostic_preset].cmd
-                    run_diagnostic(cmd_to_run)
-                elseif (
-                    k == "1" or k == "2" or k == "3" or k == "4" or k == "5"
-                )
-                    and not state.diagnostic_is_editing then
-                    local p_num = tonumber(k)
-                    if p_num and p_num <= #presets then
-                        state.sel_diagnostic_preset = p_num
-                        state.diagnostic_custom_cmd = presets[p_num].cmd
-                        run_diagnostic(state.diagnostic_custom_cmd)
-                    end
-                elseif k == "UP"
-                    or (k == "k" and not state.diagnostic_is_editing) then
-                    state.sel_diagnostic_preset = (
-                        state.sel_diagnostic_preset == 1
-                    )
-                        and #presets
-                        or (state.sel_diagnostic_preset - 1)
-                    state.diagnostic_custom_cmd = presets[
-                        state.sel_diagnostic_preset
-                    ].cmd
-                    state.diagnostic_is_editing = false
-                elseif k == "DOWN"
-                    or (k == "j" and not state.diagnostic_is_editing) then
-                    state.sel_diagnostic_preset = (
-                        state.sel_diagnostic_preset % #presets
-                    ) + 1
-                    state.diagnostic_custom_cmd = presets[
-                        state.sel_diagnostic_preset
-                    ].cmd
-                    state.diagnostic_is_editing = false
-                elseif k == "BACKSPACE" then
-                    state.diagnostic_is_editing = true
-                    if #state.diagnostic_custom_cmd > 0 then
-                        state.diagnostic_custom_cmd =
-                            state.diagnostic_custom_cmd:sub(1, -2)
-                    end
-                elseif k == "SPACE" then
-                    state.diagnostic_is_editing = true
-                    state.diagnostic_custom_cmd = state.diagnostic_custom_cmd
-                        .. " "
-                elseif #k == 1 and k:byte() >= 32 and k:byte() <= 126 then
-                    state.diagnostic_is_editing = true
-                    state.diagnostic_custom_cmd = state.diagnostic_custom_cmd
-                        .. k
-                end
-            elseif state.in_search_mode then
-                if k == "SPACE" then k = " " end
-                if k == "ENTER" then
-                    state.in_search_mode = false
-                elseif k == "ESC" then
-                    state.in_search_mode = false
-                    state.filter_query = state.saved_filter_query
-                    state.sel_proc = 1
-                elseif k == "\21" then -- Ctrl+U: clear search query
-                    state.filter_query = ""
-                    state.sel_proc = 1
-                elseif k == "\23" then -- Ctrl+W: delete backward word
-                    state.filter_query = state.filter_query:gsub("%s*%S*$", "")
-                    state.sel_proc = 1
-                elseif k == "BACKSPACE" then
-                    state.filter_query = state.filter_query:sub(1, -2)
-                    state.sel_proc = 1
-                elseif #k == 1 and k:byte() >= 32 and k:byte() <= 126 then
-                    state.filter_query = state.filter_query .. k
-                    state.sel_proc = 1
-                elseif k == "UP"
-                    or k == "DOWN"
-                    or k == "PAGE_UP"
-                    or k == "PAGE_DOWN" then
-                    if k == "UP" then
-                        state.sel_proc = math.max(1, state.sel_proc - 1)
-                    end
-                    if k == "DOWN" then state.sel_proc = state.sel_proc + 1 end
-                    if k == "PAGE_UP" then
-                        state.sel_proc = math.max(1, state.sel_proc - 15)
-                    end
-                    if k == "PAGE_DOWN" then
-                        state.sel_proc = state.sel_proc + 15
-                    end
-                end
-            else
-                -- Normal mode keybindings
-                if k == "q" then
-                    if #state.filter_query > 0 then
-                        state.filter_query = ""
-                    else
-                        break
-                    end
-                elseif k == "ESC" then
-                    if state.zoomed_pane then
-                        state.zoomed_pane = nil
-                        state.status_flash_msg = "Restored 4-Pane Grid"
-                        state.status_flash_expiry = monotonic_now() + 1.5
-                    elseif #state.filter_query > 0 then
-                        state.filter_query = ""
-                    end
-                elseif k == "TAB" or k == "\t" then
-                    state.focused_pane = (state.focused_pane % 4) + 1
-                    if state.zoomed_pane then
-                        state.zoomed_pane = state.focused_pane
-                    end
-                    local pane_names = {
-                        "CPU", "Memory & Storage", "Network", "Processes"
-                    }
-                    state.status_flash_msg = string.format(
-                        "Focused [%d] %s", state.focused_pane,
-                        pane_names[state.focused_pane] or ""
-                    )
-                    state.status_flash_expiry = monotonic_now() + 1.5
-                elseif k == "SHIFT_TAB" then
-                    state.focused_pane = (state.focused_pane == 1) and 4
-                        or (state.focused_pane - 1)
-                    if state.zoomed_pane then
-                        state.zoomed_pane = state.focused_pane
-                    end
-                    local pane_names = {
-                        "CPU", "Memory & Storage", "Network", "Processes"
-                    }
-                    state.status_flash_msg = string.format(
-                        "Focused [%d] %s", state.focused_pane,
-                        pane_names[state.focused_pane] or ""
-                    )
-                    state.status_flash_expiry = monotonic_now() + 1.5
-                elseif k == "1" or k == "2" or k == "3" or k == "4" then
-                    local p_num = tonumber(k)
-                    state.focused_pane = p_num
-                    if state.zoomed_pane then
-                        state.zoomed_pane = p_num
-                    end
-                    local pane_names = {
-                        "CPU", "Memory & Storage", "Network", "Processes"
-                    }
-                    state.status_flash_msg = string.format(
-                        "Focused [%d] %s", state.focused_pane,
-                        pane_names[state.focused_pane] or ""
-                    )
-                    state.status_flash_expiry = monotonic_now() + 1.5
-                elseif k == "z" or k == "f" then
-                    if state.zoomed_pane then
-                        state.zoomed_pane = nil
-                        state.status_flash_msg = "Restored 4-Pane Grid"
-                    else
-                        state.zoomed_pane = state.focused_pane
-                        local pane_names = {
-                            "CPU", "Memory & Storage", "Network", "Processes"
-                        }
-                        state.status_flash_msg = string.format(
-                            "Maximized [%d] %s (Press [z] or [Esc] to Restore)",
-                            state.zoomed_pane,
-                            pane_names[state.zoomed_pane] or ""
-                        )
-                    end
-                    state.status_flash_expiry = monotonic_now() + 2.0
-                elseif k == "[" then
-                    state.selected_category_idx = (
-                        state.selected_category_idx == 1
-                    )
-                        and #PROCESS_CATEGORIES
-                        or (state.selected_category_idx - 1)
-                    state.sel_proc = 1
-                    local cat = PROCESS_CATEGORIES[state.selected_category_idx]
-                    state.status_flash_msg = string.format(
-                        "Category: [%s] (%d processes)",
-                        cat.label,
-                        state.category_counts[cat.id] or 0
-                    )
-                    state.status_flash_expiry = monotonic_now() + 1.5
-                elseif k == "]" then
-                    state.selected_category_idx = (
-                        state.selected_category_idx % #PROCESS_CATEGORIES
-                    ) + 1
-                    state.sel_proc = 1
-                    local cat = PROCESS_CATEGORIES[state.selected_category_idx]
-                    state.status_flash_msg = string.format(
-                        "Category: [%s] (%d processes)",
-                        cat.label,
-                        state.category_counts[cat.id] or 0
-                    )
-                    state.status_flash_expiry = monotonic_now() + 1.5
-                elseif k == "DOWN" or k == "j" then
-                    state.sel_proc = state.sel_proc + 1
-                elseif k == "UP" or k == "k" then
-                    state.sel_proc = math.max(1, state.sel_proc - 1)
-                elseif k == "PAGE_DOWN" then
-                    state.sel_proc = state.sel_proc + 15
-                elseif k == "PAGE_UP" then
-                    state.sel_proc = math.max(1, state.sel_proc - 15)
-                elseif k == "HOME" or k == "g" then
-                    state.sel_proc = 1
-                elseif k == "END" or k == "G" then
-                    state.sel_proc = 999999
-                elseif k == "SPACE" then
-                    if state.in_tree_mode
-                        and state.procs[state.sel_proc]
-                        and state.procs[state.sel_proc].has_children then
-                        local p = state.procs[state.sel_proc]
-                        if state.collapsed_pids[p.pid] then
-                            state.collapsed_pids[p.pid] = nil
-                            state.status_flash_msg = string.format(
-                                "Expanded %s (PID %d)", p.comm, p.pid
-                            )
-                        else
-                            state.collapsed_pids[p.pid] = true
-                            state.status_flash_msg = string.format(
-                                "Folded %s (%d sub-processes)",
-                                p.comm, p.child_count or 0
-                            )
-                        end
-                        state.status_flash_expiry = monotonic_now() + 2.0
-                    else
-                        state.is_paused = not state.is_paused
-                    end
-                elseif k == "/" then
-                    state.saved_filter_query = state.filter_query
-                    state.in_search_mode = true
-                elseif k == "t" or k == "F5" then
-                    state.in_tree_mode = not state.in_tree_mode
-                    state.sel_proc = 1
-                elseif k == "C" then
-                    if state.cpu_view_mode == "auto" then
-                        state.cpu_view_mode = "summary"
-                    elseif state.cpu_view_mode == "summary" then
-                        state.cpu_view_mode = "detail"
-                    else
-                        state.cpu_view_mode = "auto"
-                    end
-                    state.status_flash_msg = string.format(
-                        "CPU view: %s", state.cpu_view_mode:upper()
-                    )
-                    state.status_flash_expiry = monotonic_now() + 2.0
-                elseif k == "c" then
-                    state.sort_mode = "cpu"
-                    state.status_flash_msg = string.format(
-                        "Sort: CPU (%s)", state.sort_reverse and "ASC" or "DESC"
-                    )
-                    state.status_flash_expiry = monotonic_now() + 2.0
-                elseif k == "m" then
-                    state.sort_mode = "mem"
-                    state.status_flash_msg = string.format(
-                        "Sort: MEM (%s)", state.sort_reverse and "ASC" or "DESC"
-                    )
-                    state.status_flash_expiry = monotonic_now() + 2.0
-                elseif k == "p" then
-                    state.sort_mode = "pid"
-                    state.status_flash_msg = string.format(
-                        "Sort: PID (%s)", state.sort_reverse and "ASC" or "DESC"
-                    )
-                    state.status_flash_expiry = monotonic_now() + 2.0
-                elseif k == "n" then
-                    state.sort_mode = "name"
-                    state.status_flash_msg = string.format(
-                        "Sort: NAME (%s)",
-                        state.sort_reverse and "ASC" or "DESC"
-                    )
-                    state.status_flash_expiry = monotonic_now() + 2.0
-                elseif k == "u" then
-                    state.sort_mode = "user"
-                    state.status_flash_msg = string.format(
-                        "Sort: USER (%s)",
-                        state.sort_reverse and "ASC" or "DESC"
-                    )
-                    state.status_flash_expiry = monotonic_now() + 2.0
-                elseif k == "s" then
-                    state.sort_mode = "threads"
-                    state.status_flash_msg = string.format(
-                        "Sort: THREADS (%s)",
-                        state.sort_reverse and "ASC" or "DESC"
-                    )
-                    state.status_flash_expiry = monotonic_now() + 2.0
-                elseif k == "d" then
-                    state.sort_mode = "io"
-                    state.status_flash_msg = string.format(
-                        "Sort: DISK I/O (%s)",
-                        state.sort_reverse and "ASC" or "DESC"
-                    )
-                    state.status_flash_expiry = monotonic_now() + 2.0
-                elseif k == "e" then
-                    if state.sort_mode == "time" then
-                        state.sort_reverse = not state.sort_reverse
-                    else
-                        state.sort_mode = "time"
-                        state.sort_reverse = false
-                    end
-                    state.status_flash_msg = string.format(
-                        "Sort: TIME+ (%s)",
-                        state.sort_reverse and "ASC" or "DESC"
-                    )
-                    state.status_flash_expiry = monotonic_now() + 2.0
-                elseif k == "r" then
-                    state.sort_reverse = not state.sort_reverse
-                    local mode_labels = {
-                        cpu = "CPU",
-                        mem = "MEM",
-                        pid = "PID",
-                        name = "NAME",
-                        user = "USER",
-                        threads = "THREADS",
-                        io = "DISK I/O",
-                        time = "TIME+"
-                    }
-                    state.status_flash_msg = string.format(
-                        "Sort: %s (%s)",
-                        mode_labels[state.sort_mode] or state.sort_mode:upper(),
-                        state.sort_reverse and "ASC" or "DESC"
-                    )
-                    state.status_flash_expiry = monotonic_now() + 2.0
-                elseif k == "T" then
-                    cycle_theme()
-                elseif k == "?" or k == "h" then
-                    state.show_help = true
-                elseif k == "ENTER" or k == "i" then
-                    state.show_inspector = true
-                elseif k == "K" then
-                    local pr = state.procs[state.sel_proc]
-                    if pr then
-                        state.show_signal_modal = true
-                        state.sel_signal_idx = 1
-                    end
-                elseif k == "R" or k == "F7" or k == "F8" then
-                    local pr = state.procs[state.sel_proc]
-                    if pr then
-                        state.renice_val = pr.nice or 0
-                        state.show_renice_modal = true
-                    end
-                elseif k == ":" or k == "!" or k == "o" or k == "O" then
-                    state.show_diagnostic_modal = true
-                    state.sel_diagnostic_preset = 1
-                    state.diagnostic_custom_cmd =
-                        get_diagnostic_presets()[1].cmd
-                    state.diagnostic_is_editing = false
-                elseif k == "+" or k == "=" then
-                    state.refresh_interval_ms = math.max(
-                        MIN_INTERVAL_MS, state.refresh_interval_ms - 250
-                    )
-                elseif k == "-" then
-                    state.refresh_interval_ms = math.min(
-                        MAX_INTERVAL_MS, state.refresh_interval_ms + 250
-                    )
-                end
+            elseif input.handle_key(state, k) == "quit" then
+                break
             end
         end
 
@@ -6308,7 +6348,9 @@ local function main(args)
             )
 
             -- Execute signal if requested
-            if k == "__SEND_SIGNAL__" and check_dialog_process() then
+            local is_signal_requested = state.is_signal_requested
+            state.is_signal_requested = false
+            if is_signal_requested and input.check_dialog_process(state) then
                 local t_pid = state.dialog_process.pid
                 local t_comm = state.dialog_process.comm or "process"
                 local sig_info = SIGNALS[state.sel_signal_idx] or SIGNALS[1]
