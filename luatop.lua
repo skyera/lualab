@@ -1395,7 +1395,6 @@ if is_windows then
             tonumber(version.dwMinorVersion), tonumber(version.dwBuildNumber))
     end
 
-    local advapi32 = ffi.load("advapi32")
     local HKEY_LOCAL_MACHINE = ffi.cast("HKEY", 0x80000002)
     local KEY_READ = 0x20019
     local PROCESSOR_KEY =
@@ -1404,7 +1403,7 @@ if is_windows then
 
     --- Reads the registry value `name` into `buffer`. Returns whether it
     --- could.
-    local function read_registry_value(key, name, buffer)
+    local function read_registry_value(advapi32, key, name, buffer)
         local size = ffi.new("DWORD[1]", ffi.sizeof(buffer))
         return advapi32.RegQueryValueExA(
             key, name, nil, nil, ffi.cast("BYTE *", buffer), size
@@ -1414,6 +1413,7 @@ if is_windows then
     --- Returns the name of the processor and its base frequency in MHz. Each
     --- is nil when the registry does not have it.
     local function read_processor_registry()
+        local advapi32 = ffi.load("advapi32")
         local key = ffi.new("HKEY[1]")
         if advapi32.RegOpenKeyExA(
             HKEY_LOCAL_MACHINE, PROCESSOR_KEY, 0, KEY_READ, key
@@ -1423,9 +1423,9 @@ if is_windows then
         local text = ffi.new("char[?]", REGISTRY_TEXT_BYTES)
         local mhz = ffi.new("DWORD[1]")
         local has_name = read_registry_value(
-            key[0], "ProcessorNameString", text
+            advapi32, key[0], "ProcessorNameString", text
         )
-        local has_mhz = read_registry_value(key[0], "~MHz", mhz)
+        local has_mhz = read_registry_value(advapi32, key[0], "~MHz", mhz)
         advapi32.RegCloseKey(key[0])
         return has_name and windows.clean_processor_name(ffi.string(text))
             or nil, has_mhz and tonumber(mhz[0]) or nil
