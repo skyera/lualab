@@ -752,6 +752,19 @@ if ffi.os ~= "Windows" and ffi.abi("64bit") then
     end
 end
 
+-- 25. A termination signal must not leave the terminal in raw mode
+if ffi.os ~= "Windows" then
+    local pipe = io.popen(
+        "sleep 1 | timeout 0.5 luajit ffi_chip8.lua 2>&1"
+    )
+    local output = pipe:read("*a")
+    pipe:close()
+    assert_test(
+        output:find("\27[?25h", 1, true),
+        "The terminal is restored after SIGTERM"
+    )
+end
+
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")
 os.exit(0)

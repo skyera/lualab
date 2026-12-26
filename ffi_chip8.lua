@@ -34,6 +34,8 @@ local POSIX_CONSTANTS = {
         VTIME = 5,
         VMIN = 6,
         CLOCK = 1, -- CLOCK_MONOTONIC
+        SIG_BLOCK = 0,
+        SIG_SETMASK = 2,
     },
     OSX = {
         ISIG = 0x0080,
@@ -42,6 +44,8 @@ local POSIX_CONSTANTS = {
         VMIN = 16,
         VTIME = 17,
         CLOCK = 6, -- CLOCK_MONOTONIC
+        SIG_BLOCK = 1,
+        SIG_SETMASK = 3,
     },
     BSD = {
         ISIG = 0x0080,
@@ -51,9 +55,15 @@ local POSIX_CONSTANTS = {
         VTIME = 17,
         -- CLOCK_REALTIME: the monotonic clock's number differs between BSDs
         CLOCK = 0,
+        SIG_BLOCK = 1,
+        SIG_SETMASK = 3,
     },
 }
 local POSIX = POSIX_CONSTANTS[ffi.os] or POSIX_CONSTANTS.Linux
+-- SIGHUP, SIGINT, SIGQUIT and SIGTERM have these numbers on every system.
+local EXIT_SIGNALS = { 1, 2, 3, 15 }
+-- Room for the largest sigset_t (128 bytes on Linux), aligned for any of them.
+local SIGNAL_SET_TYPE = "uint64_t[16]"
 
 --- Return the C definition of struct termios for `os_name` (an ffi.os value).
 --- A wrong layout shifts every field and lets tcgetattr overrun the buffer.
@@ -166,6 +176,12 @@ else
         long read(int fd, void *buf, unsigned long count);
         int nanosleep(const struct timespec *req, struct timespec *rem);
         int clock_gettime(int clk_id, struct timespec *tp);
+
+        int sigemptyset(void *set);
+        int sigaddset(void *set, int signal_number);
+        int sigismember(const void *set, int signal_number);
+        int sigpending(void *set);
+        int sigprocmask(int how, const void *set, void *old_set);
     ]]
 end
 
@@ -356,9 +372,43 @@ function Terminal.new()
         self.pollfd[0].events = 1 -- POLLIN
         self.buf          = ffi.new("uint8_t[?]", INPUT_BUFFER_SIZE)
         self.pending_input = ""
+        self.saved_signal_mask = ffi.new(SIGNAL_SET_TYPE)
     end
 
     return self
+end
+
+--- Hold back termination signals until restore_signals, so that the terminal
+--- can be restored first. The main loop checks has_exit_signal meanwhile.
+--- LuaJIT cannot run Lua code safely in a signal handler, hence no handler.
+function Terminal:block_exit_signals()
+    local exit_set = ffi.new(SIGNAL_SET_TYPE)
+    ffi.C.sigemptyset(exit_set)
+    for _, signal_number in ipairs(EXIT_SIGNALS) do
+        ffi.C.sigaddset(exit_set, signal_number)
+    end
+    ffi.C.sigprocmask(POSIX.SIG_BLOCK, exit_set, self.saved_signal_mask)
+end
+
+--- Undo block_exit_signals. A signal held back meanwhile now takes effect
+--- and normally ends the process before this returns.
+function Terminal:restore_signals()
+    ffi.C.sigprocmask(POSIX.SIG_SETMASK, self.saved_signal_mask, nil)
+end
+
+--- Return whether a held back termination signal has arrived.
+function Terminal:has_exit_signal()
+    if self.is_windows then
+        return false
+    end
+    local pending_set = ffi.new(SIGNAL_SET_TYPE)
+    ffi.C.sigpending(pending_set)
+    for _, signal_number in ipairs(EXIT_SIGNALS) do
+        if ffi.C.sigismember(pending_set, signal_number) == 1 then
+            return true
+        end
+    end
+    return false
 end
 
 function Terminal:enable_raw_mode()
@@ -375,6 +425,7 @@ function Terminal:enable_raw_mode()
             ffi.C.SetConsoleMode(self.hIn, new_mode)
         end
     else
+        self:block_exit_signals()
         if ffi.C.tcgetattr(0, self.orig_termios) == 0 then
             ffi.copy(
                 self.raw_termios, self.orig_termios,
@@ -408,6 +459,7 @@ function Terminal:disable_raw_mode()
         if self.orig_termios then
             ffi.C.tcsetattr(0, 0, self.orig_termios)
         end
+        self:restore_signals()
     end
     self.raw_enabled = false
 end
@@ -1088,7 +1140,7 @@ function Chip8:run_main_loop(term, initial_rom_key)
         end
     end
 
-    while running do
+    while running and not term:has_exit_signal() do
         local now = term:get_time_sec()
 
         -- 1. Read keyboard inputs
