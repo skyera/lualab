@@ -22,8 +22,12 @@ local START_TIME = 1e17
 local USER_NAME = "test_user"
 
 -- `processes` lists { pid, exe, threads, created, cpu_time, memory_kb, session,
--- command, is_protected }.
-local system = { processes = {}, time = START_TIME, open_handles = 0 }
+-- command, is_protected, read_bytes, written_bytes }. `disks` holds
+-- { read, written } or { error_code } by disk number.
+local system = {
+    processes = {}, disks = {}, time = START_TIME, open_handles = 0,
+}
+local DISK_HANDLE_OFFSET = 5000
 local PAGE_BYTES = 4096
 -- Classes of NtQuerySystemInformation
 local PAGE_FILE_CLASS = 18
@@ -125,6 +129,38 @@ function kernel32.ProcessIdToSessionId(pid, session)
     return 1
 end
 
+function kernel32.CreateFileA(path)
+    local index = tonumber(path:match("^\\\\%.\\PhysicalDrive(%d+)$"))
+    if not system.disks[index] then
+        return real_ffi.cast("void *", -1)
+    end
+    return open_handle(index + DISK_HANDLE_OFFSET)
+end
+
+function kernel32.DeviceIoControl(handle, _, _, _, buffer)
+    local number = tonumber(real_ffi.cast("intptr_t", handle))
+    local disk = system.disks[number - DISK_HANDLE_OFFSET]
+    if disk.error_code then
+        system.last_error = disk.error_code
+        return 0
+    end
+    local counters = real_ffi.cast("DISK_PERFORMANCE *", buffer)
+    counters.BytesRead, counters.BytesWritten = unpack(disk)
+    return 1
+end
+
+function kernel32.GetLastError()
+    return system.last_error
+end
+
+function kernel32.GetLogicalDriveStringsA()
+    return 0
+end
+
+function kernel32.GetDiskFreeSpaceExA()
+    return 0
+end
+
 function kernel32.WideCharToMultiByte(_, _, source, length, target, size)
     if target ~= nil and size > 0 then
         for index = 0, length - 1 do
@@ -188,6 +224,8 @@ function ntdll.NtQuerySystemInformation(class, buffer, _, length)
         set_filetime(record.KernelTime, process.cpu_time / 2)
         set_filetime(record.UserTime, process.cpu_time / 2)
         record.WorkingSetSize = (process.memory_kb or 0) * 1024
+        record.ReadTransferCount = process.read_bytes or 0
+        record.WriteTransferCount = process.written_bytes or 0
     end
     return 0
 end
@@ -219,15 +257,22 @@ local function load_luatop()
             return LIBRARIES[name] or error("no library " .. name)
         end,
     }
-    local real_getenv = os.getenv
+    local real_getenv, real_clock = os.getenv, os.clock
     package.loaded.ffi = setmetatable(windows_ffi, { __index = real_ffi })
-    -- luacheck: push ignore 122 (luatop looks up the user name)
+    -- luatop looks up the user name. It also keeps os.clock, which measures
+    -- the time of day on Windows.
+    -- luacheck: push ignore 122
+    os.clock = function()
+        return system.clock or 0
+    end
     os.getenv = function(name)
         return name == "USERNAME" and USER_NAME or real_getenv(name)
     end
-    -- luacheck: pop
     package.path = "./?.lua;" .. package.path
-    return require("luatop")
+    local module = require("luatop")
+    os.clock = real_clock
+    -- luacheck: pop
+    return module
 end
 
 -- =============================================================================
@@ -406,7 +451,71 @@ local function test_unreadable_core_times()
     assert_equal(err, "read CPU cores: NTSTATUS 0xffffffff", "error")
 end
 
+--- Returns the disk speeds and the error at `clock`.
+local function read_disk_speeds(clock)
+    system.clock = clock
+    local storage, err = luatop.read_storage_stats()
+    assert_equal(system.open_handles, 0, "open handles")
+    return storage.read_speed, storage.write_speed, err
+end
+
+local function test_disk_speed_of_all_disks()
+    -- Disk 1 has been removed: the numbers have gaps.
+    system.disks = { [0] = { 1000, 5000 }, [2] = { 0, 0 } }
+    read_disk_speeds(10)
+    system.disks = { [0] = { 3000, 5000 }, [2] = { 4000, 800 } }
+    local read_speed, write_speed, err = read_disk_speeds(12)
+    assert_equal(err, nil, "error")
+    assert_equal(read_speed, 3000, "read")
+    assert_equal(write_speed, 400, "written")
+end
+
+local function test_new_disk_is_no_disk_activity()
+    system.disks = { [0] = { 1000, 1000 } }
+    read_disk_speeds(20)
+    system.disks[1] = { 1e12, 1e12 }
+    local read_speed, write_speed = read_disk_speeds(21)
+    assert_equal(read_speed, 0, "read")
+    assert_equal(write_speed, 0, "written")
+end
+
+local function test_unreadable_disk()
+    system.disks = { [0] = { error_code = 1 }, [1] = { 0, 0 } }
+    read_disk_speeds(30)
+    system.disks[1] = { 500, 0 }
+    local read_speed, _, err = read_disk_speeds(31)
+    assert_equal(read_speed, 500, "the other disk is still known")
+    assert_equal(err, nil, "one disk without counters is no error")
+    system.disks[1] = nil
+    _, _, err = read_disk_speeds(32)
+    assert_equal(err, "read disk 0: Windows error 1", "error")
+    system.disks = {}
+    _, _, err = read_disk_speeds(33)
+    assert_equal(err, "read disk speeds: no disk found", "no disk")
+end
+
+local function test_io_of_a_process()
+    local process = add_process({
+        pid = 100, is_protected = true, read_bytes = 1000, written_bytes = 0,
+    })
+    assert_equal(read_processes(40)[100].io_total_rate, 0, "first refresh")
+    process.read_bytes, process.written_bytes = 5000, 200
+    local result = read_processes(42)[100]
+    assert_equal(result.io_read_bytes, 5000, "bytes read")
+    assert_equal(result.io_write_bytes, 200, "bytes written")
+    assert_equal(result.io_read_rate, 2000, "read rate")
+    assert_equal(result.io_write_rate, 100, "write rate")
+    assert_equal(result.io_total_rate, 2100, "total rate")
+    process.created = START_TIME + FILETIME_UNITS_PER_SEC
+    process.read_bytes = 9000
+    assert_equal(read_processes(43)[100].io_read_rate, 0, "reused PID")
+end
+
 local TESTS = {
+    { "disk speed of all disks", test_disk_speed_of_all_disks },
+    { "new disk is no disk activity", test_new_disk_is_no_disk_activity },
+    { "unreadable disk", test_unreadable_disk },
+    { "I/O of a process", test_io_of_a_process },
     { "each core has its own load", test_each_core_has_its_own_load },
     { "unreadable core times", test_unreadable_core_times },
     { "swap is the use of the page files",

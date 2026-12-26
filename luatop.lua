@@ -277,6 +277,19 @@ if is_windows then
             uint32_t PageFaultCount;
             size_t PeakWorkingSetSize;
             size_t WorkingSetSize;
+            size_t QuotaPeakPagedPoolUsage;
+            size_t QuotaPagedPoolUsage;
+            size_t QuotaPeakNonPagedPoolUsage;
+            size_t QuotaNonPagedPoolUsage;
+            size_t PagefileUsage;
+            size_t PeakPagefileUsage;
+            size_t PrivatePageCount;
+            int64_t ReadOperationCount;
+            int64_t WriteOperationCount;
+            int64_t OtherOperationCount;
+            int64_t ReadTransferCount;
+            int64_t WriteTransferCount;
+            int64_t OtherTransferCount;
         } SYSTEM_PROCESS_INFORMATION;
         typedef struct _SYSTEM_PROCESSOR_PERFORMANCE_INFORMATION {
             int64_t IdleTime;
@@ -347,6 +360,31 @@ if is_windows then
         uint32_t GetLogicalDriveStringsA(
             uint32_t nBufferLength, char *lpBuffer);
         uint32_t GetDriveTypeA(const char *lpRootPathName);
+
+        typedef struct _DISK_PERFORMANCE {
+            int64_t BytesRead;
+            int64_t BytesWritten;
+            int64_t ReadTime;
+            int64_t WriteTime;
+            int64_t IdleTime;
+            uint32_t ReadCount;
+            uint32_t WriteCount;
+            uint32_t QueueDepth;
+            uint32_t SplitCount;
+            int64_t QueryTime;
+            uint32_t StorageDeviceNumber;
+            uint16_t StorageManagerName[8];
+        } DISK_PERFORMANCE;
+        HANDLE CreateFileA(
+            const char *lpFileName, uint32_t dwDesiredAccess,
+            uint32_t dwShareMode, void *lpSecurityAttributes,
+            uint32_t dwCreationDisposition, uint32_t dwFlagsAndAttributes,
+            HANDLE hTemplateFile);
+        int DeviceIoControl(
+            HANDLE hDevice, uint32_t dwIoControlCode, void *lpInBuffer,
+            uint32_t nInBufferSize, void *lpOutBuffer, uint32_t nOutBufferSize,
+            uint32_t *lpBytesReturned, void *lpOverlapped);
+        uint32_t GetLastError(void);
 
         typedef struct _OSVERSIONINFOW {
             uint32_t dwOSVersionInfoSize;
@@ -1721,6 +1759,85 @@ if is_windows then
         return roots
     end
 
+    do
+        local MAX_DISKS = 32
+        local INVALID_HANDLE = ffi.cast("void *", -1)
+        local SHARE_READ_AND_WRITE = 3
+        local OPEN_EXISTING = 3
+        local IOCTL_DISK_PERFORMANCE = 0x70020
+
+        --- Returns the bytes read from and written to a disk. Without such a
+        --- disk, returns nil. If it does not tell, returns nil and an error.
+        local function read_disk_counters(index)
+            -- Asking for no access works without administrator rights.
+            local disk = kernel32.CreateFileA(
+                "\\\\.\\PhysicalDrive" .. index, 0, SHARE_READ_AND_WRITE, nil,
+                OPEN_EXISTING, 0, nil
+            )
+            if disk == INVALID_HANDLE then
+                return nil
+            end
+            local counters = ffi.new("DISK_PERFORMANCE")
+            local length = ffi.new("uint32_t[1]")
+            local ok = kernel32.DeviceIoControl(
+                disk, IOCTL_DISK_PERFORMANCE, nil, 0, counters,
+                ffi.sizeof(counters), length, nil
+            )
+            local error_code = ok == 0 and kernel32.GetLastError()
+            kernel32.CloseHandle(disk)
+            if error_code then
+                return nil, string.format(
+                    "read disk %d: Windows error %d", index, error_code
+                )
+            end
+            return {
+                read = tonumber(counters.BytesRead),
+                written = tonumber(counters.BytesWritten),
+            }
+        end
+
+        --- Returns the counters by disk number, and an error if no disk tells
+        --- them.
+        local function read_all_disk_counters()
+            local disks = {}
+            local first_err
+            -- The numbers can have gaps, where a disk has been removed.
+            for index = 0, MAX_DISKS - 1 do
+                local err
+                disks[index], err = read_disk_counters(index)
+                first_err = first_err or err
+            end
+            if next(disks) then
+                return disks
+            end
+            return disks, first_err or "read disk speeds: no disk found"
+        end
+
+        local previous_disks, previous_clock = {}, 0
+
+        --- Returns the bytes per second read from and written to all disks
+        --- since the last call, and an error if they are unknown.
+        function windows.read_disk_speeds()
+            local disks, err = read_all_disk_counters()
+            local clock = monotonic_now()
+            local elapsed_sec = clock - previous_clock
+            local read_speed, write_speed = 0, 0
+            for index, disk in pairs(disks) do
+                local previous = previous_disks[index] or {}
+                read_speed = read_speed + compute_byte_rate(
+                    disk.read, previous.read, elapsed_sec
+                )
+                write_speed = write_speed + compute_byte_rate(
+                    disk.written, previous.written, elapsed_sec
+                )
+            end
+            previous_disks, previous_clock = disks, clock
+            return read_speed, write_speed, err
+        end
+    end
+
+    -- Returns the drives and disk speeds, and an error when the speeds are
+    -- unknown.
     read_storage_stats = function()
         local mounts = {}
         for _, root in ipairs(list_drive_roots()) do
@@ -1729,11 +1846,12 @@ if is_windows then
         if #mounts == 0 then
             mounts[1] = windows.read_drive_usage("C:\\")
         end
+        local read_speed, write_speed, err = windows.read_disk_speeds()
         return {
             mounts = mounts,
-            read_speed = 0,
-            write_speed = 0
-        }
+            read_speed = read_speed,
+            write_speed = write_speed,
+        }, err
     end
 
     read_loadavg = function(overall_cpu, num_procs)
@@ -2041,7 +2159,9 @@ if is_windows then
     end
 
     --- Returns what Windows tells about every process, by PID: start_time and
-    --- cpu_time in 100 ns units, and res_kb.
+    --- cpu_time in 100 ns units, res_kb, read_bytes and written_bytes.
+    -- The bytes are those of all files, pipes and devices: Windows tells the
+    -- share of the disks only to administrators.
     -- This includes the processes that we may not open. On failure the table
     -- is empty, and an error follows.
     local function read_process_values()
@@ -2060,6 +2180,8 @@ if is_windows then
                 cpu_time = filetime_to_num(record.KernelTime)
                     + filetime_to_num(record.UserTime),
                 res_kb = tonumber(record.WorkingSetSize) / 1024,
+                read_bytes = tonumber(record.ReadTransferCount),
+                written_bytes = tonumber(record.WriteTransferCount),
             }
             local next_offset = tonumber(record.NextEntryOffset)
             offset = offset + next_offset
@@ -2114,16 +2236,16 @@ if is_windows then
         return command_line
     end
 
-    --- Returns the CPU use since `previous`, or 0 without it. 100% means all
-    --- cores.
-    local function compute_cpu_percent(cpu_time, previous, clock)
-        local elapsed_sec = previous and clock - previous.clock or 0
-        local used = previous and cpu_time - previous.cpu_time or 0
-        if elapsed_sec <= 0 or used < 0 then
+    --- Returns the CPU use between two CPU times, or 0 if one is unknown.
+    --- 100% means all cores.
+    local function compute_cpu_percent(cpu_time, previous_time, elapsed_sec)
+        if not cpu_time or not previous_time or elapsed_sec <= 0 then
             return 0
         end
-        return math.min(100, used / FILETIME_UNITS_PER_SEC / elapsed_sec
-            * 100 / num_cores)
+        local used_sec = (cpu_time - previous_time) / FILETIME_UNITS_PER_SEC
+        return math.min(
+            100, math.max(0, used_sec) / elapsed_sec * 100 / num_cores
+        )
     end
 
     --- Returns the name and the ID of the owner. This is a guess: processes of
@@ -2144,27 +2266,31 @@ if is_windows then
         return cpu_pct > MIN_RUNNING_CPU_PERCENT and "R" or "S"
     end
 
-    -- What the last refresh read about each process, by PID: start_time,
-    -- cpu_time, clock.
+    -- The values of each process at the last refresh, by PID, with clock.
     local previous_processes = {}
 
-    --- Returns the CPU use of a process since the last refresh and remembers
-    --- its values for the next one.
-    local function update_cpu_percent(pid, values, clock)
+    --- Returns the use of a process since the last refresh as cpu_pct,
+    --- read_rate and write_rate, and remembers its values for the next one.
+    local function update_process_use(pid, values, clock)
         local previous = previous_processes[pid]
-        if not values.cpu_time then
-            return 0
-        end
         -- Another process with the same PID has other times.
-        if previous and previous.start_time ~= values.start_time then
-            previous = nil
+        if not previous or previous.start_time ~= values.start_time then
+            previous = { clock = clock }
         end
-        previous_processes[pid] = {
-            start_time = values.start_time,
-            cpu_time = values.cpu_time,
-            clock = clock,
+        values.clock = clock
+        previous_processes[pid] = values
+        local elapsed_sec = clock - previous.clock
+        return {
+            cpu_pct = compute_cpu_percent(
+                values.cpu_time, previous.cpu_time, elapsed_sec
+            ),
+            read_rate = compute_byte_rate(
+                values.read_bytes, previous.read_bytes, elapsed_sec
+            ),
+            write_rate = compute_byte_rate(
+                values.written_bytes, previous.written_bytes, elapsed_sec
+            ),
         }
-        return compute_cpu_percent(values.cpu_time, previous, clock)
     end
 
     --- Returns the seconds since a process has started, or 0 if unknown.
@@ -2182,10 +2308,11 @@ if is_windows then
         local threads = tonumber(entry.cntThreads)
         local name = sanitize_process_text(ffi.string(entry.szExeFile))
         -- A process that has just exited has no values any more.
-        local values = refresh.values[pid] or { res_kb = 0 }
+        local values = refresh.values[pid]
+            or { res_kb = 0, read_bytes = 0, written_bytes = 0 }
         local command_line = read_command_line_of_pid(pid) or name
         local arguments = split_windows_arguments(command_line, name)
-        local cpu_pct = update_cpu_percent(pid, values, refresh.clock)
+        local use = update_process_use(pid, values, refresh.clock)
         local username, uid = guess_process_owner(pid)
         return {
             pid = pid,
@@ -2198,9 +2325,9 @@ if is_windows then
             arguments = arguments,
             short_command = arguments ~= "" and name .. " " .. arguments
                 or name,
-            state = pick_process_state(cpu_pct),
+            state = pick_process_state(use.cpu_pct),
             nice = 0,
-            cpu_pct = cpu_pct,
+            cpu_pct = use.cpu_pct,
             mem_pct = refresh.memory_kb > 0
                 and values.res_kb / refresh.memory_kb * 100 or 0,
             res_kb = values.res_kb,
@@ -2208,11 +2335,11 @@ if is_windows then
             threads = threads,
             uid = uid,
             username = username,
-            io_read_bytes = 0,
-            io_write_bytes = 0,
-            io_read_rate = 0,
-            io_write_rate = 0,
-            io_total_rate = 0,
+            io_read_bytes = values.read_bytes,
+            io_write_bytes = values.written_bytes,
+            io_read_rate = use.read_rate,
+            io_write_rate = use.write_rate,
+            io_total_rate = use.read_rate + use.write_rate,
         }
     end
 
@@ -4568,6 +4695,7 @@ local function gather_snapshot(now_clock)
         mem.total_kb or 1, now_clock
     )
     local load_str, task_str = read_loadavg(overall_cpu, #procs)
+    local storage, storage_error = read_storage_stats(now_clock)
     return {
         cores = cores,
         overall_cpu = overall_cpu,
@@ -4575,10 +4703,11 @@ local function gather_snapshot(now_clock)
         freq_ghz = freq_ghz,
         mem = mem,
         net = read_network_stats(now_clock),
-        storage = read_storage_stats(now_clock),
+        storage = storage,
         gpus = read_gpu_stats(),
         procs = procs,
-        read_error = process_error or memory_error or cpu_error,
+        read_error = process_error or memory_error or cpu_error
+            or storage_error,
         load_str = load_str,
         task_str = task_str,
         category_counts = count_process_categories(procs),
