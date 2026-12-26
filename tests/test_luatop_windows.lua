@@ -120,14 +120,6 @@ function kernel32.OpenProcess(_, _, pid)
     return open_handle(pid + HANDLE_OFFSET)
 end
 
-function kernel32.GetProcessTimes(handle, created, _, kernel, user)
-    local process = find_opened_process(handle)
-    set_filetime(created, process.created)
-    set_filetime(kernel, process.cpu_time)
-    set_filetime(user, 0)
-    return 1
-end
-
 function kernel32.ProcessIdToSessionId(pid, session)
     session[0] = find_process(pid).session or 0
     return 1
@@ -140,14 +132,6 @@ function kernel32.WideCharToMultiByte(_, _, source, length, target, size)
         end
     end
     return length
-end
-
-local psapi = {}
-
-function psapi.GetProcessMemoryInfo(handle, counters)
-    local memory_kb = find_opened_process(handle).memory_kb or 0
-    counters.WorkingSetSize = memory_kb * 1024
-    return 1
 end
 
 local ntdll = {}
@@ -201,6 +185,9 @@ function ntdll.NtQuerySystemInformation(class, buffer, _, length)
         record.NextEntryOffset = is_last and 0 or record_size
         record.UniqueProcessId = process.pid
         set_filetime(record.CreateTime, process.created)
+        set_filetime(record.KernelTime, process.cpu_time / 2)
+        set_filetime(record.UserTime, process.cpu_time / 2)
+        record.WorkingSetSize = (process.memory_kb or 0) * 1024
     end
     return 0
 end
@@ -221,7 +208,7 @@ function ntdll.NtQueryInformationProcess(handle, _, buffer)
 end
 
 local LIBRARIES = {
-    kernel32 = kernel32, psapi = psapi, ntdll = ntdll, iphlpapi = {},
+    kernel32 = kernel32, ntdll = ntdll, iphlpapi = {},
 }
 
 --- Loads luatop with the simulated system functions.
@@ -309,12 +296,30 @@ local function test_program_name_comes_first()
 end
 
 local function test_protected_process()
-    add_process({ pid = 100, exe = "secret.exe", is_protected = true })
-    local process = read_processes(1)[100]
+    local secret = add_process({
+        pid = 100, exe = "secret.exe", is_protected = true, memory_kb = 250,
+    })
+    read_processes(1)
+    secret.cpu_time = 4 * FILETIME_UNITS_PER_SEC
+    system.time = START_TIME + 60 * FILETIME_UNITS_PER_SEC
+    local process = read_processes(3)[100]
     assert_equal(process.cmdline, "secret.exe", "name instead of command")
-    assert_equal(process.res_kb, 0, "memory")
+    assert_equal(process.res_kb, 250, "memory")
+    assert_equal(process.mem_pct, 25, "memory percentage")
+    assert_equal(process.cpu_pct, 50, "CPU use")
+    assert_equal(process.cpu_time_sec, 4, "CPU time")
+    assert_equal(process.elapsed_sec, 60, "age")
     assert_equal(process.username, "SYSTEM", "owner")
     assert_equal(process.start_time, START_TIME, "start time")
+end
+
+local function test_idle_time_is_not_cpu_use()
+    local idle = add_process({ pid = 0, exe = "[System Process]" })
+    read_processes(1)
+    idle.cpu_time = 8 * FILETIME_UNITS_PER_SEC
+    local process = read_processes(3)[0]
+    assert_equal(process.cpu_pct, 0, "CPU use")
+    assert_equal(process.cpu_time_sec, 0, "CPU time")
 end
 
 local function test_cpu_percent_of_all_cores()
@@ -406,6 +411,7 @@ local TESTS = {
     { "process details", test_process_details },
     { "program name comes first", test_program_name_comes_first },
     { "protected process", test_protected_process },
+    { "idle time is not CPU use", test_idle_time_is_not_cpu_use },
     { "CPU percentage of all cores", test_cpu_percent_of_all_cores },
     { "reused PID", test_reused_pid },
 }
