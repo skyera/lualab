@@ -1345,6 +1345,10 @@ local function build_network_stats(adapters, previous, elapsed_sec)
     return stats
 end
 
+-- The System process on Windows. Its PID is never reused, but its first
+-- children (Registry, Secure System) have slightly earlier start times.
+local WINDOWS_SYSTEM_PID = 4
+
 if is_windows then
     kernel32 = kernel32 or ffi.load("kernel32")
     psapi = psapi or ffi.load("psapi")
@@ -1973,163 +1977,213 @@ if is_windows then
         return start_times
     end
 
-    local prev_win_proc_times = {}
-    local win_proc_user_cache = {}
+    local SNAPSHOT_PROCESSES = 0x02
+    local QUERY_LIMITED_INFORMATION = 0x1000
+    local INVALID_HANDLE = ffi.cast("void *", -1)
+    local FILETIME_UNITS_PER_SEC = 1e7
+    -- Below this, a process counts as sleeping.
+    local MIN_RUNNING_CPU_PERCENT = 0.05
+    local IDLE_PID = 0
+
+    --- Returns a handle of the current list of processes, or nil.
+    local function take_process_snapshot()
+        local snapshot = kernel32.CreateToolhelp32Snapshot(
+            SNAPSHOT_PROCESSES, 0
+        )
+        if snapshot == INVALID_HANDLE or snapshot == nil then
+            return nil
+        end
+        return snapshot
+    end
+
+    --- Iterates over the PROCESSENTRY32 of every process in `snapshot`. All of
+    --- them share the same memory.
+    local function each_process(snapshot)
+        local entry = ffi.new("PROCESSENTRY32")
+        entry.dwSize = ffi.sizeof(entry)
+        local read_next = kernel32.Process32First
+        return function()
+            local ok = read_next(snapshot, entry)
+            read_next = kernel32.Process32Next
+            return ok ~= 0 and entry or nil
+        end
+    end
+
+    local memory_counters = ffi.new("PROCESS_MEMORY_COUNTERS")
+    memory_counters.cb = ffi.sizeof(memory_counters)
+
+    --- Returns the memory in use by an open process, or 0 if unknown.
+    local function read_working_set_kb(handle)
+        local ok = psapi.GetProcessMemoryInfo(
+            handle, memory_counters, memory_counters.cb
+        )
+        if ok == 0 then
+            return 0
+        end
+        return tonumber(memory_counters.WorkingSetSize / 1024)
+    end
+
+    --- Returns when an open process was started and the CPU time it has used,
+    --- in
+    --- 100 ns units, or nil.
+    local function read_process_times(handle)
+        local created, ended = ffi.new("FILETIME"), ffi.new("FILETIME")
+        local kernel, user = ffi.new("FILETIME"), ffi.new("FILETIME")
+        local ok = kernel32.GetProcessTimes(
+            handle, created, ended, kernel, user
+        )
+        if ok == 0 then
+            return nil
+        end
+        return filetime_to_num(created),
+            filetime_to_num(kernel) + filetime_to_num(user)
+    end
+
+    --- Returns what only an open process tells: res_kb, and if known created,
+    --- cpu_time and command_line. Windows does not let us open all of them.
+    local function read_process_details(pid)
+        local handle = pid ~= IDLE_PID
+            and kernel32.OpenProcess(QUERY_LIMITED_INFORMATION, 0, pid)
+        if not handle or handle == nil then
+            return { res_kb = 0 }
+        end
+        local details = { res_kb = read_working_set_kb(handle) }
+        details.created, details.cpu_time = read_process_times(handle)
+        details.command_line = read_command_line(handle)
+        kernel32.CloseHandle(handle)
+        return details
+    end
+
+    --- Returns the CPU use since `previous`, or 0 without it. 100% means all
+    --- cores.
+    local function compute_cpu_percent(cpu_time, previous, clock)
+        local elapsed_sec = previous and clock - previous.clock or 0
+        local used = previous and cpu_time - previous.cpu_time or 0
+        if elapsed_sec <= 0 or used < 0 then
+            return 0
+        end
+        return math.min(100, used / FILETIME_UNITS_PER_SEC / elapsed_sec
+            * 100 / num_cores)
+    end
+
+    --- Returns the name and the ID of the owner. This is a guess: processes of
+    --- a user session count as those of the current user.
+    local function guess_process_owner(pid)
+        local session = ffi.new("uint32_t[1]")
+        if pid ~= IDLE_PID and pid ~= WINDOWS_SYSTEM_PID
+            and kernel32.ProcessIdToSessionId(pid, session) ~= 0
+            and session[0] > 0 then
+            return os.getenv("USERNAME") or "User", 1000
+        end
+        return "SYSTEM", 0
+    end
+
+    local function pick_process_state(threads, cpu_pct)
+        if threads == 0 then
+            return "Z"
+        elseif cpu_pct > MIN_RUNNING_CPU_PERCENT then
+            return "R"
+        end
+        return "S"
+    end
+
+    -- What the last refresh read about each process, by PID: created, cpu_time,
+    -- clock.
+    local previous_processes = {}
+
+    --- Returns the CPU use of a process since the last refresh and remembers
+    --- its values for the next one.
+    local function update_cpu_percent(pid, details, clock)
+        local previous = previous_processes[pid]
+        if not details.cpu_time then
+            return 0
+        end
+        -- Another process with the same PID has other times.
+        if previous and previous.created ~= details.created then
+            previous = nil
+        end
+        previous_processes[pid] = {
+            created = details.created,
+            cpu_time = details.cpu_time,
+            clock = clock,
+        }
+        return compute_cpu_percent(details.cpu_time, previous, clock)
+    end
+
+    --- Returns the seconds since a process has started, or 0 if unknown.
+    local function compute_process_age(created, now)
+        if not created or created <= 0 or now < created then
+            return 0
+        end
+        return (now - created) / FILETIME_UNITS_PER_SEC
+    end
+
+    --- Returns the record of a process. `refresh` holds clock, now (as a
+    --- FILETIME number), memory_kb and start_times.
+    local function read_process(entry, refresh)
+        local pid = entry.th32ProcessID
+        local threads = tonumber(entry.cntThreads)
+        local name = sanitize_process_text(ffi.string(entry.szExeFile))
+        local details = read_process_details(pid)
+        local command_line = details.command_line or name
+        local cpu_pct = update_cpu_percent(pid, details, refresh.clock)
+        local username, uid = guess_process_owner(pid)
+        return {
+            pid = pid,
+            ppid = entry.th32ParentProcessID,
+            start_time = refresh.start_times[pid],
+            elapsed_sec = compute_process_age(details.created, refresh.now),
+            cpu_time_sec = (details.cpu_time or 0) / FILETIME_UNITS_PER_SEC,
+            comm = name,
+            cmdline = command_line,
+            arguments = split_windows_arguments(command_line, name),
+            state = pick_process_state(threads, cpu_pct),
+            nice = 0,
+            cpu_pct = cpu_pct,
+            mem_pct = refresh.memory_kb > 0
+                and details.res_kb / refresh.memory_kb * 100 or 0,
+            res_kb = details.res_kb,
+            vsize_kb = details.res_kb,
+            threads = threads,
+            uid = uid,
+            username = username,
+            io_read_bytes = 0,
+            io_write_bytes = 0,
+            io_read_rate = 0,
+            io_write_rate = 0,
+            io_total_rate = 0,
+        }
+    end
 
     -- Returns the processes, and an error when their start times are unknown.
     read_process_table = function(mem_total_kb, now_clock)
-        local snap = kernel32.CreateToolhelp32Snapshot(0x02, 0)
-        if snap == ffi.cast("void*", -1) or snap == nil then return {} end
+        local snapshot = take_process_snapshot()
+        if not snapshot then
+            return {}
+        end
+        -- After the snapshot, so that no process in it is missing here.
         local start_times, start_times_err = read_process_start_times()
-
-        local pe = ffi.new("PROCESSENTRY32")
-        pe.dwSize = ffi.sizeof(pe)
-        local pmc = ffi.new("PROCESS_MEMORY_COUNTERS")
-        pmc.cb = ffi.sizeof(pmc)
-        local c_ft, e_ft, k_ft, u_ft = ffi.new("FILETIME"), ffi.new("FILETIME"),
-            ffi.new("FILETIME"), ffi.new("FILETIME")
-        local now_ft = ffi.new("FILETIME")
-        kernel32.GetSystemTimeAsFileTime(now_ft)
-        local now_t = filetime_to_num(now_ft)
-
-        local win_current_user = os.getenv("USERNAME") or "User"
-        local sess_buf = ffi.new("uint32_t[1]")
-        local active_pids = {}
-
-        local procs = {}
-        local ok = kernel32.Process32First(snap, pe)
-
-        while ok ~= 0 do
-            local pid = pe.th32ProcessID
-            local ppid = pe.th32ParentProcessID
-            local exe = sanitize_process_text(ffi.string(pe.szExeFile))
-            local res_kb = 0
-            local cpu_pct = 0
-            local threads = tonumber(pe.cntThreads) or 1
-            local elapsed_sec = 0
-            local cpu_time_sec = 0
-            -- Stays nil for the processes that we may not open.
-            local command_line = nil
-
-            active_pids[pid] = true
-
-            if pid ~= 0 then
-                local h = kernel32.OpenProcess(0x1000, 0, pid)
-                if h ~= nil then
-                    if psapi.GetProcessMemoryInfo(h, pmc, pmc.cb) ~= 0 then
-                        res_kb = tonumber(pmc.WorkingSetSize / 1024)
-                    end
-                    if kernel32.GetProcessTimes(h, c_ft, e_ft, k_ft, u_ft)
-                        ~= 0 then
-                        local create_t = filetime_to_num(c_ft)
-                        if create_t > 0 and now_t >= create_t then
-                            elapsed_sec = (now_t - create_t) / 1e7
-                        end
-                        cpu_time_sec = (
-                            filetime_to_num(k_ft) + filetime_to_num(u_ft)
-                        ) / 1e7
-                        local total_t = filetime_to_num(k_ft)
-                            + filetime_to_num(u_ft)
-                        local prev = prev_win_proc_times[pid]
-                        if prev and prev.clock > 0 then
-                            local d_t = total_t - prev.time
-                            local d_clock = now_clock - prev.clock
-                            if d_clock > 0 and d_t >= 0 then
-                                cpu_pct = math.min(
-                                    100.0,
-                                    math.max(
-                                        0.0,
-                                        (
-                                            d_t / 1e7 / d_clock
-                                        ) * 100.0 / num_cores
-                                    )
-                                )
-                            end
-                        end
-                        prev_win_proc_times[pid] = {
-                            time = total_t,
-                            clock = now_clock
-                        }
-                    end
-                    command_line = read_command_line(h)
-                    kernel32.CloseHandle(h)
-                end
-            end
-
-            -- Determine user & UID
-            local username = win_proc_user_cache[pid]
-            local uid
-            if not username then
-                if pid == 0 or pid == 4 then
-                    username = "SYSTEM"
-                    uid = 0
-                else
-                    local sess_ok = kernel32.ProcessIdToSessionId(pid, sess_buf)
-                    if sess_ok ~= 0 and sess_buf[0] > 0 then
-                        username = win_current_user
-                        uid = 1000
-                    else
-                        username = "SYSTEM"
-                        uid = 0
-                    end
-                end
-                win_proc_user_cache[pid] = username
-            else
-                uid = (username == "SYSTEM") and 0 or 1000
-            end
-
-            -- State determination: Z if 0 threads, R if consuming CPU, S if
-            -- sleeping/waiting
-            local proc_state
-            if threads == 0 then
-                proc_state = "Z"
-            elseif cpu_pct > 0.05 then
-                proc_state = "R"
-            else
-                proc_state = "S"
-            end
-
-            local mem_pct = (mem_total_kb > 0)
-                and ((res_kb / mem_total_kb) * 100.0)
-                or 0
-            table.insert(procs, {
-                pid = pid,
-                ppid = ppid,
-                start_time = start_times[pid],
-                elapsed_sec = elapsed_sec,
-                cpu_time_sec = cpu_time_sec,
-                comm = exe,
-                cmdline = command_line or exe,
-                arguments = split_windows_arguments(command_line or exe, exe),
-                state = proc_state,
-                nice = 0,
-                cpu_pct = cpu_pct,
-                mem_pct = mem_pct,
-                res_kb = res_kb,
-                vsize_kb = res_kb,
-                threads = threads,
-                uid = uid,
-                username = username,
-                io_read_bytes = 0,
-                io_write_bytes = 0,
-                io_read_rate = 0,
-                io_write_rate = 0,
-                io_total_rate = 0,
-            })
-
-            ok = kernel32.Process32Next(snap, pe)
+        local now = ffi.new("FILETIME")
+        kernel32.GetSystemTimeAsFileTime(now)
+        local refresh = {
+            clock = now_clock,
+            now = filetime_to_num(now),
+            memory_kb = mem_total_kb,
+            start_times = start_times,
+        }
+        local processes, is_listed = {}, {}
+        for entry in each_process(snapshot) do
+            local process = read_process(entry, refresh)
+            table.insert(processes, process)
+            is_listed[process.pid] = true
         end
-        kernel32.CloseHandle(snap)
-
-        -- Clean up dead PIDs from caches
-        for p in pairs(win_proc_user_cache) do
-            if not active_pids[p] then
-                win_proc_user_cache[p] = nil
-                prev_win_proc_times[p] = nil
+        kernel32.CloseHandle(snapshot)
+        for pid in pairs(previous_processes) do
+            if not is_listed[pid] then
+                previous_processes[pid] = nil
             end
         end
-
-        return procs, start_times_err
+        return processes, start_times_err
     end
 
     terminate_process = function(pid)
@@ -3516,9 +3570,6 @@ end
 -- =============================================================================
 -- 6. Process Tree Construction Engine
 -- =============================================================================
--- The System process on Windows. Its PID is never reused, but its first
--- children (Registry, Secure System) have slightly earlier start times.
-local WINDOWS_SYSTEM_PID = 4
 
 local process_tree = {}
 

@@ -1,0 +1,283 @@
+#!/usr/bin/env luajit
+--- Tests the Windows process reader of luatop on Linux.
+--
+-- Loads luatop as if it ran on Windows, with stand-ins for the system
+-- functions. This checks the logic, but not the real Windows functions.
+-- Run from the repository root: luajit tests/test_luatop_windows.lua
+
+local real_ffi = require("ffi")
+
+if real_ffi.os == "Windows" then
+    print("skipped: on Windows, tests/test_luatop.lua uses the real functions")
+    os.exit(0)
+end
+
+-- =============================================================================
+-- Simulated Windows
+-- =============================================================================
+
+local FILETIME_UNITS_PER_SEC = 1e7
+local HANDLE_OFFSET = 1000 -- between a PID and the handle of its process
+local START_TIME = 1e17
+local USER_NAME = "test_user"
+
+-- `processes` lists { pid, exe, threads, created, cpu_time, memory_kb, session,
+-- command, is_protected }.
+local system = { processes = {}, time = START_TIME, open_handles = 0 }
+
+local function set_filetime(filetime, value)
+    filetime.dwLowDateTime = value % 2 ^ 32
+    filetime.dwHighDateTime = math.floor(value / 2 ^ 32)
+end
+
+local function find_process(pid)
+    for _, process in ipairs(system.processes) do
+        if process.pid == pid then
+            return process
+        end
+    end
+    error("no process " .. tostring(pid))
+end
+
+local function find_opened_process(handle)
+    local number = tonumber(real_ffi.cast("intptr_t", handle))
+    return find_process(number - HANDLE_OFFSET)
+end
+
+local function open_handle(number)
+    system.open_handles = system.open_handles + 1
+    return real_ffi.cast("void *", number)
+end
+
+local next_index
+
+local function read_next_entry(_, entry)
+    local process = system.processes[next_index]
+    next_index = next_index + 1
+    if not process then
+        return 0
+    end
+    entry.th32ProcessID = process.pid
+    entry.th32ParentProcessID = 4
+    entry.cntThreads = process.threads or 1
+    real_ffi.copy(entry.szExeFile, process.exe)
+    return 1
+end
+
+local kernel32 = {
+    Process32First = read_next_entry,
+    Process32Next = read_next_entry,
+}
+
+function kernel32.GetSystemInfo(info)
+    info.dwNumberOfProcessors = 4
+end
+
+function kernel32.CreateToolhelp32Snapshot()
+    next_index = 1
+    return open_handle(1)
+end
+
+function kernel32.CloseHandle()
+    system.open_handles = system.open_handles - 1
+    return 1
+end
+
+function kernel32.GetSystemTimeAsFileTime(filetime)
+    set_filetime(filetime, system.time)
+end
+
+function kernel32.OpenProcess(_, _, pid)
+    if find_process(pid).is_protected then
+        return nil
+    end
+    return open_handle(pid + HANDLE_OFFSET)
+end
+
+function kernel32.GetProcessTimes(handle, created, _, kernel, user)
+    local process = find_opened_process(handle)
+    set_filetime(created, process.created)
+    set_filetime(kernel, process.cpu_time)
+    set_filetime(user, 0)
+    return 1
+end
+
+function kernel32.ProcessIdToSessionId(pid, session)
+    session[0] = find_process(pid).session or 0
+    return 1
+end
+
+function kernel32.WideCharToMultiByte(_, _, source, length, target, size)
+    if target ~= nil and size > 0 then
+        for index = 0, length - 1 do
+            target[index] = source[index]
+        end
+    end
+    return length
+end
+
+local psapi = {}
+
+function psapi.GetProcessMemoryInfo(handle, counters)
+    local memory_kb = find_opened_process(handle).memory_kb or 0
+    counters.WorkingSetSize = memory_kb * 1024
+    return 1
+end
+
+local ntdll = {}
+
+function ntdll.NtQuerySystemInformation(_, buffer)
+    local record_size = real_ffi.sizeof("SYSTEM_PROCESS_INFORMATION")
+    for index, process in ipairs(system.processes) do
+        local record = real_ffi.cast("SYSTEM_PROCESS_INFORMATION *",
+            buffer + (index - 1) * record_size)
+        local is_last = index == #system.processes
+        record.NextEntryOffset = is_last and 0 or record_size
+        record.UniqueProcessId = process.pid
+        set_filetime(record.CreateTime, process.created)
+    end
+    return 0
+end
+
+function ntdll.NtQueryInformationProcess(handle, _, buffer)
+    local command = find_opened_process(handle).command
+    if not command then
+        return -1
+    end
+    local text = real_ffi.cast("UNICODE_STRING *", buffer)
+    text.Buffer = real_ffi.cast("uint16_t *",
+        buffer + real_ffi.sizeof("UNICODE_STRING"))
+    text.Length = #command * 2
+    for index = 1, #command do
+        text.Buffer[index - 1] = command:byte(index)
+    end
+    return 0
+end
+
+local LIBRARIES = {
+    kernel32 = kernel32, psapi = psapi, ntdll = ntdll, iphlpapi = {},
+}
+
+--- Loads luatop with the simulated system functions.
+local function load_luatop()
+    local windows_ffi = {
+        os = "Windows",
+        load = function(name)
+            return LIBRARIES[name] or error("no library " .. name)
+        end,
+    }
+    local real_getenv = os.getenv
+    package.loaded.ffi = setmetatable(windows_ffi, { __index = real_ffi })
+    -- luacheck: push ignore 122 (luatop looks up the user name)
+    os.getenv = function(name)
+        return name == "USERNAME" and USER_NAME or real_getenv(name)
+    end
+    -- luacheck: pop
+    package.path = "./?.lua;" .. package.path
+    return require("luatop")
+end
+
+-- =============================================================================
+-- Tests
+-- =============================================================================
+
+local luatop = load_luatop()
+local TOTAL_MEMORY_KB = 1000
+
+local function add_process(fields)
+    fields.exe = fields.exe or "app.exe"
+    fields.created = fields.created or START_TIME
+    fields.cpu_time = fields.cpu_time or 0
+    table.insert(system.processes, fields)
+    return fields
+end
+
+--- Returns the processes by PID as luatop reads them at `clock`.
+local function read_processes(clock)
+    local by_pid = {}
+    for _, process in ipairs(
+        luatop.read_process_table(TOTAL_MEMORY_KB, clock)
+    ) do
+        by_pid[process.pid] = process
+    end
+    assert(system.open_handles == 0, "all handles must be closed")
+    return by_pid
+end
+
+local function assert_equal(actual, expected, what)
+    if actual ~= expected then
+        error(string.format("%s: expected %s, got %s", what,
+            tostring(expected), tostring(actual)), 2)
+    end
+end
+
+local function test_process_details()
+    add_process({
+        pid = 100, threads = 3, memory_kb = 250, session = 1,
+        command = "app.exe --port 80", cpu_time = 2 * FILETIME_UNITS_PER_SEC,
+    })
+    system.time = START_TIME + 60 * FILETIME_UNITS_PER_SEC
+    local process = read_processes(1)[100]
+    assert_equal(process.cmdline, "app.exe --port 80", "command")
+    assert_equal(process.arguments, "--port 80", "arguments")
+    assert_equal(process.res_kb, 250, "memory")
+    assert_equal(process.mem_pct, 25, "memory percentage")
+    assert_equal(process.threads, 3, "threads")
+    assert_equal(process.elapsed_sec, 60, "age")
+    assert_equal(process.cpu_time_sec, 2, "CPU time")
+    assert_equal(process.start_time, START_TIME, "start time")
+    assert_equal(process.username, USER_NAME, "owner")
+end
+
+local function test_protected_process()
+    add_process({ pid = 100, exe = "secret.exe", is_protected = true })
+    local process = read_processes(1)[100]
+    assert_equal(process.cmdline, "secret.exe", "name instead of command")
+    assert_equal(process.res_kb, 0, "memory")
+    assert_equal(process.username, "SYSTEM", "owner")
+    assert_equal(process.start_time, START_TIME, "start time")
+end
+
+local function test_cpu_percent_of_all_cores()
+    local process = add_process({ pid = 100 })
+    assert_equal(read_processes(10)[100].cpu_pct, 0, "first refresh")
+    -- 4 seconds of CPU time in 2 seconds are 2 of 4 cores.
+    process.cpu_time = 4 * FILETIME_UNITS_PER_SEC
+    local result = read_processes(12)[100]
+    assert_equal(result.cpu_pct, 50, "two of four cores")
+    assert_equal(result.state, "R", "state")
+    assert_equal(read_processes(14)[100].state, "S", "state without CPU use")
+end
+
+local function test_reused_pid()
+    add_process({ pid = 100, session = 1 })
+    read_processes(20)
+    system.processes = {}
+    add_process({
+        pid = 100, session = 0,
+        created = START_TIME + FILETIME_UNITS_PER_SEC,
+        cpu_time = 5 * FILETIME_UNITS_PER_SEC,
+    })
+    local process = read_processes(21)[100]
+    assert_equal(process.username, "SYSTEM", "owner of the new process")
+    assert_equal(process.cpu_pct, 0, "CPU use since it started is unknown")
+end
+
+local TESTS = {
+    { "process details", test_process_details },
+    { "protected process", test_protected_process },
+    { "CPU percentage of all cores", test_cpu_percent_of_all_cores },
+    { "reused PID", test_reused_pid },
+}
+
+local failure_count = 0
+for _, entry in ipairs(TESTS) do
+    local name, run = entry[1], entry[2]
+    system.processes, system.time = {}, START_TIME
+    read_processes(0) -- makes luatop forget the processes of the last test
+    local ok, err = pcall(run)
+    print((ok and "ok    " or "FAILED ") .. name .. (ok and "" or ": " .. err))
+    failure_count = failure_count + (ok and 0 or 1)
+end
+print(string.format("%d of %d tests passed", #TESTS - failure_count, #TESTS))
+os.exit(failure_count == 0 and 0 or 1)

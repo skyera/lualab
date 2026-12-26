@@ -117,6 +117,10 @@ local test_suites = {
         description = "luatop — Recorded Screens for Scripted Keys Suite"
     },
     {
+        file = "tests/test_luatop_windows.lua",
+        description = "luatop — Simulated Windows Process Reader Suite"
+    },
+    {
         file = "tests/test_hwinfo_tui.lua",
         description = "hwinfo_tui — Tabbed Hardware Inventory TUI Suite"
     },
