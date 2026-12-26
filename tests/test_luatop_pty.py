@@ -434,8 +434,39 @@ def test_cpu_of_several_threads():
         process.wait()
 
 
+# Prints how many of 100 disk tests could not read their file back.
+COUNT_FAILED_DISK_TESTS = """
+local luatop = require("luatop")
+local failed = 0
+for _ = 1, 100 do
+    if luatop.test_disk_performance(".", 1).read_mbs <= 0 then
+        failed = failed + 1
+    end
+end
+print(failed)
+"""
+
+
+def test_simultaneous_disk_tests():
+    print("\n▶ luatop disk tests in several copies at once")
+    environment = dict(os.environ, LUA_PATH=ROOT + "/?.lua;;")
+    with tempfile.TemporaryDirectory() as directory:
+        copies = [
+            subprocess.Popen(
+                ["luajit", "-e", COUNT_FAILED_DISK_TESTS], cwd=directory,
+                env=environment, stdout=subprocess.PIPE, text=True
+            )
+            for _ in range(4)
+        ]
+        failed = [copy.communicate(timeout=30)[0].strip() for copy in copies]
+        check("each copy reads its own file back", failed == ["0"] * 4,
+              "failed tests per copy: %s" % failed)
+        check("no temporary files are left", os.listdir(directory) == [])
+
+
 def main():
     test_startup_and_quit()
+    test_simultaneous_disk_tests()
     test_cpu_of_several_threads()
     test_full_command_line()
     test_dialog_stays_on_its_process()

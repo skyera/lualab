@@ -6687,13 +6687,25 @@ local function test_cpu_performance(duration_sec)
     }
 end
 
+ffi.cdef(is_windows and "unsigned long GetCurrentProcessId(void);"
+    or "int getpid(void);")
+
+local disk_test_count = 0
+
+--- Returns a new file name in `directory` for a disk test. The process ID keeps
+--- copies of luatop that run at the same time from sharing a file.
+local function build_disk_test_path(directory)
+    local pid = is_windows and kernel32.GetCurrentProcessId()
+        or ffi.C.getpid()
+    disk_test_count = disk_test_count + 1
+    return string.format("%s/_luatop_disk_test_%d_%d.tmp",
+        directory, tonumber(pid), disk_test_count)
+end
+
 local function test_disk_performance(target_dir, test_size_mb)
     target_dir = target_dir or "."
     test_size_mb = test_size_mb or 1
-    local tmp_file = string.format(
-        "%s/_luatop_disk_test_%d_%d.tmp",
-        target_dir, os.time(), math.random(1000, 9999)
-    )
+    local tmp_file = build_disk_test_path(target_dir)
     local block_size = 64 * 1024
     local num_blocks = math.max(
         1, math.floor((test_size_mb * 1024 * 1024) / block_size)
@@ -7281,6 +7293,7 @@ local M = {
     read_cpu_sensors              = read_cpu_sensors,
     test_cpu_performance          = test_cpu_performance,
     test_disk_performance         = test_disk_performance,
+    build_disk_test_path          = build_disk_test_path,
     read_memory_stats             = read_memory_stats,
     read_network_stats            = read_network_stats,
     read_storage_stats            = read_storage_stats,
