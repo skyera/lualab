@@ -150,23 +150,47 @@ def test_end_of_input_quits_from_every_mode():
               "hung" if code is None else "status %s" % code)
 
 
-# Lua run with `luajit -e`: replaces the telemetry gatherer that luatop's main
-# loop calls, then starts luatop. %s is the replacement, given the original
-# function as `original`; %s is the entry point to run.
+# Lua run with `luajit -e`: replaces the telemetry gatherer, then starts luatop.
+# The gatherer is a local variable of luatop.lua, so look for a function that
+# uses it, starting at main() and following its functions and tables. %s is the
+# replacement, given the original function as `original`; %s is the entry point
+# to run.
 DRIVER_TEMPLATE = """
 local luatop = require("luatop")
-local index = 1
-while true do
-    local name, original = debug.getupvalue(luatop.main, index)
-    if not name then
-        error("upvalue gather_snapshot not found")
+local visited = {}
+local function find_gatherer(value)
+    local kind = type(value)
+    if visited[value] or (kind ~= "function" and kind ~= "table") then
+        return nil
     end
-    if name == "gather_snapshot" then
-        debug.setupvalue(luatop.main, index, %s)
-        break
+    visited[value] = true
+    if kind == "table" then
+        for _, item in pairs(value) do
+            local owner, index = find_gatherer(item)
+            if owner then
+                return owner, index
+            end
+        end
+        return nil
     end
-    index = index + 1
+    for index = 1, 255 do
+        local name, item = debug.getupvalue(value, index)
+        if name == "gather_snapshot" then
+            return value, index
+        elseif not name then
+            return nil
+        elseif item ~= nil then
+            local owner, item_index = find_gatherer(item)
+            if owner then
+                return owner, item_index
+            end
+        end
+    end
 end
+local owner, index = find_gatherer(luatop.main)
+assert(owner, "main() does not reach gather_snapshot")
+local _, original = debug.getupvalue(owner, index)
+debug.setupvalue(owner, index, %s)
 %s
 """
 

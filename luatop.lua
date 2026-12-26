@@ -5291,8 +5291,13 @@ end
 --- Number of refreshes that the trend lines show.
 local MAX_HISTORY = 35
 
+-- What luatop remembers while it runs, and how it changes with time. The
+-- functions are fields because LuaJIT allows only 200 local variables at the
+-- top level of a file, and luatop is close to that.
+local session = {}
+
 --- Returns the CPU model without vendor noise, and a shorter form of it.
-local function read_cpu_names()
+function session.read_cpu_names()
     local raw_model = read_cpu_model and read_cpu_model() or "CPU"
     local clean = raw_model:gsub("^Intel%s+", "")
         :gsub("^AMD%s+", ""):gsub("%s*Processor", ""):gsub("%s*CPU", "")
@@ -5303,7 +5308,7 @@ end
 
 --- Returns whether the terminal can show a whole frame at once. All POSIX
 --- terminals either can or ignore the request; older Windows consoles may not.
-local function supports_sync_updates()
+function session.supports_sync_updates()
     return not is_windows or os.getenv("WT_SESSION") ~= nil
         or os.getenv("TERM_PROGRAM") == "vscode"
         or os.getenv("TERM_PROGRAM") == "WezTerm"
@@ -5312,7 +5317,7 @@ end
 
 --- Sets where the panes are, for mouse clicks. These are estimates until the
 --- first frame is drawn.
-local function estimate_layout(state)
+function session.estimate_layout(state)
     local width, height = get_terminal_size()
     local top_h = math.min(12, math.max(8, math.floor(height * 0.32)))
     state.last_w, state.last_h = width, height
@@ -5324,14 +5329,14 @@ local function estimate_layout(state)
 end
 
 --- Returns the fields of the state that belong to dialogs.
-local function create_dialog_state()
+function session.create_dialog_state()
     return {
         show_help = false,
         show_inspector = false,
         show_signal_modal = false,
         show_renice_modal = false,
         show_diagnostic_modal = false,
-        was_dialog_open = false,
+        is_process_dialog_open = false,
         -- The process the open dialog is about. The list is sorted again on
         -- every refresh, so its row number would soon mean another process.
         dialog_process = nil,
@@ -5347,11 +5352,11 @@ end
 
 --- Returns everything that main() remembers between two keys. `options` are
 --- the parsed command-line options.
-local function create_state(options)
-    local state = create_dialog_state()
+function session.create_state(options)
+    local state = session.create_dialog_state()
     state.os_name = read_os_info and read_os_info() or "System"
-    state.cpu_model_clean, state.cpu_model_short = read_cpu_names()
-    state.sync_updates = supports_sync_updates()
+    state.cpu_model_clean, state.cpu_model_short = session.read_cpu_names()
+    state.sync_updates = session.supports_sync_updates()
 
     state.sort_mode = "cpu" -- a key of the process comparator
     state.sort_reverse = false
@@ -5369,7 +5374,7 @@ local function create_state(options)
     state.zoomed_pane = nil -- nil: 4-pane grid; 1..4: zoomed pane
     state.status_flash_msg = ""
     state.status_flash_expiry = 0
-    estimate_layout(state)
+    session.estimate_layout(state)
 
     state.is_paused = false
     state.refresh_interval_ms = options.interval or 1000
@@ -6037,6 +6042,134 @@ function input.handle_input(state, event)
     return input.handle_key(state, event)
 end
 
+-- =============================================================================
+-- Refreshing the data on screen (more fields of `session`, see above)
+-- =============================================================================
+
+--- Reads the CPU counters twice within a short time, so that the first frame
+--- already shows realistic percentages. The second read is the first session.
+function session.warm_up()
+    pcall(function()
+        read_cpu_stats()
+        if is_windows then
+            kernel32.Sleep(40)
+        else
+            ffi.C.usleep(40000)
+        end
+    end)
+end
+
+--- Remembers which process a dialog is about when it opens. This must use the
+--- list on screen, so call it before a refresh can reorder that list.
+function session.pin_dialog_process(state)
+    local is_open = state.show_inspector or state.show_signal_modal
+        or state.show_renice_modal or state.show_diagnostic_modal
+    if is_open and not state.is_process_dialog_open then
+        state.dialog_process = state.procs[state.sel_proc]
+        state.dialog_command = nil
+        if not state.dialog_process then
+            is_open = false
+            state.show_inspector = false
+            state.show_diagnostic_modal = false
+            input.flash_status(state, 2.0, "No process selected")
+        end
+    end
+    state.is_process_dialog_open = is_open
+end
+
+--- Returns whether to read new data. A next_refresh_time of 0 asks for it right
+--- now (after a signal, renice or diagnostic run), even when paused.
+function session.is_refresh_due(state, now_clock)
+    if not state.snapshot or state.next_refresh_time == 0 then
+        return true
+    end
+    return not state.is_paused and now_clock >= state.next_refresh_time
+end
+
+--- Reads new data and adds it to the trend lines. Only do this on the timer:
+--- once per key, it made pausing useless, delayed typing in the search, and
+--- gave noisy rates from tiny intervals.
+function session.read_snapshot(state, now_clock)
+    state.next_refresh_time = now_clock + state.refresh_interval_ms / 1000.0
+    local snapshot = gather_snapshot(now_clock)
+    state.snapshot = snapshot
+    if snapshot.process_error then
+        state.status_flash_msg = snapshot.process_error
+        state.status_flash_expiry = now_clock + 3.0
+    end
+    push_history(state.cpu_history, snapshot.overall_cpu, MAX_HISTORY)
+    push_history(state.mem_history, snapshot.mem.used_pct, MAX_HISTORY)
+    push_history(state.rx_history, snapshot.net.rx_rate, MAX_HISTORY)
+    push_history(state.tx_history, snapshot.net.tx_rate, MAX_HISTORY)
+    local first_gpu = snapshot.gpus[1]
+    if first_gpu and first_gpu.mem_used_pct then
+        push_history(state.gpu_history, first_gpu.mem_used_pct, MAX_HISTORY)
+    end
+end
+
+--- Returns the processes that belong to the selected category and match the
+--- filter.
+function session.select_shown_processes(state, processes)
+    local category = PROCESS_CATEGORIES[state.selected_category_idx]
+    local shown = {}
+    for _, process in ipairs(processes) do
+        if matches_process_category(process, category.id)
+            and match_smart_filter(process, state.filter_query) then
+            table.insert(shown, process)
+        end
+    end
+    return shown
+end
+
+--- Builds the process list on screen from the last snapshot, and keeps the
+--- selection on the process of an open dialog.
+function session.update_process_list(state)
+    local processes = state.snapshot.procs
+    if state.dialog_process then
+        state.dialog_process = follow_process(state.dialog_process, processes)
+    end
+    state.raw_total_procs = #processes
+    state.category_counts = state.snapshot.category_counts
+
+    local shown = session.select_shown_processes(state, processes)
+    if state.in_tree_mode then
+        shown = build_process_tree(
+            shown, state.sort_mode, state.sort_reverse, state.collapsed_pids
+        )
+    else
+        table.sort(
+            shown, make_process_comparator(state.sort_mode, state.sort_reverse)
+        )
+    end
+    state.procs = shown
+
+    local selected = state.is_process_dialog_open
+        and find_process_index(shown, state.dialog_process.pid)
+        or state.sel_proc
+    state.sel_proc = math.max(1, math.min(selected, #shown))
+end
+
+--- Sends the signal that was chosen in the signal dialog, if any. Call it after
+--- update_process_list(), which finds out whether the process still runs.
+function session.send_requested_signal(state)
+    local is_requested = state.is_signal_requested
+    state.is_signal_requested = false
+    if not is_requested or not input.check_dialog_process(state) then
+        return
+    end
+    local process = state.dialog_process
+    local signal = SIGNALS[state.sel_signal_idx]
+    local ok, err = send_signal_to_process(process.pid, signal.sig)
+    if ok then
+        input.flash_status(state, 3.0, "Sent %s (%d) to PID %d (%s)",
+            signal.name, signal.sig, process.pid, process.comm or "process")
+        state.next_refresh_time = 0
+    else
+        input.flash_status(state, 3.0, "Failed to send %s to PID %d: %s",
+            signal.name, process.pid, err or "Access denied")
+    end
+end
+
 local function main(args)
     local options, usage_error = parse_cli_args(args or {})
     if not options then
@@ -6059,21 +6192,12 @@ local function main(args)
 
     enable_raw_mode()
 
-    local state = create_state(options)
+    local state = session.create_state(options)
 
     io.write("\27[H\27[2J")
     io.flush()
 
-    -- Warm up telemetry (CPU and processes) so the very first frame renders
-    -- realistic percentages
-    pcall(function()
-        read_cpu_stats()
-        if is_windows then
-            kernel32.Sleep(40)
-        else
-            ffi.C.usleep(40000)
-        end
-    end)
+    session.warm_up()
 
     while true do
         local term_w, term_h = get_terminal_size()
@@ -6102,64 +6226,16 @@ local function main(args)
             end
         end
 
-        -- Pin the process under the cursor when a dialog opens. This uses the
-        -- list on screen, before the refresh below can reorder it.
-        local is_dialog_open = state.show_inspector or state.show_signal_modal
-            or state.show_renice_modal or state.show_diagnostic_modal
-        if is_dialog_open and not state.was_dialog_open then
-            state.dialog_process = state.procs[state.sel_proc]
-            state.dialog_command = nil
-            if not state.dialog_process then
-                is_dialog_open = false
-                state.show_inspector = false
-                state.show_diagnostic_modal = false
-                state.status_flash_msg = "No process selected"
-                state.status_flash_expiry = monotonic_now() + 2.0
-            end
-        end
-        state.was_dialog_open = is_dialog_open
+        session.pin_dialog_process(state)
 
-        local curr_clock = monotonic_now()
-        -- next_refresh_time == 0 asks for a refresh right now (first frame, or
-        -- after a signal, renice or diagnostic run) and applies even when
-        -- paused.
-        local refresh_forced = (state.snapshot == nil)
-            or (state.next_refresh_time == 0)
-        local refresh_due = not state.is_paused
-            and curr_clock >= state.next_refresh_time
-        local gather_now = refresh_forced or refresh_due
-        if gather_now or needs_redraw then
-            -- 1. Gather Telemetry, on the timer only. A keypress redraws from
-            -- the last snapshot: re-reading /proc per key made pause useless,
-            -- delayed search echo, and gave noisy rates from tiny intervals.
-            if gather_now then
-                state.next_refresh_time = curr_clock + (
-                    state.refresh_interval_ms / 1000.0
-                )
-                state.snapshot = gather_snapshot(curr_clock)
-                if state.snapshot.process_error then
-                    state.status_flash_msg = state.snapshot.process_error
-                    state.status_flash_expiry = curr_clock + 3.0
-                end
-                push_history(
-                    state.cpu_history, state.snapshot.overall_cpu, MAX_HISTORY
-                )
-                push_history(
-                    state.mem_history, state.snapshot.mem.used_pct, MAX_HISTORY
-                )
-                push_history(
-                    state.rx_history, state.snapshot.net.rx_rate, MAX_HISTORY
-                )
-                push_history(
-                    state.tx_history, state.snapshot.net.tx_rate, MAX_HISTORY
-                )
-                local first_gpu = state.snapshot.gpus[1]
-                if first_gpu and first_gpu.mem_used_pct then
-                    push_history(
-                        state.gpu_history, first_gpu.mem_used_pct, MAX_HISTORY
-                    )
-                end
-            end
+        local now_clock = monotonic_now()
+        local is_refresh_due = session.is_refresh_due(state, now_clock)
+        if is_refresh_due then
+            session.read_snapshot(state, now_clock)
+        end
+        if is_refresh_due or needs_redraw then
+            session.update_process_list(state)
+            session.send_requested_signal(state)
 
             local cores, overall_cpu = state.snapshot.cores,
                 state.snapshot.overall_cpu
@@ -6169,86 +6245,8 @@ local function main(args)
             local storage, gpus = state.snapshot.storage, state.snapshot.gpus
             local load_str, task_str = state.snapshot.load_str,
                 state.snapshot.task_str
-            state.procs = state.snapshot.procs
-            if state.dialog_process then
-                state.dialog_process = follow_process(
-                    state.dialog_process, state.procs
-                )
-            end
-
-            -- Category metrics & counts across all discovered processes
-            state.raw_total_procs = #state.procs
-            state.category_counts = state.snapshot.category_counts
             local zombie_count = state.category_counts.zombies
-
-            -- Filter processes by active category tab
             local active_cat = PROCESS_CATEGORIES[state.selected_category_idx]
-                or PROCESS_CATEGORIES[1]
-            if active_cat.id ~= "all" then
-                local cat_procs = {}
-                for _, pr in ipairs(state.procs) do
-                    if matches_process_category(pr, active_cat.id) then
-                        table.insert(cat_procs, pr)
-                    end
-                end
-                state.procs = cat_procs
-            end
-
-            -- Filter processes via smart filter engine
-            if #state.filter_query > 0 then
-                local filtered = {}
-                for _, pr in ipairs(state.procs) do
-                    if match_smart_filter(pr, state.filter_query) then
-                        table.insert(filtered, pr)
-                    end
-                end
-                state.procs = filtered
-            end
-
-            -- Process Tree or Flat sort
-            if state.in_tree_mode then
-                state.procs = build_process_tree(
-                    state.procs, state.sort_mode, state.sort_reverse,
-                    state.collapsed_pids
-                )
-            else
-                table.sort(
-                    state.procs,
-                    make_process_comparator(state.sort_mode, state.sort_reverse)
-                )
-            end
-
-            if is_dialog_open then
-                state.sel_proc = find_process_index(
-                    state.procs, state.dialog_process.pid
-                )
-                    or state.sel_proc
-            end
-            state.sel_proc = math.max(
-                1, math.min(state.sel_proc, math.max(1, #state.procs))
-            )
-
-            -- Execute signal if requested
-            local is_signal_requested = state.is_signal_requested
-            state.is_signal_requested = false
-            if is_signal_requested and input.check_dialog_process(state) then
-                local t_pid = state.dialog_process.pid
-                local t_comm = state.dialog_process.comm or "process"
-                local sig_info = SIGNALS[state.sel_signal_idx] or SIGNALS[1]
-                local sig = sig_info.sig
-                local ok, err = send_signal_to_process(t_pid, sig)
-                if ok then
-                    state.status_flash_msg = string.format(
-                        "Sent %s (%d) to PID %d (%s)",
-                        sig_info.name, sig, t_pid, t_comm)
-                    state.next_refresh_time = 0
-                else
-                    state.status_flash_msg = string.format(
-                        "Failed to send %s to PID %d: %s",
-                        sig_info.name, t_pid, err or "Access denied")
-                end
-                state.status_flash_expiry = monotonic_now() + 3.0
-            end
 
             -- =================================================================
             -- Render Frame
