@@ -688,6 +688,42 @@ assert_test(
     "Accepts valid options"
 )
 
+-- 23. Every typed key must arrive, and escape sequences must be ignored
+--- Split `input` the way read_key does. Returns the keys joined by spaces.
+local function split_keys(input)
+    local keys = {}
+    local key
+    while input ~= "" do
+        key, input = chip8.Terminal.take_key(input)
+        keys[#keys + 1] = key == "\27" and "ESC" or key
+    end
+    return table.concat(keys, " ")
+end
+
+assert_test(split_keys("qwe") == "q w e", "Keys typed together all arrive")
+assert_test(split_keys("\27") == "ESC", "A lone Esc is a key")
+assert_test(split_keys("\27[Aq") == "q", "Arrow keys are ignored")
+assert_test(split_keys("\27OPq") == "q", "Function keys are ignored")
+assert_test(split_keys("\27[1;5Cq") == "q", "Ctrl-arrow keys are ignored")
+assert_test(split_keys("\27[3~q") == "q", "The Delete key is ignored")
+
+if ffi.os ~= "Windows" then
+    local pipe = io.popen(
+        "(printf 'mm\\033[A'; sleep 0.3)"
+        .. " | timeout 5 luajit ffi_chip8.lua 2>&1"
+    )
+    local output = pipe:read("*a")
+    pipe:close()
+    assert_test(
+        output:find("- Brix ", 1, true),
+        "Two keys read at once are both handled"
+    )
+    assert_test(
+        output:find("terminated gracefully", 1, true),
+        "The emulator quits when its input is closed"
+    )
+end
+
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")
 os.exit(0)

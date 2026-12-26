@@ -149,6 +149,11 @@ local SPEED_STEP_HZ = 100
 -- After a stall, catch up on at most this much emulated time.
 local MAX_CATCH_UP_SEC = 0.1
 
+local INPUT_BUFFER_SIZE = 64
+-- How long to wait for the rest of an escape sequence after its first bytes.
+local ESCAPE_TIMEOUT_MS = 25
+local END_OF_INPUT = "\4"
+
 local FONTSET = {
     0xF0, 0x90, 0x90, 0x90, 0xF0, -- 0
     0x20, 0x60, 0x20, 0x20, 0x70, -- 1
@@ -188,6 +193,7 @@ local KEY_MAP = {
 local HOTKEYS = {
     ["\27"] = "quit",
     ["\3"] = "quit", -- Ctrl-C arrives as a byte because ISIG is off
+    ["\4"] = "quit", -- Ctrl-D; read_key also returns it at end of input
     [" "] = "pause",
     ["n"] = "step",
     ["N"] = "step",
@@ -313,7 +319,8 @@ function Terminal.new()
         self.pollfd       = ffi.new("struct pollfd[1]")
         self.pollfd[0].fd = 0
         self.pollfd[0].events = 1 -- POLLIN
-        self.buf          = ffi.new("uint8_t[64]")
+        self.buf          = ffi.new("uint8_t[?]", INPUT_BUFFER_SIZE)
+        self.pending_input = ""
     end
 
     return self
@@ -369,36 +376,78 @@ function Terminal:disable_raw_mode()
     self.raw_enabled = false
 end
 
+--- Read key presses until one has a character. Returns nil when none is left.
+function Terminal:read_console_key()
+    local num_events = ffi.new("DWORD[1]")
+    local record = ffi.new("INPUT_RECORD[1]")
+    local read_count = ffi.new("DWORD[1]")
+    while ffi.C.GetNumberOfConsoleInputEvents(self.hIn, num_events) ~= 0
+        and num_events[0] > 0
+        and ffi.C.ReadConsoleInputA(self.hIn, record, 1, read_count) ~= 0
+        and read_count[0] > 0 do
+        local key_event = record[0].Event.KeyEvent
+        if record[0].EventType == 0x0001 and key_event.bKeyDown ~= 0 then
+            -- AsciiChar is signed: map -128..-1 to 128..255
+            local code = bit.band(key_event.uChar.AsciiChar, 0xFF)
+            if code ~= 0 then
+                return string.char(code)
+            end
+        end
+    end
+    return nil
+end
+
+--- Take the first key off `input`, which must not be empty.
+--- Returns the key and the remaining input. The key is nil when `input`
+--- starts with an escape sequence, such as an arrow key, which is dropped.
+function Terminal.take_key(input)
+    local _, sequence_end = input:find("^\27%[[0-?]*[ -/]*[@-~]")
+    if not sequence_end then
+        _, sequence_end = input:find("^\27O.")
+    end
+    if sequence_end then
+        return nil, input:sub(sequence_end + 1)
+    end
+    return input:sub(1, 1), input:sub(2)
+end
+
+--- Append available input to pending_input, waiting up to `timeout_ms`.
+--- Returns false when the input was closed.
+function Terminal:fill_pending_input(timeout_ms)
+    local ready = ffi.C.poll(self.pollfd, 1, timeout_ms)
+    if ready <= 0 then
+        return true
+    end
+    local count = tonumber(ffi.C.read(0, self.buf, INPUT_BUFFER_SIZE))
+    if count <= 0 then
+        return false
+    end
+    self.pending_input = self.pending_input .. ffi.string(self.buf, count)
+    return true
+end
+
+--- Return the next typed key, or nil when there is none.
+--- Returns END_OF_INPUT once the input is closed and used up.
 function Terminal:read_key()
     if self.is_windows then
-        local num_events = ffi.new("DWORD[1]")
-        if ffi.C.GetNumberOfConsoleInputEvents(self.hIn, num_events) ~= 0
-            and num_events[0] > 0 then
-            local record = ffi.new("INPUT_RECORD[1]")
-            local read_count = ffi.new("DWORD[1]")
-            if ffi.C.ReadConsoleInputA(self.hIn, record, 1, read_count) ~= 0
-                and read_count[0] > 0 then
-                if record[0].EventType == 0x0001
-                    and record[0].Event.KeyEvent.bKeyDown ~= 0 then
-                    local c = record[0].Event.KeyEvent.uChar.AsciiChar
-                    if c ~= 0 then
-                        -- AsciiChar is signed: map -128..-1 to 128..255
-                        return string.char(bit.band(c, 0xFF))
-                    end
-                end
-            end
-        end
-        return nil
-    else
-        local ret = ffi.C.poll(self.pollfd, 1, 0)
-        if ret > 0 and bit.band(self.pollfd[0].revents, 1) ~= 0 then
-            local n = ffi.C.read(0, self.buf, 63)
-            if n > 0 then
-                return string.char(self.buf[0])
-            end
-        end
-        return nil
+        return self:read_console_key()
     end
+
+    local is_open = self:fill_pending_input(0)
+    if self.pending_input:find("^\27[%[O]?[0-?]*$") then
+        self:fill_pending_input(ESCAPE_TIMEOUT_MS)
+    end
+    while self.pending_input ~= "" do
+        local key
+        key, self.pending_input = Terminal.take_key(self.pending_input)
+        if key then
+            return key
+        end
+    end
+    if not is_open then
+        return END_OF_INPUT
+    end
+    return nil
 end
 
 function Terminal:beep()
@@ -1008,7 +1057,7 @@ function Chip8:run_main_loop(term, initial_rom_key)
 
         -- 1. Read keyboard inputs
         local key = term:read_key()
-        if key then
+        while key and running do
             local action = HOTKEYS[key]
             if action == "quit" then
                 running = false
@@ -1038,6 +1087,7 @@ function Chip8:run_main_loop(term, initial_rom_key)
                     self:press_key(hex_val)
                 end
             end
+            key = term:read_key()
         end
 
         -- 2. Execute CPU cycles
