@@ -357,8 +357,6 @@ local function build_replacements(world)
             return "Intel Core i9-9900K CPU @ 3.60GHz"
         end,
         read_cpu_stats = function() end,
-        -- The zoomed CPU pane reads them itself if the snapshot has none.
-        read_cpu_sensors = function() end,
         get_current_system_user = function() return "tester" end,
         gather_snapshot = function()
             world.refresh_count = world.refresh_count + 1
