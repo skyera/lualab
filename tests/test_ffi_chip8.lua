@@ -807,6 +807,11 @@ for _, case in ipairs(arithmetic_cases) do
     assert_test(vx == case[5] and vf == case[6], case[1])
 end
 
+-- 28. Random numbers must differ between runs
+local _, first_maze = run_emulator("--snapshot --ascii --rom maze")
+local _, second_maze = run_emulator("--snapshot --ascii --rom maze")
+assert_test(first_maze ~= second_maze, "Maze differs on every run")
+
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")
 os.exit(0)

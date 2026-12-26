@@ -1589,6 +1589,8 @@ local function main(args)
         return 0
     end
 
+    -- os.time alone would repeat for runs within the same second.
+    math.randomseed(os.time() + Terminal.new():get_time_sec() * 1e6)
     local chip, load_error = create_emulator(options)
     if not chip then
         io.stderr:write("Error: ", load_error, "\n")
