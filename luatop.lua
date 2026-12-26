@@ -1724,7 +1724,7 @@ if is_windows then
         return library, count[0]
     end
 
-    -- DXGI lists the cards of every maker, but not their load.
+    -- DXGI lists the cards of every maker, but not their load or memory use.
     local DXGI_DECLARATIONS = [[
         typedef struct {
             uint16_t Description[128];
@@ -1822,8 +1822,6 @@ if is_windows then
         return {
             name = name,
             mem_total_kb = math.floor(memory_bytes / 1024),
-            mem_used_kb = 0,
-            mem_used_pct = 0,
         }
     end
 
@@ -5909,7 +5907,16 @@ function render.format_gpu(gpu, width, max_name_w)
     return text
 end
 
+--- Returns the memory row of a GPU that does not report how much is in use.
+function render.format_gpu_memory_size(gpu)
+    return string.format("%sVRAM%s %s total %s(use unknown)%s", C.bold,
+        C.reset, format_bytes(gpu.mem_total_kb), C.dim, C.reset)
+end
+
 function render.format_gpu_memory(gpu, width)
+    if not gpu.mem_used_kb then
+        return render.format_gpu_memory_size(gpu)
+    end
     local pct_text = string.format("%5.1f%%", gpu.mem_used_pct or 0)
     local use = render.format_memory_use(
         gpu.mem_used_kb, gpu.mem_total_kb, "/"
@@ -6344,20 +6351,25 @@ function render.build_zoomed_memory_rows(mem, width)
     return { "  " .. ram, details, "  " .. swap }
 end
 
+function render.format_zoomed_gpu_memory(gpu, width)
+    if not gpu.mem_used_kb then
+        return "      " .. render.format_gpu_memory_size(gpu)
+    end
+    local pct = gpu.mem_used_pct or 0
+    local use = render.format_memory_use(
+        gpu.mem_used_kb, gpu.mem_total_kb, " / "
+    )
+    local bar_w = math.max(6, width - 22 - #use)
+    return string.format("      %sVRAM%s %s %5.1f%%  %s%s%s", C.bold, C.reset,
+        make_meter_bar(pct, bar_w, C.mem_used), pct, C.dim, use, C.reset)
+end
+
 function render.build_zoomed_gpu_rows(gpus, width)
     local rows = {}
     for _, gpu in ipairs(gpus) do
         table.insert(rows, "    " .. render.format_gpu(gpu, width - 6))
         if render.has_own_memory(gpu) then
-            local pct = gpu.mem_used_pct or 0
-            local use = render.format_memory_use(
-                gpu.mem_used_kb, gpu.mem_total_kb, " / "
-            )
-            local bar_w = math.max(6, width - 22 - #use)
-            table.insert(rows, string.format(
-                "      %sVRAM%s %s %5.1f%%  %s%s%s", C.bold, C.reset,
-                make_meter_bar(pct, bar_w, C.mem_used), pct, C.dim, use, C.reset
-            ))
+            table.insert(rows, render.format_zoomed_gpu_memory(gpu, width))
         end
     end
     return rows
@@ -6953,10 +6965,12 @@ function self_test.check_gpu()
         return
     end
     local memory = "Integrated (UMA)"
-    if not gpu.is_integrated then
+    if gpu.mem_used_kb then
         memory = render.format_memory_use(
             gpu.mem_used_kb, gpu.mem_total_kb, "/"
         )
+    elseif not gpu.is_integrated then
+        memory = format_bytes(gpu.mem_total_kb) .. " total, use unknown"
     end
     self_test.report(
         "GPU Telemetry: %d GPU(s) detected: %s (VRAM: %s, Core: %s%%%s)",
@@ -7380,6 +7394,7 @@ local M = {
     read_memory_stats             = read_memory_stats,
     read_network_stats            = read_network_stats,
     build_network_stats           = build_network_stats,
+    build_device_rows             = render.build_device_rows,
     windows                       = windows,
     read_storage_stats            = read_storage_stats,
     read_gpu_stats                = read_gpu_stats,

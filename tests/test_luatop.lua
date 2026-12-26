@@ -3084,6 +3084,72 @@ TestRunner.describe("Windows system information", function()
     end)
 end)
 
+-- Memory of graphics cards
+TestRunner.describe("GPU memory use", function()
+    local KB_PER_GB = 1024 * 1024
+    local WIDTHS = { 40, 60, 100 }
+
+    --- Returns the text of the GPU rows in the grid and in the zoomed memory
+    --- pane.
+    local function show_gpu(gpu, width)
+        gpu.name = "Test GPU"
+        local storage = { mounts = {}, read_speed = 0, write_speed = 0 }
+        local mem = {
+            total_kb = 1000, used_kb = 500, avail_kb = 500, buffers_kb = 0,
+            cached_kb = 0, used_pct = 50, swap_total_kb = 0, swap_used_kb = 0,
+            swap_pct = 0,
+        }
+        local snapshot = { gpus = { gpu }, storage = storage, mem = mem }
+        local grid = table.concat(
+            btop.build_device_rows(snapshot, width, false), "\n"
+        )
+        local zoomed = btop.render_zoomed_pane_frame(2, snapshot, width, 24)
+        local function strip(text)
+            return (text:gsub("\27%[[%d;]*m", ""))
+        end
+        return { grid = strip(grid), zoomed = strip(zoomed) }
+    end
+
+    local function find_memory_row(text)
+        return text:match("VRAM[^\n\27]*")
+    end
+
+    TestRunner.it("should say when the use is unknown", function()
+        for _, width in ipairs(WIDTHS) do
+            local views = show_gpu({ mem_total_kb = 3 * KB_PER_GB }, width)
+            for view, text in pairs(views) do
+                local row = find_memory_row(text)
+                local where = view .. " at " .. width .. ": " .. tostring(row)
+                assert_true(row and row:find("3.00 G", 1, true), where)
+                assert_true(row:find("use unknown", 1, true), where)
+                assert_true(not row:find("%", 1, true), where)
+            end
+        end
+    end)
+
+    TestRunner.it("should show a measured use, even if it is 0", function()
+        local views = show_gpu({
+            mem_total_kb = 3 * KB_PER_GB, mem_used_kb = 0, mem_used_pct = 0,
+        }, 100)
+        for view, text in pairs(views) do
+            assert_true(find_memory_row(text):find("0.0%", 1, true), view)
+        end
+    end)
+
+    TestRunner.it("should not invent the use on Windows", function()
+        if jit.os ~= "Windows" then
+            return
+        end
+        for _, gpu in ipairs(btop.read_gpu_stats()) do
+            -- Only NVIDIA's library measures it, together with the load.
+            if not gpu.util_pct then
+                assert_eq(gpu.mem_used_kb, nil, gpu.name .. " used memory")
+                assert_eq(gpu.mem_used_pct, nil, gpu.name .. " percentage")
+            end
+        end
+    end)
+end)
+
 -- Windows graphics cards
 TestRunner.describe("Opening the NVIDIA library", function()
     if jit.os ~= "Windows" then
