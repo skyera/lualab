@@ -369,7 +369,8 @@ def test_full_command_line():
               "\u25b6 %d " % process.pid in out)
         s.send("i")
         out = s.read(0.8)
-        check("the inspector shows the last argument", tag in out)
+        # Not the tag: the filter label shows that one as well.
+        check("the inspector shows the last arguments", filler[-1] in out)
         s.send("\x1b")
         s.read(0.5)
         s.send("t")
