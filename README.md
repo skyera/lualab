@@ -31,6 +31,25 @@ If you cloned without submodules, run `git submodule update --init --recursive`.
 
 Start an app, then open `http://127.0.0.1:<port>`. Ctrl-C stops it.
 
+### App Hub
+
+The hub is one page to start, stop and open all the apps below. It needs Luvit:
+
+```bash
+luvit apphub/server.lua          # then open http://127.0.0.1:8119
+```
+
+- Apps started in the hub stop when the hub stops.
+- It shows apps you started in a terminal as running, but cannot stop them.
+- The Git overview searches the folder that contains this repository, and the
+  media gallery shows `~/Pictures`. Use `--projects DIR` and `--pictures DIR`
+  to change them.
+- Only this computer can open the hub, because it starts programs. The file drop
+  and My Notes are open to your network, as their cards say. Code search, the
+  LAN dashboard and the media gallery are not when you start them in the hub.
+
+### All apps
+
 These run on LuaJIT alone or on [Luvit](https://luvit.io):
 
 | Port | App | With LuaJIT | With Luvit |

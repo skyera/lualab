@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>App Hub</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>App Hub</h1>
+    <span id="summary" role="status">Loading...</span>
+    <input id="search" type="search" placeholder="Filter apps"
+      aria-label="Filter apps">
+  </header>
+  <p id="error" role="alert" hidden></p>
+  <main id="apps"></main>
+  <p id="empty" hidden>No app matches this filter.</p>
+  <footer>
+    Apps started here stop when the hub stops. Powered by {{runtime}}.
+  </footer>
+  <dialog id="log" aria-labelledby="log-title">
+    <div class="log-header">
+      <h2 id="log-title"></h2>
+      <form method="dialog"><button>Close</button></form>
+    </div>
+    <pre id="log-text" tabindex="0"></pre>
+  </dialog>
+</body>
+</html>
