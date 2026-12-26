@@ -1641,18 +1641,14 @@ local function main(args)
     return 0
 end
 
-local is_main = false
-if arg
-    and arg[0]
-    and (
-        arg[0] == "ffi_chip8.lua" or arg[0]:match("/ffi_chip8%.lua$") ~= nil
-    ) then
-    is_main = true
+--- Return whether this file is the script being run, not a required module.
+local function is_main_script()
+    local source = debug.getinfo(1, "S").source
+    return arg ~= nil and arg[0] ~= nil and source == "@" .. arg[0]
 end
 
-if is_main then
-    local exit_code = main(arg or {})
-    os.exit(exit_code or 0)
+if is_main_script() then
+    os.exit(main(arg))
 end
 
 return {

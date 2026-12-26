@@ -885,6 +885,21 @@ chip.use_ascii = false
 check_frame_width(chip:render_frame(), "Unicode status line")
 chip.paused = false
 
+-- 33. A renamed copy of the script must still run
+local copy_path = os.tmpname()
+local source_file = assert(io.open("ffi_chip8.lua", "rb"))
+local copy_file = assert(io.open(copy_path, "wb"))
+copy_file:write(source_file:read("*a"))
+copy_file:close()
+source_file:close()
+local copy_pipe = io.popen("luajit " .. copy_path .. " --help")
+local copy_output = copy_pipe:read("*a")
+copy_pipe:close()
+os.remove(copy_path)
+assert_test(
+    copy_output:find("Usage:", 1, true), "A renamed copy of the script runs"
+)
+
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")
 os.exit(0)
