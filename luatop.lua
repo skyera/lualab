@@ -222,6 +222,47 @@ if is_windows then
             int SystemInformationClass, void *SystemInformation,
             uint32_t SystemInformationLength, uint32_t *ReturnLength);
 
+        typedef struct _MIB_IF_ROW2 {
+            uint64_t InterfaceLuid;
+            uint32_t InterfaceIndex;
+            uint8_t InterfaceGuid[16];
+            uint16_t Alias[257];
+            uint16_t Description[257];
+            uint32_t PhysicalAddressLength;
+            uint8_t PhysicalAddress[32];
+            uint8_t PermanentPhysicalAddress[32];
+            uint32_t Mtu;
+            uint32_t Type;
+            uint32_t TunnelType;
+            uint32_t MediaType;
+            uint32_t PhysicalMediumType;
+            uint32_t AccessType;
+            uint32_t DirectionType;
+            uint8_t InterfaceAndOperStatusFlags;
+            uint32_t OperStatus;
+            uint32_t AdminStatus;
+            uint32_t MediaConnectState;
+            uint8_t NetworkGuid[16];
+            uint32_t ConnectionType;
+            uint64_t TransmitLinkSpeed;
+            uint64_t ReceiveLinkSpeed;
+            uint64_t InOctets;
+            uint64_t InPacketCounters[8];
+            uint64_t OutOctets;
+            uint64_t OutPacketCounters[8];
+        } MIB_IF_ROW2;
+        typedef struct _MIB_IF_TABLE2 {
+            uint32_t NumEntries;
+            MIB_IF_ROW2 Table[1];
+        } MIB_IF_TABLE2;
+        uint32_t GetIfTable2(MIB_IF_TABLE2 **Table);
+        void FreeMibTable(void *Memory);
+        int WideCharToMultiByte(
+            uint32_t CodePage, uint32_t dwFlags,
+            const uint16_t *lpWideCharStr, int cchWideChar,
+            char *lpMultiByteStr, int cbMultiByte,
+            const char *lpDefaultChar, int *lpUsedDefaultChar);
+
         int GetDiskFreeSpaceExA(
             const char *lpDirectoryName, uint64_t *lpFreeBytesAvailableToCaller,
             uint64_t *lpTotalNumberOfBytes, uint64_t *lpTotalNumberOfFreeBytes);
@@ -1242,6 +1283,55 @@ local function read_full_command(pid)
     return cmdline ~= "" and cmdline or nil
 end
 
+--- Returns the network record that the panes show when there is no adapter to
+--- report on; `label` says why.
+local function empty_network_stats(label)
+    return {
+        active_iface = label,
+        rx_rate = 0,
+        tx_rate = 0,
+        rx_total = 0,
+        tx_total = 0,
+        ifaces = {}
+    }
+end
+
+--- Returns bytes per second, or 0 after a counter reset or without a previous
+--- count.
+local function compute_byte_rate(bytes, previous_bytes, elapsed_sec)
+    if not previous_bytes or bytes < previous_bytes or elapsed_sec <= 0 then
+        return 0
+    end
+    return (bytes - previous_bytes) / elapsed_sec
+end
+
+--- Builds the network record from the byte counters of all adapters.
+-- `adapters` lists { name, rx, tx }, and `previous` holds the same counters
+-- by name from `elapsed_sec` earlier. The adapter with the most traffic is
+-- the active one.
+local function build_network_stats(adapters, previous, elapsed_sec)
+    local stats = empty_network_stats("not connected")
+    local most_traffic = -1
+    for index, adapter in ipairs(adapters) do
+        local before = previous[adapter.name] or {}
+        local interface = {
+            name = adapter.name,
+            rx_rate = compute_byte_rate(adapter.rx, before.rx, elapsed_sec),
+            tx_rate = compute_byte_rate(adapter.tx, before.tx, elapsed_sec),
+            rx_total = adapter.rx,
+            tx_total = adapter.tx,
+        }
+        stats.ifaces[index] = interface
+        if adapter.rx + adapter.tx > most_traffic then
+            most_traffic = adapter.rx + adapter.tx
+            stats.active_iface = interface.name
+            stats.rx_rate, stats.tx_rate = interface.rx_rate, interface.tx_rate
+            stats.rx_total, stats.tx_total = adapter.rx, adapter.tx
+        end
+    end
+    return stats
+end
+
 if is_windows then
     kernel32 = kernel32 or ffi.load("kernel32")
     psapi = psapi or ffi.load("psapi")
@@ -1420,15 +1510,90 @@ if is_windows then
         }
     end
 
+    local CP_UTF8 = 65001
+    local MAX_UTF8_BYTES_PER_UNIT = 3
+
+    --- Converts `length` UTF-16 units to UTF-8. Returns "" when there is
+    --- nothing to convert.
+    local function utf16_to_utf8(text, length)
+        if length == 0 then
+            return ""
+        end
+        local size = length * MAX_UTF8_BYTES_PER_UNIT
+        local buffer = ffi.new("char[?]", size)
+        local written = kernel32.WideCharToMultiByte(
+            CP_UTF8, 0, text, length, buffer, size, nil, nil
+        )
+        return ffi.string(buffer, written)
+    end
+
+    local iphlpapi = ffi.load("iphlpapi")
+    local ADAPTER_NAME_UNITS = 257
+    local ADAPTER_TYPE_LOOPBACK = 24
+    local ADAPTER_STATUS_UP = 1
+    -- Packet filters appear as extra adapters that repeat the counters of the
+    -- real one below them.
+    local ADAPTER_FLAG_FILTER = 0x02
+
+    local function is_connected_adapter(row)
+        return row.OperStatus == ADAPTER_STATUS_UP
+            and row.Type ~= ADAPTER_TYPE_LOOPBACK
+            and bit.band(
+                row.InterfaceAndOperStatusFlags, ADAPTER_FLAG_FILTER
+            ) == 0
+    end
+
+    local function read_adapter_name(row)
+        local length = 0
+        while length < ADAPTER_NAME_UNITS and row.Alias[length] ~= 0 do
+            length = length + 1
+        end
+        return sanitize_process_text(utf16_to_utf8(row.Alias, length))
+    end
+
+    --- Returns { name, rx, tx } for each connected adapter, or nil and an
+    --- error.
+    local function read_adapter_counters()
+        local table_pointer = ffi.new("MIB_IF_TABLE2 *[1]")
+        local status = iphlpapi.GetIfTable2(table_pointer)
+        if status ~= 0 then
+            return nil, "GetIfTable2 error " .. tonumber(status)
+        end
+        local adapters = {}
+        local interface_table = table_pointer[0]
+        for index = 0, tonumber(interface_table.NumEntries) - 1 do
+            local row = interface_table.Table[index]
+            if is_connected_adapter(row) then
+                adapters[#adapters + 1] = {
+                    name = read_adapter_name(row),
+                    rx = tonumber(row.InOctets),
+                    tx = tonumber(row.OutOctets),
+                }
+            end
+        end
+        iphlpapi.FreeMibTable(interface_table)
+        return adapters
+    end
+
+    local previous_adapters = {}
+    local previous_network_clock = 0
+
+    -- Times its own read and ignores the time of the refresh.
     read_network_stats = function()
-        return {
-            active_iface = "Ethernet",
-            rx_rate = 0,
-            tx_rate = 0,
-            rx_total = 0,
-            tx_total = 0,
-            ifaces = {}
-        }
+        local adapters, err = read_adapter_counters()
+        if not adapters then
+            return empty_network_stats("unavailable: " .. err)
+        end
+        local read_clock = monotonic_now()
+        local stats = build_network_stats(
+            adapters, previous_adapters, read_clock - previous_network_clock
+        )
+        previous_adapters = {}
+        for _, adapter in ipairs(adapters) do
+            previous_adapters[adapter.name] = adapter
+        end
+        previous_network_clock = read_clock
+        return stats
     end
 
     read_storage_stats = function()
@@ -7449,6 +7614,7 @@ local M = {
     build_disk_test_path          = build_disk_test_path,
     read_memory_stats             = read_memory_stats,
     read_network_stats            = read_network_stats,
+    build_network_stats           = build_network_stats,
     read_storage_stats            = read_storage_stats,
     read_gpu_stats                = read_gpu_stats,
     read_process_table            = read_process_table,

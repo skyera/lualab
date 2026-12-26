@@ -2709,6 +2709,62 @@ TestRunner.describe("Rates when the counters are read late", function()
     end)
 end)
 
+-- Windows network adapters
+TestRunner.describe("Network speeds from adapter counters", function()
+    local build = btop.build_network_stats
+
+    TestRunner.it("should show the busiest adapter and its speed", function()
+        local net = build(
+            { { name = "Wi-Fi", rx = 5000, tx = 900 },
+                { name = "VPN", rx = 60, tx = 20 } },
+            { ["Wi-Fi"] = { rx = 1000, tx = 100 }, VPN = { rx = 40, tx = 0 } },
+            2
+        )
+        assert_eq(net.active_iface, "Wi-Fi")
+        assert_eq(net.rx_rate, 2000, "download")
+        assert_eq(net.tx_rate, 400, "upload")
+        assert_eq(net.rx_total, 5000, "total download")
+        assert_eq(net.tx_total, 900, "total upload")
+        assert_eq(#net.ifaces, 2, "adapters")
+        assert_eq(net.ifaces[2].rx_rate, 10, "download of the other one")
+    end)
+
+    TestRunner.it("should show no speed without a usable sample", function()
+        local adapters = { { name = "Wi-Fi", rx = 50, tx = 50 } }
+        local first = build(adapters, {}, 1)
+        assert_eq(first.rx_rate, 0, "first sample")
+        local previous = { ["Wi-Fi"] = { rx = 900, tx = 900 } }
+        local reset = build(adapters, previous, 1)
+        assert_eq(reset.rx_rate, 0, "download after a counter reset")
+        assert_eq(reset.tx_rate, 0, "upload after a counter reset")
+        previous = { ["Wi-Fi"] = { rx = 0, tx = 0 } }
+        assert_eq(build(adapters, previous, 0).rx_rate, 0, "no time passed")
+    end)
+
+    TestRunner.it("should say when no adapter is connected", function()
+        local net = build({}, {}, 1)
+        assert_eq(net.active_iface, "not connected")
+        assert_eq(net.rx_rate, 0)
+        assert_eq(net.tx_total, 0)
+        local frame = btop.render_zoomed_pane_frame(3, { net = net }, 100, 20)
+        assert_true(frame:find("not connected", 1, true), "zoomed pane")
+    end)
+
+    TestRunner.it("should read the adapters of this computer", function()
+        if jit.os ~= "Windows" then
+            return
+        end
+        local net = btop.read_network_stats()
+        assert_true(not net.active_iface:find("unavailable", 1, true),
+            net.active_iface)
+        for _, adapter in ipairs(net.ifaces) do
+            assert_true(#adapter.name > 0, "adapter name")
+            assert_true(not adapter.name:find("Loopback", 1, true),
+                "loopback must be left out")
+        end
+    end)
+end)
+
 -- CPU column
 TestRunner.describe("CPU percentage column", function()
     TestRunner.it("should always take six columns", function()
