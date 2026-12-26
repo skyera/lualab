@@ -4168,6 +4168,13 @@ end
 
 local function draw_pane(out, x, y, w, h, title, is_focused, header_right)
     local bcol = is_focused and C.border_focus or C.border_col
+    -- Two corners, and a space on both sides of the title
+    title = title and truncate(title, math.max(0, w - 4))
+    if title and header_right
+        and visual_len(title) + visual_len(header_right) > w - 6
+    then
+        header_right = nil
+    end
     local title_str = title
         and string.format(" %s%s%s ", C.title_col, title, bcol)
         or ""
@@ -5019,13 +5026,14 @@ local MAX_HISTORY = 35
 -- top level of a file, and luatop is close to that.
 local session = {}
 
---- Returns the CPU model without vendor noise, and a shorter form of it.
-function session.read_cpu_names()
-    local raw_model = read_cpu_model and read_cpu_model() or "CPU"
+--- Returns a CPU model without vendor noise, and a shorter form of it.
+function session.clean_cpu_names(raw_model)
     local clean = raw_model:gsub("^Intel%s+", "")
         :gsub("^AMD%s+", ""):gsub("%s*Processor", ""):gsub("%s*CPU", "")
         :gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+    -- AMD adds the graphics chip: "w/ Radeon 780M Graphics"
     local short = clean:gsub("%s*@.*", ""):gsub("^Core%s+", "")
+        :gsub("%s+w/.*", ""):gsub("%s+with%s.*", "")
     return clean, short
 end
 
@@ -5078,7 +5086,8 @@ end
 function session.create_state(options)
     local state = session.create_dialog_state()
     state.os_name = read_os_info and read_os_info() or "System"
-    state.cpu_model_clean, state.cpu_model_short = session.read_cpu_names()
+    state.cpu_model_clean, state.cpu_model_short =
+        session.clean_cpu_names(read_cpu_model and read_cpu_model() or "CPU")
     state.sync_updates = session.supports_sync_updates()
 
     state.sort_mode = "cpu" -- a key of the process comparator
@@ -6123,15 +6132,39 @@ function render.format_sensors(snapshot)
     return #parts > 0 and " [" .. table.concat(parts, " ") .. "]" or ""
 end
 
---- Returns the CPU model in brackets, or a shorter form in a narrow pane.
-function render.format_cpu_model(state, width)
-    local model = ""
-    if width >= 54 and #state.cpu_model_clean > 0 then
-        model = truncate(state.cpu_model_clean, width - 36)
-    elseif width >= 40 and #state.cpu_model_short > 0 then
-        model = truncate(state.cpu_model_short, width - 30)
+--- Returns the longest form of the CPU model in brackets that fits into
+--- `space`, or an empty string.
+function render.fit_cpu_model(state, space)
+    for _, model in ipairs({ state.cpu_model_clean, state.cpu_model_short }) do
+        local text = " [" .. model .. "]"
+        if #model > 0 and visual_len(text) <= space then
+            return text
+        end
     end
-    return #model > 0 and " [" .. model .. "]" or ""
+    return ""
+end
+
+--- Returns the space that a pane title of `title_w` leaves on its line. One
+--- cell of it separates the title from what follows.
+function render.measure_title_space(width, title_w)
+    local CORNERS_AND_SPACES = 4
+    return width - CORNERS_AND_SPACES - title_w - 1
+end
+
+--- Returns the trend line of a pane title and the width to reserve for it, or
+--- nil and 0 if it does not fit into `space`. `trend` has history, color, label
+--- and width. The label is left out if only the line fits.
+function render.fit_trend(trend, space)
+    local SPACES = 2
+    for _, label in ipairs({ trend.label, "" }) do
+        local reserved_w = #label + trend.width + SPACES
+        if reserved_w <= space then
+            return label .. make_sparkline(
+                trend.history, trend.width, trend.color
+            ), reserved_w
+        end
+    end
+    return nil, 0
 end
 
 --- Returns the lowest, highest and average use of `cores`, and how many are in
@@ -6192,23 +6225,34 @@ end
 
 function render.draw_cpu_pane(out, state, layout)
     local width = layout.left_w
-    local name, model, rows
+    local name, rows
     if layout.is_cpu_summary then
-        name, model = "CPU Summary", ""
+        name = "CPU Summary"
         rows = render.build_cpu_summary_rows(state)
     else
-        name, model = "CPU", render.format_cpu_model(state, width)
+        name = "CPU"
         local cores, row_count = state.snapshot.cores, layout.top_h - 2
         rows = render.build_core_rows(cores, width, row_count,
             render.count_core_columns(width, #cores, row_count))
     end
-    local title = string.format("[1] %s%s: %.1f%%%s%s", name,
-        render.format_focus(state, 1), state.snapshot.overall_cpu,
-        render.format_sensors(state.snapshot), model)
-    local trend_w = math.min(14, math.max(6, math.floor(width * 0.18)))
-    local trend = make_sparkline(state.cpu_history, trend_w, C.cpu_low)
-    draw_pane(out, 1, 2, width, layout.top_h, title, state.focused_pane == 1,
-        "Usage: " .. trend)
+    local function format_title(cpu_pct)
+        return string.format("[1] %s%s: %.1f%%%s", name,
+            render.format_focus(state, 1), cpu_pct,
+            render.format_sensors(state.snapshot))
+    end
+    -- As if the CPU was busy, so that nothing jumps when the load changes.
+    local space = render.measure_title_space(
+        width, visual_len(format_title(100))
+    )
+    local trend, trend_w = render.fit_trend({
+        history = state.cpu_history, color = C.cpu_low, label = "Usage: ",
+        width = math.min(14, math.max(6, math.floor(width * 0.18))),
+    }, space)
+    local model = layout.is_cpu_summary and ""
+        or render.fit_cpu_model(state, space - trend_w)
+    draw_pane(out, 1, 2, width, layout.top_h,
+        format_title(state.snapshot.overall_cpu) .. model,
+        state.focused_pane == 1, trend)
     render.draw_rows(out, 1, 2, width, rows)
 end
 
@@ -6441,11 +6485,14 @@ end
 function render.draw_memory_pane(out, state, layout)
     local snapshot = state.snapshot
     local x, width = layout.left_w + 1, layout.right_w
-    local title = render.format_memory_title(state, width)
-    local trend_w = math.max(4, width - visual_len(title) - 18)
-    local trend = make_sparkline(state.mem_history, trend_w, C.mem_used)
-    draw_pane(out, x, 2, width, layout.top_h, "[2] " .. title,
-        state.focused_pane == 2, "Trend: " .. trend)
+    local title = "[2] " .. render.format_memory_title(state, width)
+    local title_w = visual_len(title)
+    local trend = render.fit_trend({
+        history = state.mem_history, color = C.mem_used, label = "Trend: ",
+        width = math.max(4, width - title_w - 14),
+    }, render.measure_title_space(width, title_w))
+    draw_pane(out, x, 2, width, layout.top_h, title,
+        state.focused_pane == 2, trend)
 
     local rows = render.build_memory_rows(snapshot.mem, width - 2)
     -- Show as many GPUs and disks as fit, and keep the last row for disk I/O.
@@ -7788,6 +7835,9 @@ local M = {
     build_network_stats           = build_network_stats,
     build_zoomed_memory_rows      = render.build_zoomed_memory_rows,
     build_device_rows             = render.build_device_rows,
+    clean_cpu_names               = session.clean_cpu_names,
+    draw_cpu_pane                 = render.draw_cpu_pane,
+    draw_memory_pane              = render.draw_memory_pane,
     windows                       = windows,
     read_storage_stats            = read_storage_stats,
     read_gpu_stats                = read_gpu_stats,

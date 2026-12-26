@@ -3123,6 +3123,98 @@ TestRunner.describe("GPU memory use", function()
     end)
 end)
 
+-- Titles of the upper panes
+TestRunner.describe("Pane titles", function()
+    local NARROWEST_PANE, WIDEST_PANE = 30, 110
+    local LONG_HISTORY = {}
+    for index = 1, 35 do
+        LONG_HISTORY[index] = index
+    end
+
+    --- Returns the state of a computer. `focused_pane` is optional.
+    local function build_state(cpu_pct, focused_pane)
+        return {
+            focused_pane = focused_pane or 4,
+            cpu_model_clean = "Ryzen 7 8845HS w/ Radeon 780M Graphics",
+            cpu_model_short = "Ryzen 7 8845HS",
+            cpu_history = LONG_HISTORY, mem_history = LONG_HISTORY,
+            snapshot = {
+                cores = { { pct = 5 } }, overall_cpu = cpu_pct,
+                freq_ghz = 3.79, gpus = {},
+                storage = { mounts = {}, read_speed = 0, write_speed = 0 },
+                mem = {
+                    total_kb = 1000, used_kb = 500, avail_kb = 500,
+                    cached_kb = 0, used_pct = 50, swap_total_kb = 0,
+                    swap_used_kb = 0, swap_pct = 0,
+                },
+            },
+        }
+    end
+
+    --- Returns the plain text of the top border that `draw` draws.
+    local function read_title(draw, state, width)
+        local out = {}
+        draw(out, state, { left_w = width, right_w = width, top_h = 7 })
+        return (out[1]:gsub("\27%[[%d;]*%a", ""))
+    end
+
+    TestRunner.it("should never be wider than the pane", function()
+        local panes = {
+            cpu = btop.draw_cpu_pane, memory = btop.draw_memory_pane,
+        }
+        for name, draw in pairs(panes) do
+            for width = NARROWEST_PANE, WIDEST_PANE do
+                for focused_pane = 1, 4 do
+                    local title = read_title(
+                        draw, build_state(100, focused_pane), width
+                    )
+                    assert_eq(btop.visual_len(title), width, name .. title)
+                    assert_true(title:find("^╭.*╮$"), name .. title)
+                end
+            end
+        end
+    end)
+
+    TestRunner.it("should show the whole trend, or none", function()
+        local TREND_CELL = "[▁▂▃▄▅▆▇█]"
+        for width = 40, WIDEST_PANE do
+            local title = read_title(
+                btop.draw_cpu_pane, build_state(13.5), width
+            )
+            assert_true(title:find(TREND_CELL .. " ╮$"), title)
+        end
+    end)
+
+    TestRunner.it("should shorten the CPU model before the rest", function()
+        local expected = {
+            [40] = "", [67] = "", [68] = " [Ryzen 7 8845HS]",
+            [100] = " [Ryzen 7 8845HS w/ Radeon 780M Graphics]",
+        }
+        for width, model in pairs(expected) do
+            for _, cpu_pct in ipairs({ 9.9, 100 }) do
+                local title = read_title(
+                    btop.draw_cpu_pane, build_state(cpu_pct), width
+                )
+                assert_true(
+                    title:find("[3.79GHz]" .. model .. " ─", 1, true), title
+                )
+            end
+        end
+    end)
+
+    TestRunner.it("should not name the graphics chip as CPU", function()
+        local names = {
+            ["AMD Ryzen 7 8845HS w/ Radeon 780M Graphics"] = "Ryzen 7 8845HS",
+            ["AMD Ryzen 5 3400G with Radeon Vega Graphics"] = "Ryzen 5 3400G",
+            ["Intel Core i9-9900K CPU @ 3.60GHz"] = "i9-9900K",
+        }
+        for model, short in pairs(names) do
+            local _, actual = btop.clean_cpu_names(model)
+            assert_eq(actual, short, model)
+        end
+    end)
+end)
+
 -- Windows graphics cards
 TestRunner.describe("Opening the NVIDIA library", function()
     if jit.os ~= "Windows" then
