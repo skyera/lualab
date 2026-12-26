@@ -5988,15 +5988,20 @@ function render.format_gpu_memory(gpu, width)
         C.dim, use, C.reset)
 end
 
---- Returns a disk size without spaces, and without decimals below 1 TB.
+--- Returns a disk size in at most four characters.
 function render.format_disk_size(bytes)
-    local kb = math.floor(bytes / 1024)
-    if kb >= 1024 ^ 3 then
-        return string.format("%.1fT", kb / 1024 ^ 3)
-    elseif kb >= 1024 ^ 2 then
-        return string.format("%.0fG", kb / 1024 ^ 2)
+    if bytes <= 0 then
+        return "0B"
     end
-    return (format_bytes(kb):gsub("%s+", ""))
+    local size = bytes / 1024
+    for _, unit in ipairs({ "K", "M", "G" }) do
+        -- From here on, rounding could give four digits.
+        if size < 999.5 then
+            return string.format("%.0f%s", size, unit)
+        end
+        size = size / 1024
+    end
+    return string.format(size < 9.95 and "%.1fT" or "%.0fT", size)
 end
 
 --- Returns the length of the longest mount point, between 2 and `max_length`.

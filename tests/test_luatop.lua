@@ -178,7 +178,8 @@ TestRunner.describe("4. Storage and Disk I/O Telemetry", function()
         for _, m in ipairs(st.mounts) do
             if m.mount == "/" or m.mount == "C:" then root_found = true end
             assert_true(m.total_bytes > 0, "total storage bytes > 0")
-            assert_true(m.avail_bytes > 0, "avail storage bytes > 0")
+            -- A read-only disk has no space left.
+            assert_true(m.avail_bytes >= 0, "avail storage bytes >= 0")
             assert_true(
                 m.used_pct >= 0 and m.used_pct <= 100, "used pct in [0, 100]"
             )
@@ -262,10 +263,9 @@ TestRunner.describe("4. Storage and Disk I/O Telemetry", function()
     end)
 
     TestRunner.it(
-        "should ensure disk capacity and memory strings never truncate in top right pane",
+        "should ensure memory strings never truncate in top right pane",
         function()
         local mem = btop.read_memory_stats()
-        local st = btop.read_storage_stats(os.clock())
         for _, rw in ipairs({ 56, 66, 80, 100, 132 }) do
             local max_allowed = rw - 2
             -- Test RAM
@@ -284,67 +284,32 @@ TestRunner.describe("4. Storage and Disk I/O Telemetry", function()
                 btop.visual_len(mem_row) <= max_allowed,
                 "RAM line must not exceed max_allowed"
             )
+        end
+    end)
 
-            -- Test Dual-Column Disks
-            local col_w = math.floor((rw - 2 - 3) / 2)
-            local max_mnt_len = 2
-            for _, m in ipairs(st.mounts) do
-                max_mnt_len = math.max(max_mnt_len, btop.visual_len(m.mount))
-            end
-            local mnt_w = math.max(2, math.min(6, max_mnt_len))
-            for i = 1, #st.mounts, 2 do
-                local m1 = st.mounts[i]
-                local m2 = st.mounts[i + 1]
-                local function format_col(m)
-                    if not m then return string.rep(" ", col_w) end
-                    local u_kb = math.floor(m.used_bytes / 1024)
-                    local t_kb = math.floor(m.total_bytes / 1024)
-                    local u_str = (u_kb >= 1024 * 1024 * 1024)
-                        and string.format("%.1fT", u_kb / (1024 * 1024 * 1024))
-                        or (
-                            u_kb >= 1024 * 1024
-                                and string.format("%.0fG", u_kb / (1024 * 1024))
-                                or btop.format_bytes(u_kb):gsub("%s+", "")
-                        )
-                    local t_str = (t_kb >= 1024 * 1024 * 1024)
-                        and string.format("%.1fT", t_kb / (1024 * 1024 * 1024))
-                        or (
-                            t_kb >= 1024 * 1024
-                                and string.format("%.0fG", t_kb / (1024 * 1024))
-                                or btop.format_bytes(t_kb):gsub("%s+", "")
-                        )
-                    local cap_str = u_str .. "/" .. t_str
-                    local pct_str = string.format("%3.0f%%", m.used_pct or 0)
-                    local mnt = m.mount:sub(1, mnt_w)
-                    local mnt_pad = mnt
-                        .. string.rep(
-                            " ", math.max(0, mnt_w - btop.visual_len(mnt))
-                        )
-                    local fixed_w = mnt_w + 1 + 1 + btop.visual_len(pct_str) + 1
-                        + btop.visual_len(cap_str)
-                    local bar_w = math.max(2, col_w - fixed_w)
-                    local bar = btop.make_meter_bar(m.used_pct, bar_w)
-                    local col_txt = string.format(
-                        "%s %s %s %s", mnt_pad, bar, pct_str, cap_str
-                    )
-                    local vlen = btop.visual_len(col_txt)
-                    if vlen < col_w then
-                        col_txt = col_txt .. string.rep(" ", col_w - vlen)
-                    elseif vlen > col_w then
-                        col_txt = btop.truncate(col_txt, col_w)
-                    end
-                    return col_txt
-                end
-                local row_str = format_col(m1) .. " │ " .. format_col(m2)
-                assert_true(
-                    btop.visual_len(row_str) <= max_allowed,
-                    "Disk dual column row must not exceed max_allowed"
-                )
-                assert_true(
-                    row_str:find("%.%.%.") == nil,
-                    "Disk dual column row must not be truncated with ellipsis"
-                )
-            end
+    TestRunner.it("should fit disk sizes into two narrow columns", function()
+        local NARROWEST_WIDTH = 54
+        local MB, GB = 1024 ^ 2, 1024 ^ 3
+        local expected = {
+            [0] = "0B/0B", [500 * 1024] = "500K/500K", [96.8 * MB] = "97M/97M",
+            [1023 * MB] = "1G/1G", [999 * GB] = "999G/999G",
+            [1023 * GB] = "1.0T/1.0T", [99 * 1024 * GB] = "99T/99T",
+        }
+        for bytes, size in pairs(expected) do
+            local mount = {
+                mount = "/usr/src/headers", device = "/dev/sdb",
+                total_bytes = bytes, used_bytes = bytes, avail_bytes = 0,
+                used_pct = 100,
+            }
+            local storage = {
+                mounts = { mount, mount }, read_speed = 0, write_speed = 0,
+            }
+            local row = btop.build_device_rows(
+                { gpus = {}, storage = storage }, NARROWEST_WIDTH, true
+            )[1]
+            local _, count = row:gsub(size, "")
+            assert_eq(count, 2, size .. " in both columns of " .. row)
+            assert_true(btop.visual_len(row) <= NARROWEST_WIDTH, "row width")
         end
     end)
 end)
