@@ -2191,8 +2191,18 @@ else
     end)
 
     local prev_cpu_totals = {}
-    local prev_proc_times = {}
-    local prev_proc_io = {}
+
+    --- Returns the contents of a file, or nil if it cannot be read. `format` is
+    --- as in file:read() and means the whole file if omitted.
+    local function read_file(path, format)
+        local file = io.open(path, "r")
+        if not file then
+            return nil
+        end
+        local content = file:read(format or "*a")
+        file:close()
+        return content
+    end
 
     read_cpu_stats = function()
         local f = io.open("/proc/stat", "r")
@@ -2244,72 +2254,60 @@ else
         return cores, overall_pct
     end
 
+    --- Returns the temperature in a system file in °C, or nil. The files have
+    --- either degrees or thousandths.
+    local function read_temperature(path)
+        local value = tonumber(read_file(path, "*l"))
+        if not value or value <= 0 then
+            return nil
+        end
+        return value > 1000 and value / 1000 or value
+    end
+
+    --- Returns the first temperature of a hardware monitor, or nil if it is not
+    --- one of the CPU.
+    local function read_cpu_monitor(directory)
+        local driver = (read_file(directory .. "/name", "*l") or ""):lower()
+        for _, name in ipairs({ "coretemp", "k10temp", "zenpower", "cpu" }) do
+            if driver:find(name, 1, true) then
+                for input = 1, 5 do
+                    local temp_c = read_temperature(
+                        string.format("%s/temp%d_input", directory, input)
+                    )
+                    if temp_c then
+                        return temp_c
+                    end
+                end
+            end
+        end
+        return nil
+    end
+
+    local function read_cpu_temperature()
+        for index = 0, 8 do
+            local temp_c = read_cpu_monitor("/sys/class/hwmon/hwmon" .. index)
+            if temp_c then
+                return temp_c
+            end
+        end
+        -- Not always the CPU, but better than nothing.
+        for zone = 0, 5 do
+            local temp_c = read_temperature(
+                "/sys/class/thermal/thermal_zone" .. zone .. "/temp"
+            )
+            if temp_c then
+                return temp_c
+            end
+        end
+        return nil
+    end
+
     read_cpu_sensors = function()
-        local temp_c = nil
-        -- 1. Check /sys/class/hwmon for dedicated CPU temperature drivers
-        -- (coretemp, k10temp, zenpower, cpu_thermal)
-        for h = 0, 8 do
-            local base = "/sys/class/hwmon/hwmon" .. h
-            local f_name = io.open(base .. "/name", "r")
-            if f_name then
-                local dname = (f_name:read("*l") or ""):lower()
-                f_name:close()
-                if dname:find("coretemp")
-                    or dname:find("k10temp")
-                    or dname:find("zenpower")
-                    or dname:find("cpu") then
-                    for t_idx = 1, 5 do
-                        local f_t = io.open(
-                            string.format("%s/temp%d_input", base, t_idx), "r"
-                        )
-                        if f_t then
-                            local raw = f_t:read("*l")
-                            f_t:close()
-                            local t = tonumber(raw)
-                            if t and t > 0 then
-                                temp_c = (t > 1000) and (t / 1000.0) or t
-                                break
-                            end
-                        end
-                    end
-                    if temp_c then break end
-                end
-            end
-        end
-
-        -- 2. Fallback to /sys/class/thermal zones if hwmon yielded no CPU
-        -- sensor
-        if not temp_c then
-            for zone = 0, 5 do
-                local f = io.open(
-                    "/sys/class/thermal/thermal_zone" .. zone .. "/temp", "r"
-                )
-                if f then
-                    local raw = f:read("*l")
-                    f:close()
-                    local t = tonumber(raw)
-                    if t and t > 0 then
-                        temp_c = (t > 1000) and (t / 1000.0) or t
-                        break
-                    end
-                end
-            end
-        end
-
-        local freq_ghz = nil
-        local f_freq = io.open(
-            "/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "r"
-        )
-        if f_freq then
-            local raw = f_freq:read("*l")
-            f_freq:close()
-            local f = tonumber(raw)
-            if f and f > 0 then
-                freq_ghz = f / 1000000.0
-            end
-        end
-
-        return temp_c, freq_ghz
+        local freq_khz = tonumber(read_file(
+            "/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", "*l"
+        ))
+        local freq_ghz = freq_khz and freq_khz > 0 and freq_khz / 1e6 or nil
+        return read_cpu_temperature(), freq_ghz
     end
 
     read_memory_stats = function()
@@ -2352,98 +2350,45 @@ else
         }
     end
 
-    local prev_net_times = {}
-    local prev_net_clock = 0
+    --- Returns the byte counters of all network interfaces but loopback, for
+    --- build_network_stats().
+    local function read_interface_counters()
+        local interfaces = {}
+        local content = read_file("/proc/net/dev") or ""
+        for line in content:gmatch("[^\n]+") do
+            local name, counters = line:match("^%s*([^:]+):%s*(.*)$")
+            if name and name ~= "lo" then
+                local values = {}
+                for value in counters:gmatch("%S+") do
+                    table.insert(values, tonumber(value) or 0)
+                end
+                table.insert(interfaces, {
+                    name = name, rx = values[1] or 0, tx = values[9] or 0,
+                })
+            end
+        end
+        return interfaces
+    end
+
+    local previous_interfaces = {}
+    local previous_network_clock = 0
 
     -- Like read_process_table, the next two functions time their own reads and
     -- ignore the time of the refresh that callers pass.
     read_network_stats = function()
-        local f = io.open("/proc/net/dev", "r")
-        if not f then
-            return {
-                active_iface = "lo",
-                rx_rate = 0,
-                tx_rate = 0,
-                rx_total = 0,
-                tx_total = 0,
-                ifaces = {}
-            }
-        end
-
         local read_clock = monotonic_now()
-        local ifaces = {}
-        local primary = nil
-        local max_traffic = -1
-
-        for line in f:lines() do
-            local iface, rest = line:match("^%s*([^:]+):%s*(.*)$")
-            if iface and iface ~= "lo" then
-                local parts = {}
-                for num in rest:gmatch("%S+") do
-                    table.insert(parts, tonumber(num) or 0)
-                    if #parts >= 10 then break end
-                end
-
-                local rx_bytes = parts[1] or 0
-                local tx_bytes = parts[9] or 0
-                local prev = prev_net_times[iface]
-                local rx_rate = 0
-                local tx_rate = 0
-
-                if prev and prev_net_clock > 0 then
-                    local dt = read_clock - prev_net_clock
-                    if dt > 0 then
-                        local d_rx = rx_bytes - prev.rx
-                        local d_tx = tx_bytes - prev.tx
-                        if d_rx >= 0 then rx_rate = d_rx / dt end
-                        if d_tx >= 0 then tx_rate = d_tx / dt end
-                    end
-                end
-                prev_net_times[iface] = { rx = rx_bytes, tx = tx_bytes }
-
-                local if_data = {
-                    name = iface,
-                    rx_rate = rx_rate,
-                    tx_rate = tx_rate,
-                    rx_total = rx_bytes,
-                    tx_total = tx_bytes,
-                }
-                table.insert(ifaces, if_data)
-
-                local sum_traffic = rx_bytes + tx_bytes
-                if sum_traffic > max_traffic then
-                    max_traffic = sum_traffic
-                    primary = if_data
-                end
-            end
+        local interfaces = read_interface_counters()
+        local stats = build_network_stats(
+            interfaces, previous_interfaces, read_clock - previous_network_clock
+        )
+        previous_interfaces = {}
+        for _, interface in ipairs(interfaces) do
+            previous_interfaces[interface.name] = interface
         end
-        f:close()
-        prev_net_clock = read_clock
-
-        primary = primary
-            or (
-                ifaces[1]
-                    or {
-                        name = "eth0",
-                        rx_rate = 0,
-                        tx_rate = 0,
-                        rx_total = 0,
-                        tx_total = 0
-                    }
-            )
-
-        return {
-            active_iface = primary.name,
-            rx_rate = primary.rx_rate,
-            tx_rate = primary.tx_rate,
-            rx_total = primary.rx_total,
-            tx_total = primary.tx_total,
-            ifaces = ifaces
-        }
+        previous_network_clock = read_clock
+        return stats
     end
 
-    local prev_disk_times = {}
-    local prev_disk_clock = 0
 
     --- Returns a path from /proc/mounts as it really is. There, the kernel
     --- writes spaces, tabs, line breaks and backslashes as "\040" and so on.
@@ -2453,126 +2398,141 @@ else
         end))
     end
 
+    -- The most important mount points come first. All others come last.
+    local MOUNT_PRIORITIES = {
+        { "^/$", 1 }, { "^/home$", 2 }, { "^/boot$", 3 }, { "^/boot/", 3 },
+        { "^/var", 50 }, { "^/srv", 60 }, { "^/root", 70 },
+    }
+
+    local function get_mount_priority(path)
+        for _, entry in ipairs(MOUNT_PRIORITIES) do
+            if path:find(entry[1]) then
+                return entry[2]
+            end
+        end
+        return 100
+    end
+
+    --- Returns the mounted disks by priority. Lists each device once, with its
+    --- most important mount point: Btrfs mounts the same one many times.
+    local function list_mounted_disks()
+        local by_device = {}
+        for line in (read_file("/proc/mounts") or ""):gmatch("[^\n]+") do
+            local device, path, fstype =
+                line:match("^(/dev/%S+)%s+(%S+)%s+(%S+)")
+            if device and not device:find("^/dev/loop") then
+                path = decode_mount_path(path)
+                local priority = get_mount_priority(path)
+                local known = by_device[device]
+                if not known or priority < known.priority then
+                    by_device[device] = {
+                        device = device, path = path, fstype = fstype,
+                        priority = priority,
+                    }
+                end
+            end
+        end
+        local disks = {}
+        for _, disk in pairs(by_device) do
+            table.insert(disks, disk)
+        end
+        table.sort(disks, function(a, b)
+            if a.priority == b.priority then
+                return a.path < b.path
+            end
+            return a.priority < b.priority
+        end)
+        return disks
+    end
+
+    --- Returns the size and use of a disk, or nil if they cannot be read.
+    local function measure_disk(disk)
+        local info = ffi.new("struct statvfs")
+        if ffi.C.statvfs(disk.path, info) ~= 0 then
+            return nil
+        end
+        local block_size = tonumber(info.f_frsize)
+        if block_size <= 0 then
+            block_size = tonumber(info.f_bsize)
+        end
+        local total = tonumber(info.f_blocks) * block_size
+        local free = tonumber(info.f_bfree) * block_size
+        local available = tonumber(info.f_bavail) * block_size
+        local used = math.max(0, total - free)
+        -- df convention: reserved blocks count as unavailable, not as free
+        -- space.
+        local usable = used + available
+        return {
+            mount = sanitize_process_text(disk.path),
+            device = disk.device,
+            fstype = disk.fstype,
+            total_bytes = total,
+            used_bytes = used,
+            avail_bytes = available,
+            used_pct = usable > 0 and used / usable * 100 or 0,
+        }
+    end
+
+    -- Whole disks, without partitions, which would count twice.
+    local DISK_NAMES = {
+        "^sd[a-z]$", "^nvme%d+n%d+$", "^vd[a-z]$", "^mmcblk%d+$", "^hd[a-z]$",
+        "^xvd[a-z]$",
+    }
+    local SECTOR_BYTES = 512
+
+    local function is_whole_disk(name)
+        for _, pattern in ipairs(DISK_NAMES) do
+            if name:find(pattern) then
+                return true
+            end
+        end
+        return false
+    end
+
+    --- Returns the bytes read from and written to all disks since the start of
+    --- the system, or nil if they cannot be read.
+    local function read_disk_counters()
+        local content = read_file("/proc/diskstats")
+        if not content then
+            return nil
+        end
+        local read_bytes, written_bytes = 0, 0
+        for line in content:gmatch("[^\n]+") do
+            -- Fields 3, 6 and 10: name, sectors read, sectors written
+            local name, read_sectors, written_sectors = line:match(
+                "%d+%s+%d+%s+(%S+)%s+%d+%s+%d+%s+(%d+)"
+                    .. "%s+%d+%s+%d+%s+%d+%s+(%d+)"
+            )
+            if name and is_whole_disk(name) then
+                read_bytes = read_bytes + tonumber(read_sectors) * SECTOR_BYTES
+                written_bytes = written_bytes
+                    + tonumber(written_sectors) * SECTOR_BYTES
+            end
+        end
+        return read_bytes, written_bytes
+    end
+
+    local previous_disk = { clock = 0 }
+
     read_storage_stats = function()
         local mounts = {}
-        local candidates = {}
-        local seen_devs = {}
-
-        local f_mnt = io.open("/proc/mounts", "r")
-        if f_mnt then
-            for line in f_mnt:lines() do
-                local dev, mnt, fstype = line:match("^(%S+)%s+(%S+)%s+(%S+)")
-                mnt = mnt and decode_mount_path(mnt)
-                if dev
-                    and dev:find("^/dev/")
-                    and not dev:find("^/dev/loop") then
-                    -- Priority: / (1) > /home (2) > /boot (3) > /var (4) > /srv
-                    -- (5) > others
-                    local prio = 100
-                    if mnt == "/" then prio = 1
-                    elseif mnt == "/home" then prio = 2
-                    elseif mnt == "/boot" or mnt:find("^/boot/") then prio = 3
-                    elseif mnt:find("^/var") then prio = 50
-                    elseif mnt:find("^/srv") then prio = 60
-                    elseif mnt:find("^/root") then prio = 70
-                    end
-
-                    -- For multi-subvolume setups (e.g. Btrfs on CachyOS/Fedora)
-                    -- sharing the exact same device, prioritize the main root /
-                    -- or home mount over subvolumes to avoid redundant
-                    -- identical meters.
-                    if not seen_devs[dev] or prio < seen_devs[dev].prio then
-                        seen_devs[dev] = {
-                            dev = dev,
-                            mnt = mnt,
-                            fstype = fstype,
-                            prio = prio
-                        }
-                    end
-                end
-            end
-            f_mnt:close()
-
-            for _, info in pairs(seen_devs) do
-                table.insert(candidates, info)
-            end
-            table.sort(candidates, function(a, b) return a.prio < b.prio end)
-
-            local sv = ffi.new("struct statvfs")
-            for _, c in ipairs(candidates) do
-                if ffi.C.statvfs(c.mnt, sv) == 0 then
-                    local bsize = tonumber(sv.f_frsize) > 0
-                        and tonumber(sv.f_frsize)
-                        or tonumber(sv.f_bsize)
-                    local total = tonumber(sv.f_blocks) * bsize
-                    local free = tonumber(sv.f_bfree) * bsize
-                    local avail = tonumber(sv.f_bavail) * bsize
-                    local used = math.max(0, total - free)
-                    -- df convention: reserved blocks count as unavailable, not
-                    -- as free space.
-                    local usable = used + avail
-                    local pct = (usable > 0) and (used / usable * 100.0) or 0
-
-                    table.insert(mounts, {
-                        mount = sanitize_process_text(c.mnt),
-                        device = c.dev,
-                        fstype = c.fstype,
-                        total_bytes = total,
-                        used_bytes = used,
-                        avail_bytes = avail,
-                        used_pct = pct,
-                    })
-                end
-            end
+        for _, disk in ipairs(list_mounted_disks()) do
+            table.insert(mounts, measure_disk(disk))
         end
-
-        -- Read Disk Read/Write rates from /proc/diskstats
-        local read_speed = 0
-        local write_speed = 0
-        local f_disk = io.open("/proc/diskstats", "r")
-        if f_disk then
-            local read_clock = monotonic_now()
-            local total_r_bytes = 0
-            local total_w_bytes = 0
-            for line in f_disk:lines() do
-                -- Fields 3, 6 and 10: name, sectors read, sectors written
-                local name, r_sec, w_sec = line:match(
-                    "%d+%s+%d+%s+(%S+)%s+%d+%s+%d+%s+(%d+)"
-                    .. "%s+%d+%s+%d+%s+%d+%s+(%d+)"
-                )
-                if name
-                    and (
-                        name:match("^sd[a-z]$")
-                            or name:match("^nvme%d+n%d+$")
-                            or name:match("^vd[a-z]$")
-                            or name:match("^mmcblk%d+$")
-                            or name:match("^hd[a-z]$")
-                            or name:match("^xvd[a-z]$")
-                    ) then
-                    total_r_bytes = total_r_bytes + (tonumber(r_sec) or 0) * 512
-                    total_w_bytes = total_w_bytes + (tonumber(w_sec) or 0) * 512
-                end
-            end
-            f_disk:close()
-
-            if prev_disk_clock > 0 and prev_disk_times.r ~= nil then
-                local dt = read_clock - prev_disk_clock
-                if dt > 0 then
-                    local d_r = total_r_bytes - prev_disk_times.r
-                    local d_w = total_w_bytes - prev_disk_times.w
-                    if d_r >= 0 then read_speed = d_r / dt end
-                    if d_w >= 0 then write_speed = d_w / dt end
-                end
-            end
-            prev_disk_times = { r = total_r_bytes, w = total_w_bytes }
-            prev_disk_clock = read_clock
+        local stats = { mounts = mounts, read_speed = 0, write_speed = 0 }
+        local clock = monotonic_now()
+        local read, written = read_disk_counters()
+        if read then
+            local elapsed_sec = clock - previous_disk.clock
+            stats.read_speed = compute_byte_rate(
+                read, previous_disk.read, elapsed_sec
+            )
+            stats.write_speed = compute_byte_rate(
+                written, previous_disk.written, elapsed_sec
+            )
+            previous_disk = { read = read, written = written, clock = clock }
         end
-
-        return {
-            mounts = mounts,
-            read_speed = read_speed,
-            write_speed = write_speed
-        }
+        return stats
     end
 
     read_loadavg = function()
@@ -3095,207 +3055,196 @@ else
         return gpus
     end
 
+    --- Returns the fields of /proc/<pid>/stat that luatop uses, or nil. The
+    --- name can contain spaces, parentheses and line breaks, so it ends at the
+    --- last parenthesis.
+    local function parse_process_stat(content)
+        local name, rest = content:match("%((.*)%)%s+(.*)$")
+        if not name then
+            return nil
+        end
+        local fields = {}
+        for field in rest:gmatch("%S+") do
+            table.insert(fields, field)
+        end
+        return {
+            comm = sanitize_process_text(name),
+            state = fields[1] or "R",
+            ppid = tonumber(fields[2]) or 0,
+            -- Time in user mode and in the kernel
+            cpu_ticks = (tonumber(fields[12]) or 0)
+                + (tonumber(fields[13]) or 0),
+            nice = tonumber(fields[17]) or 0,
+            threads = tonumber(fields[18]) or 1,
+            start_time = tonumber(fields[20]) or 0,
+            vsize_bytes = tonumber(fields[21]) or 0,
+            res_pages = tonumber(fields[22]) or 0,
+        }
+    end
+
+    --- Returns the CPU use since `previous`, or 0 without it. 100% is one core,
+    --- so threads can add up to more.
+    local function compute_cpu_percent(cpu_ticks, previous, clock)
+        local elapsed_sec = previous and clock - previous.clock or 0
+        local ticks = previous and cpu_ticks - previous.cpu_ticks or 0
+        if elapsed_sec <= 0 or ticks < 0 then
+            return 0
+        end
+        return ticks / clk_tck / elapsed_sec * 100
+    end
+
+    --- Returns the seconds since a process has started, or 0 if unknown.
+    local function compute_process_age(stat, uptime_sec)
+        if uptime_sec <= 0 or stat.start_time <= 0 then
+            return 0
+        end
+        return math.max(0, uptime_sec - stat.start_time / clk_tck)
+    end
+
+    --- Returns the bytes a process has read from and written to disks, or nil
+    --- if this user may not see them.
+    local function read_process_io(directory)
+        local content = read_file(directory .. "/io")
+        if not content or content == "" then
+            return nil
+        end
+        return {
+            read = tonumber(content:match("%f[%w_]read_bytes:%s*(%d+)")) or 0,
+            written = tonumber(content:match("%f[%w_]write_bytes:%s*(%d+)"))
+                or 0,
+        }
+    end
+
+    --- Adds the disk use to `process`. `io_counters` and `previous` are from
+    --- read_process_io(), with the time in clock, and can be nil.
+    local function add_process_io(process, io_counters, previous)
+        local current = io_counters or { read = 0, written = 0, clock = 0 }
+        previous = io_counters and previous or { clock = 0 }
+        local elapsed_sec = current.clock - previous.clock
+        process.io_read_bytes = current.read
+        process.io_write_bytes = current.written
+        process.io_read_rate = compute_byte_rate(
+            current.read, previous.read, elapsed_sec
+        )
+        process.io_write_rate = compute_byte_rate(
+            current.written, previous.written, elapsed_sec
+        )
+        process.io_total_rate = process.io_read_rate + process.io_write_rate
+    end
+
+    local stat_buffer = ffi.new("struct stat")
+
+    local function read_process_owner(directory)
+        if posix_stat(directory, stat_buffer) ~= 0 then
+            return 0
+        end
+        return tonumber(stat_buffer.st_uid)
+    end
+
+    -- What the last refresh read about each process, by PID.
+    local previous_processes = {}
+
+    --- Returns the values of the last refresh, or {} if the PID is new or now
+    --- belongs to another process.
+    local function get_previous_process(pid, start_time)
+        local previous = previous_processes[pid]
+        if previous and previous.start_time == start_time then
+            return previous
+        end
+        return {}
+    end
+
+    --- Returns the record of a process, or nil if it has ended. `totals` holds
+    --- uptime_sec and memory_kb of the system.
+    local function read_process(pid, totals)
+        local directory = "/proc/" .. pid
+        local uid = read_process_owner(directory)
+        -- Not the time of the refresh: this read can be delayed, which would
+        -- make the interval too short.
+        local clock = monotonic_now()
+        local stat = parse_process_stat(read_file(directory .. "/stat") or "")
+        if not stat then
+            return nil
+        end
+        local previous = get_previous_process(pid, stat.start_time)
+        local res_kb = stat.res_pages * PAGE_SIZE_KB
+        local process = {
+            pid = pid,
+            ppid = stat.ppid,
+            elapsed_sec = compute_process_age(stat, totals.uptime_sec),
+            cpu_time_sec = stat.cpu_ticks / clk_tck,
+            comm = stat.comm,
+            cmdline = stat.comm,
+            state = stat.state,
+            nice = stat.nice,
+            threads = stat.threads,
+            cpu_pct = compute_cpu_percent(stat.cpu_ticks, previous.cpu, clock),
+            mem_pct = totals.memory_kb > 0
+                and res_kb / totals.memory_kb * 100 or 0,
+            res_kb = res_kb,
+            vsize_kb = math.floor(stat.vsize_bytes / 1024),
+            uid = uid,
+            username = resolve_username(uid),
+            start_time = stat.start_time,
+        }
+        local command = read_file(directory .. "/cmdline", LIST_COMMAND_BYTES)
+        if command then
+            process.cmdline, process.arguments = parse_command_line(command)
+        end
+        local io_counters = read_process_io(directory)
+        if io_counters then
+            io_counters.clock = clock
+        end
+        add_process_io(process, io_counters, previous.io)
+        previous_processes[pid] = {
+            start_time = stat.start_time,
+            cpu = { cpu_ticks = stat.cpu_ticks, clock = clock },
+            io = io_counters or previous.io,
+        }
+        return process
+    end
+
+    --- Returns the PIDs of all processes, or nil if they cannot be read.
+    local function list_pids()
+        local directory = ffi.C.opendir("/proc")
+        if directory == nil then
+            return nil
+        end
+        local pids = {}
+        local entry = ffi.C.readdir(directory)
+        while entry ~= nil do
+            table.insert(
+                pids, tonumber(ffi.string(entry.d_name):match("^%d+$"))
+            )
+            entry = ffi.C.readdir(directory)
+        end
+        ffi.C.closedir(directory)
+        return pids
+    end
+
     -- Callers also pass the time of the refresh, which only the Windows version
     -- uses.
     read_process_table = function(mem_total_kb)
-        local d = ffi.C.opendir("/proc")
-        if d == nil then return {} end
-
-        local sys_uptime = 0
-        local f_up = io.open("/proc/uptime", "r")
-        if f_up then
-            local up_line = f_up:read("*l")
-            f_up:close()
-            if up_line then
-                sys_uptime = tonumber(up_line:match("^(%d+%.?%d*)")) or 0
+        local pids = list_pids()
+        if not pids then
+            return {}
+        end
+        local uptime = read_file("/proc/uptime") or ""
+        local totals = {
+            uptime_sec = tonumber(uptime:match("^%d+%.?%d*")) or 0,
+            memory_kb = mem_total_kb,
+        }
+        local processes, is_listed = {}, {}
+        for _, pid in ipairs(pids) do
+            is_listed[pid] = true
+            table.insert(processes, read_process(pid, totals))
+        end
+        for pid in pairs(previous_processes) do
+            if not is_listed[pid] then
+                previous_processes[pid] = nil
             end
         end
-
-        local procs = {}
-        local seen_pids = {}
-        local st_buf = ffi.new("struct stat")
-
-        while true do
-            local ent = ffi.C.readdir(d)
-            if ent == nil then break end
-            local name = ffi.string(ent.d_name)
-
-            if name:match("^%d+$") then
-                local pid = tonumber(name)
-                local proc_path = "/proc/" .. name
-                seen_pids[pid] = true
-
-                -- Resolve UID via directory stat
-                local uid = 0
-                if posix_stat(proc_path, st_buf) == 0 then
-                    uid = tonumber(st_buf.st_uid)
-                end
-                local username = resolve_username(uid)
-
-                local stat_f = io.open(proc_path .. "/stat", "r")
-                if stat_f then
-                    -- Not the time of the refresh: this read can be delayed,
-                    -- which would make the interval too short.
-                    local stat_clock = monotonic_now()
-                    -- Whole file, not one line: comm may itself contain a
-                    -- newline.
-                    local stat_line = stat_f:read("*a")
-                    stat_f:close()
-
-                    if stat_line then
-                        -- Correct greedy parsing of comm and rest to prevent
-                        -- shifts on spaces/parentheses
-                        local raw_comm = stat_line:match("%((.*)%)") or ""
-                        local comm = sanitize_process_text(raw_comm)
-                        local rest = stat_line:match(".*%)%s+(.*)$")
-
-                        if rest then
-                            local parts = {}
-                            for p in rest:gmatch("%S+") do
-                                table.insert(parts, p)
-                                if #parts >= 22 then break end
-                            end
-
-                            local state      = parts[1] or "R"
-                            local ppid       = tonumber(parts[2]) or 0
-                            local utime      = tonumber(parts[12]) or 0
-                            local stime      = tonumber(parts[13]) or 0
-                            local nice       = tonumber(parts[17]) or 0
-                            local threads    = tonumber(parts[18]) or 1
-                            local start_time = tonumber(parts[20]) or 0
-                            local vsize      = tonumber(parts[21]) or 0
-                            local rss_pages  = tonumber(parts[22]) or 0
-
-                            local elapsed_sec = 0
-                            if sys_uptime > 0 and start_time > 0 then
-                                local start_sec = start_time / clk_tck
-                                elapsed_sec = math.max(
-                                    0, sys_uptime - start_sec
-                                )
-                            end
-                            local total_time = utime + stime
-                            local cpu_time_sec = total_time / clk_tck
-                            local prev = prev_proc_times[pid]
-                            if prev and prev.start_time ~= start_time then
-                                -- Same pid, different process: old counters are
-                                -- meaningless.
-                                prev = nil
-                                prev_proc_io[pid] = nil
-                            end
-                            local cpu_pct = 0
-                            if prev and prev.clock > 0 then
-                                local dt = stat_clock - prev.clock
-                                local d_proc = total_time - prev.time
-                                if dt > 0 and d_proc >= 0 then
-                                    -- 100% is one core, so threads can add up
-                                    -- to more.
-                                    cpu_pct = d_proc / clk_tck / dt * 100.0
-                                end
-                            end
-                            prev_proc_times[pid] = {
-                                time = total_time,
-                                clock = stat_clock,
-                                start_time = start_time
-                            }
-
-                            local res_kb = rss_pages * PAGE_SIZE_KB
-                            local mem_pct = (mem_total_kb > 0)
-                                and ((res_kb / mem_total_kb) * 100.0)
-                                or 0
-
-                            local cmdline = comm
-                            local arguments
-                            local cmd_f = io.open(proc_path .. "/cmdline", "r")
-                            if cmd_f then
-                                local raw_cmd = cmd_f:read(LIST_COMMAND_BYTES)
-                                cmd_f:close()
-                                if raw_cmd then
-                                    cmdline, arguments =
-                                        parse_command_line(raw_cmd)
-                                end
-                            end
-
-                            -- Read per-process Disk I/O (/proc/[pid]/io) safely
-                            local io_read_bytes = 0
-                            local io_write_bytes = 0
-                            local io_read_rate = 0
-                            local io_write_rate = 0
-                            local io_f = io.open(proc_path .. "/io", "r")
-                            if io_f then
-                                local ok, content = pcall(function()
-                                    return io_f:read("*a")
-                                end)
-                                io_f:close()
-                                if ok and content and #content > 0 then
-                                    for l in content:gmatch("[^\r\n]+") do
-                                        local k, v = l:match("^(%S+):%s*(%d+)")
-                                        if k == "read_bytes" then
-                                            io_read_bytes = tonumber(v) or 0
-                                        elseif k == "write_bytes" then
-                                            io_write_bytes = tonumber(v) or 0
-                                        end
-                                    end
-
-                                    local pio = prev_proc_io[pid]
-                                    if pio and pio.clock > 0 then
-                                        local dt = stat_clock - pio.clock
-                                        if dt > 0 then
-                                            local dr = io_read_bytes - pio.r
-                                            local dw = io_write_bytes - pio.w
-                                            if dr >= 0 then
-                                                io_read_rate = dr / dt
-                                            end
-                                            if dw >= 0 then
-                                                io_write_rate = dw / dt
-                                            end
-                                        end
-                                    end
-                                    prev_proc_io[pid] = {
-                                        r = io_read_bytes,
-                                        w = io_write_bytes,
-                                        clock = stat_clock
-                                    }
-                                end
-                            end
-
-                            table.insert(procs, {
-                                pid = pid,
-                                ppid = ppid,
-                                elapsed_sec = elapsed_sec,
-                                cpu_time_sec = cpu_time_sec,
-                                comm = comm,
-                                cmdline = cmdline,
-                                arguments = arguments,
-                                state = state,
-                                nice = nice,
-                                threads = threads,
-                                cpu_pct = cpu_pct,
-                                mem_pct = mem_pct,
-                                res_kb = res_kb,
-                                vsize_kb = math.floor(vsize / 1024),
-                                uid = uid,
-                                username = username,
-                                start_time = start_time,
-                                io_read_bytes = io_read_bytes,
-                                io_write_bytes = io_write_bytes,
-                                io_read_rate = io_read_rate,
-                                io_write_rate = io_write_rate,
-                                io_total_rate = io_read_rate + io_write_rate,
-                            })
-                        end
-                    end
-                end
-            end
-        end
-        ffi.C.closedir(d)
-
-        for pid in pairs(prev_proc_times) do
-            if not seen_pids[pid] then
-                prev_proc_times[pid] = nil
-                prev_proc_io[pid] = nil
-            end
-        end
-        return procs
+        return processes
     end
 
     --- Sends signal `sig` to one process. Returns true, or false and an error.

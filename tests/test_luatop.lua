@@ -2828,6 +2828,65 @@ TestRunner.describe("Mounted disks", function()
     end)
 end)
 
+-- Linux readers with fake system files
+TestRunner.describe("Linux disks and network interfaces", function()
+    --- Calls `read` while the file `path` has `content`.
+    local function read_with_file(path, content, read)
+        local real_open = io.open
+        local function open(name, mode)
+            if name ~= path then
+                return real_open(name, mode)
+            end
+            local file = assert(io.tmpfile())
+            file:write(content)
+            file:seek("set")
+            return file
+        end
+        io.open = open -- luacheck: ignore 122 (restored below)
+        local ok, result = pcall(read, 0)
+        io.open = real_open -- luacheck: ignore 122
+        assert(ok, result)
+        return result
+    end
+
+    local function read_network(rows)
+        return read_with_file(
+            "/proc/net/dev", rows, btop.read_network_stats
+        )
+    end
+
+    if package.config:sub(1, 1) == "\\" then
+        return
+    end
+
+    TestRunner.it("should list equally important disks by path", function()
+        local paths = {
+            "/dev", "/etc", "/opt", "/proc", "/sys", "/tmp", "/usr",
+        }
+        local rows = {}
+        for index, path in ipairs(paths) do
+            rows[index] = "/dev/test" .. index .. " " .. path .. " ext4 rw 0 0"
+        end
+        local storage = read_with_file(
+            "/proc/mounts", table.concat(rows, "\n"), btop.read_storage_stats
+        )
+        for index, path in ipairs(paths) do
+            assert_eq(storage.mounts[index].mount, path, "disk " .. index)
+        end
+    end)
+
+    TestRunner.it("should not show a false speed for an interface that returns",
+        function()
+        local row = "  usb0: %d 0 0 0 0 0 0 0 0 0\n"
+        read_network(row:format(1000))
+        local net = read_network("")
+        assert_eq(net.active_iface, "not connected", "no interface")
+        net = read_network(row:format(900000000))
+        assert_eq(net.rx_rate, 0, "speed since it was gone is unknown")
+        assert_eq(net.rx_total, 900000000, "total")
+    end)
+end)
+
 -- Windows network adapters
 TestRunner.describe("Network speeds from adapter counters", function()
     local build = btop.build_network_stats
