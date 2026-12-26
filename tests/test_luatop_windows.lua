@@ -229,6 +229,19 @@ local function test_process_details()
     assert_equal(process.username, USER_NAME, "owner")
 end
 
+local function test_program_name_comes_first()
+    add_process({
+        pid = 100, exe = "app.exe",
+        command = [["C:\Program Files\App\app.exe" --port 80]],
+    })
+    add_process({ pid = 101, exe = "b.exe", command = [["C:\b b\b.exe"]] })
+    add_process({ pid = 102, exe = "secret.exe", is_protected = true })
+    local processes = read_processes(1)
+    assert_equal(processes[100].short_command, "app.exe --port 80", "arguments")
+    assert_equal(processes[101].short_command, "b.exe", "no arguments")
+    assert_equal(processes[102].short_command, "secret.exe", "protected")
+end
+
 local function test_protected_process()
     add_process({ pid = 100, exe = "secret.exe", is_protected = true })
     local process = read_processes(1)[100]
@@ -265,6 +278,7 @@ end
 
 local TESTS = {
     { "process details", test_process_details },
+    { "program name comes first", test_program_name_comes_first },
     { "protected process", test_protected_process },
     { "CPU percentage of all cores", test_cpu_percent_of_all_cores },
     { "reused PID", test_reused_pid },

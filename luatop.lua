@@ -2126,6 +2126,7 @@ if is_windows then
         local name = sanitize_process_text(ffi.string(entry.szExeFile))
         local details = read_process_details(pid)
         local command_line = details.command_line or name
+        local arguments = split_windows_arguments(command_line, name)
         local cpu_pct = update_cpu_percent(pid, details, refresh.clock)
         local username, uid = guess_process_owner(pid)
         return {
@@ -2136,7 +2137,9 @@ if is_windows then
             cpu_time_sec = (details.cpu_time or 0) / FILETIME_UNITS_PER_SEC,
             comm = name,
             cmdline = command_line,
-            arguments = split_windows_arguments(command_line, name),
+            arguments = arguments,
+            short_command = arguments ~= "" and name .. " " .. arguments
+                or name,
             state = pick_process_state(threads, cpu_pct),
             nice = 0,
             cpu_pct = cpu_pct,
@@ -6205,12 +6208,19 @@ function render.format_process(process, is_selected, in_tree_mode, columns)
         get_state_badge(process.state, is_selected, C),
         format_time_plus(process.cpu_time_sec or 0), disk,
         in_tree_mode and format_tree_command(process)
-            or process.cmdline or process.comm or ""
+            or render.pick_list_command(process)
     )
     if is_selected then
         return C.sel_bg .. "▶ " .. row .. C.reset
     end
     return "  " .. row
+end
+
+--- Returns the command to show in the flat list.
+-- On Windows the program comes without its folder, which is often so long that
+-- it would hide the name.
+function render.pick_list_command(process)
+    return process.short_command or process.cmdline or process.comm or ""
 end
 
 function render.format_no_match(filter_query, max_w)

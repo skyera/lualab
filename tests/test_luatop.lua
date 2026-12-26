@@ -3432,6 +3432,21 @@ TestRunner.describe("Command lines", function()
         end
     end)
 
+    TestRunner.it("should show the short command in the list", function()
+        local listed = {
+            pid = 7, ppid = 1, comm = "app.exe", state = "S", username = "user",
+            res_kb = 1, cmdline = [["C:\Program Files\App\app.exe" --port 80]],
+            short_command = "app.exe --port 80",
+        }
+        local state = { procs = { listed }, raw_total_procs = 1 }
+        local frame = btop.render_zoomed_pane_frame(4, state, 120, 12)
+        assert_true(frame:find("app.exe --port 80", 1, true), "short command")
+        assert_true(not frame:find("Program Files", 1, true), "folder")
+        listed.short_command = nil
+        frame = btop.render_zoomed_pane_frame(4, state, 200, 12)
+        assert_true(frame:find("Program Files", 1, true), "full command")
+    end)
+
     TestRunner.it("should show arguments in tree mode", function()
         local function describe_command(fields)
             fields.tree_prefix = ""
