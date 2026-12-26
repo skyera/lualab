@@ -1303,6 +1303,33 @@ end
 -- children (Registry, Secure System) have slightly earlier start times.
 local WINDOWS_SYSTEM_PID = 4
 
+-- Functions for Windows that the tests call directly. They share one table,
+-- because Lua allows only 200 locals at the top level.
+local windows = {}
+
+local FIRST_WINDOWS_11_BUILD = 22000
+-- By the minor version of Windows 6
+local WINDOWS_6_NAMES = {
+    [1] = "Windows 7", [2] = "Windows 8", [3] = "Windows 8.1",
+}
+
+--- Returns the product name of a Windows version, "Windows" if it has none
+--- here.
+function windows.find_name(major, minor, build)
+    if major == 10 then
+        return build >= FIRST_WINDOWS_11_BUILD and "Windows 11" or "Windows 10"
+    elseif major == 6 then
+        return WINDOWS_6_NAMES[minor] or "Windows"
+    end
+    return "Windows"
+end
+
+--- Removes trademarks and extra spaces from the name of a processor.
+function windows.clean_processor_name(name)
+    local spaced = name:gsub("%(R%)", ""):gsub("%(TM%)", ""):gsub("%s+", " ")
+    return spaced:match("^%s*(.-)%s*$")
+end
+
 if is_windows then
     kernel32 = kernel32 or ffi.load("kernel32")
     psapi = psapi or ffi.load("psapi")
@@ -1360,77 +1387,72 @@ if is_windows then
     local cached_cpu_mhz = 0
     local cached_os_info = nil
 
+    local function read_windows_name()
+        local version = ffi.new("OSVERSIONINFOW")
+        version.dwOSVersionInfoSize = ffi.sizeof(version)
+        ffi.load("ntdll").RtlGetVersion(version)
+        return windows.find_name(tonumber(version.dwMajorVersion),
+            tonumber(version.dwMinorVersion), tonumber(version.dwBuildNumber))
+    end
+
+    local advapi32 = ffi.load("advapi32")
+    local HKEY_LOCAL_MACHINE = ffi.cast("HKEY", 0x80000002)
+    local KEY_READ = 0x20019
+    local PROCESSOR_KEY =
+        "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0"
+    local REGISTRY_TEXT_BYTES = 256
+
+    --- Reads the registry value `name` into `buffer`. Returns whether it
+    --- could.
+    local function read_registry_value(key, name, buffer)
+        local size = ffi.new("DWORD[1]", ffi.sizeof(buffer))
+        return advapi32.RegQueryValueExA(
+            key, name, nil, nil, ffi.cast("BYTE *", buffer), size
+        ) == 0
+    end
+
+    --- Returns the name of the processor and its base frequency in MHz. Each
+    --- is nil when the registry does not have it.
+    local function read_processor_registry()
+        local key = ffi.new("HKEY[1]")
+        if advapi32.RegOpenKeyExA(
+            HKEY_LOCAL_MACHINE, PROCESSOR_KEY, 0, KEY_READ, key
+        ) ~= 0 then
+            return nil, nil
+        end
+        local text = ffi.new("char[?]", REGISTRY_TEXT_BYTES)
+        local mhz = ffi.new("DWORD[1]")
+        local has_name = read_registry_value(
+            key[0], "ProcessorNameString", text
+        )
+        local has_mhz = read_registry_value(key[0], "~MHz", mhz)
+        advapi32.RegCloseKey(key[0])
+        return has_name and windows.clean_processor_name(ffi.string(text))
+            or nil, has_mhz and tonumber(mhz[0]) or nil
+    end
+
+    --- Reads what does not change while luatop runs, once.
     local function probe_win_sysinfo()
-        if cached_os_info and cached_cpu_model then return end
-
-        -- 1. Windows OS Detection via RtlGetVersion
-        pcall(function()
-            local ntdll = ffi.load("ntdll")
-            local vi = ffi.new("OSVERSIONINFOW")
-            vi.dwOSVersionInfoSize = ffi.sizeof(vi)
-            ntdll.RtlGetVersion(vi)
-            local maj = tonumber(vi.dwMajorVersion)
-            local bld = tonumber(vi.dwBuildNumber)
-            local name = "Windows"
-            if maj == 10 then
-                name = (bld >= 22000) and "Windows 11" or "Windows 10"
-            elseif maj == 6 then
-                local min = tonumber(vi.dwMinorVersion)
-                if min == 3 then name = "Windows 8.1"
-                elseif min == 2 then name = "Windows 8"
-                elseif min == 1 then name = "Windows 7"
-                end
-            end
-            cached_os_info = name
-        end)
-        if not cached_os_info then
-            cached_os_info = os.getenv("OS") or "Windows"
+        if cached_os_info then
+            return
         end
-
-        -- 2. CPU Model and Base Frequency (MHz) via Registry
-        pcall(function()
-            local advapi32 = ffi.load("advapi32")
-            local hk = ffi.new("HKEY[1]")
-            local HKEY_LOCAL_MACHINE = ffi.cast("HKEY", 0x80000002)
-            if advapi32.RegOpenKeyExA(
-                HKEY_LOCAL_MACHINE,
-                "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0",
-                0, 0x20019, hk
-            ) == 0 then
-                local buf = ffi.new("char[256]")
-                local sz = ffi.new("DWORD[1]", 256)
-                if advapi32.RegQueryValueExA(
-                    hk[0], "ProcessorNameString", nil, nil,
-                    ffi.cast("BYTE*", buf), sz
-                ) == 0 then
-                    local raw = ffi.string(buf)
-                    cached_cpu_model = raw:gsub("%(R%)", ""):gsub("%(TM%)", "")
-                        :gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
-                end
-                local mhz = ffi.new("DWORD[1]")
-                local msz = ffi.new("DWORD[1]", 4)
-                if advapi32.RegQueryValueExA(
-                    hk[0], "~MHz", nil, nil, ffi.cast("BYTE*", mhz), msz
-                ) == 0 then
-                    cached_cpu_mhz = tonumber(mhz[0])
-                end
-                advapi32.RegCloseKey(hk[0])
-            end
-        end)
-        if not cached_cpu_model or #cached_cpu_model == 0 then
-            cached_cpu_model = os.getenv("PROCESSOR_IDENTIFIER")
-                or "Windows Processor"
+        cached_os_info = read_windows_name()
+        local name, mhz = read_processor_registry()
+        if not name or name == "" then
+            name = os.getenv("PROCESSOR_IDENTIFIER") or "Windows Processor"
         end
+        cached_cpu_model = name
+        cached_cpu_mhz = mhz or 0
     end
 
     read_os_info = function()
         probe_win_sysinfo()
-        return cached_os_info or "Windows"
+        return cached_os_info
     end
 
     read_cpu_model = function()
         probe_win_sysinfo()
-        return cached_cpu_model or "Windows Processor"
+        return cached_cpu_model
     end
 
     read_cpu_sensors = function()
@@ -1567,60 +1589,59 @@ if is_windows then
         return stats
     end
 
-    read_storage_stats = function()
-        local free_caller = ffi.new("uint64_t[1]")
-        local total_bytes = ffi.new("uint64_t[1]")
-        local total_free   = ffi.new("uint64_t[1]")
-        local mounts = {}
+    local DRIVE_LIST_BYTES = 512
+    -- Other types, such as empty removable drives, can block when asked for
+    -- their size.
+    local DRIVE_FIXED = 3
+    local DRIVE_REMOTE = 4
 
-        local dbuf = ffi.new("char[512]")
-        local dlen = kernel32.GetLogicalDriveStringsA(512, dbuf)
-        local p = 0
-        while p < dlen do
-            local drive = ffi.string(dbuf + p)
-            local dtype = kernel32.GetDriveTypeA(drive)
-            -- Only probe DRIVE_FIXED (3) or DRIVE_REMOTE (4) to avoid blocking
-            -- on empty removable drives
-            if (dtype == 3 or dtype == 4)
-                and kernel32.GetDiskFreeSpaceExA(
-                    drive, free_caller, total_bytes, total_free
-                ) ~= 0 then
-                local tot = tonumber(total_bytes[0])
-                local fre = tonumber(total_free[0])
-                local usd = math.max(0, tot - fre)
-                local pct = tot > 0 and (usd / tot * 100.0) or 0
-                local mnt_name = drive:gsub("\\+$", "")
-                table.insert(mounts, {
-                    mount = mnt_name,
-                    device = mnt_name,
-                    total_bytes = tot,
-                    used_bytes = usd,
-                    avail_bytes = fre,
-                    used_pct = pct,
-                })
+    --- Returns the usage of a drive such as "C:\\", or nil when Windows cannot
+    --- read it.
+    function windows.read_drive_usage(root)
+        local available = ffi.new("uint64_t[1]")
+        local total = ffi.new("uint64_t[1]")
+        local free = ffi.new("uint64_t[1]")
+        if kernel32.GetDiskFreeSpaceExA(root, available, total, free) == 0 then
+            return nil
+        end
+        local total_bytes = tonumber(total[0])
+        local free_bytes = tonumber(free[0])
+        local used_bytes = math.max(0, total_bytes - free_bytes)
+        local name = root:gsub("\\+$", "")
+        return {
+            mount = name,
+            device = name,
+            total_bytes = total_bytes,
+            used_bytes = used_bytes,
+            avail_bytes = free_bytes,
+            used_pct = total_bytes > 0 and used_bytes / total_bytes * 100 or 0,
+        }
+    end
+
+    --- Returns the roots of the drives that are safe to ask for their size.
+    local function list_drive_roots()
+        local buffer = ffi.new("char[?]", DRIVE_LIST_BYTES)
+        local length = kernel32.GetLogicalDriveStringsA(
+            DRIVE_LIST_BYTES, buffer
+        )
+        local roots = {}
+        for root in ffi.string(buffer, length):gmatch("%Z+") do
+            local drive_type = kernel32.GetDriveTypeA(root)
+            if drive_type == DRIVE_FIXED or drive_type == DRIVE_REMOTE then
+                roots[#roots + 1] = root
             end
-            p = p + #drive + 1
         end
+        return roots
+    end
 
-        -- Fallback to C: if drive enumeration returned empty
-        if #mounts == 0
-            and kernel32.GetDiskFreeSpaceExA(
-                "C:\\", free_caller, total_bytes, total_free
-            ) ~= 0 then
-            local tot = tonumber(total_bytes[0])
-            local fre = tonumber(total_free[0])
-            local usd = math.max(0, tot - fre)
-            local pct = tot > 0 and (usd / tot * 100.0) or 0
-            table.insert(mounts, {
-                mount = "C:",
-                device = "C:",
-                total_bytes = tot,
-                used_bytes = usd,
-                avail_bytes = fre,
-                used_pct = pct,
-            })
+    read_storage_stats = function()
+        local mounts = {}
+        for _, root in ipairs(list_drive_roots()) do
+            mounts[#mounts + 1] = windows.read_drive_usage(root)
         end
-
+        if #mounts == 0 then
+            mounts[1] = windows.read_drive_usage("C:\\")
+        end
         return {
             mounts = mounts,
             read_speed = 0,
@@ -7332,6 +7353,7 @@ local M = {
     read_memory_stats             = read_memory_stats,
     read_network_stats            = read_network_stats,
     build_network_stats           = build_network_stats,
+    windows                       = windows,
     read_storage_stats            = read_storage_stats,
     read_gpu_stats                = read_gpu_stats,
     read_process_table            = read_process_table,

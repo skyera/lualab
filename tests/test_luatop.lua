@@ -3049,6 +3049,41 @@ TestRunner.describe("Network speeds from adapter counters", function()
     end)
 end)
 
+-- Windows version and drives
+TestRunner.describe("Windows system information", function()
+    TestRunner.it("should name the versions of Windows", function()
+        local find_name = btop.windows.find_name
+        assert_eq(find_name(10, 0, 26300), "Windows 11")
+        assert_eq(find_name(10, 0, 22000), "Windows 11", "first build")
+        assert_eq(find_name(10, 0, 19045), "Windows 10")
+        assert_eq(find_name(6, 3, 9600), "Windows 8.1")
+        assert_eq(find_name(6, 2, 9200), "Windows 8")
+        assert_eq(find_name(6, 1, 7601), "Windows 7")
+        assert_eq(find_name(6, 0, 6002), "Windows", "Vista")
+        assert_eq(find_name(12, 0, 30000), "Windows", "unknown version")
+    end)
+
+    TestRunner.it("should tidy the name of the processor", function()
+        assert_eq(
+            btop.windows.clean_processor_name(
+                "  Intel(R) Core(TM)  i7-8700 CPU @ 3.20GHz  "
+            ), "Intel Core i7-8700 CPU @ 3.20GHz")
+    end)
+
+    TestRunner.it("should read the usage of one drive", function()
+        if jit.os ~= "Windows" then
+            return
+        end
+        local read_usage = btop.windows.read_drive_usage
+        assert_eq(read_usage("?:\\"), nil, "a drive that does not exist")
+        local letter = os.getenv("SystemDrive")
+        local drive = read_usage(letter .. "\\")
+        assert_eq(drive.mount, letter, "mount")
+        assert_eq(drive.used_bytes + drive.avail_bytes, drive.total_bytes)
+        assert_true(drive.used_pct > 0 and drive.used_pct <= 100, "percent")
+    end)
+end)
+
 -- Windows key input
 TestRunner.describe("Keys from a Windows console", function()
     local MAX_KEYS = 20
