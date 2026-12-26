@@ -413,6 +413,14 @@ assert_test(
     "ASCII fallback frame renders exactly 27 lines of 80-column text"
 )
 
+-- 14. Hotkeys must not shadow the hex keypad
+for key in pairs(chip8.KEY_MAP) do
+    assert_test(
+        chip8.HOTKEYS[key] == nil,
+        "Keypad key '" .. key .. "' is not taken by a hotkey"
+    )
+end
+
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")
 os.exit(0)

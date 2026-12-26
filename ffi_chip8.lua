@@ -173,6 +173,26 @@ local KEY_MAP = {
     ['Z'] = 0xA, ['X'] = 0x0, ['C'] = 0xB, ['V'] = 0xF,
 }
 
+-- Emulator hotkeys. None may also appear in KEY_MAP: hotkeys are checked
+-- first, so a shared key would never reach the running game.
+local HOTKEYS = {
+    ["\27"] = "quit",
+    ["\3"] = "quit", -- Ctrl-C arrives as a byte because ISIG is off
+    [" "] = "pause",
+    ["n"] = "step",
+    ["N"] = "step",
+    ["."] = "step",
+    ["\8"] = "reset", -- Backspace is 0x08 or 0x7F, depending on terminal
+    ["\127"] = "reset",
+    ["m"] = "next_rom",
+    ["M"] = "next_rom",
+    ["\t"] = "theme",
+    ["+"] = "faster",
+    ["="] = "faster",
+    ["-"] = "slower",
+    ["_"] = "slower",
+}
+
 -- Color themes for phosphor display
 local COLOR_THEMES = {
     {
@@ -869,7 +889,8 @@ function Chip8:render_frame()
         vm.I, self.last_opcode, vm.sound_timer)
 
     local ctl_text =
-        "Keys: 1234/QWER/ASDF/ZXCV | Space:Pause N:Step R:Reset M:ROM C:Theme Q:Esc"
+        "1234/QWER/ASDF/ZXCV | Spc:Pause N:Step BkSp:Reset "
+        .. "M:ROM Tab:Theme Esc:Quit"
 
     if self.use_ascii then
         lines[#lines + 1] = " +-- CPU REGISTERS " .. string.rep("-", 32)
@@ -933,27 +954,28 @@ function Chip8:run_interactive(initial_rom_key)
         -- 1. Read keyboard inputs
         local key = term:read_key()
         if key then
-            if key == 'q' or key == 'Q' or key == '\27' then
+            local action = HOTKEYS[key]
+            if action == "quit" then
                 running = false
-            elseif key == ' ' then
+            elseif action == "pause" then
                 self.paused = not self.paused
-            elseif key == 'n' or key == 'N' or key == '.' then
+            elseif action == "step" then
                 if self.paused then self:step() end
-            elseif key == 'r' or key == 'R' then
+            elseif action == "reset" then
                 if self.current_rom_key ~= "file" then
                     self:load_builtin(self.current_rom_key)
                 else
                     self:reset()
                 end
-            elseif key == 'm' or key == 'M' then
+            elseif action == "next_rom" then
                 current_rom_idx = (current_rom_idx % #ROM_ORDER) + 1
                 self:load_builtin(ROM_ORDER[current_rom_idx])
-            elseif key == 'c' or key == 'C' then
+            elseif action == "theme" then
                 self.theme_idx = (self.theme_idx % #COLOR_THEMES) + 1
-            elseif key == '+' or key == '=' then
+            elseif action == "faster" then
                 self.cpu_hz = math.min(3000, self.cpu_hz + 100)
                 cycle_interval = 1.0 / self.cpu_hz
-            elseif key == '-' or key == '_' then
+            elseif action == "slower" then
                 self.cpu_hz = math.max(100, self.cpu_hz - 100)
                 cycle_interval = 1.0 / self.cpu_hz
             else
@@ -1026,11 +1048,11 @@ Keypad Controls (QWERTY -> Chip-8 16-key Hex):
 Emulator Hotkeys:
   Space       Pause / Resume execution
   N or .      Single-step instruction (when paused)
-  R           Reset current ROM
+  Backspace   Reset current ROM
   M           Cycle next built-in ROM
-  C           Cycle phosphor color theme
+  Tab         Cycle phosphor color theme
   + / -       Increase / Decrease CPU clock speed
-  Q or Esc    Quit emulator
+  Esc/Ctrl-C  Quit emulator
 ]])
 end
 
@@ -1303,5 +1325,6 @@ return {
     Terminal = Terminal,
     BUILTIN_ROMS = BUILTIN_ROMS,
     FONTSET = FONTSET,
-    KEY_MAP = KEY_MAP
+    KEY_MAP = KEY_MAP,
+    HOTKEYS = HOTKEYS
 }
