@@ -445,36 +445,51 @@ assert_test(
 )
 
 -- 17. A failure in the main loop must still restore the terminal
-local function run_with_failing_input()
+--- Run the interactive loop without a terminal. `overrides` replaces Terminal
+--- methods for the duration. Returns what run_interactive returned.
+local function run_headless(overrides)
     local terminal = chip8.Terminal
-    local saved_enable = terminal.enable_raw_mode
-    local saved_disable = terminal.disable_raw_mode
-    local saved_read_key = terminal.read_key
-    local saved_write = io.write
-    local restored = false
+    local stubs = {
+        enable_raw_mode = function() end,
+        disable_raw_mode = function() end,
+        sleep_ms = function() end,
+    }
+    for name, stub in pairs(overrides) do
+        stubs[name] = stub
+    end
 
-    terminal.enable_raw_mode = function() end
-    terminal.disable_raw_mode = function()
-        restored = true
+    local saved = {}
+    for name, stub in pairs(stubs) do
+        saved[name] = terminal[name]
+        terminal[name] = stub
     end
-    terminal.read_key = function()
-        error("simulated input failure")
-    end
-    -- Keep the clear-screen escape out of the test output.
+    local saved_write = io.write
+    -- Keep screen escapes out of the test output.
     io.write = function() end -- luacheck: ignore 122
     local call_ok, ok, err = pcall(chip.run_interactive, chip)
     io.write = saved_write -- luacheck: ignore 122
+    for name, method in pairs(saved) do
+        terminal[name] = method
+    end
 
-    terminal.enable_raw_mode = saved_enable
-    terminal.disable_raw_mode = saved_disable
-    terminal.read_key = saved_read_key
-    return restored, call_ok and ok == nil and err
+    if not call_ok then
+        error(ok)
+    end
+    return ok, err
 end
 
-local was_restored, loop_error = run_with_failing_input()
+local was_restored = false
+local loop_ok, loop_error = run_headless({
+    disable_raw_mode = function()
+        was_restored = true
+    end,
+    read_key = function()
+        error("simulated input failure")
+    end,
+})
 assert_test(was_restored, "Terminal is restored when the main loop fails")
 assert_test(
-    loop_error and loop_error:find("simulated input failure", 1, true),
+    loop_ok == nil and loop_error:find("simulated input failure", 1, true),
     "Main loop failure is returned to the caller"
 )
 
@@ -537,6 +552,52 @@ chip:reset()
 chip.vm.memory[0] = 0x80
 step_at_memory_end(0xD0, 0x02)
 assert_test(chip.vm.gfx[64] == 1, "DRW reads sprite rows wrapped to address 0")
+
+-- 20. The CPU and the timers must run at their nominal speed
+--- Run for `seconds` of simulated time. Returns CPU steps and timer ticks.
+local function count_steps_and_ticks(cpu_hz, seconds)
+    local loop_seconds = 0.0023
+    local now = 0
+    local steps, ticks = 0, 0
+
+    chip:load_builtin("ibm")
+    chip.cpu_hz = cpu_hz
+    chip.step = function()
+        steps = steps + 1
+        return true
+    end
+    chip.tick_60hz = function()
+        ticks = ticks + 1
+        return false
+    end
+    run_headless({
+        get_time_sec = function()
+            now = now + loop_seconds
+            return now
+        end,
+        read_key = function()
+            if now > seconds then
+                return "\27"
+            end
+            return nil
+        end,
+    })
+    chip.step = nil
+    chip.tick_60hz = nil
+    return steps, ticks
+end
+
+for _, cpu_hz in ipairs({ 300, 700, 3000 }) do
+    local steps, ticks = count_steps_and_ticks(cpu_hz, 10)
+    assert_test(
+        math.abs(steps / 10 - cpu_hz) < cpu_hz * 0.01,
+        string.format("CPU runs at %d Hz (measured %d)", cpu_hz, steps / 10)
+    )
+    assert_test(
+        math.abs(ticks / 10 - 60) < 0.6,
+        string.format("Timers run at 60 Hz (measured %.1f)", ticks / 10)
+    )
+end
 
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")

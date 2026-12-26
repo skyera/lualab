@@ -139,6 +139,9 @@ local CHIP8_HEIGHT = 32
 local FONTSET_ADDR = 0x050
 local PROGRAM_ADDR = 0x200
 local ADDRESS_MASK = 0x0FFF
+local TIMER_HZ = 60
+-- After a stall, catch up on at most this much emulated time.
+local MAX_CATCH_UP_SEC = 0.1
 
 local FONTSET = {
     0xF0, 0x90, 0x90, 0x90, 0xF0, -- 0
@@ -934,6 +937,17 @@ end
 -- 6. INTERACTIVE APPLICATION LOOP
 -- =============================================================================
 
+--- Count the whole ticks due at `rate` Hz since `last_time`, in seconds.
+--- Returns the count and the time to measure from next, which keeps the
+--- unused fraction of a tick so that the average rate is exact.
+local function take_due_ticks(last_time, now, rate)
+    if now - last_time > MAX_CATCH_UP_SEC then
+        last_time = now - MAX_CATCH_UP_SEC
+    end
+    local due = math.floor((now - last_time) * rate)
+    return due, last_time + due / rate
+end
+
 --- Run the input, CPU and render loop until the user quits.
 --- Expects `term` to be in raw mode; the caller restores it.
 function Chip8:run_main_loop(term, initial_rom_key)
@@ -943,9 +957,6 @@ function Chip8:run_main_loop(term, initial_rom_key)
 
     local running = true
     local last_timer_sec = term:get_time_sec()
-    local cycles_per_sec = self.cpu_hz
-    local timer_interval = 1.0 / 60.0
-    local cycle_interval = 1.0 / cycles_per_sec
     local last_cycle_sec = last_timer_sec
 
     io.write("\27[2J\27[H") -- Clear screen & home cursor
@@ -985,10 +996,8 @@ function Chip8:run_main_loop(term, initial_rom_key)
                 self.theme_idx = (self.theme_idx % #COLOR_THEMES) + 1
             elseif action == "faster" then
                 self.cpu_hz = math.min(3000, self.cpu_hz + 100)
-                cycle_interval = 1.0 / self.cpu_hz
             elseif action == "slower" then
                 self.cpu_hz = math.max(100, self.cpu_hz - 100)
-                cycle_interval = 1.0 / self.cpu_hz
             else
                 -- Check Chip-8 Hex Keypad mapping
                 local hex_val = KEY_MAP[key]
@@ -999,25 +1008,27 @@ function Chip8:run_main_loop(term, initial_rom_key)
         end
 
         -- 2. Execute CPU cycles
-        if not self.paused then
-            local time_diff = now - last_cycle_sec
-            local cycles_to_run = math.floor(time_diff * self.cpu_hz)
-            if cycles_to_run > 0 then
-                -- Clamp cycles per frame to avoid lag spikes
-                if cycles_to_run > 50 then cycles_to_run = 50 end
-                for _ = 1, cycles_to_run do
-                    self:step()
-                end
-                last_cycle_sec = now
+        if self.paused then
+            last_cycle_sec = now
+        else
+            local cycles
+            cycles, last_cycle_sec = take_due_ticks(
+                last_cycle_sec, now, self.cpu_hz
+            )
+            for _ = 1, cycles do
+                self:step()
             end
         end
 
         -- 3. Decrement 60 Hz hardware timers
-        if (now - last_timer_sec) >= timer_interval then
-            local beep = self:tick_60hz()
-            if beep then term:beep() end
-            last_timer_sec = now
-
+        local ticks
+        ticks, last_timer_sec = take_due_ticks(last_timer_sec, now, TIMER_HZ)
+        for _ = 1, ticks do
+            if self:tick_60hz() then
+                term:beep()
+            end
+        end
+        if ticks > 0 then
             -- Render frame to terminal
             local frame = self:render_frame()
             io.write("\27[H" .. frame .. "\n")
