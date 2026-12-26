@@ -2138,13 +2138,10 @@ if is_windows then
         return "SYSTEM", 0
     end
 
-    local function pick_process_state(threads, cpu_pct)
-        if threads == 0 then
-            return "Z"
-        elseif cpu_pct > MIN_RUNNING_CPU_PERCENT then
-            return "R"
-        end
-        return "S"
+    -- Windows has no zombies: it does not list processes that have exited.
+    -- Secure System has no threads, but it is running.
+    local function pick_process_state(cpu_pct)
+        return cpu_pct > MIN_RUNNING_CPU_PERCENT and "R" or "S"
     end
 
     -- What the last refresh read about each process, by PID: start_time,
@@ -2201,7 +2198,7 @@ if is_windows then
             arguments = arguments,
             short_command = arguments ~= "" and name .. " " .. arguments
                 or name,
-            state = pick_process_state(threads, cpu_pct),
+            state = pick_process_state(cpu_pct),
             nice = 0,
             cpu_pct = cpu_pct,
             mem_pct = refresh.memory_kb > 0

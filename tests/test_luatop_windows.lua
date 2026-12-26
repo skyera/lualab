@@ -313,6 +313,11 @@ local function test_protected_process()
     assert_equal(process.start_time, START_TIME, "start time")
 end
 
+local function test_process_without_threads_is_no_zombie()
+    add_process({ pid = 236, exe = "Secure System", threads = 0 })
+    assert_equal(read_processes(1)[236].state, "S", "state")
+end
+
 local function test_idle_time_is_not_cpu_use()
     local idle = add_process({ pid = 0, exe = "[System Process]" })
     read_processes(1)
@@ -411,6 +416,8 @@ local TESTS = {
     { "process details", test_process_details },
     { "program name comes first", test_program_name_comes_first },
     { "protected process", test_protected_process },
+    { "process without threads is no zombie",
+        test_process_without_threads_is_no_zombie },
     { "idle time is not CPU use", test_idle_time_is_not_cpu_use },
     { "CPU percentage of all cores", test_cpu_percent_of_all_cores },
     { "reused PID", test_reused_pid },
