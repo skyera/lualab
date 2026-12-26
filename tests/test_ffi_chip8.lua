@@ -724,6 +724,34 @@ if ffi.os ~= "Windows" then
     )
 end
 
+-- 24. struct termios must match the layout of each system
+--- Declare the termios struct of `os_name` under its own name and return
+--- that name.
+local function declare_termios(os_name)
+    local struct_name = "struct termios_" .. os_name:lower()
+    local definition = chip8.build_termios_cdef(os_name)
+    ffi.cdef((definition:gsub("struct termios", struct_name)))
+    return struct_name
+end
+
+if ffi.os ~= "Windows" and ffi.abi("64bit") then
+    -- Offsets come from the C headers of each system.
+    local layouts = {
+        { os = "Linux", size = 60, cc = 17, ispeed = 52 },
+        { os = "OSX", size = 72, cc = 32, ispeed = 56 },
+        { os = "BSD", size = 44, cc = 16, ispeed = 36 },
+    }
+    for _, layout in ipairs(layouts) do
+        local struct_name = declare_termios(layout.os)
+        assert_test(
+            ffi.sizeof(struct_name) == layout.size
+                and ffi.offsetof(struct_name, "c_cc") == layout.cc
+                and ffi.offsetof(struct_name, "c_ispeed") == layout.ispeed,
+            "termios layout for " .. layout.os
+        )
+    end
+end
+
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")
 os.exit(0)

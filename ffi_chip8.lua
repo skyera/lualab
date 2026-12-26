@@ -25,6 +25,69 @@ local bit = require("bit")
 -- =============================================================================
 local is_windows = (ffi.os == "Windows")
 
+-- Values from the system headers; they differ between systems.
+local POSIX_CONSTANTS = {
+    Linux = {
+        ISIG = 0x0001,
+        ICANON = 0x0002,
+        ECHO = 0x0008,
+        VTIME = 5,
+        VMIN = 6,
+        CLOCK = 1, -- CLOCK_MONOTONIC
+    },
+    OSX = {
+        ISIG = 0x0080,
+        ICANON = 0x0100,
+        ECHO = 0x0008,
+        VMIN = 16,
+        VTIME = 17,
+        CLOCK = 6, -- CLOCK_MONOTONIC
+    },
+    BSD = {
+        ISIG = 0x0080,
+        ICANON = 0x0100,
+        ECHO = 0x0008,
+        VMIN = 16,
+        VTIME = 17,
+        -- CLOCK_REALTIME: the monotonic clock's number differs between BSDs
+        CLOCK = 0,
+    },
+}
+local POSIX = POSIX_CONSTANTS[ffi.os] or POSIX_CONSTANTS.Linux
+
+--- Return the C definition of struct termios for `os_name` (an ffi.os value).
+--- A wrong layout shifts every field and lets tcgetattr overrun the buffer.
+local function build_termios_cdef(os_name)
+    local flag_type = "unsigned int"
+    local line_field = "unsigned char c_line;"
+    local control_char_count = 32
+    if os_name == "OSX" or os_name == "BSD" then
+        line_field = ""
+        control_char_count = 20
+    end
+    if os_name == "OSX" then
+        flag_type = "unsigned long"
+    end
+
+    local definition = [[
+        struct termios {
+            FLAG_TYPE c_iflag;
+            FLAG_TYPE c_oflag;
+            FLAG_TYPE c_cflag;
+            FLAG_TYPE c_lflag;
+            LINE_FIELD
+            unsigned char c_cc[CC_COUNT];
+            FLAG_TYPE c_ispeed;
+            FLAG_TYPE c_ospeed;
+        };
+    ]]
+    return (definition:gsub("[A-Z]+_[A-Z]+", {
+        FLAG_TYPE = flag_type,
+        LINE_FIELD = line_field,
+        CC_COUNT = tostring(control_char_count),
+    }))
+end
+
 ffi.cdef[[
     typedef struct {
         uint8_t  memory[4096];
@@ -83,36 +146,8 @@ if is_windows then
         BOOL Beep(DWORD dwFreq, DWORD dwDuration);
     ]]
 else
-    -- macOS/BSD declare tcflag_t/speed_t as 64-bit and set NCCS to 20, while
-    -- Linux
--- uses 32-bit and NCCS=32.  Picking the wrong layout shifts every field offset
--- and makes tcgetattr overrun the LuaJIT buffer, so select it at cdef time.
--- On Linux the definition below passes through byte-for-byte unchanged.
-local function posix_termios_cdef(def)
-    if ffi.os == "OSX" or ffi.os == "BSD" then
-        def = def:gsub("unsigned%s+int(%s+[%w_]*tcflag_t)", "unsigned long%1")
-        def = def:gsub("unsigned%s+int(%s+[%w_]*speed_t)", "unsigned long%1")
-        def = def:gsub("c_cc%[32%]", "c_cc[20]")
-    end
-    return def
-end
-
-ffi.cdef(posix_termios_cdef[[
-        typedef unsigned int   tcflag_t;
-        typedef unsigned char  cc_t;
-        typedef unsigned int   speed_t;
-
-        struct termios {
-            tcflag_t c_iflag;
-            tcflag_t c_oflag;
-            tcflag_t c_cflag;
-            tcflag_t c_lflag;
-            cc_t     c_line;
-            cc_t     c_cc[32];
-            speed_t  c_ispeed;
-            speed_t  c_ospeed;
-        };
-
+    ffi.cdef(build_termios_cdef(ffi.os))
+    ffi.cdef[[
         struct pollfd {
             int   fd;
             short events;
@@ -125,13 +160,13 @@ ffi.cdef(posix_termios_cdef[[
         };
 
         int tcgetattr(int fd, struct termios *termios_p);
-        int tcsetattr(int fd, int optional_actions, const struct termios *termios_p);
+        int tcsetattr(int fd, int optional_actions,
+            const struct termios *termios_p);
         int poll(struct pollfd *fds, unsigned long nfds, int timeout);
         long read(int fd, void *buf, unsigned long count);
         int nanosleep(const struct timespec *req, struct timespec *rem);
         int clock_gettime(int clk_id, struct timespec *tp);
-]])
-
+    ]]
 end
 
 local CHIP8_WIDTH  = 64
@@ -348,10 +383,11 @@ function Terminal:enable_raw_mode()
             -- Disable ICANON (canonical mode), ECHO, and signals
             self.raw_termios.c_lflag = bit.band(
                 self.raw_termios.c_lflag,
-                bit.bnot(bit.bor(0x0002, 0x0008, 0x0001))
+                bit.bnot(bit.bor(POSIX.ICANON, POSIX.ECHO, POSIX.ISIG))
             )
-            self.raw_termios.c_cc[5] = 0 -- VMIN = 0 (non-blocking)
-            self.raw_termios.c_cc[6] = 0 -- VTIME = 0
+            -- Make read return at once, even without input
+            self.raw_termios.c_cc[POSIX.VMIN] = 0
+            self.raw_termios.c_cc[POSIX.VTIME] = 0
             ffi.C.tcsetattr(0, 0, self.raw_termios)
         end
     end
@@ -464,7 +500,7 @@ function Terminal:get_time_sec()
         return os.clock()
     else
         local ts = ffi.new("struct timespec")
-        ffi.C.clock_gettime(1, ts) -- CLOCK_MONOTONIC = 1
+        ffi.C.clock_gettime(POSIX.CLOCK, ts)
         return tonumber(ts.tv_sec) + tonumber(ts.tv_nsec) * 1e-9
     end
 end
@@ -1525,5 +1561,6 @@ return {
     BUILTIN_ROMS = BUILTIN_ROMS,
     FONTSET = FONTSET,
     KEY_MAP = KEY_MAP,
-    HOTKEYS = HOTKEYS
+    HOTKEYS = HOTKEYS,
+    build_termios_cdef = build_termios_cdef
 }
