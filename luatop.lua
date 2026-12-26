@@ -1124,6 +1124,11 @@ local COMPACT_TABS_BELOW_WIDTH = 68
 local COMPACT_TAB_LABELS = {
     user = "Usr", system = "Sys", active = "Act", zombies = "Zom",
 }
+-- How to switch tabs, and the columns that must be free next to the tabs.
+local TAB_HINTS = {
+    { text = "(Press [ / ] to switch)", min_w = 27 },
+    { text = "([ / ])", min_w = 12 },
+}
 -- Screen column of the first tab: after the border and two spaces.
 local FIRST_TAB_X = 4
 
@@ -1135,59 +1140,43 @@ local function format_category_tab(category, count, max_w)
     return string.format("%s: %d", label, count)
 end
 
+--- Returns padding and text of the longest key hint that fits next to the tabs,
+--- or nil.
+local function format_tab_hint(tabs_w, max_w)
+    for _, hint in ipairs(TAB_HINTS) do
+        if tabs_w + hint.min_w <= max_w then
+            local padding_w = max_w - tabs_w - #hint.text - 2
+            return string.rep(" ", padding_w), hint.text
+        end
+    end
+end
+
 local function render_category_pills(
     categories, active_cat_idx, counts, max_w, theme
 )
     local t = theme or C
-    local out = {}
-    table.insert(out, " ")
-
-    for idx, cat in ipairs(categories) do
-        local count = counts[cat.id] or 0
-        local is_active = (idx == active_cat_idx)
-        local pill_text = format_category_tab(cat, count, max_w)
-
-        if is_active then
-            local active_style = t.border_focus or "\27[1;36m"
-            table.insert(
-                out,
-                string.format(" %s▶[%s]◀%s", active_style, pill_text, t.reset)
-            )
-        else
-            if cat.id == "zombies" and count > 0 then
-                local alert_col = t.cpu_high or "\27[1;31m"
-                table.insert(
-                    out,
-                    string.format(" %s[%s]%s", alert_col, pill_text, t.reset)
-                )
-            else
-                local dim_col = t.dim or "\27[2m"
-                table.insert(
-                    out, string.format(" %s[%s]%s", dim_col, pill_text, t.reset)
-                )
-            end
+    local tabs = {}
+    for index, category in ipairs(categories) do
+        local count = counts[category.id] or 0
+        local text = "[" .. format_category_tab(category, count, max_w) .. "]"
+        local color = t.dim
+        if index == active_cat_idx then
+            text = "▶" .. text .. "◀"
+            color = t.border_focus
+        elseif category.id == "zombies" and count > 0 then
+            color = t.cpu_high
         end
+        tabs[index] = " " .. color .. text .. t.reset
     end
-
-    local pills_str = table.concat(out)
-    local cur_vlen = visual_len(pills_str)
-    local hint = "(Press [ / ] to switch)"
-    local hint_len = visual_len(hint)
-
-    if max_w and (cur_vlen + hint_len + 4) <= max_w then
-        local pad = string.rep(" ", max_w - cur_vlen - hint_len - 2)
-        pills_str = pills_str .. pad .. (t.dim or "\27[2m") .. hint
-            .. (t.reset or "\27[0m")
-    elseif max_w and (cur_vlen + 12) <= max_w then
-        local short_hint = "([ / ])"
-        local pad = string.rep(
-            " ", max_w - cur_vlen - visual_len(short_hint) - 2
-        )
-        pills_str = pills_str .. pad .. (t.dim or "\27[2m") .. short_hint
-            .. (t.reset or "\27[0m")
+    local row = " " .. table.concat(tabs)
+    local padding, hint
+    if max_w then
+        padding, hint = format_tab_hint(visual_len(row), max_w)
     end
-
-    return pills_str
+    if hint then
+        row = row .. padding .. t.dim .. hint .. t.reset
+    end
+    return row
 end
 
 local function get_category_tab_at_x(
@@ -3330,116 +3319,147 @@ end
 -- =============================================================================
 -- 5. Smart Process Filter Engine
 -- =============================================================================
-local function parse_bytes_or_num(str)
-    local num, unit = str:match("^(%d+%.?%d*)([kKmMgGtT]?[bB]?)$")
-    if not num then return tonumber(str) or 0 end
-    local val = tonumber(num) or 0
-    unit = unit:upper():sub(1, 1)
-    if unit == "K" then return val * 1024
-    elseif unit == "M" then return val * 1024 * 1024
-    elseif unit == "G" then return val * 1024 * 1024 * 1024
-    elseif unit == "T" then return val * 1024 * 1024 * 1024 * 1024
-    else return val end
+local smart_filter = {
+    BYTE_UNITS = { k = 1024, m = 1024 ^ 2, g = 1024 ^ 3, t = 1024 ^ 4 },
+    SECOND_UNITS = { m = 60, h = 3600, d = 86400 },
+}
+
+--- Returns the number in `text` times its unit, such as 2048 for "2k" or "2KB".
+--- Returns 0 if it is not a number.
+function smart_filter.parse_bytes(text)
+    local number, unit = text:lower():match("^(%d+%.?%d*)([kmgt]?)b?$")
+    if not number then
+        return tonumber(text) or 0
+    end
+    return tonumber(number) * (smart_filter.BYTE_UNITS[unit] or 1)
 end
 
-local function parse_time_sec(str)
-    local num, unit = str:match("^(%d+%.?%d*)([sSmMhHdD]?)$")
-    if not num then return tonumber(str) or 0 end
-    local val = tonumber(num) or 0
-    unit = unit:lower()
-    if unit == "m" then return val * 60
-    elseif unit == "h" then return val * 3600
-    elseif unit == "d" then return val * 86400
-    else return val end
+--- Like parse_bytes(), but numbers without a unit count `default_unit` bytes.
+function smart_filter.parse_size(text, default_unit)
+    local bytes = smart_filter.parse_bytes(text)
+    if text:find("[kmgtb]$") then
+        return bytes
+    end
+    return bytes * default_unit
 end
 
-local function match_smart_filter(pr, query)
-    if not query or #query == 0 then return true end
-    for token in query:gmatch("%S+") do
-        local matched = false
-        local u_val = token:match("^[uU][sS]?[eE]?[rR]?:(.*)$")
-        local s_val = token:match("^[sS][tT]?[aA]?[tT]?[eE]?:(.*)$")
-        local p_val = token:match("^[pP][iI]?[dD]?:(%d+)$")
-        local cpu_gt = token:match("^[cC][pP][uU]>(%d+%.?%d*)$")
-            or token:match("^[cC][pP][uU]>=(%d+%.?%d*)$")
-        local cpu_lt = token:match("^[cC][pP][uU]<(%d+%.?%d*)$")
-            or token:match("^[cC][pP][uU]<=(%d+%.?%d*)$")
-        local mem_gt = token:match("^[mM][eE]?[mM]?>([%d%.%w]+)$")
-            or token:match("^[mM][eE]?[mM]?>=([%d%.%w]+)$")
-        local mem_lt = token:match("^[mM][eE]?[mM]?<([%d%.%w]+)$")
-            or token:match("^[mM][eE]?[mM]?<=([%d%.%w]+)$")
-        local io_gt  = token:match("^[iI][oO]>([%d%.%w]+)$")
-            or token:match("^[iI][oO]>=([%d%.%w]+)$")
-        local io_lt  = token:match("^[iI][oO]<([%d%.%w]+)$")
-            or token:match("^[iI][oO]<=([%d%.%w]+)$")
-        local time_gt = token:match("^[tT][iI]?[mM]?[eE]?>([%d%.%w]+)$")
-            or token:match("^[tT][iI]?[mM]?[eE]?>=([%d%.%w]+)$")
-            or token:match("^[eE][lL]?[aA]?[pP]?[sS]?[eE]?[dD]?>([%d%.%w]+)$")
-            or token:match("^[eE][lL]?[aA]?[pP]?[sS]?[eE]?[dD]?>=([%d%.%w]+)$")
-        local time_lt = token:match("^[tT][iI]?[mM]?[eE]?<([%d%.%w]+)$")
-            or token:match("^[tT][iI]?[mM]?[eE]?<=([%d%.%w]+)$")
-            or token:match("^[eE][lL]?[aA]?[pP]?[sS]?[eE]?[dD]?<([%d%.%w]+)$")
-            or token:match("^[eE][lL]?[aA]?[pP]?[sS]?[eE]?[dD]?<=([%d%.%w]+)$")
+function smart_filter.parse_seconds(text)
+    local number, unit = text:match("^(%d+%.?%d*)([smhd]?)$")
+    if not number then
+        return tonumber(text) or 0
+    end
+    return tonumber(number) * (smart_filter.SECOND_UNITS[unit] or 1)
+end
 
-        if u_val then
-            if (pr.username or ""):lower():find(u_val:lower(), 1, true) then
-                matched = true
+-- What can be compared with < and >: a pattern for the name and its short
+-- forms, how to read the limit, and how to get the value of a process. A limit
+-- of nil means that this is not a comparison but text.
+smart_filter.COMPARISONS = {
+    {
+        name = "^cpu$",
+        parse_limit = function(text)
+            return tonumber(text:match("^%d+%.?%d*$"))
+        end,
+        get_value = function(process)
+            return process.cpu_pct or 0
+        end,
+    },
+    {
+        name = "^me?m?$",
+        parse_limit = function(text)
+            return smart_filter.parse_size(text, smart_filter.BYTE_UNITS.m)
+        end,
+        get_value = function(process)
+            return (process.res_kb or 0) * 1024
+        end,
+    },
+    {
+        name = "^io$",
+        parse_limit = function(text)
+            return smart_filter.parse_size(text, smart_filter.BYTE_UNITS.k)
+        end,
+        get_value = function(process)
+            return process.io_total_rate or 0
+        end,
+    },
+    {
+        name = "^ti?m?e?$",
+        parse_limit = smart_filter.parse_seconds,
+        get_value = function(process)
+            return process.elapsed_sec or 0
+        end,
+    },
+    {
+        name = "^el?a?p?s?e?d?$",
+        parse_limit = smart_filter.parse_seconds,
+        get_value = function(process)
+            return process.elapsed_sec or 0
+        end,
+    },
+}
+
+--- Returns whether `process` fulfills a comparison such as "cpu>10", or nil if
+--- `term` is not one. Both > and < include the limit itself.
+function smart_filter.match_comparison(process, term)
+    local name, operator, limit_text = term:match("^(%a+)([<>])=?([%w%.]+)$")
+    for _, comparison in ipairs(name and smart_filter.COMPARISONS or {}) do
+        if name:find(comparison.name) then
+            local limit = comparison.parse_limit(limit_text)
+            local value = comparison.get_value(process)
+            if not limit then
+                return nil
+            elseif operator == ">" then
+                return value >= limit
             end
-        elseif s_val then
-            if (pr.state or ""):upper():find(s_val:upper(), 1, true) then
-                matched = true
-            end
-        elseif p_val then
-            if pr.pid == (tonumber(p_val) or -1) then matched = true end
-        elseif cpu_gt then
-            if (pr.cpu_pct or 0) >= (tonumber(cpu_gt) or 0) then
-                matched = true
-            end
-        elseif cpu_lt then
-            if (pr.cpu_pct or 0) <= (tonumber(cpu_lt) or 0) then
-                matched = true
-            end
-        elseif mem_gt then
-            local thresh_bytes = parse_bytes_or_num(mem_gt)
-            if not mem_gt:match("[kKmMgGtTbB]$") then
-                thresh_bytes = thresh_bytes * 1024 * 1024
-            end
-            if (pr.res_kb or 0) * 1024 >= thresh_bytes then matched = true end
-        elseif mem_lt then
-            local thresh_bytes = parse_bytes_or_num(mem_lt)
-            if not mem_lt:match("[kKmMgGtTbB]$") then
-                thresh_bytes = thresh_bytes * 1024 * 1024
-            end
-            if (pr.res_kb or 0) * 1024 <= thresh_bytes then matched = true end
-        elseif io_gt then
-            local thresh_bytes = parse_bytes_or_num(io_gt)
-            if not io_gt:match("[kKmMgGtTbB]$") then
-                thresh_bytes = thresh_bytes * 1024
-            end
-            if (pr.io_total_rate or 0) >= thresh_bytes then matched = true end
-        elseif io_lt then
-            local thresh_bytes = parse_bytes_or_num(io_lt)
-            if not io_lt:match("[kKmMgGtTbB]$") then
-                thresh_bytes = thresh_bytes * 1024
-            end
-            if (pr.io_total_rate or 0) <= thresh_bytes then matched = true end
-        elseif time_gt then
-            local thresh_sec = parse_time_sec(time_gt)
-            if (pr.elapsed_sec or 0) >= thresh_sec then matched = true end
-        elseif time_lt then
-            local thresh_sec = parse_time_sec(time_lt)
-            if (pr.elapsed_sec or 0) <= thresh_sec then matched = true end
-        else
-            local t_low = token:lower()
-            if (pr.comm or ""):lower():find(t_low, 1, true) or
-               (pr.cmdline or ""):lower():find(t_low, 1, true) or
-               (pr.username or ""):lower():find(t_low, 1, true) or
-               tostring(pr.pid):find(t_low, 1, true) then
-                matched = true
-            end
+            return value <= limit
         end
+    end
+    return nil
+end
 
-        if not matched then return false end
+--- Returns whether `process` has the user, state or PID that `term` asks for,
+--- such as "user:root", or nil if `term` does not ask for one.
+function smart_filter.match_property(process, term)
+    local user = term:match("^us?e?r?:(.*)$")
+    if user then
+        return smart_filter.contains(process.username, user)
+    end
+    local state = term:match("^st?a?t?e?:(.*)$")
+    if state then
+        return smart_filter.contains(process.state, state)
+    end
+    local pid = term:match("^pi?d?:(%d+)$")
+    if pid then
+        return process.pid == tonumber(pid)
+    end
+    return nil
+end
+
+--- Returns whether `text` (may be nil) contains `part`, which is in lower case.
+function smart_filter.contains(text, part)
+    return (text or ""):lower():find(part, 1, true) ~= nil
+end
+
+function smart_filter.match_text(process, term)
+    return smart_filter.contains(process.comm, term)
+        or smart_filter.contains(process.cmdline, term)
+        or smart_filter.contains(process.username, term)
+        or smart_filter.contains(tostring(process.pid), term)
+end
+
+--- Returns whether `process` matches all terms of `query`.
+function smart_filter.match(process, query)
+    for term in (query or ""):lower():gmatch("%S+") do
+        local is_match = smart_filter.match_property(process, term)
+        if is_match == nil then
+            is_match = smart_filter.match_comparison(process, term)
+        end
+        if is_match == nil then
+            is_match = smart_filter.match_text(process, term)
+        end
+        if not is_match then
+            return false
+        end
     end
     return true
 end
@@ -3560,10 +3580,12 @@ end
 -- children (Registry, Secure System) have slightly earlier start times.
 local WINDOWS_SYSTEM_PID = 4
 
+local process_tree = {}
+
 --- Returns whether the parent of `process` is in `by_pid`.
 -- One that started after `process` is not its parent: it got the PID after
 -- the real parent had exited.
-local function has_listed_parent(process, by_pid)
+function process_tree.has_listed_parent(process, by_pid)
     local parent = by_pid[process.ppid]
     if not parent or parent == process then
         return false
@@ -3576,19 +3598,19 @@ local function has_listed_parent(process, by_pid)
 end
 
 --- Marks `process` and everything below it in `reached`, by PID.
-local function mark_subtree(process, children, reached)
+function process_tree.mark_subtree(process, children, reached)
     if reached[process.pid] then
         return
     end
     reached[process.pid] = true
     for _, child in ipairs(children[process.pid]) do
-        mark_subtree(child, children, reached)
+        process_tree.mark_subtree(child, children, reached)
     end
 end
 
 --- Walks up from `process`, whose ancestors form a loop, and returns the first
 --- one that repeats. That one is part of the loop, not just below it.
-local function find_loop_member(process, by_pid)
+function process_tree.find_loop_member(process, by_pid)
     local seen = {}
     while not seen[process.pid] do
         seen[process.pid] = true
@@ -3597,7 +3619,7 @@ local function find_loop_member(process, by_pid)
     return process
 end
 
-local function detach_from_parent(process, by_pid, children)
+function process_tree.detach_from_parent(process, by_pid, children)
     local siblings = children[process.ppid]
     for index, sibling in ipairs(siblings) do
         if sibling == process then
@@ -3612,110 +3634,89 @@ end
 --- them all.
 -- Windows keeps the parent PID of a process after the parent has exited. A
 -- descendant can later get that PID, which closes a loop.
-local function break_parent_loops(procs, by_pid, children, roots)
+function process_tree.break_parent_loops(procs, by_pid, children, roots)
     local reached = {}
     for _, root in ipairs(roots) do
-        mark_subtree(root, children, reached)
+        process_tree.mark_subtree(root, children, reached)
     end
     for _, process in ipairs(procs) do
         if not reached[process.pid] then
-            local member = find_loop_member(process, by_pid)
-            detach_from_parent(member, by_pid, children)
+            local member = process_tree.find_loop_member(process, by_pid)
+            process_tree.detach_from_parent(member, by_pid, children)
             table.insert(roots, member)
-            mark_subtree(member, children, reached)
+            process_tree.mark_subtree(member, children, reached)
         end
     end
 end
 
-local function build_process_tree(
+--- Resets what the tree view knows about `processes` and connects them. Returns
+--- the top ones and a table of the children by PID.
+function process_tree.connect(processes)
+    local by_pid, children, roots = {}, {}, {}
+    for _, process in ipairs(processes) do
+        by_pid[process.pid] = process
+        children[process.pid] = {}
+        process.tree_prefix = ""
+        process.tree_depth = 0
+        process.has_children = false
+        process.is_collapsed = false
+    end
+    for _, process in ipairs(processes) do
+        if process_tree.has_listed_parent(process, by_pid) then
+            table.insert(children[process.ppid], process)
+            by_pid[process.ppid].has_children = true
+        else
+            table.insert(roots, process)
+        end
+    end
+    process_tree.break_parent_loops(processes, by_pid, children, roots)
+    return roots, children
+end
+
+--- Sets the totals of `process` and of all processes below it.
+function process_tree.add_up(process, children)
+    process.child_count = 0
+    process.total_sub_cpu = process.cpu_pct or 0
+    process.total_sub_res = process.res_kb or 0
+    for _, child in ipairs(children[process.pid]) do
+        process_tree.add_up(child, children)
+        process.child_count = process.child_count + 1 + child.child_count
+        process.total_sub_cpu = process.total_sub_cpu + child.total_sub_cpu
+        process.total_sub_res = process.total_sub_res + child.total_sub_res
+    end
+end
+
+--- Returns the processes in the order of the tree, without those below a
+--- collapsed one, and sets how each is shown. Sorts by `sort_mode` within the
+--- same parent.
+function process_tree.build(
     procs, sort_mode, sort_reverse, collapsed_pids
 )
-    collapsed_pids = collapsed_pids or {}
-    local by_pid = {}
-    local children = {}
-    local roots = {}
-
-    for _, p in ipairs(procs) do
-        by_pid[p.pid] = p
-        children[p.pid] = {}
-        p.tree_prefix = ""
-        p.tree_depth = 0
-        p.has_children = false
-        p.is_collapsed = false
-        p.child_count = 0
-        p.total_sub_cpu = p.cpu_pct or 0
-        p.total_sub_res = p.res_kb or 0
-    end
-
-    for _, p in ipairs(procs) do
-        if has_listed_parent(p, by_pid) then
-            table.insert(children[p.ppid], p)
-            by_pid[p.ppid].has_children = true
-        else
-            table.insert(roots, p)
-        end
-    end
-
-    break_parent_loops(procs, by_pid, children, roots)
-
-    -- Precompute subtree metrics (recursive child counts, CPU, Memory)
-    local function compute_subtotals(p)
-        local kids = children[p.pid] or {}
-        local count = #kids
-        local sub_cpu = p.cpu_pct or 0
-        local sub_res = p.res_kb or 0
-        for _, kid in ipairs(kids) do
-            local k_count, k_cpu, k_res = compute_subtotals(kid)
-            count = count + k_count
-            sub_cpu = sub_cpu + k_cpu
-            sub_res = sub_res + k_res
-        end
-        p.child_count = count
-        p.total_sub_cpu = sub_cpu
-        p.total_sub_res = sub_res
-        return count, sub_cpu, sub_res
-    end
-
-    for _, r in ipairs(roots) do
-        compute_subtotals(r)
-    end
-
+    local roots, children = process_tree.connect(procs)
     local comparator = make_process_comparator(sort_mode, sort_reverse)
-
-    table.sort(roots, comparator)
-
     local ordered = {}
-    local visited = {}
 
-    local function traverse(node, depth, prefix)
-        if visited[node.pid] then return end
-        visited[node.pid] = true
-
-        node.tree_depth = depth
-        node.tree_prefix = prefix
-        node.is_collapsed = (collapsed_pids[node.pid] == true)
-        table.insert(ordered, node)
-
-        -- If node is collapsed, skip traversing its children
-        if node.is_collapsed then
-            return
-        end
-
-        local kids = children[node.pid] or {}
-        table.sort(kids, comparator)
-
-        for i, kid in ipairs(kids) do
-            local is_last = (i == #kids)
+    local function append_sorted(siblings, depth, indent)
+        table.sort(siblings, comparator)
+        for index, process in ipairs(siblings) do
+            local is_last = index == #siblings
             local branch = is_last and "└─ " or "├─ "
-            local next_indent = prefix:gsub("└─ ", "   "):gsub("├─ ", "│  ")
-            traverse(kid, depth + 1, next_indent .. branch)
+            process.tree_depth = depth
+            process.tree_prefix = depth > 0 and indent .. branch or ""
+            process.is_collapsed = collapsed_pids ~= nil
+                and collapsed_pids[process.pid] == true
+            table.insert(ordered, process)
+            if not process.is_collapsed then
+                local below = depth > 0 and (is_last and "   " or "│  ") or ""
+                append_sorted(children[process.pid], depth + 1, indent .. below)
+            end
         end
     end
 
-    for _, r in ipairs(roots) do
-        traverse(r, 0, "")
+    for _, root in ipairs(roots) do
+        process_tree.add_up(root, children)
     end
-
+    append_sorted(roots, 0, "")
     return ordered
 end
 
@@ -4031,24 +4032,14 @@ local function build_command_rows(command, modal_w, max_rows)
     return rows
 end
 
---- Builds the process inspector modal for one process record.
--- `command` is the full command line; without it the shorter one from the
--- process list is shown. The box grows with it as far as the terminal allows.
-local function build_inspector_modal(process, command, term_w, term_h)
-    command = command or process.cmdline or process.comm or ""
-    term_w = term_w or 80
-    term_h = term_h or 24
-    local wanted_w = visual_len(command) + #INSPECTOR_COMMAND_LABEL + 3
-    local width = math.max(
-        INSPECTOR_MODAL_W, math.min(INSPECTOR_MAX_W, wanted_w)
-    )
+local function build_inspector_details(process)
     local _, badge_symbol, badge_char, badge_name, badge_color =
         get_state_badge(process.state, false, C)
     local state_text = string.format("%s%s %s (%s)%s",
         badge_color, badge_symbol, badge_char, badge_name, C.reset)
     local read_total = math.floor((process.io_read_bytes or 0) / 1024)
     local write_total = math.floor((process.io_write_bytes or 0) / 1024)
-    local details = {
+    return {
         string.format(" %s    %s", bold_label("Binary:"), process.comm),
         string.format(" %s      %-8s (UID: %d)",
             bold_label("User:"), process.username, process.uid or 0),
@@ -4073,10 +4064,23 @@ local function build_inspector_modal(process, command, term_w, term_h)
             format_rate(process.io_read_rate or 0), format_bytes(read_total),
             format_rate(process.io_write_rate or 0), format_bytes(write_total)),
     }
+end
+
+--- Builds the process inspector modal for one process record.
+-- `command` is the full command line; without it the shorter one from the
+-- process list is shown. The box grows with it as far as the terminal allows.
+local function build_inspector_modal(process, command, term_w, term_h)
+    command = command or process.cmdline or process.comm or ""
+    term_w = term_w or 80
+    term_h = term_h or 24
+    local wanted_w = visual_len(command) + #INSPECTOR_COMMAND_LABEL + 3
+    local width = math.max(
+        INSPECTOR_MODAL_W, math.min(INSPECTOR_MAX_W, wanted_w)
+    )
     local body = build_command_rows(
         command, modal_width(width, term_w), term_h - INSPECTOR_OTHER_ROWS
     )
-    for _, row in ipairs(details) do
+    for _, row in ipairs(build_inspector_details(process)) do
         body[#body + 1] = row
     end
     return {
@@ -4429,55 +4433,66 @@ local function render_diagnostic_modal_frame(
     return table.concat(out)
 end
 
-local function execute_diagnostic_command(cmd_template, proc)
-    if not cmd_template or not proc then return end
-    local expanded = expand_diagnostic_cmd(cmd_template, proc)
-    if not expanded or expanded:match("^%s*$") then return end
+local diagnostics = {
+    RULE_W = 56, -- of the line below the output
+}
 
-    suspend_raw_mode()
-
+function diagnostics.print_header(process, command)
     io.write("\27[2J\27[1;1H")
-    io.write(
-        string.format(
-            "\27[1;36m=== luatop Process Diagnostic Runner ===\27[0m\n"
-        )
-    )
-    io.write(
-        string.format(
-            "\27[90mTarget:   PID %d (%s) | User: %s\27[0m\n",
-            proc.pid or 0, proc.comm or "process", proc.username or "unknown"
-        )
-    )
-    io.write(string.format("\27[1;32mCommand:  %s\27[0m\n\n", expanded))
+    io.write("\27[1;36m=== luatop Process Diagnostic Runner ===\27[0m\n")
+    io.write(string.format(
+        "\27[90mTarget:   PID %d (%s) | User: %s\27[0m\n",
+        process.pid or 0, process.comm or "process",
+        process.username or "unknown"
+    ))
+    io.write(string.format("\27[1;32mCommand:  %s\27[0m\n\n", command))
     io.flush()
+end
 
-    local run_cmd = is_windows and ('cmd.exe /c "' .. expanded .. '"')
-        or expanded
-    local ok, how, code = os.execute(run_cmd)
-    local succeeded = (ok == true or ok == 0)
-
-    io.write("\n\27[1;33m────────────────────────────────────────────────────────\27[0m\n")
-    if succeeded then
-        io.write("\27[1;33m[Diagnostic completed. Press Enter to return to luatop]\27[0m\n")
-    else
-        io.write(string.format(
-            "\27[1;31m[Diagnostic failed (%s %s). Press Enter to return to luatop]\27[0m\n",
-            tostring(how or "exit"), tostring(code or ok)))
+--- Runs `command` in a shell, showing its output, and prints how it ended.
+function diagnostics.run(command)
+    if is_windows then
+        command = 'cmd.exe /c "' .. command .. '"'
     end
+    local ok, how, code = os.execute(command)
+    local result = "\27[1;33m[Diagnostic completed."
+    if ok ~= true and ok ~= 0 then
+        result = string.format("\27[1;31m[Diagnostic failed (%s %s).",
+            tostring(how or "exit"), tostring(code or ok))
+    end
+    io.write("\n\27[1;33m", string.rep("─", diagnostics.RULE_W), "\27[0m\n")
+    io.write(result, " Press Enter to return to luatop]\27[0m\n")
     io.flush()
+end
 
-    -- Flush input before prompt
+--- Waits for Enter, ignoring keys that were pressed before.
+function diagnostics.wait_for_enter()
     if is_windows then
         pcall(function()
-            local hIn = kernel32.GetStdHandle(0xFFFFFFF6)
-            kernel32.FlushConsoleInputBuffer(hIn)
+            local input_handle = kernel32.GetStdHandle(0xFFFFFFF6)
+            kernel32.FlushConsoleInputBuffer(input_handle)
         end)
     else
         termkit.flush_input()
     end
+    pcall(function()
+        io.read("*line")
+    end)
+end
 
-    pcall(function() io.read("*line") end)
-
+--- Runs a command for `proc` on an empty screen and waits for Enter.
+local function execute_diagnostic_command(cmd_template, proc)
+    if not cmd_template or not proc then
+        return
+    end
+    local command = expand_diagnostic_cmd(cmd_template, proc)
+    if command:match("^%s*$") then
+        return
+    end
+    suspend_raw_mode()
+    diagnostics.print_header(proc, command)
+    diagnostics.run(command)
+    diagnostics.wait_for_enter()
     resume_raw_mode()
 end
 
@@ -5442,7 +5457,7 @@ function session.select_shown_processes(state, processes)
     local shown = {}
     for _, process in ipairs(processes) do
         if matches_process_category(process, category.id)
-            and match_smart_filter(process, state.filter_query) then
+            and smart_filter.match(process, state.filter_query) then
             table.insert(shown, process)
         end
     end
@@ -5461,7 +5476,7 @@ function session.update_process_list(state)
 
     local shown = session.select_shown_processes(state, processes)
     if state.in_tree_mode then
-        shown = build_process_tree(
+        shown = process_tree.build(
             shown, state.sort_mode, state.sort_reverse, state.collapsed_pids
         )
     else
@@ -6769,67 +6784,77 @@ end
 ffi.cdef(is_windows and "unsigned long GetCurrentProcessId(void);"
     or "int getpid(void);")
 
-local disk_test_count = 0
+local disk_test = {
+    BLOCK_SIZE = 64 * 1024,
+    BYTES_PER_MB = 1024 * 1024,
+    MIN_SEC = 0.000001, -- to never divide by zero
+    count = 0,
+}
 
 --- Returns a new file name in `directory` for a disk test. The process ID keeps
 --- copies of luatop that run at the same time from sharing a file.
-local function build_disk_test_path(directory)
+function disk_test.build_path(directory)
     local pid = is_windows and kernel32.GetCurrentProcessId()
         or ffi.C.getpid()
-    disk_test_count = disk_test_count + 1
+    disk_test.count = disk_test.count + 1
     return string.format("%s/_luatop_disk_test_%d_%d.tmp",
-        directory, tonumber(pid), disk_test_count)
+        directory, tonumber(pid), disk_test.count)
 end
 
-local function test_disk_performance(target_dir, test_size_mb)
-    target_dir = target_dir or "."
-    test_size_mb = test_size_mb or 1
-    local tmp_file = build_disk_test_path(target_dir)
-    local block_size = 64 * 1024
-    local num_blocks = math.max(
-        1, math.floor((test_size_mb * 1024 * 1024) / block_size)
-    )
-    local dummy_data = string.rep("X", block_size)
+--- Writes `block` to a new file `block_count` times. Returns the seconds taken,
+--- or nil if the file cannot be created.
+function disk_test.time_write(path, block, block_count)
+    local start = monotonic_now()
+    local file = io.open(path, "wb")
+    if not file then
+        return nil
+    end
+    for _ = 1, block_count do
+        file:write(block)
+    end
+    file:flush()
+    file:close()
+    return math.max(disk_test.MIN_SEC, monotonic_now() - start)
+end
 
-    local w_start = monotonic_now()
-    local f = io.open(tmp_file, "wb")
-    if not f then
+--- Reads a file in blocks. Returns the number of bytes and the seconds taken.
+function disk_test.time_read(path, block_size)
+    local start = monotonic_now()
+    local file = io.open(path, "rb")
+    local byte_count = 0
+    if file then
+        for block in function() return file:read(block_size) end do
+            byte_count = byte_count + #block
+        end
+        file:close()
+    end
+    return byte_count, math.max(disk_test.MIN_SEC, monotonic_now() - start)
+end
+
+--- Measures how fast a file in `target_dir` can be written and read.
+function disk_test.measure(target_dir, test_size_mb)
+    test_size_mb = test_size_mb or 1
+    local path = disk_test.build_path(target_dir or ".")
+    local block = string.rep("X", disk_test.BLOCK_SIZE)
+    local block_count = math.max(
+        1, math.floor(test_size_mb * disk_test.BYTES_PER_MB / #block)
+    )
+    local write_sec = disk_test.time_write(path, block, block_count)
+    if not write_sec then
         return {
             error = "Failed to open temporary file for disk test",
             write_mbs = 0,
-            read_mbs = 0
+            read_mbs = 0,
         }
     end
-    for _ = 1, num_blocks do
-        f:write(dummy_data)
-    end
-    f:flush()
-    f:close()
-    local w_elapsed = math.max(0.000001, monotonic_now() - w_start)
-    local written_bytes = num_blocks * block_size
-    local write_mbs = (written_bytes / (1024 * 1024)) / w_elapsed
-
-    local r_start = monotonic_now()
-    f = io.open(tmp_file, "rb")
-    local read_bytes = 0
-    if f then
-        while true do
-            local chunk = f:read(block_size)
-            if not chunk then break end
-            read_bytes = read_bytes + #chunk
-        end
-        f:close()
-    end
-    local r_elapsed = math.max(0.000001, monotonic_now() - r_start)
-    local read_mbs = (read_bytes / (1024 * 1024)) / r_elapsed
-
-    os.remove(tmp_file)
-
+    local read_bytes, read_sec = disk_test.time_read(path, #block)
+    os.remove(path)
+    local written_bytes = block_count * #block
     return {
-        write_mbs   = write_mbs,
-        read_mbs    = read_mbs,
-        bytes_tested= written_bytes,
-        test_size_mb= test_size_mb
+        write_mbs = written_bytes / disk_test.BYTES_PER_MB / write_sec,
+        read_mbs = read_bytes / disk_test.BYTES_PER_MB / read_sec,
+        bytes_tested = written_bytes,
+        test_size_mb = test_size_mb,
     }
 end
 
@@ -6914,7 +6939,7 @@ end
 
 --- Writes and reads a file of 1 MB in the current directory.
 function self_test.check_disk_benchmark()
-    local result = test_disk_performance(".", 1)
+    local result = disk_test.measure(".", 1)
     assert(
         type(result) == "table"
             and result.write_mbs > 0
@@ -7020,7 +7045,7 @@ function self_test.check_folding(processes, tree)
     if not parent then
         return
     end
-    local folded_tree = build_process_tree(
+    local folded_tree = process_tree.build(
         processes, "cpu", false, { [parent.pid] = true }
     )
     assert(
@@ -7048,7 +7073,7 @@ function self_test.check_folding(processes, tree)
 end
 
 function self_test.check_tree(processes)
-    local tree = build_process_tree(processes, "cpu", false)
+    local tree = process_tree.build(processes, "cpu", false)
     assert(#tree == #processes, "Tree must contain all processes")
     self_test.report("Process Tree Engine: Hierarchical tree built "
         .. "successfully with %d nodes", #tree)
@@ -7083,12 +7108,12 @@ function self_test.check_smart_filter()
     for _, case in ipairs(cases) do
         local query, expected, description = unpack(case)
         assert(
-            match_smart_filter(process, query) == expected,
+            smart_filter.match(process, query) == expected,
             "Smart filter " .. description
         )
     end
     assert(
-        match_smart_filter({ pid = 1 }, "test") == false,
+        smart_filter.match({ pid = 1 }, "test") == false,
         "Smart filter safe on nil comm/cmdline"
     )
     self_test.report("Smart Filter Engine: Verified u:<user>, s:<state>, "
@@ -7357,16 +7382,16 @@ local M = {
     read_cpu_stats                = read_cpu_stats,
     read_cpu_sensors              = read_cpu_sensors,
     test_cpu_performance          = test_cpu_performance,
-    test_disk_performance         = test_disk_performance,
-    build_disk_test_path          = build_disk_test_path,
+    test_disk_performance         = disk_test.measure,
+    build_disk_test_path          = disk_test.build_path,
     read_memory_stats             = read_memory_stats,
     read_network_stats            = read_network_stats,
     build_network_stats           = build_network_stats,
     read_storage_stats            = read_storage_stats,
     read_gpu_stats                = read_gpu_stats,
     read_process_table            = read_process_table,
-    build_process_tree            = build_process_tree,
-    match_smart_filter            = match_smart_filter,
+    build_process_tree            = process_tree.build,
+    match_smart_filter            = smart_filter.match,
     make_process_comparator       = make_process_comparator,
     process_sort_mode_at_x        = process_sort_mode_at_x,
     renice_process                = renice_process,
@@ -7396,7 +7421,7 @@ local M = {
     render_category_pills         = render_category_pills,
     get_category_tab_at_x         = get_category_tab_at_x,
     expand_diagnostic_cmd         = expand_diagnostic_cmd,
-    parse_bytes_or_num            = parse_bytes_or_num,
+    parse_bytes_or_num            = smart_filter.parse_bytes,
     parse_cli_args                = parse_cli_args,
     monotonic_now                 = monotonic_now,
     get_diagnostic_presets        = get_diagnostic_presets,
