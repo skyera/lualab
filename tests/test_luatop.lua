@@ -2790,6 +2790,44 @@ TestRunner.describe("Rates when the counters are read late", function()
     end)
 end)
 
+-- Mount paths with special characters
+TestRunner.describe("Mounted disks", function()
+    --- Returns the disks if /proc/mounts lists `path`, written as `escaped`.
+    local function read_mounts(path, escaped)
+        local real_open = io.open
+        local function open(name, mode)
+            if name ~= "/proc/mounts" then
+                return real_open(name, mode)
+            end
+            local file = assert(io.tmpfile())
+            file:write("/dev/test1 ", escaped, " ext4 rw 0 0\n")
+            file:seek("set")
+            return file
+        end
+        assert(os.execute("mkdir '" .. path .. "'"))
+        io.open = open -- luacheck: ignore 122 (restored below)
+        local ok, storage = pcall(btop.read_storage_stats, 0)
+        io.open = real_open -- luacheck: ignore 122
+        os.execute("rmdir '" .. path .. "'")
+        assert(ok, storage)
+        return storage.mounts
+    end
+
+    TestRunner.it("should list disks with special characters", function()
+        if package.config:sub(1, 1) == "\\" then
+            return
+        end
+        local base = os.tmpname()
+        os.remove(base)
+        local mounts = read_mounts(base .. " my\\disk",
+            base .. "\\040my\\134disk")
+        assert_eq(#mounts, 1, "found")
+        assert_eq(mounts[1].mount, base .. " my\\disk", "path")
+        mounts = read_mounts(base .. "\27[2Jx\ny", base .. "\27[2Jx\\012y")
+        assert_eq(mounts[1].mount, base .. "?[2Jx?y", "no control characters")
+    end)
+end)
+
 -- Windows network adapters
 TestRunner.describe("Network speeds from adapter counters", function()
     local build = btop.build_network_stats

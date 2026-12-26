@@ -2445,6 +2445,14 @@ else
     local prev_disk_times = {}
     local prev_disk_clock = 0
 
+    --- Returns a path from /proc/mounts as it really is. There, the kernel
+    --- writes spaces, tabs, line breaks and backslashes as "\040" and so on.
+    local function decode_mount_path(path)
+        return (path:gsub("\\([0-3][0-7][0-7])", function(octal)
+            return string.char(tonumber(octal, 8))
+        end))
+    end
+
     read_storage_stats = function()
         local mounts = {}
         local candidates = {}
@@ -2454,6 +2462,7 @@ else
         if f_mnt then
             for line in f_mnt:lines() do
                 local dev, mnt, fstype = line:match("^(%S+)%s+(%S+)%s+(%S+)")
+                mnt = mnt and decode_mount_path(mnt)
                 if dev
                     and dev:find("^/dev/")
                     and not dev:find("^/dev/loop") then
@@ -2505,7 +2514,7 @@ else
                     local pct = (usable > 0) and (used / usable * 100.0) or 0
 
                     table.insert(mounts, {
-                        mount = c.mnt,
+                        mount = sanitize_process_text(c.mnt),
                         device = c.dev,
                         fstype = c.fstype,
                         total_bytes = total,
