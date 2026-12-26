@@ -15,7 +15,7 @@
       - Built-in CPU disassembler, register inspector, and color theme switcher.
       - Zero external C library dependencies: pure LuaJIT FFI with POSIX / Win32
         console I/O.
-      - Pixel-perfect 80x25 terminal layout.
+      - Pixel-perfect 80x24 terminal layout.
 --]]
 
 local ffi = require("ffi")
@@ -458,13 +458,14 @@ function Terminal:enable_raw_mode()
         end
     end
     self.raw_enabled = true
-    io.write("\27[?25l") -- Hide cursor
+    io.write("\27[?25l\27[?7l") -- Hide cursor, do not wrap long lines
     io.flush()
 end
 
 function Terminal:disable_raw_mode()
     if not self.raw_enabled then return end
-    io.write("\27[?25h\27[0m") -- Show cursor & reset styles
+    -- Wrap lines again, show cursor & reset styles
+    io.write("\27[?7h\27[?25h\27[0m")
     io.flush()
     if self.is_windows then
         if self.orig_mode then
@@ -551,6 +552,17 @@ function Terminal:read_key()
         return END_OF_INPUT
     end
     return nil
+end
+
+--- Draw `frame` over the previous one, starting at the top left corner.
+--- The last row gets no line break, which would scroll the screen.
+function Terminal:draw_frame(frame)
+    io.write(
+        "\27[?2026h\27[H", -- Show the update all at once
+        (frame:gsub("\n", "\27[K\n")),
+        "\27[K\27[?2026l"
+    )
+    io.flush()
 end
 
 function Terminal:beep()
@@ -971,22 +983,17 @@ function Chip8:render_frame()
     local theme = COLOR_THEMES[self.theme_idx]
     local vm = self.vm
 
-    -- Header Banner (80 columns: 1 space + 78 chars + 1 space)
+    -- Title line; each emoji is two columns wide
     if self.use_ascii then
-        lines[#lines + 1] =
-            " +============================================================================+ "
-        lines[#lines + 1] =
-            " |            CHIP-8 RETRO CPU EMULATOR & VM - LUAJIT FFI ENGINE              | "
-        lines[#lines + 1] =
-            " +============================================================================+ "
+        lines[#lines + 1] = string.rep(" ", 14)
+            .. "CHIP-8 RETRO CPU EMULATOR & VM - LUAJIT FFI ENGINE"
+            .. string.rep(" ", 16)
     else
-        lines[#lines + 1] =
-            " ╔════════════════════════════════════════════════════════════════════════════╗ "
-        lines[#lines + 1] = string.format(
-            " ║           %s👾  CHIP-8 RETRO CPU EMULATOR - LUAJIT FFI ENGINE  👾%s            ║ ",
-            "\27[1;36m", "\27[0m")
-        lines[#lines + 1] =
-            " ╚════════════════════════════════════════════════════════════════════════════╝ "
+        lines[#lines + 1] = string.rep(" ", 13)
+            .. "\27[1;36m"
+            .. "👾  CHIP-8 RETRO CPU EMULATOR - LUAJIT FFI ENGINE  👾"
+            .. "\27[0m"
+            .. string.rep(" ", 14)
     end
 
     -- Top border of display (66 columns centered: 7 spaces margin + 66 box + 7
@@ -1093,8 +1100,6 @@ function Chip8:render_frame()
             .. "+-- STATE & TIMERS " .. string.rep("-", 8) .. "+ "
         lines[#lines + 1] = string.format(" | %s | %-24s | ", v_row1, stat1)
         lines[#lines + 1] = string.format(" | %s | %-24s | ", v_row2, stat2)
-        lines[#lines + 1] = " +-- CONTROLS & KEYPAD " .. string.rep("-", 28)
-            .. "+" .. string.rep("-", 26) .. "+ "
         lines[#lines + 1] = string.format(" | %s | ", ctl_text)
         lines[#lines + 1] = " +" .. string.rep("-", 76) .. "+ "
     else
@@ -1106,8 +1111,6 @@ function Chip8:render_frame()
         lines[#lines + 1] = string.format(
             " │ %s │ %-24s │ ", v_row2, stat2:sub(1, 24)
         )
-        lines[#lines + 1] = " ├── CONTROLS & KEYPAD " .. string.rep("─", 28)
-            .. "┴" .. string.rep("─", 26) .. "┤ "
         lines[#lines + 1] = string.format(" │ %s │ ", ctl_text)
         lines[#lines + 1] = " └" .. string.rep("─", 76) .. "┘ "
     end
@@ -1214,8 +1217,7 @@ function Chip8:run_main_loop(term, initial_rom_key)
         if ticks > 0 then
             -- Render frame to terminal
             local frame = self:render_frame()
-            io.write("\27[H" .. frame .. "\n")
-            io.flush()
+            term:draw_frame(frame)
         end
 
         term:sleep_ms(2)

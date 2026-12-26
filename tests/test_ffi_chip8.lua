@@ -397,14 +397,14 @@ end
 chip.use_ascii = false
 local lines_u = check_frame_width(chip:render_frame(), "Unicode")
 assert_test(
-    lines_u == 27, "Unicode frame renders exactly 27 lines of 80-column text"
+    lines_u == 24, "Unicode frame renders exactly 24 lines of 80-column text"
 )
 
 chip.use_ascii = true
 local lines_a = check_frame_width(chip:render_frame(), "ASCII")
 assert_test(
-    lines_a == 27,
-    "ASCII fallback frame renders exactly 27 lines of 80-column text"
+    lines_a == 24,
+    "ASCII fallback frame renders exactly 24 lines of 80-column text"
 )
 
 -- 14. Hotkeys must not shadow the hex keypad
@@ -852,6 +852,16 @@ end
 assert_test(bell_count == 1, "One sound rings the bell once")
 chip.vm.sound_timer = 1
 assert_test(chip:tick_60hz(), "The next sound rings the bell again")
+
+-- 31. Drawing a frame must not scroll an 80x24 terminal
+if ffi.os ~= "Windows" then
+    local pipe = io.popen("sleep 0.4 | timeout 5 luajit ffi_chip8.lua 2>&1")
+    local output = pipe:read("*a")
+    pipe:close()
+    local frame = output:match("\27%[H([^\27].-)\27%[%?2026l")
+    local _, line_breaks = (frame or ""):gsub("\n", "")
+    assert_test(line_breaks == 23, "A frame uses 24 rows and does not scroll")
+end
 
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")
