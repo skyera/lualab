@@ -4947,8 +4947,7 @@ Keybindings:
   q, Esc                Quit / Close modal
 ]]
 
-local VERSION_TEXT =
-    "luatop.lua v2.2.0 - High-Performance LuaJIT FFI System Monitor"
+local VERSION = "2.3.0"
 
 local function parse_interval_option(value)
     local interval = tonumber(value)
@@ -5964,24 +5963,36 @@ end
 --- Returns the start of the header, which all but narrow terminals show.
 function render.format_header_start(state, tasks)
     return string.format(
-        "  \27[1;38;2;56;189;248m⚡ LUATOP v2.2\27[0m"
+        "  \27[1;38;2;56;189;248m⚡ LUATOP v%s\27[0m"
             .. " │ \27[1;38;2;167;139;250m%s\27[0m"
             .. " │ Load: \27[1;97m%s\27[0m │ Tasks: \27[1;97m%s\27[0m",
-        state.os_name, state.snapshot.load_str, tasks
+        VERSION:match("^%d+%.%d+"), state.os_name, state.snapshot.load_str,
+        tasks
     )
 end
 
-function render.format_wide_header(state)
-    local snapshot = state.snapshot
+--- Returns the CPU frequency and temperature for the header.
+function render.format_header_cpu(snapshot)
     local frequency = snapshot.freq_ghz
         and string.format(" │ CPU: \27[1;97m%.2f GHz\27[0m", snapshot.freq_ghz)
         or ""
-    return render.format_header_start(state, snapshot.task_str)
+    return frequency .. render.format_temperature(snapshot.temp_c)
+end
+
+--- Returns the headers for wide terminals, from the longest to the shortest.
+--- They leave out what the panes show too.
+function render.list_wide_headers(state)
+    local snapshot = state.snapshot
+    local start = render.format_header_start(state, snapshot.task_str)
         .. render.format_zombies(state.category_counts.zombies)
-        .. frequency
-        .. render.format_temperature(snapshot.temp_c)
-        .. render.format_header_gpu(snapshot.gpus[1])
-        .. render.format_settings(state)
+    local cpu = render.format_header_cpu(snapshot)
+    local gpu = render.format_header_gpu(snapshot.gpus[1])
+    local settings = render.format_settings(state)
+    return {
+        start .. cpu .. gpu .. settings,
+        start .. cpu .. settings,
+        start .. settings,
+    }
 end
 
 function render.format_medium_header(state)
@@ -6003,19 +6014,28 @@ function render.format_narrow_header(state)
     )
 end
 
-function render.draw_header(out, state)
+--- Returns the longest header that fits into the terminal, or the shortest one
+--- if none does.
+function render.pick_header(state)
     local width = state.last_w
-    local text
+    local headers = {}
     if width >= SHOW_MORE_FROM_WIDTH.WIDE_HEADER then
-        text = render.format_wide_header(state)
-    elseif width >= SHOW_MORE_FROM_WIDTH.MEDIUM_HEADER then
-        text = render.format_medium_header(state)
-    else
-        text = render.format_narrow_header(state)
+        headers = render.list_wide_headers(state)
     end
-    table.insert(
-        out, string.format("\27[1;1H%s\27[K", truncate(text, width))
-    )
+    if width >= SHOW_MORE_FROM_WIDTH.MEDIUM_HEADER then
+        table.insert(headers, render.format_medium_header(state))
+    end
+    for _, header in ipairs(headers) do
+        if visual_len(header) <= width then
+            return header
+        end
+    end
+    return render.format_narrow_header(state)
+end
+
+function render.draw_header(out, state)
+    local text = truncate(render.pick_header(state), state.last_w)
+    table.insert(out, string.format("\27[1;1H%s\27[K", text))
 end
 
 --------------------------------------------------------------------------------
@@ -7159,7 +7179,8 @@ local function main(args)
         return 0
     end
     if options.action == "version" then
-        print(VERSION_TEXT)
+        print("luatop.lua v" .. VERSION
+            .. " - High-Performance LuaJIT FFI System Monitor")
         return 0
     end
 
@@ -7822,7 +7843,7 @@ end
 -- 10. Module Export & CLI Entry Point
 -- =============================================================================
 local M = {
-    version                       = "2.3.0",
+    version                       = VERSION,
     read_os_info                  = read_os_info,
     read_cpu_model                = read_cpu_model,
     read_cpu_stats                = read_cpu_stats,
@@ -7836,6 +7857,7 @@ local M = {
     build_zoomed_memory_rows      = render.build_zoomed_memory_rows,
     build_device_rows             = render.build_device_rows,
     clean_cpu_names               = session.clean_cpu_names,
+    draw_header                   = render.draw_header,
     draw_cpu_pane                 = render.draw_cpu_pane,
     draw_memory_pane              = render.draw_memory_pane,
     windows                       = windows,

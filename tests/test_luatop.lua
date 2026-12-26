@@ -3215,6 +3215,56 @@ TestRunner.describe("Pane titles", function()
     end)
 end)
 
+-- The first row of the screen
+TestRunner.describe("Header", function()
+    --- Returns the plain header of a computer with everything to show.
+    local function read_header(width, is_paused)
+        local out = {}
+        btop.draw_header(out, {
+            last_w = width, os_name = "Windows 11", procs = {},
+            refresh_interval_ms = 1000, is_paused = is_paused,
+            category_counts = { zombies = 2 },
+            snapshot = {
+                load_str = "10.97", task_str = "437 procs", freq_ghz = 3.79,
+                temp_c = 55,
+                gpus = { { name = "AMD Radeon 780M Graphics", temp_c = 60 } },
+            },
+        })
+        return (out[1]:gsub("\27%[[%d;]*%a", ""))
+    end
+
+    TestRunner.it("should always show the theme and the interval", function()
+        for width = 80, 220 do
+            for _, is_paused in ipairs({ false, true }) do
+                local header = read_header(width, is_paused)
+                assert_true(btop.visual_len(header) <= width, header)
+                assert_true(header:find("Theme: %a[%a ]* │ 1%.0s"), header)
+                assert_eq(header:find("[PAUSED]", 1, true) ~= nil, is_paused,
+                    "paused in " .. header)
+            end
+        end
+    end)
+
+    TestRunner.it("should leave out what other panes show first", function()
+        local header = read_header(120)
+        assert_true(header:find("2 ZOMBIES", 1, true), header)
+        assert_true(not header:find("GPU:", 1, true), header)
+        header = read_header(200)
+        assert_true(header:find("GPU: Radeon 780M", 1, true), header)
+        assert_true(header:find("CPU: 3.79 GHz (55°C)", 1, true), header)
+    end)
+
+    TestRunner.it("should show the version of the program", function()
+        local short_version = btop.version:match("^%d+%.%d+")
+        local header = read_header(200)
+        assert_true(header:find("v" .. short_version .. " ", 1, true), header)
+        local pipe = assert(io.popen("luajit luatop.lua --version"))
+        local text = pipe:read("*a")
+        pipe:close()
+        assert_true(text:find("v" .. btop.version .. " ", 1, true), text)
+    end)
+end)
+
 -- Windows graphics cards
 TestRunner.describe("Opening the NVIDIA library", function()
     if jit.os ~= "Windows" then
