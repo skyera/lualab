@@ -53,14 +53,15 @@ PY_SUITES = \
     tests/test_mdview_browser.py tests/test_luvit_web.py \
     tests/test_web_shell_safety.py tests/test_runtime_label.py \
     defectscope/test_server.py wiki_web/tests/test_linux_http.py \
-    apphub/test_server.py
+    apphub/test_server.py apphub/test_public.py
 
 SHELL_SUITES = tests/test_battery_cli.sh
 
 # Suites that need the Luvit runtime.
 LUVIT_SUITES = notes_app/test_net_util.lua notes_app/test_notes_store.lua \
     pixel_live/test_pixel_live.lua ssh_term/test_ssh_term.lua \
-    sysmon_live/test_server.lua apphub/test_supervisor.lua
+    sysmon_live/test_server.lua apphub/test_supervisor.lua \
+    apphub/test_gateway.lua
 
 # Suites that need Node.js.
 NODE_SUITES = \

@@ -14,6 +14,7 @@ local function create_auth()
     local clock = { time = 1000 }
     local counter = 0
     local auth = auth_mod.new({
+        cookie_name = "gitglance_session",
         password = PASSWORD,
         now = function()
             return clock.time
@@ -55,6 +56,14 @@ local function test_wrong_passwords_are_refused()
     end
     local auth = create_auth()
     assert(auth:log_in(PHONE, nil) == nil)
+end
+
+local function test_only_the_login_cookie_is_removed()
+    local auth = create_auth()
+    assert(auth:remove_cookie(cookie_for("12ab")) == "theme=dark; other=1")
+    assert(auth:remove_cookie("gitglance_session=x") == "")
+    assert(auth:remove_cookie("my_gitglance_session=1; a=b=c")
+        == "my_gitglance_session=1; a=b=c")
 end
 
 local function test_forged_cookies_are_refused()
@@ -123,6 +132,7 @@ end
 local TESTS = {
     test_right_password_logs_in,
     test_wrong_passwords_are_refused,
+    test_only_the_login_cookie_is_removed,
     test_forged_cookies_are_refused,
     test_session_expires,
     test_log_out_ends_only_that_session,

@@ -1,12 +1,11 @@
 -- =============================================================================
--- gitglance - Login
+-- gitglance - Login (also used by apphub)
 --
 -- Checks one shared password, keeps login sessions in memory and slows down
 -- guessing. The clock and crypto functions are passed in, so plain LuaJIT
 -- can test it.
 -- =============================================================================
 
-local COOKIE_NAME = "gitglance_session"
 local SESSION_SECONDS = 12 * 60 * 60
 local TOKEN_BYTES = 32
 local HMAC_KEY_BYTES = 32
@@ -41,10 +40,10 @@ local function is_same_secret(auth, left, right)
     return auth.hmac(auth.hmac_key, left) == auth.hmac(auth.hmac_key, right)
 end
 
-local function read_session_token(cookie_header)
+local function read_session_token(auth, cookie_header)
     for cookie in (cookie_header or ""):gmatch("[^;%s]+") do
         local name, value = cookie:match("^([^=]+)=(%x+)$")
-        if name == COOKIE_NAME then
+        if name == auth.cookie_name then
             return value
         end
     end
@@ -106,10 +105,12 @@ function M.generate_password(random)
     return table.concat(groups, "-")
 end
 
---- Create the login state. `options` has `password`, `now()` in seconds,
---- `random(count)` and `hmac(key, message)`.
+--- Create the login state. `options` has `cookie_name`, `password`, `now()`
+--- in seconds, `random(count)` and `hmac(key, message)`. Browsers send cookies
+--- to every port, so each server needs its own `cookie_name`.
 function M.new(options)
     return setmetatable({
+        cookie_name = options.cookie_name,
         password = options.password,
         now = options.now,
         random = options.random,
@@ -140,16 +141,36 @@ function Auth:log_in(address, password)
     return token
 end
 
+--- Return the token of the live session in a Cookie header (or nil).
+function Auth:find_session(cookie_header)
+    local token = read_session_token(self, cookie_header)
+    local expires_at = token and self.sessions[token]
+    if expires_at and self.now() < expires_at then
+        return token
+    end
+    return nil
+end
+
 --- Report whether a Cookie header (or nil) holds a live session.
 function Auth:is_logged_in(cookie_header)
-    local token = read_session_token(cookie_header)
-    local expires_at = token and self.sessions[token]
-    return expires_at ~= nil and self.now() < expires_at
+    return self:find_session(cookie_header) ~= nil
+end
+
+--- Return a Cookie header without the cookies of this login.
+function Auth:remove_cookie(cookie_header)
+    local kept = {}
+    for cookie in cookie_header:gmatch("[^;]+") do
+        cookie = cookie:match("^%s*(.-)%s*$")
+        if cookie:match("^[^=]*") ~= self.cookie_name then
+            kept[#kept + 1] = cookie
+        end
+    end
+    return table.concat(kept, "; ")
 end
 
 --- End the session in a Cookie header, if there is one.
 function Auth:log_out(cookie_header)
-    local token = read_session_token(cookie_header)
+    local token = read_session_token(self, cookie_header)
     if token then
         self.sessions[token] = nil
     end
@@ -157,10 +178,10 @@ end
 
 --- Build a Set-Cookie value; a nil `token` removes the cookie. There is no
 --- Secure flag because the server only speaks plain HTTP.
-function M.build_cookie(token)
+function Auth:build_cookie(token)
     return string.format(
         "%s=%s; Path=/; HttpOnly; SameSite=Lax; Max-Age=%d",
-        COOKIE_NAME,
+        self.cookie_name,
         token or "",
         token and SESSION_SECONDS or 0
     )

@@ -89,12 +89,20 @@ end
 -- Starting and stopping
 -- =============================================================================
 
---- Creates a supervisor. `options` has the `command` that runs every program
---- and the `folder` to run it in.
+local function do_nothing()
+end
+
+--- Creates a supervisor. `options` has the `command` that runs every program,
+--- the `folder` to run it in and, if needed, functions that are called with
+--- the ID of a program: `on_start` after it was started here and `on_end`
+--- after it has ended. If on_start returns nil and an error, that is added to
+--- the program's output.
 function Supervisor.new(options)
     return setmetatable({
         command = options.command,
         folder = options.folder,
+        on_start = options.on_start or do_nothing,
+        on_end = options.on_end or do_nothing,
         programs = {},
     }, Supervisor)
 end
@@ -127,8 +135,9 @@ local function handle_exit(program, code, signal)
     end
 end
 
---- Runs `program`. Returns true, or nil and an error.
-function Supervisor:spawn(program)
+--- Runs a program. Returns true, or nil and an error.
+function Supervisor:spawn(id)
+    local program = self.programs[id]
     local output, errors = uv.new_pipe(false), uv.new_pipe(false)
     local handle, pid = uv.spawn(self.command, {
         args = program.arguments,
@@ -137,6 +146,7 @@ function Supervisor:spawn(program)
         hide = true,
     }, function(code, signal)
         handle_exit(program, code, signal)
+        self.on_end(id)
     end)
     if not handle then
         output:close()
@@ -146,6 +156,10 @@ function Supervisor:spawn(program)
     program.handle, program.pid = handle, pid
     read_output(program, output)
     read_output(program, errors)
+    local _, err = self.on_start(id)
+    if err then
+        add_line(program, "App Hub: " .. err)
+    end
     return true
 end
 
@@ -171,7 +185,7 @@ function Supervisor:start(id, callback)
             ))
             return
         end
-        local ok, err = self:spawn(program)
+        local ok, err = self:spawn(id)
         if not ok then
             program.state, program.failure = "failed", err
         end

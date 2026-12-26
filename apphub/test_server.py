@@ -51,22 +51,32 @@ def wait_until(condition):
 class RunningHub:
     """Run the hub on a free port for the length of a with block."""
 
+    def __init__(self, *arguments, env=None):
+        self.arguments = arguments
+        self.env = env or {}
+        self.output = []
+
     def __enter__(self):
         # The apps must not take the port from this variable.
-        env = {**os.environ, "PORT": "1"}
+        env = {**os.environ, "PORT": "1", **self.env}
         self.process = subprocess.Popen(
-            ["luvit", str(SERVER), "--port", "0"],
+            ["luvit", str(SERVER), "--port", "0", *self.arguments],
             env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True,
         )
         killer = threading.Timer(STARTUP_TIMEOUT_SECONDS, self.process.kill)
         killer.start()
-        line = self.process.stdout.readline()
+        self.port = int(self.read_line("listening on").rsplit(":", 1)[1])
         killer.cancel()
-        if "listening on" not in line:
-            raise RuntimeError("no startup: " + line)
-        self.port = int(line.rsplit(":", 1)[1])
         return self
+
+    def read_line(self, text):
+        """Read the output up to the line with this text, and return it."""
+        for line in self.process.stdout:
+            self.output.append(line)
+            if text in line:
+                return line
+        raise RuntimeError("no startup: " + "".join(self.output))
 
     def __exit__(self, *_):
         self.stop()
@@ -155,13 +165,21 @@ def run_hub(*arguments):
     )
 
 
+def test_not_on_the_network(hub):
+    addresses = socket.gethostbyname_ex(socket.gethostname())[2]
+    for address in {*addresses, "127.0.0.2"} - {"127.0.0.1"}:
+        with socket.socket() as probe:
+            check(probe.connect_ex((address, hub.port)) != 0,
+                  "without --public, closed on " + address)
+
+
 def test_command_line():
     check("usage:" in run_hub("--help").stdout, "--help")
     for arguments, message in [
         (["--port", "x"], "--port needs a number"),
         (["--port"], "--port needs a number"),
         (["--projects", "/no/such"], "not a folder: /no/such"),
-        (["--public"], "unknown option: --public"),
+        (["--publik"], "unknown option: --publik"),
     ]:
         result = run_hub(*arguments)
         check(result.returncode == EXIT_USAGE and message in result.stderr,
@@ -180,6 +198,7 @@ def main():
     test_command_line()
     with RunningHub() as hub:
         test_pages(hub)
+        test_not_on_the_network(hub)
         test_other_websites_are_refused(hub)
         test_unknown_app(hub)
         if is_open(APP_PORT):

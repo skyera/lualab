@@ -1,5 +1,12 @@
 // App Hub page: shows every app and lets you start, stop and open it.
 
+// The apps started here only listen on this address of the hub's computer,
+// which "localhost" may not lead to. Other computers use the address that the
+// hub was opened with.
+const LOCAL_ADDRESS = "127.0.0.1";
+const IS_LOCAL = ["localhost", LOCAL_ADDRESS].includes(location.hostname);
+const APP_ADDRESS = IS_LOCAL ? LOCAL_ADDRESS : location.hostname;
+
 const REFRESH_MS = 2000;
 // While an app starts or stops, its state changes soon.
 const BUSY_REFRESH_MS = 500;
@@ -35,6 +42,9 @@ async function fetchJson(url, options) {
     response = await fetch(url, options);
   } catch {
     throw new Error("Cannot reach the hub. Is it still running?");
+  }
+  if (response.status === 401) {
+    location.assign("/login");
   }
   const body = await response.json();
   if (!response.ok) {
@@ -105,8 +115,7 @@ function createButton(label, app, onClick) {
 
 function createOpenLink(app) {
   const link = createElement("a", "open", "Open");
-  // The apps listen on this address, which "localhost" may not lead to.
-  link.href = `http://127.0.0.1:${app.port}/`;
+  link.href = `http://${APP_ADDRESS}:${app.port}/`;
   link.target = "_blank";
   link.rel = "noopener";
   link.setAttribute("aria-label", `Open ${app.name}`);
@@ -136,9 +145,8 @@ function createCard(app) {
     stop: createButton("Stop", app, () => changeApp("stop", app)),
     log: createButton("Output", app, () => showLog(app)),
   };
-  const network = createElement(
-    "p", "network", "Other devices on your network can use it",
-  );
+  const network = createElement("p", "network",
+    "Other devices on your network can use it without a password");
   network.hidden = !app.is_open;
   const actions = createElement("div", "actions");
   actions.append(card.open, card.start, card.stop, card.log);
@@ -157,7 +165,9 @@ function updateCard(app) {
     cards.set(app.id, createCard(app));
   }
   const card = cards.get(app.id);
-  const isUp = app.state === "running" || app.state === "elsewhere";
+  // The hub does not share apps that it has not started.
+  const isUp = app.state === "running"
+    || (app.state === "elsewhere" && (IS_LOCAL || app.is_open));
   const isOurs = app.state === "running" || app.state === "starting";
   const isDown = app.state === "stopped" || app.state === "failed";
   card.element.dataset.state = app.state;
@@ -200,7 +210,8 @@ async function refresh() {
   clearTimeout(refreshTimer);
   let delay = REFRESH_MS;
   try {
-    const { apps } = await fetchJson("/api/apps");
+    const { apps, can_log_out: canLogOut } = await fetchJson("/api/apps");
+    byId("log-out").hidden = !canLogOut;
     apps.forEach(updateCard);
     updateSummary(apps);
     applyFilter();

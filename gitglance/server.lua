@@ -404,7 +404,7 @@ local function log_in(req, res, context)
         local token, wait_seconds = context.auth:log_in(address, password)
         if token then
             context.log:info("event=login address=" .. address)
-            redirect(res, "/", auth_mod.build_cookie(token))
+            redirect(res, "/", context.auth:build_cookie(token))
             return
         end
         context.log:warn("event=login_refused address=" .. address)
@@ -427,7 +427,7 @@ local LOGIN_ROUTES = {
     ["POST /login"] = log_in,
     ["POST /logout"] = function(req, res, context)
         context.auth:log_out(req.headers["cookie"])
-        redirect(res, "/login", auth_mod.build_cookie(nil))
+        redirect(res, "/login", context.auth:build_cookie(nil))
     end,
     -- The login page needs its stylesheet.
     ["GET /style.css"] = function(_, res, context)
@@ -472,6 +472,7 @@ end
 
 local function create_auth(password)
     return auth_mod.new({
+        cookie_name = "gitglance_session",
         password = password,
         now = os.time,
         random = openssl.random,

@@ -48,6 +48,22 @@ luvit apphub/server.lua          # then open http://127.0.0.1:8119
   and My Notes are open to your network, as their cards say. Code search, the
   LAN dashboard and the media gallery are not when you start them in the hub.
 
+To use the hub from other computers and phones, start it with `--public`:
+
+```bash
+luvit apphub/server.lua --public    # prints the address and a password
+```
+
+- One login covers the hub and all apps started in it, even those that cannot
+  be opened to the network themselves. The file drop and My Notes still need no
+  password.
+- The password is new at each start. Set `APPHUB_PASSWORD` to choose your own.
+- Nothing is encrypted, including what you type in the SSH terminal, so use it
+  only on networks you trust.
+- With a firewall, [open](#network-access) port 8119 and those of the apps, for
+  example `sudo ufw allow 8100:8119/tcp`.
+- If the address of the computer changes, restart the hub.
+
 ### All apps
 
 These run on LuaJIT alone or on [Luvit](https://luvit.io):
@@ -108,6 +124,7 @@ Only open an app to other devices on networks you trust; most have no login.
 | Open the dictionary, wiki or SSH terminal | `--host 0.0.0.0` |
 | Open the YouTube player | `--lan` |
 | Open another Luvit app (except Chat) | `--public` |
+| Open the App Hub and its apps, with a login | `--public` |
 
 The LuaJIT versions of code search and the LAN dashboard always listen on all
 interfaces.

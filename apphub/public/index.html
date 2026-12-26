@@ -14,6 +14,9 @@
     <span id="summary" role="status">Loading...</span>
     <input id="search" type="search" placeholder="Filter apps"
       aria-label="Filter apps">
+    <form id="log-out" method="post" action="/logout" hidden>
+      <button type="submit">Log out</button>
+    </form>
   </header>
   <p id="error" role="alert" hidden></p>
   <main id="apps"></main>
