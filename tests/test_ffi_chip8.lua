@@ -421,6 +421,29 @@ for key in pairs(chip8.KEY_MAP) do
     )
 end
 
+-- 15. Built-in ROM data must be complete
+for key, rom in pairs(chip8.BUILTIN_ROMS) do
+    assert_test(
+        #rom.data / 2 == rom.size,
+        "ROM '" .. key .. "' data matches its declared size"
+    )
+end
+
+-- 16. Tetris must keep running and draw its playfield
+chip:load_builtin("tetris")
+local tetris_running = true
+for cycle = 1, 20000 do
+    if cycle % 12 == 0 then
+        chip:tick_60hz()
+    end
+    tetris_running = tetris_running and chip:step()
+end
+assert_test(tetris_running, "Tetris runs without leaving memory")
+assert_test(
+    chip.vm.gfx[26] == 1 and chip.vm.gfx[37] == 1,
+    "Tetris draws both playfield walls"
+)
+
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")
 os.exit(0)
