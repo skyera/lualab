@@ -599,6 +599,32 @@ for _, cpu_hz in ipairs({ 300, 700, 3000 }) do
     )
 end
 
+-- 21. Reset must restore a ROM that was loaded from a file
+--- Return a read_key stub that types `keys` one by one, then quits.
+local function type_keys(keys)
+    local position = 0
+    return function()
+        position = position + 1
+        if position > #keys then
+            return "\27"
+        end
+        return keys:sub(position, position)
+    end
+end
+
+local rom_path = os.tmpname()
+local rom_file = assert(io.open(rom_path, "wb"))
+rom_file:write("\96\1\18\0") -- LD V0, 1; JP 0x200
+rom_file:close()
+assert(chip:load_rom_file(rom_path))
+os.remove(rom_path)
+chip.vm.memory[0x200] = 0
+run_headless({ read_key = type_keys("\127") })
+assert_test(
+    chip.vm.memory[0x200] == 0x60 and chip.current_rom_key == "file",
+    "Reset reloads a ROM that came from a file"
+)
+
 print(string.format("\nTest Summary: %d / %d tests passed.", passed, passed))
 print("\27[1;32mALL CHIP-8 TESTS PASSED SUCCESSFULLY!\27[0m\n")
 os.exit(0)

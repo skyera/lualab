@@ -138,6 +138,7 @@ local CHIP8_WIDTH  = 64
 local CHIP8_HEIGHT = 32
 local FONTSET_ADDR = 0x050
 local PROGRAM_ADDR = 0x200
+local MEMORY_SIZE = 4096
 local ADDRESS_MASK = 0x0FFF
 local TIMER_HZ = 60
 -- After a stall, catch up on at most this much emulated time.
@@ -450,10 +451,7 @@ function Chip8.new()
     self.paused = false
     self.theme_idx = 1
     self.use_ascii = false
-    self.current_rom_key = "ibm"
-    self.current_rom_title = "IBM Logo"
-
-    self:reset()
+    self:load_builtin("ibm")
     return self
 end
 
@@ -471,20 +469,31 @@ function Chip8:reset()
     self.last_disasm = "RESET"
 end
 
-function Chip8:load_rom_hex(hex_str, title, key)
+--- Reset the VM and copy the binary string `data` to the program area.
+--- The ROM is kept so that reload_rom can restart it.
+function Chip8:load_rom_bytes(data, title, key)
     self:reset()
-    self.current_rom_title = title or "Custom ROM"
-    self.current_rom_key = key or "custom"
+    self.rom_data = data
+    self.current_rom_title = title
+    self.current_rom_key = key
 
-    local clean = hex_str:gsub("%s+", "")
-    local len = #clean / 2
-    for i = 1, len do
-        local byte_str = clean:sub((i - 1) * 2 + 1, (i - 1) * 2 + 2)
-        local val = tonumber(byte_str, 16) or 0
-        if PROGRAM_ADDR + i - 1 < 4096 then
-            self.vm.memory[PROGRAM_ADDR + i - 1] = val
-        end
+    for i = 1, math.min(#data, MEMORY_SIZE - PROGRAM_ADDR) do
+        self.vm.memory[PROGRAM_ADDR + i - 1] = data:byte(i)
     end
+end
+
+--- Restart the current ROM from its original contents.
+function Chip8:reload_rom()
+    self:load_rom_bytes(
+        self.rom_data, self.current_rom_title, self.current_rom_key
+    )
+end
+
+function Chip8:load_rom_hex(hex_str, title, key)
+    local data = hex_str:gsub("%s+", ""):gsub("%x%x", function(byte_str)
+        return string.char(tonumber(byte_str, 16))
+    end)
+    self:load_rom_bytes(data, title or "Custom ROM", key or "custom")
 end
 
 function Chip8:load_rom_file(path)
@@ -493,18 +502,10 @@ function Chip8:load_rom_file(path)
     local data = f:read("*a")
     f:close()
 
-    self:reset()
     local name = path:match("([^/\\]+)%.ch8$")
         or path:match("([^/\\]+)$")
         or "Custom ROM"
-    self.current_rom_title = name
-    self.current_rom_key = "file"
-
-    for i = 1, #data do
-        if PROGRAM_ADDR + i - 1 < 4096 then
-            self.vm.memory[PROGRAM_ADDR + i - 1] = data:byte(i)
-        end
-    end
+    self:load_rom_bytes(data, name, "file")
     return true
 end
 
@@ -984,11 +985,7 @@ function Chip8:run_main_loop(term, initial_rom_key)
             elseif action == "step" then
                 if self.paused then self:step() end
             elseif action == "reset" then
-                if self.current_rom_key ~= "file" then
-                    self:load_builtin(self.current_rom_key)
-                else
-                    self:reset()
-                end
+                self:reload_rom()
             elseif action == "next_rom" then
                 current_rom_idx = (current_rom_idx % #ROM_ORDER) + 1
                 self:load_builtin(ROM_ORDER[current_rom_idx])
