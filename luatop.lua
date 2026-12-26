@@ -6836,350 +6836,279 @@ end
 -- =============================================================================
 -- 9. Self-Test Mode (Headless CI / Automated Verification)
 -- =============================================================================
-local function run_self_test()
-    print("=== Running luatop.lua Headless Self-Test ===")
+local self_test = {}
 
-    local os_str = read_os_info and read_os_info() or "Unknown OS"
-    local cpu_str = read_cpu_model and read_cpu_model() or "Unknown CPU"
+--- Prints the result of a check that has passed.
+function self_test.report(format, ...)
+    print("  ✔ " .. string.format(format, ...))
+end
+
+--------------------------------------------------------------------------------
+-- Data of this machine
+--------------------------------------------------------------------------------
+
+function self_test.check_system()
+    local os_name = read_os_info() or "Unknown OS"
+    local cpu_model = read_cpu_model() or "Unknown CPU"
     assert(
-        type(os_str) == "string" and #os_str > 0,
+        type(os_name) == "string" and #os_name > 0,
         "OS name must be a non-empty string"
     )
     assert(
-        type(cpu_str) == "string" and #cpu_str > 0,
+        type(cpu_model) == "string" and #cpu_model > 0,
         "CPU model must be a non-empty string"
     )
-    print(
-        string.format(
-            "  ✔ System Telemetry: OS='%s', CPU='%s'", os_str, cpu_str
-        )
+    self_test.report(
+        "System Telemetry: OS='%s', CPU='%s'", os_name, cpu_model
     )
+end
 
+function self_test.check_cpu()
     local cores, cpu_pct = read_cpu_stats()
     assert(type(cores) == "table", "CPU cores should be a table")
     assert(cpu_pct >= 0 and cpu_pct <= 100, "CPU percent must be in [0, 100]")
-    print(
-        string.format(
-            "  ✔ CPU Telemetry: %d cores detected, usage: %.1f%%",
-            #cores, cpu_pct
-        )
+    self_test.report(
+        "CPU Telemetry: %d cores detected, usage: %.1f%%", #cores, cpu_pct
     )
+end
 
-    local cpu_bench = test_cpu_performance(0.05)
+function self_test.check_cpu_benchmark()
+    local result = test_cpu_performance(0.05)
     assert(
-        type(cpu_bench) == "table" and cpu_bench.mflops > 0,
+        type(result) == "table" and result.mflops > 0,
         "CPU diagnostic test should return positive MFLOPS"
     )
-    print(
-        string.format(
-            "  ✔ CPU Diagnostic Test: %.2f MFLOPS (tested over %.3fs)",
-            cpu_bench.mflops, cpu_bench.duration_sec
-        )
-    )
+    self_test.report("CPU Diagnostic Test: %.2f MFLOPS (tested over %.3fs)",
+        result.mflops, result.duration_sec)
+end
 
+function self_test.check_memory()
     local mem = read_memory_stats()
     assert(mem.total_kb > 0, "Memory total should be > 0")
     assert(
         mem.used_pct >= 0 and mem.used_pct <= 100, "Memory percent in [0, 100]"
     )
-    print(string.format("  ✔ Memory Telemetry: Total=%s, Used=%s (%.1f%%)",
-        format_bytes(mem.total_kb), format_bytes(mem.used_kb), mem.used_pct))
+    self_test.report("Memory Telemetry: Total=%s, Used=%s (%.1f%%)",
+        format_bytes(mem.total_kb), format_bytes(mem.used_kb), mem.used_pct)
+end
 
+function self_test.check_network()
     local net = read_network_stats(monotonic_now())
     assert(type(net) == "table", "Network stats should be a table")
     assert(
         type(net.active_iface) == "string",
         "Active interface should be a string"
     )
-    print(
-        string.format(
-            "  ✔ Network Telemetry: Active=%s, RX Total=%s",
-            net.active_iface,
-            format_bytes(math.floor(net.rx_total / 1024))
-        )
-    )
+    self_test.report("Network Telemetry: Active=%s, RX Total=%s",
+        net.active_iface, format_bytes(math.floor(net.rx_total / 1024)))
+end
 
-    local storage = read_storage_stats(monotonic_now())
-    assert(type(storage.mounts) == "table", "Mounts should be a table")
-    assert(
-        #storage.mounts > 0, "At least 1 filesystem mount must be discovered"
+function self_test.check_storage()
+    local mounts = read_storage_stats(monotonic_now()).mounts
+    assert(type(mounts) == "table", "Mounts should be a table")
+    assert(#mounts > 0, "At least 1 filesystem mount must be discovered")
+    self_test.report(
+        "Storage Telemetry: %d mounted filesystems inspected", #mounts
     )
-    print(
-        string.format(
-            "  ✔ Storage Telemetry: %d mounted filesystems inspected",
-            #storage.mounts
-        )
-    )
+end
 
-    local disk_bench = test_disk_performance(".", 1)
+--- Writes and reads a file of 1 MB in the current directory.
+function self_test.check_disk_benchmark()
+    local result = test_disk_performance(".", 1)
     assert(
-        type(disk_bench) == "table"
-            and disk_bench.write_mbs > 0
-            and disk_bench.read_mbs > 0,
+        type(result) == "table"
+            and result.write_mbs > 0
+            and result.read_mbs > 0,
         "Disk diagnostic test should measure read/write throughput"
     )
-    print(
-        string.format(
-            "  ✔ Disk Diagnostic Test: Write=%.1f MB/s, Read=%.1f MB/s",
-            disk_bench.write_mbs, disk_bench.read_mbs
-        )
-    )
+    self_test.report("Disk Diagnostic Test: Write=%.1f MB/s, Read=%.1f MB/s",
+        result.write_mbs, result.read_mbs)
+end
 
+function self_test.check_gpu()
     local gpus = read_gpu_stats()
     assert(type(gpus) == "table", "GPUs should be a table")
-    if #gpus > 0 then
-        local g0 = gpus[1]
-        local vram_str = g0.is_integrated and "Integrated (UMA)"
-            or string.format(
-                "%s/%s",
-                format_bytes(g0.mem_used_kb),
-                format_bytes(g0.mem_total_kb)
-            )
-        local temp_str = g0.temp_c and string.format(", Temp: %d°C", g0.temp_c)
-            or ""
-        print(
-            string.format(
-                "  ✔ GPU Telemetry: %d GPU(s) detected: %s (VRAM: %s, Core: %s%%%s)",
-            #gpus, g0.name, vram_str, tostring(g0.util_pct or "N/A"), temp_str))
-    else
-        print("  ✔ GPU Telemetry: Headless/Integrated system (Zero-fork fallback active)")
+    local gpu = gpus[1]
+    if not gpu then
+        self_test.report("GPU Telemetry: Headless/Integrated system "
+            .. "(Zero-fork fallback active)")
+        return
     end
-
-    local procs = read_process_table(mem.total_kb or 1, monotonic_now())
-    assert(#procs > 0, "Process table must contain at least 1 process")
-    assert(procs[1].pid >= 0, "Process PID must be >= 0")
-    assert(#procs[1].comm > 0, "Process comm must not be empty")
-    assert(
-        type(procs[1].username) == "string" and #procs[1].username > 0,
-        "Username must be resolved"
-    )
-    assert(
-        type(procs[1].io_read_bytes) == "number",
-        "Process IO read bytes should be a number"
-    )
-    assert(
-        type(procs[1].io_write_bytes) == "number",
-        "Process IO write bytes should be a number"
-    )
-    assert(
-        type(procs[1].elapsed_sec) == "number" and procs[1].elapsed_sec >= 0,
-        "Process elapsed_sec must be non-negative number"
-    )
-    assert(
-        type(procs[1].cpu_time_sec) == "number" and procs[1].cpu_time_sec >= 0,
-        "Process cpu_time_sec must be non-negative number"
-    )
-    print(
-        string.format(
-            "  ✔ Process Engine: %d processes parsed. Sample: PID %d (%s), User: %s, Elapsed: %s, Disk I/O: R=%s W=%s",
-        #procs, procs[1].pid, procs[1].comm, procs[1].username,
-        format_elapsed(procs[1].elapsed_sec),
-        format_bytes(math.floor(procs[1].io_read_bytes / 1024)),
-        format_bytes(math.floor(procs[1].io_write_bytes / 1024))))
-
-    local tree = build_process_tree(procs, "cpu", false)
-    assert(#tree == #procs, "Tree must contain all processes")
-    print(
-        string.format(
-            "  ✔ Process Tree Engine: Hierarchical tree built successfully with %d nodes",
-            #tree
+    local memory = "Integrated (UMA)"
+    if not gpu.is_integrated then
+        memory = render.format_memory_use(
+            gpu.mem_used_kb, gpu.mem_total_kb, "/"
         )
-    )
-
-    -- Test tree folding on first process with children
-    local parent_with_kids = nil
-    for _, p in ipairs(tree) do
-        if p.has_children and p.child_count > 0 then
-            parent_with_kids = p
-            break
-        end
     end
-    if parent_with_kids then
-        local collapsed_tbl = { [parent_with_kids.pid] = true }
-        local folded_tree = build_process_tree(
-            procs, "cpu", false, collapsed_tbl
-        )
-        assert(
-            #folded_tree < #tree,
-            "Folded tree must have fewer visible nodes than expanded tree"
-        )
-        local found_folded_node = false
-        for _, p in ipairs(folded_tree) do
-            if p.pid == parent_with_kids.pid then
-                assert(
-                    p.is_collapsed == true,
-                    "Parent node must be marked is_collapsed"
-                )
-                assert(
-                    p.total_sub_res >= p.res_kb,
-                    "Subtree memory rollup must be >= own memory"
-                )
-                found_folded_node = true
-                break
-            end
-        end
-        assert(
-            found_folded_node,
-            "Folded parent node must be present in folded tree"
-        )
-        print(
-            string.format(
-                "  ✔ Tree Folding & Rollups: Folded PID %d (%s) reduced tree from %d to %d nodes",
-            parent_with_kids.pid, parent_with_kids.comm, #tree, #folded_tree))
-    end
+    self_test.report(
+        "GPU Telemetry: %d GPU(s) detected: %s (VRAM: %s, Core: %s%%%s)",
+        #gpus, gpu.name, memory, tostring(gpu.util_pct or "N/A"),
+        gpu.temp_c and string.format(", Temp: %d°C", gpu.temp_c) or ""
+    )
+end
 
-    -- Sensors test
+function self_test.check_sensors()
     local temp_c, freq_ghz = read_cpu_sensors()
     if temp_c then
-        print(
-            string.format(
-                "  ✔ CPU Sensors: Package temp detected: %.1f°C", temp_c
-            )
+        self_test.report(
+            "CPU Sensors: Package temp detected: %.1f°C", temp_c
         )
     end
     if freq_ghz then
-        print(
-            string.format(
-                "  ✔ CPU Scaling: Current frequency detected: %.2f GHz",
-                freq_ghz
-            )
+        self_test.report(
+            "CPU Scaling: Current frequency detected: %.2f GHz", freq_ghz
         )
     end
+end
 
-    -- Theme test
-    for _, tname in ipairs(theme_order) do
-        assert(
-            set_theme(tname) == true,
-            "Setting theme " .. tname .. " should succeed"
-        )
+--------------------------------------------------------------------------------
+-- Processes
+--------------------------------------------------------------------------------
+
+function self_test.assert_complete_process(process)
+    assert(process.pid >= 0, "Process PID must be >= 0")
+    assert(#process.comm > 0, "Process comm must not be empty")
+    assert(
+        type(process.username) == "string" and #process.username > 0,
+        "Username must be resolved"
+    )
+    assert(
+        type(process.io_read_bytes) == "number",
+        "Process IO read bytes should be a number"
+    )
+    assert(
+        type(process.io_write_bytes) == "number",
+        "Process IO write bytes should be a number"
+    )
+    assert(
+        type(process.elapsed_sec) == "number" and process.elapsed_sec >= 0,
+        "Process elapsed_sec must be non-negative number"
+    )
+    assert(
+        type(process.cpu_time_sec) == "number" and process.cpu_time_sec >= 0,
+        "Process cpu_time_sec must be non-negative number"
+    )
+end
+
+--- Returns the processes of this machine for the checks that need some.
+function self_test.check_processes()
+    local processes = read_process_table(
+        read_memory_stats().total_kb, monotonic_now()
+    )
+    assert(
+        #processes > 0, "Process table must contain at least 1 process"
+    )
+    local sample = processes[1]
+    self_test.assert_complete_process(sample)
+    self_test.report("Process Engine: %d processes parsed. Sample: "
+        .. "PID %d (%s), User: %s, Elapsed: %s, Disk I/O: R=%s W=%s",
+        #processes, sample.pid, sample.comm, sample.username,
+        format_elapsed(sample.elapsed_sec),
+        format_bytes(math.floor(sample.io_read_bytes / 1024)),
+        format_bytes(math.floor(sample.io_write_bytes / 1024)))
+    return processes
+end
+
+function self_test.check_folding(processes, tree)
+    local parent
+    for _, process in ipairs(tree) do
+        if process.has_children and process.child_count > 0 then
+            parent = process
+            break
+        end
     end
-    print(
-        string.format(
-            "  ✔ Theme Engine: Verified all %d theme presets", #theme_order
-        )
-    )
-
-    -- Formatters test
-    assert(
-        visual_len("\27[31mhello\27[0m") == 5, "visual_len should strip ANSI"
+    if not parent then
+        return
+    end
+    local folded_tree = build_process_tree(
+        processes, "cpu", false, { [parent.pid] = true }
     )
     assert(
-        truncate("hello world", 8) == "hello...",
-        "truncate should truncate to max_w"
+        #folded_tree < #tree,
+        "Folded tree must have fewer visible nodes than expanded tree"
     )
-    assert(format_elapsed(0) == "00:00:00", "format_elapsed(0)")
-    assert(format_elapsed(125) == "00:02:05", "format_elapsed(125)")
-    assert(format_elapsed(3665) == "01:01:05", "format_elapsed(3665)")
-    assert(format_elapsed(90060) == " 1d 01:01", "format_elapsed(90060)")
-    assert(format_cpu_time(0) == "00:00.00", "format_cpu_time(0)")
-    assert(format_cpu_time(12.34) == "00:12.34", "format_cpu_time(12.34)")
-    assert(format_time_plus(0) == "  0:00.00", "format_time_plus(0)")
-    assert(format_time_plus(8.83) == "  0:08.83", "format_time_plus(8.83)")
-    assert(format_time_plus(544.66) == "  9:04.66", "format_time_plus(544.66)")
-    assert(format_time_plus(3665) == "  1:01:05", "format_time_plus(3665)")
-    print("  ✔ Visual Utilities: visual_len, truncate, format_time_plus (TIME+), format_elapsed, and format_cpu_time verified")
+    local folded
+    for _, process in ipairs(folded_tree) do
+        if process.pid == parent.pid then
+            folded = process
+            break
+        end
+    end
+    assert(folded, "Folded parent node must be present in folded tree")
+    assert(
+        folded.is_collapsed == true, "Parent node must be marked is_collapsed"
+    )
+    assert(
+        folded.total_sub_res >= folded.res_kb,
+        "Subtree memory rollup must be >= own memory"
+    )
+    self_test.report("Tree Folding & Rollups: Folded PID %d (%s) "
+        .. "reduced tree from %d to %d nodes",
+        parent.pid, parent.comm, #tree, #folded_tree)
+end
 
-    -- Smart filter test
-    local test_proc = {
-        pid = 9999,
-        comm = "testworker",
-        cmdline = "/usr/bin/testworker -d",
-        username = "daemon",
-        state = "S",
-        cpu_pct = 12.5,
-        res_kb = 64000,
-        io_total_rate = 1024,
-        elapsed_sec = 3600
+function self_test.check_tree(processes)
+    local tree = build_process_tree(processes, "cpu", false)
+    assert(#tree == #processes, "Tree must contain all processes")
+    self_test.report("Process Tree Engine: Hierarchical tree built "
+        .. "successfully with %d nodes", #tree)
+    self_test.check_folding(processes, tree)
+end
+
+function self_test.check_smart_filter()
+    local process = {
+        pid = 9999, comm = "testworker", cmdline = "/usr/bin/testworker -d",
+        username = "daemon", state = "S", cpu_pct = 12.5, res_kb = 64000,
+        io_total_rate = 1024, elapsed_sec = 3600,
     }
+    local cases = {
+        { "u:daemon", true, "user match" },
+        { "u:root", false, "user mismatch" },
+        { "s:S", true, "state match" },
+        { "cpu>10", true, "cpu> match" },
+        { "cpu>20", false, "cpu> mismatch" },
+        { "m>50M", true, "mem> match" },
+        { "m>50MB", true, "mem> 2-letter unit match" },
+        { "m<100mb", true, "mem< 2-letter unit match" },
+        { "io>=1k", true, "io>= match" },
+        { "io<0.5k", false, "io< mismatch" },
+        { "io<2k", true, "io< match" },
+        { "pid:9999", true, "exact pid match" },
+        { "pid:999", false, "non-exact pid mismatch" },
+        { "time>10m", true, "time> match" },
+        { "time>2h", false, "time> mismatch" },
+        { "elapsed<2h", true, "elapsed< match" },
+        { "testworker", true, "text match" },
+    }
+    for _, case in ipairs(cases) do
+        local query, expected, description = unpack(case)
+        assert(
+            match_smart_filter(process, query) == expected,
+            "Smart filter " .. description
+        )
+    end
     assert(
-        match_smart_filter(test_proc, "u:daemon") == true,
-        "Smart filter user match"
-    )
-    assert(
-        match_smart_filter(test_proc, "u:root") == false,
-        "Smart filter user mismatch"
-    )
-    assert(
-        match_smart_filter(test_proc, "s:S") == true, "Smart filter state match"
-    )
-    assert(
-        match_smart_filter(test_proc, "cpu>10") == true,
-        "Smart filter cpu> match"
-    )
-    assert(
-        match_smart_filter(test_proc, "cpu>20") == false,
-        "Smart filter cpu> mismatch"
-    )
-    assert(
-        match_smart_filter(test_proc, "m>50M") == true,
-        "Smart filter mem> match"
-    )
-    assert(
-        match_smart_filter(test_proc, "m>50MB") == true,
-        "Smart filter mem> 2-letter unit match"
-    )
-    assert(
-        match_smart_filter(test_proc, "m<100mb") == true,
-        "Smart filter mem< 2-letter unit match"
-    )
-    assert(
-        match_smart_filter(test_proc, "io>=1k") == true,
-        "Smart filter io>= match"
-    )
-    assert(
-        match_smart_filter(test_proc, "io<0.5k") == false,
-        "Smart filter io< mismatch"
-    )
-    assert(
-        match_smart_filter(test_proc, "io<2k") == true, "Smart filter io< match"
-    )
-    assert(
-        match_smart_filter(test_proc, "pid:9999") == true,
-        "Smart filter exact pid match"
-    )
-    assert(
-        match_smart_filter(test_proc, "pid:999") == false,
-        "Smart filter non-exact pid mismatch"
-    )
-    assert(
-        match_smart_filter({ pid = 1, comm = nil, cmdline = nil }, "test")
-            == false,
+        match_smart_filter({ pid = 1 }, "test") == false,
         "Smart filter safe on nil comm/cmdline"
     )
-    assert(
-        match_smart_filter(test_proc, "time>10m") == true,
-        "Smart filter time> match"
-    )
-    assert(
-        match_smart_filter(test_proc, "time>2h") == false,
-        "Smart filter time> mismatch"
-    )
-    assert(
-        match_smart_filter(test_proc, "elapsed<2h") == true,
-        "Smart filter elapsed< match"
-    )
-    assert(
-        match_smart_filter(test_proc, "testworker") == true,
-        "Smart filter text match"
-    )
-    print("  ✔ Smart Filter Engine: Verified u:<user>, s:<state>, pid:<pid>, cpu>X, m>XM, io<>X, time>X, nil-safety, text queries")
+    self_test.report("Smart Filter Engine: Verified u:<user>, s:<state>, "
+        .. "pid:<pid>, cpu>X, m>XM, io<>X, time>X, nil-safety, text queries")
+end
 
-    -- Renice test
+function self_test.check_renice()
     assert(
         type(renice_process) == "function", "renice_process must be a function"
     )
-    if not is_windows then
-        local cur_prio = ffi.C.getpriority(0, 0)
-        assert(type(cur_prio) == "number", "getpriority must return a number")
-        print(
-            string.format(
-                "  ✔ Process Renice Engine: Priority subsystem verified (Current PID nice: %d)",
-                cur_prio
-            )
-        )
+    if is_windows then
+        return
     end
+    local nice = ffi.C.getpriority(0, 0)
+    assert(type(nice) == "number", "getpriority must return a number")
+    self_test.report("Process Renice Engine: Priority subsystem verified "
+        .. "(Current PID nice: %d)", nice)
+end
 
-    -- Signal Dispatcher & Process Termination test
+function self_test.check_signals(processes)
     assert(
         type(send_signal_to_process) == "function",
         "send_signal_to_process must be a function"
@@ -7192,173 +7121,228 @@ local function run_self_test()
     assert(#SIGNALS == 6, "Must define 6 signals in SIGNALS table")
     -- No process group can have this number, in case the check for negative
     -- numbers ever breaks.
-    local sig_ok, sig_err = send_signal_to_process(-0x7FFFFFFF, 9)
-    assert(sig_ok == false, "Sending signal to invalid PID must fail safely")
+    local ok, err = send_signal_to_process(-0x7FFFFFFF, 9)
+    assert(ok == false, "Sending signal to invalid PID must fail safely")
     assert(
-        type(sig_err) == "string" and #sig_err > 0,
+        type(err) == "string" and #err > 0,
         "Error description must be returned on failure"
     )
     if is_windows then
-        local posix_ok, posix_err = send_signal_to_process(procs[1].pid, 19)
-        assert(posix_ok == false, "SIGSTOP must return false on Windows")
+        ok, err = send_signal_to_process(processes[1].pid, 19)
+        assert(ok == false, "SIGSTOP must return false on Windows")
         assert(
-            posix_err:find("not supported", 1, true) ~= nil,
+            err:find("not supported", 1, true) ~= nil,
             "Unsupported signal must be reported on Windows"
         )
     end
-    print("  ✔ Signal Dispatcher Engine: Verified safe termination dispatch, error returns, and signal constraints")
+    self_test.report("Signal Dispatcher Engine: Verified safe termination "
+        .. "dispatch, error returns, and signal constraints")
+end
 
-    -- Maximized Zoomed Panes test (Proposal 1)
-    for p_idx = 1, 4 do
-        local frame_80 = render.format_zoomed_pane(p_idx, nil, 80, 24)
+--------------------------------------------------------------------------------
+-- Drawing
+--------------------------------------------------------------------------------
+
+function self_test.check_themes()
+    for _, name in ipairs(theme_order) do
         assert(
-            type(frame_80) == "string" and #frame_80 > 0,
-            "Zoomed frame must render for pane " .. p_idx
-        )
-        assert(
-            frame_80:find("MAXIMIZED", 1, true) ~= nil,
-            "Zoomed frame must include MAXIMIZED banner for pane " .. p_idx
+            set_theme(name) == true,
+            "Setting theme " .. name .. " should succeed"
         )
     end
-    print("  ✔ Proposal 1: Verified maximized zoomed pane frame generation for Panes 1-4")
+    self_test.report(
+        "Theme Engine: Verified all %d theme presets", #theme_order
+    )
+end
 
-    -- State Badges & Category Engine test (Proposal 4)
-    local test_states = { "R", "S", "D", "Z", "T", "t", "I", "?" }
-    for _, st in ipairs(test_states) do
-        local b_unsel, sym, ch = get_state_badge(st, false)
-        local b_sel = get_state_badge(st, true)
-        assert(
-            visual_len(b_unsel) == 5,
-            "Unselected state badge must be 5 visual columns for " .. st
-        )
-        assert(
-            visual_len(b_sel) == 5,
-            "Selected state badge must be 5 visual columns for " .. st
-        )
-        assert(
-            #sym > 0 and #ch > 0,
-            "State badge must have symbol and character for " .. st
-        )
-    end
-
-    local mock_procs = {
-        {
-            pid = 1,
-            comm = "systemd",
-            username = "root",
-            uid = 0,
-            state = "S",
-            cpu_pct = 0.0,
-            io_total_rate = 0
-        },
-        {
-            pid = 2,
-            comm = "kthreadd",
-            username = "root",
-            uid = 0,
-            ppid = 2,
-            state = "S",
-            cpu_pct = 0.0,
-            io_total_rate = 0
-        },
-        {
-            pid = 500,
-            comm = "my_app",
-            username = "alice",
-            uid = 1000,
-            state = "R",
-            cpu_pct = 15.0,
-            io_total_rate = 0
-        },
-        {
-            pid = 501,
-            comm = "my_io",
-            username = "alice",
-            uid = 1000,
-            state = "S",
-            cpu_pct = 0.0,
-            io_total_rate = 5000
-        },
-        {
-            pid = 999,
-            comm = "defunct",
-            username = "alice",
-            uid = 1000,
-            state = "Z",
-            cpu_pct = 0.0,
-            io_total_rate = 0
-        },
+function self_test.check_formatters()
+    assert(
+        visual_len("\27[31mhello\27[0m") == 5, "visual_len should strip ANSI"
+    )
+    assert(
+        truncate("hello world", 8) == "hello...",
+        "truncate should truncate to max_w"
+    )
+    local cases = {
+        { "format_elapsed", format_elapsed, 0, "00:00:00" },
+        { "format_elapsed", format_elapsed, 125, "00:02:05" },
+        { "format_elapsed", format_elapsed, 3665, "01:01:05" },
+        { "format_elapsed", format_elapsed, 90060, " 1d 01:01" },
+        { "format_cpu_time", format_cpu_time, 0, "00:00.00" },
+        { "format_cpu_time", format_cpu_time, 12.34, "00:12.34" },
+        { "format_time_plus", format_time_plus, 0, "  0:00.00" },
+        { "format_time_plus", format_time_plus, 8.83, "  0:08.83" },
+        { "format_time_plus", format_time_plus, 544.66, "  9:04.66" },
+        { "format_time_plus", format_time_plus, 3665, "  1:01:05" },
     }
-    local cat_counts = count_process_categories(mock_procs, "alice")
-    assert(cat_counts.all == 5, "Category all count")
-    assert(cat_counts.user == 3, "Category user count (alice procs)")
-    assert(cat_counts.system == 2, "Category system count (root procs)")
-    assert(
-        cat_counts.active == 2,
-        "Category active count (my_app running + my_io I/O)"
-    )
-    assert(cat_counts.zombies == 1, "Category zombies count")
-
-    local pills_rendered = render_category_pills(
-        PROCESS_CATEGORIES, 2, cat_counts, 80
-    )
-    assert(
-        pills_rendered:find("▶%[User: 3%]◀") ~= nil,
-        "Active user pill highlighted"
-    )
-    assert(
-        pills_rendered:find("%[Zombies: 1%]") ~= nil, "Zombies count present"
-    )
-
-    local tab_hit_1 = get_category_tab_at_x(
-        5, PROCESS_CATEGORIES, cat_counts, 1
-    )
-    assert(tab_hit_1 == 1, "Hit test category 1 (All)")
-    print("  ✔ Proposal 4: Verified state badges, category filters, counts, and pill hit-testing")
-
-    -- Process Diagnostic Runner test (Proposal 3)
-    local test_pr = { pid = 12345, comm = "my_daemon", username = "alice" }
-    local expanded_p = expand_diagnostic_cmd(
-        "lsof -p %p | grep %c --user=%u 100%%", test_pr
-    )
-    assert(
-        expanded_p == "lsof -p 12345 | grep my_daemon --user=alice 100%",
-        "Macro replacement failed: " .. tostring(expanded_p)
-    )
-
-    local diag_presets = get_diagnostic_presets()
-    assert(#diag_presets == 5, "Must have exactly 5 diagnostic presets")
-    for _, dp in ipairs(diag_presets) do
+    for _, case in ipairs(cases) do
+        local name, format_time, seconds, expected = unpack(case)
         assert(
-            dp.key and dp.name and dp.cmd and dp.desc, "Preset metadata missing"
+            format_time(seconds) == expected,
+            string.format("%s(%s)", name, seconds)
         )
     end
+    self_test.report("Visual Utilities: visual_len, truncate, "
+        .. "format_time_plus (TIME+), format_elapsed, and format_cpu_time "
+        .. "verified")
+end
 
-    for _, geom in ipairs(
-        { { w = 80, h = 24 }, { w = 120, h = 40 }, { w = 60, h = 14 } }
-    ) do
-        local d_frame = render_diagnostic_modal_frame(
-            test_pr, nil, 1, geom.w, geom.h
+function self_test.check_zoomed_panes()
+    for pane = 1, 4 do
+        local frame = render.format_zoomed_pane(pane, nil, 80, 24)
+        assert(
+            type(frame) == "string" and #frame > 0,
+            "Zoomed frame must render for pane " .. pane
         )
         assert(
-            type(d_frame) == "string" and #d_frame > 0,
-            "Diagnostic modal frame must render for " .. geom.w .. "x" .. geom.h
+            frame:find("MAXIMIZED", 1, true) ~= nil,
+            "Zoomed frame must include MAXIMIZED banner for pane " .. pane
+        )
+    end
+    self_test.report("Proposal 1: Verified maximized zoomed pane frame "
+        .. "generation for Panes 1-4")
+end
+
+function self_test.check_state_badges()
+    for _, state in ipairs({ "R", "S", "D", "Z", "T", "t", "I", "?" }) do
+        local badge, symbol, character = get_state_badge(state, false)
+        local selected_badge = get_state_badge(state, true)
+        assert(
+            visual_len(badge) == 5,
+            "Unselected state badge must be 5 visual columns for " .. state
         )
         assert(
-            d_frame:find("Diagnostic Runner", 1, true) ~= nil,
+            visual_len(selected_badge) == 5,
+            "Selected state badge must be 5 visual columns for " .. state
+        )
+        assert(
+            #symbol > 0 and #character > 0,
+            "State badge must have symbol and character for " .. state
+        )
+    end
+end
+
+function self_test.build_category_processes()
+    local function build(pid, comm, username, state, cpu_pct, io_total_rate)
+        return {
+            pid = pid, comm = comm, username = username,
+            uid = username == "root" and 0 or 1000, state = state,
+            cpu_pct = cpu_pct, io_total_rate = io_total_rate,
+        }
+    end
+    local kernel_thread = build(2, "kthreadd", "root", "S", 0, 0)
+    kernel_thread.ppid = 2
+    return {
+        build(1, "systemd", "root", "S", 0, 0),
+        kernel_thread,
+        build(500, "my_app", "alice", "R", 15, 0),
+        build(501, "my_io", "alice", "S", 0, 5000),
+        build(999, "defunct", "alice", "Z", 0, 0),
+    }
+end
+
+function self_test.check_categories()
+    local counts = count_process_categories(
+        self_test.build_category_processes(), "alice"
+    )
+    assert(counts.all == 5, "Category all count")
+    assert(counts.user == 3, "Category user count (alice procs)")
+    assert(counts.system == 2, "Category system count (root procs)")
+    assert(
+        counts.active == 2, "Category active count (my_app running + my_io I/O)"
+    )
+    assert(counts.zombies == 1, "Category zombies count")
+
+    local tabs = render_category_pills(PROCESS_CATEGORIES, 2, counts, 80)
+    assert(
+        tabs:find("▶%[User: 3%]◀") ~= nil, "Active user pill highlighted"
+    )
+    assert(tabs:find("%[Zombies: 1%]") ~= nil, "Zombies count present")
+    assert(
+        get_category_tab_at_x(5, PROCESS_CATEGORIES, counts, 1) == 1,
+        "Hit test category 1 (All)"
+    )
+    self_test.report("Proposal 4: Verified state badges, category filters, "
+        .. "counts, and pill hit-testing")
+end
+
+--- Draws the diagnostic dialog at several sizes.
+function self_test.check_diagnostic_dialog(process)
+    local sizes = {
+        { w = 80, h = 24 }, { w = 120, h = 40 }, { w = 60, h = 14 }
+    }
+    for _, size in ipairs(sizes) do
+        local frame = render_diagnostic_modal_frame(
+            process, nil, 1, size.w, size.h
+        )
+        assert(
+            type(frame) == "string" and #frame > 0,
+            "Diagnostic modal frame must render for " .. size.w .. "x" .. size.h
+        )
+        assert(
+            frame:find("Diagnostic Runner", 1, true) ~= nil,
             "Modal must contain title banner"
         )
         assert(
-            d_frame:find("Command:", 1, true) ~= nil,
+            frame:find("Command:", 1, true) ~= nil,
             "Modal must contain Command field"
         )
         assert(
-            d_frame:find("Preview:", 1, true) ~= nil,
+            frame:find("Preview:", 1, true) ~= nil,
             "Modal must contain Preview field"
         )
     end
-    print("  ✔ Proposal 3: Verified diagnostic macro expansion, presets, and decoupled modal rendering")
+end
 
+function self_test.check_diagnostics()
+    local process = { pid = 12345, comm = "my_daemon", username = "alice" }
+    local command = expand_diagnostic_cmd(
+        "lsof -p %p | grep %c --user=%u 100%%", process
+    )
+    assert(
+        command == "lsof -p 12345 | grep my_daemon --user=alice 100%",
+        "Macro replacement failed: " .. tostring(command)
+    )
+    local presets = get_diagnostic_presets()
+    assert(#presets == 5, "Must have exactly 5 diagnostic presets")
+    for _, preset in ipairs(presets) do
+        assert(
+            preset.key and preset.name and preset.cmd and preset.desc,
+            "Preset metadata missing"
+        )
+    end
+    self_test.check_diagnostic_dialog(process)
+    self_test.report("Proposal 3: Verified diagnostic macro expansion, "
+        .. "presets, and decoupled modal rendering")
+end
+
+--------------------------------------------------------------------------------
+-- All checks
+--------------------------------------------------------------------------------
+
+--- Runs all checks. Returns true, or raises the first failure.
+function self_test.run()
+    print("=== Running luatop.lua Headless Self-Test ===")
+    self_test.check_system()
+    self_test.check_cpu()
+    self_test.check_cpu_benchmark()
+    self_test.check_memory()
+    self_test.check_network()
+    self_test.check_storage()
+    self_test.check_disk_benchmark()
+    self_test.check_gpu()
+    local processes = self_test.check_processes()
+    self_test.check_tree(processes)
+    self_test.check_sensors()
+    self_test.check_themes()
+    self_test.check_formatters()
+    self_test.check_smart_filter()
+    self_test.check_renice()
+    self_test.check_signals(processes)
+    self_test.check_zoomed_panes()
+    self_test.check_state_badges()
+    self_test.check_categories()
+    self_test.check_diagnostics()
     print("\n\27[1;32mALL SELF-TEST CHECKS PASSED SUCCESSFULLY!\27[0m")
     return true
 end
@@ -7435,7 +7419,7 @@ local M = {
     main                          = main,
     run_protected                 = run_protected,
     gather_snapshot               = gather_snapshot,
-    run_self_test                 = run_self_test,
+    run_self_test                 = self_test.run,
 }
 
 local is_entry_point = false
@@ -7455,7 +7439,7 @@ end
 if is_entry_point then
     for _, a in ipairs(arg or {}) do
         if a == "--test" then
-            local ok = run_self_test()
+            local ok = self_test.run()
             os.exit(ok and 0 or 1)
         end
     end
