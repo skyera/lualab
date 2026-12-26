@@ -2848,14 +2848,6 @@ else
         return value and math.floor(value / 1000 + 0.5)
     end
 
-    --- Returns the size of the GPU memory of a Raspberry Pi in bytes, or nil.
-    local function read_raspberry_pi_memory()
-        local size_mb = tonumber(
-            read_command_output("vcgencmd get_mem gpu"):match("(%d+)M")
-        )
-        return size_mb and size_mb > 0 and size_mb * 1024 * 1024 or nil
-    end
-
     local function read_raspberry_pi_frequency()
         local freq_hz = tonumber(
             read_command_output("vcgencmd measure_clock core"):match("=(%d+)")
@@ -2903,10 +2895,6 @@ else
         if RASPBERRY_PI_DRIVERS[card.driver] then
             gpu.temp_c = read_zone_temperature(0)
             gpu.freq_ghz = gpu.freq_ghz or read_raspberry_pi_frequency()
-            if not total then
-                total = read_raspberry_pi_memory()
-                used = total and math.min(4096 * 1024, total)
-            end
         end
         gpu.is_integrated = not total or total < 1024
         if not gpu.is_integrated then

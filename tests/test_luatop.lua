@@ -2936,9 +2936,10 @@ TestRunner.describe("Linux disks and network interfaces", function()
         assert_eq(gpu.freq_ghz, nil, "the highest frequency is not the current")
     end)
 
-    --- Returns the name of graphics card `index` if lspci describes it as
-    --- `description`. Use each index only once, as luatop keeps the names.
-    local function read_card_name(index, description)
+    --- Returns graphics card `index` if its driver describes it as `uevent` and
+    --- all commands print `output`. Use each index only once, as luatop keeps
+    --- the names.
+    local function read_simulated_card(index, uevent, output)
         local path = "/sys/class/drm/card" .. index .. "/device/uevent"
         local real_open, real_popen = io.open, io.popen
         local function make_file(text)
@@ -2950,22 +2951,36 @@ TestRunner.describe("Linux disks and network interfaces", function()
         -- luacheck: push ignore 122 (restored below)
         io.open = function(name, mode)
             if name == path then
-                return make_file("PCI_SLOT_NAME=0000:03:00.0\n")
+                return make_file(uevent)
             elseif name:find("^/sys/class/drm/") then
                 return nil, "No such file or directory"
             end
             return real_open(name, mode)
         end
         io.popen = function()
-            return make_file("03:00.0 VGA compatible controller: "
-                .. description .. "\n")
+            return make_file(output)
         end
         local ok, gpus = pcall(btop.read_gpu_stats)
         io.open, io.popen = real_open, real_popen
         -- luacheck: pop
         assert(ok, gpus)
-        return gpus[1].name
+        return gpus[1]
     end
+
+    local function read_card_name(index, description)
+        return read_simulated_card(index, "PCI_SLOT_NAME=0000:03:00.0\n",
+            "03:00.0 VGA compatible controller: " .. description .. "\n").name
+    end
+
+    TestRunner.it("should not invent the memory use of a Raspberry Pi",
+        function()
+        local gpu = read_simulated_card(
+            4, "DRIVER=vc4-drm\nOF_COMPATIBLE_0=brcm,2711-vc5\n", "gpu=76M\n"
+        )
+        assert_eq(gpu.name, "Broadcom VideoCore VI (RPi 4)", "name")
+        assert_eq(gpu.mem_used_kb, nil, "used memory")
+        assert_eq(gpu.is_integrated, true, "shares the main memory")
+    end)
 
     TestRunner.it("should show the model of a graphics card", function()
         local amd = "Advanced Micro Devices, Inc. [AMD/ATI] "
