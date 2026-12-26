@@ -71,16 +71,15 @@ if not is_windows and CLOCK_MONOTONIC_IDS[ffi.os] then
     end
 end
 
--- Shared POSIX terminal toolkit (raw mode, key input); Windows uses the Win32
--- code below.
-local termkit
-if not is_windows then
-    local script_dir = (arg and arg[0] or ""):match("^(.*)/[^/]*$")
+-- Shared terminal toolkit. Windows uses only its key parser, and the Win32 code
+-- below for the rest.
+do
+    local script_dir = (arg and arg[0] or ""):match("^(.*)[/\\][^/\\]*$")
     if script_dir then
         package.path = script_dir .. "/?.lua;" .. package.path
     end
-    termkit = require("termkit")
 end
+local termkit = require("termkit")
 
 local enable_raw_mode, disable_raw_mode, suspend_raw_mode, resume_raw_mode,
     get_terminal_size, read_key
@@ -90,6 +89,77 @@ local kernel32, psapi
 -- =============================================================================
 -- 1. FFI & OS Terminal Management (POSIX / Win32)
 -- =============================================================================
+-- Defined in the block below, which keeps its helpers out of the 200 locals
+-- that Lua allows at the top level.
+local read_console_key
+
+do
+    local KEY_POLL_MS = 10
+    -- The bytes of one escape sequence arrive together, but not at once.
+    local SEQUENCE_WAIT_MS = 25
+    local SEQUENCE_POLL_MS = 5
+
+    -- Without VT input, a Windows console sends one of two prefixes and a scan
+    -- code for these keys.
+    local SCAN_CODE_PREFIXES = { [0] = true, [224] = true }
+    local SCAN_CODE_SEQUENCES = {
+        [15] = "\27[Z", -- Shift+Tab
+        [71] = "\27[H", -- Home
+        [72] = "\27[A", -- Up
+        [73] = "\27[5~", -- Page Up
+        [75] = "\27[D", -- Left
+        [77] = "\27[C", -- Right
+        [79] = "\27[F", -- End
+        [80] = "\27[B", -- Down
+        [81] = "\27[6~", -- Page Down
+    }
+
+    --- Waits up to `timeout_ms` for input and returns whether there is any.
+    local function wait_for_console_input(console, timeout_ms, poll_ms)
+        local waited_ms = 0
+        while not console.has_input() do
+            if waited_ms >= timeout_ms then
+                return false
+            end
+            console.sleep(poll_ms)
+            waited_ms = waited_ms + poll_ms
+        end
+        return true
+    end
+
+    --- Returns whether `bytes` are the start of an escape sequence.
+    local function is_partial_sequence(bytes)
+        return bytes:find("^\27[%[O]?$") ~= nil
+            or bytes:find("^\27%[<?[%d;]*$") ~= nil
+    end
+
+    --- Reads one key or mouse event from a Windows console, like
+    --- termkit.read_key. Returns nil after `timeout_ms` and for unknown scan
+    --- codes.
+    -- `console` has the functions has_input(), read_byte() and sleep(ms).
+    read_console_key = function(console, timeout_ms)
+        if not wait_for_console_input(console, timeout_ms, KEY_POLL_MS) then
+            return nil
+        end
+        local first = console.read_byte()
+        if SCAN_CODE_PREFIXES[first] then
+            local sequence = SCAN_CODE_SEQUENCES[console.read_byte()]
+            return sequence and (termkit.next_token(sequence))
+        end
+        local bytes = string.char(first)
+        while is_partial_sequence(bytes) do
+            if not wait_for_console_input(
+                console, SEQUENCE_WAIT_MS, SEQUENCE_POLL_MS
+            ) then
+                return "ESC"
+            end
+            bytes = bytes .. string.char(console.read_byte())
+        end
+        -- Some terminals send ESC O A in place of ESC [ A.
+        return (termkit.next_token((bytes:gsub("^\27O", "\27["))))
+    end
+end
+
 if is_windows then
     kernel32 = ffi.load("kernel32")
     psapi = ffi.load("psapi")
@@ -393,150 +463,34 @@ if is_windows then
         return 100, 30
     end
 
-    read_key = function(timeout_ms)
-        timeout_ms = timeout_ms or 50
-        local hIn = kernel32.GetStdHandle(0xFFFFFFF6)
-        local mode = ffi.new("uint32_t[1]")
-        if kernel32.GetConsoleMode(hIn, mode) == 0 then
-            local ch = io.read(1)
-            if not ch then
-                return "EOF"
-            end
-            if ch == "" then
-                return nil
-            end
-            if ch == "\27" then return "ESC"
-            elseif ch == "\n" or ch == "\r" then return "ENTER"
-            elseif ch == " " then return "SPACE"
-            elseif ch == "\t" then return "TAB"
-            else return ch end
-        end
+    local console = {
+        has_input = function()
+            return ffi.C._kbhit() ~= 0
+        end,
+        read_byte = function()
+            return ffi.C._getch()
+        end,
+        sleep = function(milliseconds)
+            kernel32.Sleep(milliseconds)
+        end,
+    }
 
-        local elapsed = 0
-        while elapsed < timeout_ms do
-            if ffi.C._kbhit() ~= 0 then
-                local ch = ffi.C._getch()
-                if ch == 224 or ch == 0 then
-                    local ch2 = ffi.C._getch()
-                    if ch2 == 72 then return "UP"
-                    elseif ch2 == 80 then return "DOWN"
-                    elseif ch2 == 75 then return "LEFT"
-                    elseif ch2 == 77 then return "RIGHT"
-                    elseif ch2 == 73 then return "PAGE_UP"
-                    elseif ch2 == 81 then return "PAGE_DOWN"
-                    elseif ch2 == 71 then return "HOME"
-                    elseif ch2 == 79 then return "END"
-                    elseif ch2 == 15 then return "SHIFT_TAB"
-                    end
-                elseif ch == 27 then
-                    -- Parse VT sequences emitted when
-                    -- ENABLE_VIRTUAL_TERMINAL_INPUT (0x0200) is enabled on
-                    -- Windows Console/Terminal
-                    local wait_seq = 0
-                    while ffi.C._kbhit() == 0 and wait_seq < 25 do
-                        kernel32.Sleep(5)
-                        wait_seq = wait_seq + 5
-                    end
-                    if ffi.C._kbhit() ~= 0 then
-                        local ch2 = ffi.C._getch()
-                        if ch2 == 91 then -- '[' (CSI)
-                            local wait_c3 = 0
-                            while ffi.C._kbhit() == 0 and wait_c3 < 25 do
-                                kernel32.Sleep(5)
-                                wait_c3 = wait_c3 + 5
-                            end
-                            if ffi.C._kbhit() ~= 0 then
-                                local ch3 = ffi.C._getch()
-                                if ch3 == 65 then return "UP"
-                                elseif ch3 == 66 then return "DOWN"
-                                elseif ch3 == 67 then return "RIGHT"
-                                elseif ch3 == 68 then return "LEFT"
-                                elseif ch3 == 90 then return "SHIFT_TAB"
-                                elseif ch3 == 72 then return "HOME"
-                                elseif ch3 == 70 then return "END"
-                                elseif ch3 == 53 then -- PAGE_UP: \27[5~
-                                    if ffi.C._kbhit() ~= 0
-                                        and ffi.C._getch() == 126 then
-                                        return "PAGE_UP"
-                                    end
-                                    return "PAGE_UP"
-                                elseif ch3 == 54 then -- PAGE_DOWN: \27[6~
-                                    if ffi.C._kbhit() ~= 0
-                                        and ffi.C._getch() == 126 then
-                                        return "PAGE_DOWN"
-                                    end
-                                    return "PAGE_DOWN"
-                                elseif ch3 == 49 then -- F5: \27[15~
-                                    if ffi.C._kbhit() ~= 0 then
-                                        local ch4 = ffi.C._getch()
-                                        if ch4 == 53 then
-                                            if ffi.C._kbhit() ~= 0
-                                                and ffi.C._getch() == 126 then
-                                                return "F5"
-                                            end
-                                            return "F5"
-                                        end
-                                    end
-                                elseif ch3 == 60 then
-                                    -- SGR mouse: \27[<btn;x;yM/m
-                                    local mseq = ""
-                                    local mwait = 0
-                                    while mwait < 50 do
-                                        if ffi.C._kbhit() ~= 0 then
-                                            local mc = ffi.C._getch()
-                                            mseq = mseq .. string.char(mc)
-                                            -- 'M' or 'm'
-                                            if mc == 77 or mc == 109 then
-                                                break
-                                            end
-                                        else
-                                            kernel32.Sleep(2)
-                                            mwait = mwait + 2
-                                        end
-                                    end
-                                    local b, x, y, act = mseq:match(
-                                        "^(%d+);(%d+);(%d+)([Mm])"
-                                    )
-                                    if b and x and y and act then
-                                        return {
-                                            type = "mouse",
-                                            btn = tonumber(b),
-                                            x = tonumber(x),
-                                            y = tonumber(y),
-                                            release = (act == "m"),
-                                        }
-                                    end
-                                end
-                            end
-                        elseif ch2 == 79 then -- 'O' (SS3)
-                            local wait_c3 = 0
-                            while ffi.C._kbhit() == 0 and wait_c3 < 25 do
-                                kernel32.Sleep(5)
-                                wait_c3 = wait_c3 + 5
-                            end
-                            if ffi.C._kbhit() ~= 0 then
-                                local ch3 = ffi.C._getch()
-                                if ch3 == 72 then return "HOME"
-                                elseif ch3 == 70 then return "END"
-                                elseif ch3 == 65 then return "UP"
-                                elseif ch3 == 66 then return "DOWN"
-                                elseif ch3 == 67 then return "RIGHT"
-                                elseif ch3 == 68 then return "LEFT"
-                                end
-                            end
-                        end
-                    end
-                    return "ESC"
-                elseif ch == 13 or ch == 10 then return "ENTER"
-                elseif ch == 8 then return "BACKSPACE"
-                elseif ch == 32 then return "SPACE"
-                elseif ch == 9 then return "TAB"
-                else return string.char(ch) end
-            end
-            kernel32.Sleep(10)
-            elapsed = elapsed + 10
+    --- Reads one key from a pipe or file. Returns "EOF" at its end.
+    local function read_piped_key()
+        local character = io.read(1)
+        if not character then
+            return "EOF"
         end
-        return nil
+        return (termkit.next_token(character))
+    end
+
+    read_key = function(timeout_ms)
+        local input = kernel32.GetStdHandle(0xFFFFFFF6)
+        local mode = ffi.new("uint32_t[1]")
+        if kernel32.GetConsoleMode(input, mode) == 0 then
+            return read_piped_key()
+        end
+        return read_console_key(console, timeout_ms or 50)
     end
 else
     ffi.cdef[[
@@ -7432,6 +7386,7 @@ local M = {
     suspend_raw_mode              = suspend_raw_mode,
     resume_raw_mode               = resume_raw_mode,
     read_key                      = read_key,
+    read_console_key              = read_console_key,
     main                          = main,
     run_protected                 = run_protected,
     gather_snapshot               = gather_snapshot,

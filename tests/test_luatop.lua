@@ -3049,6 +3049,113 @@ TestRunner.describe("Network speeds from adapter counters", function()
     end)
 end)
 
+-- Windows key input
+TestRunner.describe("Keys from a Windows console", function()
+    local MAX_KEYS = 20
+
+    --- Returns a console on which `bytes` have been typed. It counts the time
+    --- that the reader sleeps in `waited_ms`.
+    local function fake_console(bytes)
+        local console = { waited_ms = 0 }
+        function console.has_input()
+            return #bytes > 0
+        end
+        function console.read_byte()
+            local byte = bytes:byte()
+            bytes = bytes:sub(2)
+            return byte
+        end
+        function console.sleep(milliseconds)
+            console.waited_ms = console.waited_ms + milliseconds
+        end
+        return console
+    end
+
+    local function describe_key(key)
+        if type(key) ~= "table" then
+            return tostring(key)
+        end
+        return string.format("%s %d at %d,%d%s", key.type, key.btn, key.x,
+            key.y, key.release and " released" or "")
+    end
+
+    --- Returns every key that the reader makes of `bytes`, as one string.
+    local function read_keys(bytes)
+        local console = fake_console(bytes)
+        local keys = {}
+        while console.has_input() and #keys < MAX_KEYS do
+            keys[#keys + 1] = describe_key(btop.read_console_key(console, 50))
+        end
+        return table.concat(keys, " ")
+    end
+
+    local function assert_keys(expected)
+        for bytes, keys in pairs(expected) do
+            assert_eq(read_keys(bytes), keys, string.format("%q", bytes))
+        end
+    end
+
+    TestRunner.it("should read single characters", function()
+        assert_keys({
+            ["\8"] = "BACKSPACE", ["\127"] = "BACKSPACE", ["\r"] = "ENTER",
+            ["\n"] = "ENTER", [" "] = "SPACE", ["\t"] = "TAB",
+            ["qK/"] = "q K /", ["\3"] = "\3",
+        })
+    end)
+
+    TestRunner.it("should read escape sequences", function()
+        assert_keys({
+            ["\27[A"] = "UP", ["\27[B"] = "DOWN", ["\27[C"] = "RIGHT",
+            ["\27[D"] = "LEFT", ["\27[H"] = "HOME", ["\27[F"] = "END",
+            ["\27[Z"] = "SHIFT_TAB", ["\27[5~"] = "PAGE_UP",
+            ["\27[6~"] = "PAGE_DOWN", ["\27[15~"] = "F5",
+            ["\27OA"] = "UP", ["\27OB"] = "DOWN", ["\27OC"] = "RIGHT",
+            ["\27OD"] = "LEFT", ["\27OH"] = "HOME", ["\27OF"] = "END",
+            ["\27[A\27[Bq"] = "UP DOWN q",
+        })
+    end)
+
+    TestRunner.it("should read old key codes", function()
+        for _, prefix in ipairs({ "\0", "\224" }) do
+            assert_keys({
+                [prefix .. "H"] = "UP", [prefix .. "P"] = "DOWN",
+                [prefix .. "K"] = "LEFT", [prefix .. "M"] = "RIGHT",
+                [prefix .. "I"] = "PAGE_UP", [prefix .. "Q"] = "PAGE_DOWN",
+                [prefix .. "G"] = "HOME", [prefix .. "O"] = "END",
+                [prefix .. "\15"] = "SHIFT_TAB", [prefix .. "S"] = "nil",
+            })
+        end
+    end)
+
+    TestRunner.it("should leave nothing behind of an unknown key", function()
+        assert_keys({
+            ["\27[1;5A"] = "ESC", ["\27[1;2D"] = "ESC", ["\27[3~"] = "ESC",
+            ["\27[17~"] = "ESC", ["\27[24~"] = "ESC", ["\27OP"] = "ESC",
+        })
+    end)
+
+    TestRunner.it("should read the mouse", function()
+        assert_keys({
+            ["\27[<0;10;5M"] = "mouse 0 at 10,5",
+            ["\27[<0;10;5m"] = "mouse 0 at 10,5 released",
+            ["\27[<64;120;40Mq"] = "mouse 64 at 120,40 q",
+        })
+    end)
+
+    TestRunner.it("should read Esc and sequences that are cut off", function()
+        assert_keys({
+            ["\27"] = "ESC", ["\27["] = "ESC", ["\27[1;"] = "ESC",
+            ["\27[<"] = "ESC", ["\27[<0;10"] = "ESC",
+        })
+    end)
+
+    TestRunner.it("should stop waiting after the timeout", function()
+        local console = fake_console("")
+        assert_eq(btop.read_console_key(console, 50), nil, "key")
+        assert_eq(console.waited_ms, 50, "waited")
+    end)
+end)
+
 -- CPU column
 TestRunner.describe("CPU percentage column", function()
     TestRunner.it("should always take six columns", function()
