@@ -126,6 +126,26 @@ if IS_WINDOWS then
     end)
 end
 
+if not IS_WINDOWS then
+    test("an image preview does not run commands in the name", function(dir)
+        local marker = "lumina_injected"
+        write_file(dir .. "/a$(touch " .. marker .. ").png", "x")
+        local entry = lumina.read_dir_entries(dir, true)[1]
+        lumina.generate_preview(entry, 10, 40, false, false)
+        local injected = read_file(marker) ~= nil
+        os.remove(marker)
+        assert(not injected, "the command in the file name ran")
+    end)
+end
+
+test("an image with spaces and an apostrophe has a preview", function(dir)
+    local path = dir .. "/it's a $HOME.ppm"
+    write_file(path, "P6\n2 2\n255\n" .. ("\255\0\0"):rep(4))
+    local entry = lumina.read_dir_entries(dir, true)[1]
+    local lines = lumina.generate_preview(entry, 10, 40, false, false)
+    assert(lines[1]:find("▄", 1, true), "no image drawn: " .. lines[1])
+end)
+
 -- =============================================================================
 -- Runner
 -- =============================================================================

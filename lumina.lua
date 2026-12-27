@@ -2251,17 +2251,14 @@ local function generate_archive_preview(filepath, ext, max_lines, max_cols)
 end
 
 local function generate_image_preview(filepath, max_w, max_h)
-    local cmd
-    if is_windows then
-        cmd = string.format(
-            'magick %q -resize %dx%d ppm:- 2>%s',
-            filepath, max_w, max_h * 2, devnull
-        )
-    else
-        cmd = string.format(
-            'magick %q -resize %dx%d ppm:- 2>%s || convert %q -resize %dx%d ppm:- 2>%s',
-            filepath, max_w, max_h * 2, devnull, filepath, max_w, max_h * 2,
-            devnull)
+    -- shell_quote, not %q: inside double quotes sh still runs $(...).
+    local quoted_path = shell_quote(filepath)
+    local resize_args = string.format(
+        "%s -resize %dx%d ppm:- 2>%s", quoted_path, max_w, max_h * 2, devnull
+    )
+    local cmd = "magick " .. resize_args
+    if not is_windows then
+        cmd = cmd .. " || convert " .. resize_args
     end
     local pipe = io.popen(cmd, popen_rb)
     local img_data = nil
@@ -2272,8 +2269,10 @@ local function generate_image_preview(filepath, max_w, max_h)
 
     if not img_data or #img_data == 0 then
         local ffmpeg_cmd = string.format(
-            'ffmpeg -v error -i %q -vf scale=%d:%d:force_original_aspect_ratio=decrease -f image2pipe -vcodec ppm - 2>%s',
-            filepath, max_w, max_h * 2, devnull)
+            "ffmpeg -v error -i %s"
+                .. " -vf scale=%d:%d:force_original_aspect_ratio=decrease"
+                .. " -f image2pipe -vcodec ppm - 2>%s",
+            quoted_path, max_w, max_h * 2, devnull)
         local fpipe = io.popen(ffmpeg_cmd, popen_rb)
         if fpipe then
             img_data = fpipe:read("*a")
