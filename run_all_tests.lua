@@ -137,6 +137,10 @@ local test_suites = {
         description = "lumina — Miller Columns File Manager Suite"
     },
     {
+        file = "tests/test_lumina_regressions.lua",
+        description = "lumina — File Safety and Key Handling Regressions"
+    },
+    {
         file = "tests/test_mdview.lua",
         description = "mdview — Terminal Markdown Viewer & Image Suite"
     },

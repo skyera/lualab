@@ -1,0 +1,149 @@
+#!/usr/bin/env luajit
+-- =============================================================================
+-- tests/test_lumina_regressions.lua
+-- Regression tests for lumina.lua. They call the real module, or run the real
+-- program with piped keys, and work on files in a temporary directory.
+-- Run from the repository root.
+-- =============================================================================
+
+package.path = "./?.lua;" .. package.path
+
+local ffi = require("ffi")
+local lumina = require("lumina")
+
+local IS_WINDOWS = ffi.os == "Windows"
+
+-- =============================================================================
+-- Helpers
+-- =============================================================================
+
+local function make_temp_dir()
+    local path = os.tmpname()
+    os.remove(path)
+    if IS_WINDOWS and not path:match("^%a:") then
+        path = os.getenv("TEMP") .. path
+    end
+    path = path:gsub("\\", "/"):gsub("%.$", "") .. "_lumina"
+    assert(os.execute('mkdir "' .. path .. '"') == 0, "mkdir " .. path)
+    return path
+end
+
+local function remove_temp_dir(path)
+    assert(path:match("_lumina$"), "not a test directory: " .. path)
+    if IS_WINDOWS then
+        os.execute('rmdir /S /Q "' .. path:gsub("/", "\\") .. '"')
+    else
+        os.execute('rm -rf "' .. path .. '"')
+    end
+end
+
+local function write_file(path, content)
+    local file = assert(io.open(path, "wb"))
+    file:write(content)
+    file:close()
+end
+
+local function read_file(path)
+    local file = io.open(path, "rb")
+    if not file then
+        return nil
+    end
+    local content = file:read("*a")
+    file:close()
+    return content
+end
+
+local function assert_equal(actual, expected, label)
+    if actual ~= expected then
+        error(string.format(
+            "%s: expected %q, got %q",
+            label, tostring(expected), tostring(actual)
+        ), 2)
+    end
+end
+
+--- Create a file whose name has no form in the ANSI codepage.
+local function write_cjk_named_file(dir)
+    ffi.cdef[[
+        void *CreateFileW(
+            const uint16_t *name, uint32_t access, uint32_t share,
+            void *security, uint32_t disposition, uint32_t flags,
+            void *template_file);
+        int CloseHandle(void *handle);
+    ]]
+    local path = dir .. "/"
+    local wide = ffi.new("uint16_t[?]", #path + 7)
+    for index = 1, #path do
+        wide[index - 1] = path:byte(index)
+    end
+    for index, code in ipairs({ 0x4E2D, 0x6587, 0x2E, 0x74, 0x78, 0x74 }) do
+        wide[#path + index - 1] = code
+    end
+    local GENERIC_WRITE, CREATE_NEW = 0x40000000, 1
+    local handle = ffi.C.CreateFileW(
+        wide, GENERIC_WRITE, 0, nil, CREATE_NEW, 0, nil
+    )
+    assert(handle ~= ffi.cast("void *", -1), "CreateFileW failed")
+    ffi.C.CloseHandle(handle)
+end
+
+-- =============================================================================
+-- Tests
+-- =============================================================================
+
+local tests = {}
+
+local function test(name, body)
+    table.insert(tests, { name = name, body = body })
+end
+
+local function find_unnameable_entry(dir)
+    for _, entry in ipairs(lumina.read_dir_entries(dir, true)) do
+        if entry.name:find("?", 1, true) then
+            return entry
+        end
+    end
+    return nil
+end
+
+if IS_WINDOWS then
+    test("file operations never use ? as a wildcard", function(dir)
+        write_cjk_named_file(dir)
+        write_file(dir .. "/ab.txt", "ab")
+        local entry = find_unnameable_entry(dir)
+        if not entry then
+            print("       skipped: this codepage can show the name")
+            return
+        end
+        local target = dir .. "/target"
+        assert(not lumina.copy_file_or_dir(entry.path, target), "copy")
+        assert(not lumina.move_file_or_dir(entry.path, target), "move")
+        local deleted, err = lumina.delete_file_or_dir(entry.path, false)
+        assert_equal(read_file(dir .. "/ab.txt"), "ab", "other file")
+        assert_equal(read_file(target), nil, "copy or move target")
+        assert(not deleted, "delete must report a failure")
+        assert(err and err:find("cannot name"), "the reason is given")
+    end)
+end
+
+-- =============================================================================
+-- Runner
+-- =============================================================================
+
+local failed = 0
+for _, case in ipairs(tests) do
+    local dir = make_temp_dir()
+    local passed, err = xpcall(function()
+        case.body(dir)
+    end, debug.traceback)
+    remove_temp_dir(dir)
+    if passed then
+        print("  ok   " .. case.name)
+    else
+        failed = failed + 1
+        print("  FAIL " .. case.name .. "\n" .. err)
+    end
+end
+
+print(string.format("Results: %d passed, %d failed.", #tests - failed, failed))
+os.exit(failed == 0 and 0 or 1)

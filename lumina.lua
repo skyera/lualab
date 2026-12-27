@@ -992,7 +992,23 @@ local function shell_quote(path)
     return "'" .. path:gsub("'", "'\\''") .. "'"
 end
 
+--- Check that Windows can use `path` as the name of one file.
+--- The ANSI functions show characters outside the codepage as "?", which
+--- shell commands take as a wildcard for other files.
+--- Returns true, or nil and an error.
+local function check_nameable_path(path)
+    if is_windows and path:find("[?*]") then
+        return nil, "Windows cannot name this file in the current codepage: "
+            .. path
+    end
+    return true
+end
+
 local function copy_file_or_dir(src, dst)
+    local nameable, name_err = check_nameable_path(src)
+    if not nameable then
+        return false, name_err
+    end
     if is_windows then
         local win_src = src:gsub("/", "\\")
         local win_dst = dst:gsub("/", "\\")
@@ -1010,6 +1026,10 @@ local function copy_file_or_dir(src, dst)
 end
 
 local function move_file_or_dir(src, dst)
+    local nameable, name_err = check_nameable_path(src)
+    if not nameable then
+        return false, name_err
+    end
     if is_windows then
         local win_src = src:gsub("/", "\\")
         local win_dst = dst:gsub("/", "\\")
@@ -1027,6 +1047,10 @@ local function move_file_or_dir(src, dst)
 end
 
 local function delete_file_or_dir(target_path, is_dir)
+    local nameable, name_err = check_nameable_path(target_path)
+    if not nameable then
+        return false, name_err
+    end
     if not is_dir then
         local ok, err = os.remove(target_path)
         if ok then return true end
@@ -1038,10 +1062,6 @@ local function delete_file_or_dir(target_path, is_dir)
             local res = 0
             pcall(function() res = kernel32.DeleteFileA(target_path) end)
             if res ~= 0 then return true end
-            local win_path = target_path:gsub("/", "\\")
-            os.execute(
-                string.format('del /F /Q %s >nul 2>&1', shell_quote(win_path))
-            )
         else
             os.execute(
                 string.format('rm -f %s 2>/dev/null', shell_quote(target_path))
