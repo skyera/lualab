@@ -3436,6 +3436,19 @@ local function draw_row(x, y, w, content)
     return string.format("\27[%d;%dH%s%s%s", y, x + 1, clr, pad, C.reset)
 end
 
+--- Return how many of `entries` to skip so that the one with `path` is among
+--- the `visible_rows` shown, near the middle of a long list.
+local function get_offset_showing_path(entries, path, visible_rows)
+    for index, entry in ipairs(entries) do
+        if entry.path == path then
+            local offset = index - math.ceil(visible_rows / 2)
+            local max_offset = math.max(0, #entries - visible_rows)
+            return math.max(0, math.min(offset, max_offset))
+        end
+    end
+    return 0
+end
+
 local function calculate_miller_geometry(term_w, is_zoomed)
     if is_zoomed then
         return 0, 0, term_w, 1, 1, 1
@@ -3847,8 +3860,11 @@ local function main(args)
             draw_pane(
                 out, col1_x, start_y, col1_w, usable_h, parent_title, false
             )
+            local parent_offset = get_offset_showing_path(
+                parent_entries, current_dir, visible_rows
+            )
             for i = 1, visible_rows do
-                local pe = parent_entries[i]
+                local pe = parent_entries[parent_offset + i]
                 if pe then
                     local is_cur_folder = (pe.path == current_dir)
                     local icon, col = get_file_type_info(pe)

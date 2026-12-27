@@ -180,9 +180,14 @@ local function make_dir(path)
     assert(os.execute('mkdir "' .. path .. '"') == 0, "mkdir " .. path)
 end
 
+local SHOWN_OUTPUT_LENGTH = 300
+
 local function assert_contains(text, expected)
     if not text:find(expected, 1, true) then
-        error("missing in the output: " .. expected, 2)
+        error(string.format(
+            "missing in the output: %s\n%d bytes of output, ending in: %q",
+            expected, #text, text:sub(-SHOWN_OUTPUT_LENGTH)
+        ), 2)
     end
 end
 
@@ -759,6 +764,25 @@ test("the app opens an image over the whole screen", function(dir)
     assert_contains(view, "red.ppm")
     assert_contains(view, "▄")
     assert_contains(view, "\27[29;1H\27[0m\27[K")
+end)
+
+test("the parent pane shows the current directory", function(dir)
+    local names = {}
+    for index = 10, 60 do
+        table.insert(names, "d" .. index)
+    end
+    -- One command for all: each os.execute starts a shell. Without /d, cd
+    -- stays on the current drive.
+    local change_dir = IS_WINDOWS and "cd /d" or "cd"
+    assert(os.execute(string.format(
+        '%s "%s" && mkdir %s', change_dir, dir, table.concat(names, " ")
+    )) == 0, "create directories")
+    for _, name in ipairs({ "d10", "d35", "d60" }) do
+        local output = run_app(dir .. "/" .. name, "q")
+        assert_contains(output, lumina.C.parent_bg .. " 📁 " .. name)
+    end
+    assert_contains(run_app(dir .. "/d60", "q"), "📁 d59")
+    assert_contains(run_app(dir .. "/d10", "q"), "📁 d11")
 end)
 
 -- =============================================================================
