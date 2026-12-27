@@ -2133,9 +2133,46 @@ local function parse_zip_central_directory(filepath)
     }
 end
 
+-- What "tar -tvf" prints after the mode. bsdtar (Windows, macOS) has a link
+-- count and puts the month or the day first; GNU tar has neither.
+local TAR_LINE_PATTERNS = {
+    "^(%S+)%s+%d+%s+.-%s+(%d+)%s+%a%S*%s+%d+%s+[%d:]+%s(.+)$",
+    "^(%S+)%s+%d+%s+.-%s+(%d+)%s+%d+%s+%a%S*%s+[%d:]+%s(.+)$",
+    "^(%S+)%s+%S+%s+(%d+)%s+%d+%-%d+%-%d+%s+[%d:]+%s(.+)$",
+}
+
+--- Read one line of "tar -tvf". A line in an unknown format becomes an entry
+--- with the whole line as its name and the size 0.
+local function parse_tar_line(line)
+    for _, pattern in ipairs(TAR_LINE_PATTERNS) do
+        local mode, size, name = line:match(pattern)
+        if mode then
+            return {
+                name = name,
+                size = tonumber(size),
+                mode = mode,
+                is_dir = mode:sub(1, 1) == "d" or name:sub(-1) == "/",
+            }
+        end
+    end
+    return { name = line, size = 0, is_dir = line:sub(-1) == "/" }
+end
+
+--- Return the tar command to use. GNU tar, which Git adds to the PATH, takes
+--- the "C:" of a Windows path for a remote host.
+local function get_tar_command()
+    if not is_windows then
+        return "tar"
+    end
+    local system_tar = (os.getenv("SystemRoot") or "C:\\Windows")
+        .. "\\System32\\tar.exe"
+    return path_exists(system_tar) and system_tar or "tar --force-local"
+end
+
 local function parse_tar_directory(filepath)
-    local cmd = string.format("tar -tvf %s 2>%s || tar -tf %s 2>%s",
-        shell_quote(filepath), devnull, shell_quote(filepath), devnull)
+    local cmd = string.format(
+        "%s -tvf %s 2>%s", get_tar_command(), shell_quote(filepath), devnull
+    )
     local pipe = io.popen(cmd, "r")
     if not pipe then return nil end
 
@@ -2145,28 +2182,9 @@ local function parse_tar_directory(filepath)
     for line in pipe:lines() do
         line = line:gsub("\r$", "")
         if #line > 0 then
-            -- tar -tvf format: mode, owner, size, date, time, path
-            local mode, owner, sz, d, t, path = line:match(
-                "^(%S+)%s+(%S+)%s+(%d+)%s+(%S+)%s+(%S+)%s+(.+)$"
-            )
-            if path and sz then
-                local sz_num = tonumber(sz) or 0
-                local is_dir = (mode:sub(1, 1) == "d") or (path:sub(-1) == "/")
-                total_uncompressed = total_uncompressed + sz_num
-                table.insert(entries, {
-                    name = path,
-                    size = sz_num,
-                    mode = mode,
-                    is_dir = is_dir,
-                })
-            else
-                local is_dir = line:sub(-1) == "/"
-                table.insert(entries, {
-                    name = line,
-                    size = 0,
-                    is_dir = is_dir,
-                })
-            end
+            local entry = parse_tar_line(line)
+            total_uncompressed = total_uncompressed + entry.size
+            table.insert(entries, entry)
         end
     end
     pipe:close()
@@ -5199,6 +5217,7 @@ local M = {
     update_preview_matches          = update_preview_matches,
     is_archive_file                 = is_archive_file,
     parse_zip_central_directory     = parse_zip_central_directory,
+    parse_tar_line                  = parse_tar_line,
     parse_tar_directory             = parse_tar_directory,
     generate_archive_preview        = generate_archive_preview,
     create_history_tracker          = create_history_tracker,

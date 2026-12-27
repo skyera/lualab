@@ -591,6 +591,42 @@ test("the disk usage mode shows what it is measuring", function(dir)
     assert_contains(run_app(dir, "Uq"), "Measuring sub (1/1)")
 end)
 
+test("tar lists are read in every known format", function()
+    local lines = {
+        "-rw-r--r-- me/us     5 2026-12-26 17:25 h t.txt",
+        "-rw-r--r--  0 me     us          5 Dec 26 17:25 h t.txt",
+        "-rw-r--r--  0 1000   1000        5 Dec 26 17:25 h t.txt",
+        "-rw-r--r--  0 1000   1000        5 26 Dec  2025 h t.txt",
+        "-rw-rw-rw-  0 0      0           5 Dec  6  2025 h t.txt",
+    }
+    for _, line in ipairs(lines) do
+        local entry = lumina.parse_tar_line(line)
+        assert_equal(entry.name, "h t.txt", line)
+        assert_equal(entry.size, 5, line)
+        assert_equal(entry.is_dir, false, line)
+    end
+    local folder = lumina.parse_tar_line(
+        "drwxr-xr-x  0 me us 0 Dec 26 17:25 sub/"
+    )
+    assert_equal(folder.name, "sub/", "folder name")
+    assert_equal(folder.is_dir, true, "folder")
+end)
+
+test("a tar archive lists its files with sizes", function(dir)
+    write_file(dir .. "/h.txt", "hello")
+    local tar = IS_WINDOWS and "%SystemRoot%\\System32\\tar.exe" or "tar"
+    for option, name in pairs({ ["-cf"] = "x.tar", ["-czf"] = "x.tgz" }) do
+        local archive = dir .. "/" .. name
+        assert(os.execute(string.format(
+            '%s %s "%s" -C "%s" h.txt', tar, option, archive, dir
+        )) == 0, "create archive")
+        local info = assert(lumina.parse_tar_directory(archive), name)
+        assert_equal(info.count, 1, name .. " entries")
+        assert_equal(info.entries[1].name, "h.txt", name .. " entry")
+        assert_equal(info.total_uncompressed, 5, name .. " size")
+    end
+end)
+
 -- =============================================================================
 -- Runner
 -- =============================================================================
