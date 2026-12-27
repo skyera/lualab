@@ -3621,6 +3621,14 @@ local function main(args)
         needs_redraw = true
     end
 
+    --- Reload after files may have changed: forget previews and sizes too.
+    local function reload_changed_files()
+        clear_preview_cache()
+        dir_size_cache = {}
+        preview_pending = true
+        reload_current()
+    end
+
     local render_full_screen, render_selection_differential
     local prev_page_offset = 1
 
@@ -4737,9 +4745,7 @@ local function main(args)
                     needs_redraw = true
                 elseif k == "ENTER" and is_text_file(sel) then
                     edit_text_file(sel.path)
-                    clear_preview_cache()
-                    preview_pending = true
-                    reload_current()
+                    reload_changed_files()
                     needs_redraw = true
                 end
             elseif k == "\15"
@@ -4827,7 +4833,7 @@ local function main(args)
                 reload_current()
             elseif k == "r" then
                 -- Refresh
-                reload_current()
+                reload_changed_files()
             elseif k == "U" then
                 is_disk_usage_mode = not is_disk_usage_mode
                 if is_disk_usage_mode then
@@ -4879,9 +4885,7 @@ local function main(args)
             elseif k == "S" then
                 -- S: Spawn interactive subshell in current directory
                 spawn_subshell(current_dir)
-                clear_preview_cache()
-                preview_pending = true
-                reload_current()
+                reload_changed_files()
                 needs_redraw = true
             elseif k == ":" or k == "!" then
                 -- : or !: Quick Shell Command Runner with macro expansion
@@ -4905,9 +4909,7 @@ local function main(args)
                     local ok, code = execute_shell_command(
                         expanded, current_dir
                     )
-                    clear_preview_cache()
-                    preview_pending = true
-                    reload_current()
+                    reload_changed_files()
                     if code == 0 then
                         set_status_message(
                             string.format(
@@ -4979,9 +4981,7 @@ local function main(args)
                             )
                         )
                     end
-                    clear_preview_cache()
-                    preview_pending = true
-                    reload_current()
+                    reload_changed_files()
                 end
             elseif k == "a" then
                 -- a: Create new file or folder (ending with '/' creates folder)
@@ -5011,9 +5011,7 @@ local function main(args)
                                 "\27[1;31m✗ Create failed: " .. err .. "\27[0m"
                             )
                         end
-                        clear_preview_cache()
-                        preview_pending = true
-                        reload_current()
+                        reload_changed_files()
                         for idx, e in ipairs(current_entries) do
                             if e.name == clean_name then
                                 sel_index = idx
@@ -5047,9 +5045,7 @@ local function main(args)
                                 "\27[1;31m✗ Rename failed: " .. err .. "\27[0m"
                             )
                         end
-                        clear_preview_cache()
-                        preview_pending = true
-                        reload_current()
+                        reload_changed_files()
                         for idx, e in ipairs(current_entries) do
                             if e.name == new_name then
                                 sel_index = idx
@@ -5111,9 +5107,7 @@ local function main(args)
                                 )
                             )
                         end
-                        clear_preview_cache()
-                        preview_pending = true
-                        reload_current()
+                        reload_changed_files()
                     end
                 end
                 needs_redraw = true

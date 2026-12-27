@@ -89,6 +89,38 @@ local function run_app(path, keys)
     return output
 end
 
+local WAIT_SECONDS = 8
+
+--- Start lumina on `path` so that a test can act while it runs.
+--- `type_keys(keys)` types, `wait_for(text)` waits until it was drawn, and
+--- `close()` ends the program.
+local function start_app(path)
+    local output_path = os.tmpname()
+    local pipe = assert(io.popen(string.format(
+        'luajit lumina.lua "%s" > "%s" 2>&1', path, output_path
+    ), "w"))
+    local app = {}
+    function app.type_keys(keys)
+        pipe:write(keys)
+        pipe:flush()
+    end
+    function app.wait_for(text)
+        local deadline = os.time() + WAIT_SECONDS
+        repeat
+            local output = read_file(output_path) or ""
+            if output:find(text, 1, true) then
+                return
+            end
+        until os.time() > deadline
+        error("never drawn: " .. text, 2)
+    end
+    function app.close()
+        pipe:close()
+        os.remove(output_path)
+    end
+    return app
+end
+
 -- Types each argument after the directory as one burst, with a pause between
 -- them, and prints what the program wrote.
 local PTY_SCRIPT = [=[
@@ -503,6 +535,30 @@ test("g only acts together with the next key", function(dir)
     assert_equal(get_end_name("gjh"), dir_name, "g, j, h")
     assert_equal(get_end_name("ggh"), dir_name, "gg, h")
     assert_contains(run_app(start_dir, "gjs"), "SORT BY:")
+end)
+
+test("refresh reads a changed file of the same size again", function(dir)
+    write_file(dir .. "/x.txt", "old_text")
+    local app = start_app(dir)
+    app.wait_for("old_text")
+    write_file(dir .. "/x.txt", "new_text")
+    app.type_keys("r")
+    local drawn, err = pcall(app.wait_for, "new_text")
+    app.close()
+    assert(drawn, err)
+end)
+
+test("refresh measures directories again", function(dir)
+    make_dir(dir .. "/sub")
+    write_file(dir .. "/sub/x", ("x"):rep(100))
+    local app = start_app(dir)
+    app.type_keys("U")
+    app.wait_for("DISK USAGE: 100 B")
+    write_file(dir .. "/sub/x", ("x"):rep(300))
+    app.type_keys("r")
+    local drawn, err = pcall(app.wait_for, "DISK USAGE: 300 B")
+    app.close()
+    assert(drawn, err)
 end)
 
 -- =============================================================================
