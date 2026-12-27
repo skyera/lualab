@@ -3433,33 +3433,85 @@ end
 -- =============================================================================
 -- 6. Main Interactive Application Loop
 -- =============================================================================
-local function main(args)
-    args = args or arg or {}
-    local requested_path = "."
-    local initial_theme = nil
-    local i = 1
-    while i <= #args do
-        local a = args[i]
-        if a == "--theme" and i + 1 <= #args then
-            initial_theme = args[i + 1]
-            i = i + 1
-        elseif a:match("^%-%-theme=(.+)$") then
-            initial_theme = a:match("^%-%-theme=(.+)$")
-        elseif a == "--max-preview-lines" and i + 1 <= #args then
-            local lim = tonumber(args[i + 1])
-            if lim and lim > 0 then DEFAULT_PREVIEW_LINES = lim end
-            i = i + 1
-        elseif a:match("^%-%-max%-preview%-lines=(.+)$") then
-            local lim = tonumber(a:match("^%-%-max%-preview%-lines=(.+)$"))
-            if lim and lim > 0 then DEFAULT_PREVIEW_LINES = lim end
-        elseif not a:match("^%-") then
-            requested_path = a
+local USAGE = [[
+Usage: lumina [options] [directory or file]
+
+  --theme NAME             start with this color theme
+  --max-preview-lines N    read at most N lines of a file for its preview
+  -h, --help               show this text]]
+
+local VALUE_OPTIONS = {
+    ["--theme"] = "theme",
+    ["--max-preview-lines"] = "preview_lines",
+}
+
+--- Check the values in `options` and convert the numbers.
+--- Returns `options`, or nil and an error.
+local function check_options(options)
+    if options.theme and not THEMES[options.theme] then
+        return nil, string.format(
+            "unknown theme: %s (known: %s)",
+            options.theme, table.concat(THEME_ORDER, ", ")
+        )
+    end
+    if options.preview_lines then
+        local line_count = tonumber(options.preview_lines)
+        if not line_count or line_count < 1 then
+            return nil, "--max-preview-lines: not a positive number: "
+                .. options.preview_lines
         end
-        i = i + 1
+        options.preview_lines = math.floor(line_count)
     end
-    if initial_theme then
-        set_theme(initial_theme)
+    if not options.help and not path_exists(options.path) then
+        return nil, "path not found: " .. options.path
     end
+    return options
+end
+
+--- Read the command line.
+--- Returns a table with `path` and the given options, or nil and an error.
+local function parse_arguments(args)
+    local options = { path = "." }
+    local position = 1
+    while position <= #args do
+        local argument = args[position]
+        local name, value = argument:match("^(%-%-[^=]+)=(.*)$")
+        name = name or argument
+        if argument == "-h" or argument == "--help" then
+            options.help = true
+        elseif VALUE_OPTIONS[name] then
+            if not value then
+                position = position + 1
+                value = args[position]
+            end
+            if not value then
+                return nil, name .. " needs a value"
+            end
+            options[VALUE_OPTIONS[name]] = value
+        elseif argument:sub(1, 1) == "-" then
+            return nil, "unknown option: " .. argument
+        else
+            options.path = argument
+        end
+        position = position + 1
+    end
+    return check_options(options)
+end
+
+--- Run the program until the user quits.
+--- Returns true, or false and an error when `args` are wrong.
+local function main(args)
+    local options, options_err = parse_arguments(args or arg or {})
+    if not options then
+        return false, options_err
+    end
+    if options.help then
+        print(USAGE)
+        return true
+    end
+    DEFAULT_PREVIEW_LINES = options.preview_lines or DEFAULT_PREVIEW_LINES
+    set_theme(options.theme)
+    local requested_path = options.path
 
     local current_dir = resolve_canonical_path(requested_path)
     local initial_selection_name
@@ -5187,6 +5239,7 @@ local function main(args)
 
     disable_raw_mode()
     print("\n\27[1;36mExited Lumina. Goodbye!\27[0m")
+    return true
 end
 
 local M = {
@@ -5256,12 +5309,18 @@ if arg and arg[0] then
 end
 
 if is_entry_point then
-    local ok, err = xpcall(function() return main(arg) end, debug.traceback)
+    local ok, started, start_err = xpcall(function()
+        return main(arg)
+    end, debug.traceback)
     if not ok then
         disable_raw_mode()
         io.stderr:write(
-            "\27[1;31mLumina error:\27[0m " .. tostring(err) .. "\n"
+            "\27[1;31mLumina error:\27[0m " .. tostring(started) .. "\n"
         )
+        os.exit(1)
+    end
+    if not started then
+        io.stderr:write("error: ", start_err, "\n\n", USAGE, "\n")
         os.exit(1)
     end
 end

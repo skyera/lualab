@@ -641,6 +641,55 @@ if IS_WINDOWS then
     end)
 end
 
+--- Run lumina with the text `arguments`, which it should not accept.
+--- Returns its exit code and its error output.
+local function run_with_arguments(arguments)
+    local error_path = os.tmpname()
+    local status = os.execute(string.format(
+        'luajit lumina.lua %s < "%s" > "%s" 2> "%s"', arguments,
+        IS_WINDOWS and "nul" or "/dev/null",
+        IS_WINDOWS and "nul" or "/dev/null", error_path
+    ))
+    local errors = read_file(error_path)
+    os.remove(error_path)
+    if not IS_WINDOWS then
+        status = status / 256
+    end
+    return status, errors
+end
+
+test("wrong arguments are reported", function(dir)
+    local expected_errors = {
+        ['"' .. dir .. '/missing"'] = "path not found: " .. dir .. "/missing",
+        ["--theme nope"] = "unknown theme: nope",
+        ["--theme"] = "--theme needs a value",
+        ["--bogus"] = "unknown option: --bogus",
+        ["--max-preview-lines=many"] = "not a positive number: many",
+        ["--max-preview-lines 0"] = "not a positive number: 0",
+    }
+    for arguments, expected in pairs(expected_errors) do
+        local status, errors = run_with_arguments(arguments)
+        assert_equal(status, 1, "exit code of " .. arguments)
+        assert_contains(errors, expected)
+        assert_lacks(errors, "traceback")
+    end
+    assert_contains(select(2, run_with_arguments("--theme x")), "gruvbox")
+end)
+
+test("correct arguments are accepted", function(dir)
+    for _, arguments in ipairs({
+        "--theme nord", "--theme=nord --max-preview-lines=50",
+        "--max-preview-lines 50 --theme nord",
+    }) do
+        local status, errors = run_with_arguments(
+            arguments .. ' "' .. dir .. '"'
+        )
+        assert_equal(status, 0, "exit code of " .. arguments)
+        assert_equal(errors, "", "errors of " .. arguments)
+    end
+    assert_equal(run_with_arguments("--help"), 0, "exit code of --help")
+end)
+
 -- =============================================================================
 -- Runner
 -- =============================================================================
