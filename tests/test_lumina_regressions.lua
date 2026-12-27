@@ -3,7 +3,8 @@
 -- tests/test_lumina_regressions.lua
 -- Regression tests for lumina.lua. They call the real module, or run the real
 -- program with piped keys, and work on files in a temporary directory.
--- Run from the repository root.
+-- Run from the repository root. "1/2" and "2/2" as the argument each run half
+-- of the tests, so that two processes can share the work.
 -- =============================================================================
 
 package.path = "./?.lua;" .. package.path
@@ -644,8 +645,19 @@ end
 -- Runner
 -- =============================================================================
 
+local part, part_count = (arg[1] or "1/1"):match("^(%d+)/(%d+)$")
+part, part_count = tonumber(part), tonumber(part_count)
+assert(part and part >= 1 and part <= part_count, "usage: [PART/COUNT]")
+
+local selected_tests = {}
+for index, case in ipairs(tests) do
+    if index % part_count == part - 1 then
+        table.insert(selected_tests, case)
+    end
+end
+
 local failed = 0
-for _, case in ipairs(tests) do
+for _, case in ipairs(selected_tests) do
     local dir = make_temp_dir()
     local passed, err = xpcall(function()
         case.body(dir)
@@ -659,5 +671,7 @@ for _, case in ipairs(tests) do
     end
 end
 
-print(string.format("Results: %d passed, %d failed.", #tests - failed, failed))
+print(string.format(
+    "Results: %d passed, %d failed.", #selected_tests - failed, failed
+))
 os.exit(failed == 0 and 0 or 1)
