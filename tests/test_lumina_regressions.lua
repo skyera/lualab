@@ -89,6 +89,54 @@ local function run_app(path, keys)
     return output
 end
 
+-- Types each argument after the directory as one burst, with a pause between
+-- them, and prints what the program wrote.
+local PTY_SCRIPT = [=[
+import os, pty, select, struct, fcntl, sys, termios, time
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("luajit", ["luajit", "lumina.lua", sys.argv[1]])
+fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 100, 0, 0))
+output = b""
+def collect(seconds):
+    global output
+    end = time.time() + seconds
+    while time.time() < end:
+        if select.select([fd], [], [], 0.05)[0]:
+            try:
+                output += os.read(fd, 65536)
+            except OSError:
+                return
+collect(0.4)
+for burst in sys.argv[2:]:
+    try:
+        os.write(fd, burst.encode())
+    except OSError:
+        break
+    collect(0.3)
+try:
+    os.kill(pid, 9)
+except OSError:
+    pass
+sys.stdout.buffer.write(output)
+]=]
+
+--- Run lumina in a pseudo-terminal and type `bursts` (POSIX only).
+--- Returns everything it wrote.
+local function run_in_terminal(path, bursts)
+    local script_path = os.tmpname()
+    write_file(script_path, PTY_SCRIPT)
+    local command = { "python3", script_path, "'" .. path .. "'" }
+    for _, burst in ipairs(bursts) do
+        table.insert(command, "'" .. burst .. "'")
+    end
+    local pipe = assert(io.popen(table.concat(command, " ") .. " 2>&1"))
+    local output = pipe:read("*a")
+    pipe:close()
+    os.remove(script_path)
+    return output
+end
+
 local function make_dir(path)
     if IS_WINDOWS then
         path = path:gsub("/", "\\")
@@ -329,6 +377,14 @@ test("files and full directories can be deleted", function(dir)
     assert_equal(#lumina.read_dir_entries(dir, true), 0, "entries left")
     assert(not lumina.delete_file_or_dir(dir .. "/x", false), "missing file")
 end)
+
+if not IS_WINDOWS then
+    test("typing a non-ASCII letter does not crash", function(dir)
+        local output = run_in_terminal(dir, { "é", "q" })
+        assert_lacks(output, "Lumina error")
+        assert_contains(output, "Exited Lumina")
+    end)
+end
 
 -- =============================================================================
 -- Runner

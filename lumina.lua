@@ -471,7 +471,8 @@ ffi.cdef(posix_termios_cdef[[
     local pfd = ffi.new(
         "struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 }
     )
-    local key_buf = ffi.new("char[32]")
+    -- Unsigned: string.char rejects the negative bytes of a signed char.
+    local key_buf = ffi.new("uint8_t[32]")
 
     read_key = function(timeout_ms)
         if not is_stdin_tty() then
