@@ -1036,7 +1036,10 @@ local TEXT_EXTS = {
 
 local function shell_quote(path)
     if is_windows then
-        return '"' .. path:gsub('"', '\\"') .. '"'
+        -- Double the backslashes at the end, as in "D:\": programs read a
+        -- backslash before the closing quote as part of the text.
+        local escaped = path:gsub('"', '\\"'):gsub("\\+$", "%0%0")
+        return '"' .. escaped .. '"'
     end
     return "'" .. path:gsub("'", "'\\''") .. "'"
 end

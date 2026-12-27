@@ -627,6 +627,19 @@ test("a tar archive lists its files with sizes", function(dir)
     end
 end)
 
+if IS_WINDOWS then
+    test("a quoted drive root stays one argument", function(dir)
+        write_file(dir .. "/args.lua", 'print(arg[1] .. "|" .. arg[2])')
+        local command = lumina.expand_command_macros(
+            'luajit "' .. dir .. '/args.lua" %d next', nil, nil, "D:\\"
+        )
+        local pipe = assert(io.popen(command))
+        local output = pipe:read("*l")
+        pipe:close()
+        assert_equal(output, "D:\\|next", "arguments")
+    end)
+end
+
 -- =============================================================================
 -- Runner
 -- =============================================================================
