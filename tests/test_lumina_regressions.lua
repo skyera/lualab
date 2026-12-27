@@ -482,6 +482,29 @@ test("the parent directory keeps the sort order", function(dir)
     assert(is_listed_before(output, "z_big", "a_small"), "not by size")
 end)
 
+--- Return the directory shown in the header of the last frame.
+local function get_last_directory(output)
+    local last_frame = output:match(".*\27%[%?2026h(.*)$")
+    local header = last_frame:match("^[^\n]*"):gsub("\27%[[%d;]*%a", "")
+    return assert(header:match("│ (.-) %(%d+ items%)"), header)
+end
+
+test("g only acts together with the next key", function(dir)
+    local start_dir = dir .. "/start"
+    make_dir(start_dir)
+    make_dir(start_dir .. "/a")
+    make_dir(start_dir .. "/b")
+    local function get_end_name(keys)
+        return get_last_directory(run_app(start_dir, keys)):match("[^/\\]+$")
+    end
+    local dir_name = dir:match("[^/]+$")
+    assert_equal(get_end_name("gh"), "start", "gh in the start directory")
+    assert_equal(get_end_name("lgh"), "start", "gh below it")
+    assert_equal(get_end_name("gjh"), dir_name, "g, j, h")
+    assert_equal(get_end_name("ggh"), dir_name, "gg, h")
+    assert_contains(run_app(start_dir, "gjs"), "SORT BY:")
+end)
+
 -- =============================================================================
 -- Runner
 -- =============================================================================

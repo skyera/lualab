@@ -1796,7 +1796,7 @@ assert_true(
 
 -- Check that navigation sections do not emit 2J
 local nav_block = l_code:match("k == \"g_prefix\".-elseif k == \"t\"")
-    or l_code:match("elseif g_prefix.-elseif k == \"t\"")
+    or l_code:match("elseif follows_g.-elseif k == \"t\"")
 assert_true(nav_block ~= nil, "Located navigation keybinding block")
 assert_true(
     nav_block:find("2J") == nil,

@@ -4194,6 +4194,9 @@ local function main(args)
         if k then
             local previous_dir = current_dir
             local previous_selection = sel_index
+            -- "g" only counts for the key right after it.
+            local follows_g = g_prefix
+            g_prefix = false
             status_message = nil
             needs_redraw = true
             if is_searching then
@@ -4415,7 +4418,7 @@ local function main(args)
                 mark_mode = true
             elseif k == "'" or k == "`" then
                 jump_mode = true
-            elseif k == "s" and not g_prefix then
+            elseif k == "s" and not follows_g then
                 is_sorting = true
             elseif k == "SPACE" or k == " " or k == "v" then
                 -- Space / v: Toggle tagging for current entry and advance
@@ -4653,16 +4656,14 @@ local function main(args)
                 if is_preview_zoomed then
                     preview_scroll_offset = 0
                     needs_redraw = true
-                elseif g_prefix then
+                elseif follows_g then
                     -- 'gg': jump to top
                     sel_index = 1
-                    g_prefix = false
                 else
                     g_prefix = true
                 end
-            elseif g_prefix and (k == "h" or k == "s") then
+            elseif follows_g and (k == "h" or k == "s") then
                 -- 'gh' or 'gs': Jump straight to Start Directory
-                g_prefix = false
                 current_dir = start_dir
                 filter_query = ""
                 sel_index = 1
@@ -4672,7 +4673,6 @@ local function main(args)
                 reload_current()
             elseif k == "H" then
                 -- 'H': Jump straight to Start Directory
-                g_prefix = false
                 current_dir = start_dir
                 filter_query = ""
                 sel_index = 1
@@ -4682,7 +4682,6 @@ local function main(args)
                 reload_current()
             elseif k == "~" then
                 -- '~': Jump straight to User's Home Directory
-                g_prefix = false
                 local home_dir = os.getenv("HOME")
                     or os.getenv("USERPROFILE")
                     or "/"
@@ -4698,7 +4697,6 @@ local function main(args)
                     is_preview_zoomed = false
                     needs_redraw = true
                 else
-                    g_prefix = false
                     -- Move to parent directory
                     if not is_root_dir(current_dir) then
                         local prev_dir = current_dir
