@@ -785,6 +785,28 @@ test("the parent pane shows the current directory", function(dir)
     assert_contains(run_app(dir .. "/d10", "q"), "📁 d11")
 end)
 
+test("text width matches the columns of a terminal", function()
+    local expected_widths = {
+        ["abc"] = 3, ["é"] = 1, ["e\204\129"] = 1, ["│"] = 1, ["✓"] = 1,
+        ["▶"] = 1, ["…"] = 1, ["中文"] = 4, ["あ"] = 2, ["한"] = 2,
+        ["Ａ"] = 2, ["、"] = 2, ["⚡"] = 2, ["📁"] = 2, ["𠀀"] = 2,
+        ["\27[1;31m한\27[0m\r\n"] = 2, ["\233t"] = 2, [""] = 0,
+    }
+    for text, width in pairs(expected_widths) do
+        assert_equal(lumina.visual_len(text), width, "width of " .. text)
+    end
+end)
+
+test("cut text never exceeds its width", function()
+    for _, text in ipairs({ "あいうえおかき", "한글한글한글", "a⚡b⚡c⚡d⚡" }) do
+        for width = 1, 14 do
+            local cut_width = lumina.visual_len(lumina.truncate(text, width))
+            assert(cut_width <= width, text .. " cut to " .. width)
+        end
+        assert_equal(lumina.truncate(text, 14), text, "text that fits")
+    end
+end)
+
 -- =============================================================================
 -- Runner
 -- =============================================================================

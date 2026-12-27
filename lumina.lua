@@ -818,19 +818,71 @@ local function remove_control_codes(text)
     return cleaned
 end
 
+-- First and last code point of the characters that do not take one column,
+-- in ascending order, and the columns they take.
+local WIDTH_RANGES = {
+    { 0x0300, 0x036F, 0 }, -- combining accents
+    { 0x1100, 0x115F, 2 }, -- Hangul letters
+    { 0x200B, 0x200D, 0 }, -- zero width space and joiners
+    { 0x231A, 0x231B, 2 }, { 0x23E9, 0x23EC, 2 }, { 0x23F0, 0x23F0, 2 },
+    { 0x23F3, 0x23F3, 2 }, { 0x25FD, 0x25FE, 2 }, { 0x2614, 0x2615, 2 },
+    { 0x2648, 0x2653, 2 }, { 0x267F, 0x267F, 2 }, { 0x2693, 0x2693, 2 },
+    { 0x26A1, 0x26A1, 2 }, { 0x26AA, 0x26AB, 2 }, { 0x26BD, 0x26BE, 2 },
+    { 0x26C4, 0x26C5, 2 }, { 0x26CE, 0x26CE, 2 }, { 0x26D4, 0x26D4, 2 },
+    { 0x26EA, 0x26EA, 2 }, { 0x26F2, 0x26F3, 2 }, { 0x26F5, 0x26F5, 2 },
+    { 0x26FA, 0x26FA, 2 }, { 0x26FD, 0x26FD, 2 }, { 0x2705, 0x2705, 2 },
+    { 0x270A, 0x270B, 2 }, { 0x2728, 0x2728, 2 }, { 0x274C, 0x274C, 2 },
+    { 0x274E, 0x274E, 2 }, { 0x2753, 0x2755, 2 }, { 0x2757, 0x2757, 2 },
+    { 0x2795, 0x2797, 2 }, { 0x27B0, 0x27B0, 2 }, { 0x27BF, 0x27BF, 2 },
+    { 0x2B1B, 0x2B1C, 2 }, { 0x2B50, 0x2B50, 2 }, { 0x2B55, 0x2B55, 2 },
+    { 0x2E80, 0x303E, 2 }, -- CJK radicals and punctuation
+    { 0x3041, 0x4DBF, 2 }, -- kana, CJK compatibility, extension A
+    { 0x4E00, 0xA4CF, 2 }, -- CJK ideographs, Yi
+    { 0xAC00, 0xD7A3, 2 }, -- Hangul syllables
+    { 0xF900, 0xFAFF, 2 }, -- CJK compatibility ideographs
+    { 0xFE30, 0xFE6F, 2 }, -- CJK compatibility and small forms
+    { 0xFF01, 0xFF60, 2 }, -- fullwidth forms
+    { 0xFFE0, 0xFFE6, 2 }, -- fullwidth signs
+    { 0x10000, 0x10FFFF, 2 }, -- emoji, CJK extensions
+}
+-- A character, or a single byte that is not valid UTF-8.
+local UTF8_PATTERN = "[^\128-\191][\128-\191]*"
+-- The first byte of a character of 2, 3 or 4 bytes has this added to its bits.
+local UTF8_LEAD_BASE = { nil, 0xC0, 0xE0, 0xF0 }
+
+local function decode_utf8(character)
+    local code_point = character:byte(1) - (UTF8_LEAD_BASE[#character] or 0)
+    for index = 2, #character do
+        code_point = code_point * 64 + character:byte(index) - 0x80
+    end
+    return code_point
+end
+
+--- Return how many columns a terminal uses for one UTF-8 `character`.
+local function get_character_width(character)
+    if #character == 1 then
+        return 1
+    end
+    local code_point = decode_utf8(character)
+    for _, range in ipairs(WIDTH_RANGES) do
+        if code_point < range[1] then
+            return 1
+        elseif code_point <= range[2] then
+            return range[3]
+        end
+    end
+    return 1
+end
+
 local function visual_len(str)
     local clean = tostring(str):gsub("\27%[[%d;]*[a-zA-Z]", "")
         :gsub("[\r\n]", "")
+    if not clean:find("[\128-\255]") then
+        return #clean
+    end
     local count = 0
-    for c in clean:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
-        local b = c:byte(1)
-        if b and b >= 240 then
-            count = count + 2
-        elseif b and b >= 228 and b <= 233 then
-            count = count + 2
-        else
-            count = count + 1
-        end
+    for character in clean:gmatch(UTF8_PATTERN) do
+        count = count + get_character_width(character)
     end
     return count
 end
@@ -842,7 +894,7 @@ local function truncate(str, max_w)
     if max_w <= 3 then return string.rep(".", max_w) end
 
     local esc_pattern = "^\27%[[%d;]*[a-zA-Z]"
-    local utf8_pattern = "^[%z\1-\127\194-\244][\128-\191]*"
+    local utf8_pattern = "^" .. UTF8_PATTERN
 
     local out = {}
     local curr_w = 0
@@ -857,8 +909,7 @@ local function truncate(str, max_w)
             i = i + #esc
         else
             local char = sub:match(utf8_pattern) or sub:sub(1, 1)
-            local b = char:byte(1)
-            local w = (b and ((b >= 240) or (b >= 228 and b <= 233))) and 2 or 1
+            local w = get_character_width(char)
             if curr_w + w > max_w - 3 then
                 table.insert(out, "\27[0m...")
                 return table.concat(out)
