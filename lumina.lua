@@ -2566,6 +2566,25 @@ local function generate_image_preview(filepath, max_w, max_h)
     return lines
 end
 
+--- Build the frame of the fullscreen image view for a terminal of `term_h`
+--- rows. It writes every row, so nothing of the previous view stays.
+local function render_image_frame(header, image_lines, footer, term_h)
+    local out = { "\27[?2026h\27[?25l" }
+    for row = 1, term_h do
+        local content = image_lines[row - 1] or ""
+        if row == 1 then
+            content = header
+        elseif row == term_h then
+            content = footer
+        end
+        table.insert(
+            out, string.format("\27[%d;1H%s\27[0m\27[K", row, content)
+        )
+    end
+    table.insert(out, "\27[?2026l")
+    return table.concat(out)
+end
+
 local function show_image_fullscreen(images, selected_idx)
     local image_indices = {}
     for idx, entry in ipairs(images) do
@@ -2594,14 +2613,7 @@ local function show_image_fullscreen(images, selected_idx)
             entry.path, math.max(1, term_w - 2), math.max(1, term_h - 4)
         )
 
-        local out = { "\27[?2026h\27[H\27[?25l", header, "\n" }
-        for _, line in ipairs(image_lines) do
-            table.insert(out, line .. "\n")
-        end
-        table.insert(
-            out, string.format("\27[%d;1H\27[2K%s\27[?2026l", term_h, footer)
-        )
-        io.write(table.concat(out))
+        io.write(render_image_frame(header, image_lines, footer, term_h))
         io.flush()
     end
 
@@ -5334,6 +5346,7 @@ local M = {
     is_stdin_tty                    = is_stdin_tty,
     decode_posix_key                = decode_posix_key,
     show_command_modal              = show_command_modal,
+    render_image_frame              = render_image_frame,
     render_command_modal_frame      = render_command_modal_frame,
     delete_file_or_dir              = delete_file_or_dir,
     copy_file_or_dir                = copy_file_or_dir,

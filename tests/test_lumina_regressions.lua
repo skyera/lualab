@@ -733,6 +733,34 @@ else
     end)
 end
 
+test("the fullscreen image view replaces every row", function()
+    for _, term_h in ipairs({ 1, 2, 5, 30 }) do
+        local frame = lumina.render_image_frame(
+            "head", { "one", "two" }, "foot", term_h
+        )
+        local _, cleared_rows = frame:gsub("\27%[K", "")
+        assert_equal(cleared_rows, term_h, "cleared rows")
+        assert_lacks(frame, "\27[2J")
+        assert_lacks(frame, "\n")
+    end
+    local frame = lumina.render_image_frame("head", { "one" }, "foot", 4)
+    assert_contains(frame, "\27[1;1Hhead")
+    assert_contains(frame, "\27[2;1Hone")
+    assert_contains(frame, "\27[3;1H\27[0m\27[K")
+    assert_contains(frame, "\27[4;1Hfoot")
+end)
+
+test("the app opens an image over the whole screen", function(dir)
+    write_file(
+        dir .. "/red.ppm", "P6\n2 2\n255\n" .. ("\255\0\0"):rep(4)
+    )
+    local output = run_app(dir, "\nqq")
+    local view = assert(output:match("\27%[1;1H  .-\27%[%?2026l"), "no view")
+    assert_contains(view, "red.ppm")
+    assert_contains(view, "▄")
+    assert_contains(view, "\27[29;1H\27[0m\27[K")
+end)
+
 -- =============================================================================
 -- Runner
 -- =============================================================================
