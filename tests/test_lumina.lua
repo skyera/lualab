@@ -2349,13 +2349,6 @@ do
         "calculate_dir_size sums all nested files correctly (>= 3584 bytes)"
     )
 
-    -- Cycle / recursion guard test: max_depth = 0 returns 0
-    assert_eq(
-        Lumina.calculate_dir_size(tmp_dir, 0),
-        0,
-        "calculate_dir_size returns 0 when max_depth is 0"
-    )
-
     -- Clean up temporary test files using Lumina.delete_file_or_dir
     Lumina.delete_file_or_dir(tmp_dir, true)
 

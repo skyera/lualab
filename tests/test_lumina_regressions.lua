@@ -89,7 +89,7 @@ local function run_app(path, keys)
     return output
 end
 
-local WAIT_SECONDS = 8
+local WAIT_SECONDS = 3
 
 --- Start lumina on `path` so that a test can act while it runs.
 --- `type_keys(keys)` types, `wait_for(text)` waits until it was drawn, and
@@ -559,6 +559,36 @@ test("refresh measures directories again", function(dir)
     local drawn, err = pcall(app.wait_for, "DISK USAGE: 300 B")
     app.close()
     assert(drawn, err)
+end)
+
+test("a directory size includes every level", function(dir)
+    local deep_dir = dir .. "/tree" .. ("/n"):rep(20)
+    if IS_WINDOWS then
+        make_dir(deep_dir)
+    else
+        assert(os.execute("mkdir -p '" .. deep_dir .. "'") == 0)
+    end
+    write_file(deep_dir .. "/x", ("x"):rep(5000))
+    write_file(dir .. "/tree/y", ("y"):rep(10))
+    assert_equal(lumina.calculate_dir_size(dir .. "/tree"), 5010, "size")
+end)
+
+test("a directory size does not follow links", function(dir)
+    make_dir(dir .. "/tree")
+    write_file(dir .. "/tree/x", ("x"):rep(10))
+    local command = "ln -s .. '" .. dir .. "/tree/up'"
+    if IS_WINDOWS then
+        local tree = dir:gsub("/", "\\") .. "\\tree"
+        command = string.format('mklink /J "%s\\up" "%s" >nul', tree, tree)
+    end
+    assert(os.execute(command) == 0, "create link")
+    write_file(dir .. "/outside", ("x"):rep(700))
+    assert_equal(lumina.calculate_dir_size(dir .. "/tree"), 10, "size")
+end)
+
+test("the disk usage mode shows what it is measuring", function(dir)
+    make_dir(dir .. "/sub")
+    assert_contains(run_app(dir, "Uq"), "Measuring sub (1/1)")
 end)
 
 -- =============================================================================

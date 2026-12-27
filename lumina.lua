@@ -1621,22 +1621,20 @@ else
     end
 end
 
-local function calculate_dir_size(path, max_depth, visited)
-    max_depth = max_depth or 8
-    visited = visited or {}
-    if max_depth <= 0 then return 0 end
-    local canon = resolve_canonical_path and resolve_canonical_path(path)
-        or path
-    if visited[canon] then return 0 end
-    visited[canon] = true
-
+--- Return the bytes of all files below `path`, hidden ones included.
+--- Links to directories are not followed: they can point outside `path` or
+--- back to one of its parents.
+local function calculate_dir_size(path)
     local total = 0
-    local entries = read_dir_entries(path, true)
-    for _, e in ipairs(entries) do
-        if e.is_dir then
-            total = total + calculate_dir_size(e.path, max_depth - 1, visited)
-        else
-            total = total + (e.size or 0)
+    local pending_dirs = { path }
+    while #pending_dirs > 0 do
+        local dir = table.remove(pending_dirs)
+        for _, entry in ipairs(read_dir_entries(dir, true)) do
+            if not entry.is_dir then
+                total = total + (entry.size or 0)
+            elseif not entry.is_symlink then
+                table.insert(pending_dirs, entry.path)
+            end
         end
     end
     return total
@@ -3561,12 +3559,24 @@ local function main(args)
     io.write("\27[H\27[2J")
     io.flush()
 
+    --- Show in the footer which directory is being measured. This can take
+    --- long for a large tree.
+    local function draw_measuring_progress(name, position, count)
+        local _, term_h = get_terminal_size()
+        io.write(string.format(
+            "\27[%d;1H\27[2K  Measuring %s (%d/%d)...",
+            term_h - 1, remove_control_codes(name), position, count
+        ))
+        io.flush()
+    end
+
     local function populate_disk_usage(entries)
         local total = 0
-        for _, e in ipairs(entries) do
+        for position, e in ipairs(entries) do
             if e.is_dir then
                 if not dir_size_cache[e.path] then
-                    dir_size_cache[e.path] = calculate_dir_size(e.path, 8)
+                    draw_measuring_progress(e.name, position, #entries)
+                    dir_size_cache[e.path] = calculate_dir_size(e.path)
                 end
                 e.disk_size = dir_size_cache[e.path]
             else
