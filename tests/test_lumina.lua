@@ -3200,7 +3200,7 @@ end
 
     assert_true(
         flat(l_code32):find(
-            "local ok = delete_file_or_dir%(item%.path, item%.is_dir%)"
+            "local ok, err = delete_file_or_dir%(item%.path, item%.is_dir%)"
         ) ~= nil,
         "lumina.lua inspects delete_file_or_dir return status in key D loop")
     assert_true(l_code32:find("deleted_count = deleted_count %+ 1") ~= nil,

@@ -12,6 +12,18 @@ local ffi = require("ffi")
 local lumina = require("lumina")
 
 local IS_WINDOWS = ffi.os == "Windows"
+local GENERIC_WRITE = 0x40000000
+local CREATE_NEW = 1
+
+if IS_WINDOWS then
+    ffi.cdef[[
+        void *CreateFileW(
+            const uint16_t *name, uint32_t access, uint32_t share,
+            void *security, uint32_t disposition, uint32_t flags,
+            void *template_file);
+        int CloseHandle(void *handle);
+    ]]
+end
 
 -- =============================================================================
 -- Helpers
@@ -96,29 +108,29 @@ local function assert_lacks(text, unexpected)
     end
 end
 
---- Create a file whose name has no form in the ANSI codepage.
-local function write_cjk_named_file(dir)
-    ffi.cdef[[
-        void *CreateFileW(
-            const uint16_t *name, uint32_t access, uint32_t share,
-            void *security, uint32_t disposition, uint32_t flags,
-            void *template_file);
-        int CloseHandle(void *handle);
-    ]]
-    local path = dir .. "/"
-    local wide = ffi.new("uint16_t[?]", #path + 7)
-    for index = 1, #path do
-        wide[index - 1] = path:byte(index)
+--- Create `dir`/<name> on Windows, with the name given as UTF-16 codes.
+--- Nobody else can open or delete the file until the returned handle is
+--- closed.
+local function create_locked_file(dir, name_codes)
+    local prefix = dir .. "/"
+    local wide = ffi.new("uint16_t[?]", #prefix + #name_codes + 1)
+    for index = 1, #prefix do
+        wide[index - 1] = prefix:byte(index)
     end
-    for index, code in ipairs({ 0x4E2D, 0x6587, 0x2E, 0x74, 0x78, 0x74 }) do
-        wide[#path + index - 1] = code
+    for index, code in ipairs(name_codes) do
+        wide[#prefix + index - 1] = code
     end
-    local GENERIC_WRITE, CREATE_NEW = 0x40000000, 1
     local handle = ffi.C.CreateFileW(
         wide, GENERIC_WRITE, 0, nil, CREATE_NEW, 0, nil
     )
     assert(handle ~= ffi.cast("void *", -1), "CreateFileW failed")
-    ffi.C.CloseHandle(handle)
+    return handle
+end
+
+--- Create a file whose name has no form in the ANSI codepage.
+local function write_cjk_named_file(dir)
+    local name_codes = { 0x4E2D, 0x6587, 0x2E, 0x74, 0x78, 0x74 }
+    ffi.C.CloseHandle(create_locked_file(dir, name_codes))
 end
 
 -- =============================================================================
@@ -271,6 +283,51 @@ test("cut and paste moves a file and empties the clipboard", function(dir)
     assert_lacks(output:match("Pasted 1.*$"), "[CUT")
     assert_equal(read_file(dir .. "/sub/a"), "mine", "moved file")
     assert_equal(read_file(dir .. "/a"), nil, "old place")
+end)
+
+if IS_WINDOWS then
+    test("deleting a locked file is a failure", function(dir)
+        local handle = create_locked_file(dir, { ("x"):byte() })
+        local deleted, err = lumina.delete_file_or_dir(dir .. "/x", false)
+        local output = run_app(dir, "Dyq")
+        ffi.C.CloseHandle(handle)
+        assert_equal(deleted, false, "result")
+        assert(err and err:find("could not delete"), "no reason given")
+        assert_contains(output, "Failed to delete 1 item(s): could not delete")
+        assert_equal(read_file(dir .. "/x"), "", "the file")
+    end)
+
+    test("a read-only file can be deleted", function(dir)
+        write_file(dir .. "/x", "text")
+        os.execute('attrib +R "' .. dir:gsub("/", "\\") .. '\\x"')
+        assert(lumina.delete_file_or_dir(dir .. "/x", false))
+        assert_equal(read_file(dir .. "/x"), nil, "the file")
+    end)
+elseif os.getenv("USER") ~= "root" then
+    test("deleting a protected file is a failure", function(dir)
+        local locked_dir = dir .. "/locked"
+        make_dir(locked_dir)
+        write_file(locked_dir .. "/x", "text")
+        os.execute(string.format(
+            "chmod 000 '%s/x'; chmod 555 '%s'", locked_dir, locked_dir
+        ))
+        local deleted, err = lumina.delete_file_or_dir(
+            locked_dir .. "/x", false
+        )
+        os.execute("chmod 755 '" .. locked_dir .. "'")
+        assert_equal(deleted, false, "result")
+        assert(err and err:find("Permission denied"), "no reason given")
+    end)
+end
+
+test("files and full directories can be deleted", function(dir)
+    write_file(dir .. "/x", "text")
+    make_dir(dir .. "/tree")
+    write_file(dir .. "/tree/leaf", "leaf")
+    assert(lumina.delete_file_or_dir(dir .. "/x", false))
+    assert(lumina.delete_file_or_dir(dir .. "/tree", true))
+    assert_equal(#lumina.read_dir_entries(dir, true), 0, "entries left")
+    assert(not lumina.delete_file_or_dir(dir .. "/x", false), "missing file")
 end)
 
 -- =============================================================================

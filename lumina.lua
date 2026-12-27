@@ -1140,50 +1140,52 @@ local function create_file_or_dir(path, is_dir)
     return true
 end
 
+local FILE_ATTRIBUTE_NORMAL = 0x80
+
+--- Delete a file on Windows even when it is read-only.
+local function force_delete_windows_file(path)
+    kernel32.SetFileAttributesA(path, FILE_ATTRIBUTE_NORMAL)
+    return kernel32.DeleteFileA(path) ~= 0
+end
+
+local function delete_directory_tree(path)
+    local command = is_windows
+        and "rmdir /S /Q " .. shell_quote(path:gsub("/", "\\"))
+            .. " >nul 2>&1"
+        or "rm -rf " .. shell_quote(path) .. " 2>/dev/null"
+    os.execute(command)
+    -- rmdir returns 0 even when it could not delete everything.
+    if path_exists(path) then
+        return false, "could not delete all of " .. path
+    end
+    return true
+end
+
+--- Delete a file, or a directory with everything in it.
+--- Returns true, or false and an error.
 local function delete_file_or_dir(target_path, is_dir)
     local nameable, name_err = check_nameable_path(target_path)
     if not nameable then
         return false, name_err
     end
-    if not is_dir then
-        local ok, err = os.remove(target_path)
-        if ok then return true end
-        if err and tostring(err):find("No such file") then
-            return false
-        end
-        if is_windows and kernel32 then
-            pcall(function() kernel32.SetFileAttributesA(target_path, 128) end)
-            local res = 0
-            pcall(function() res = kernel32.DeleteFileA(target_path) end)
-            if res ~= 0 then return true end
-        else
-            os.execute(
-                string.format('rm -f %s 2>/dev/null', shell_quote(target_path))
-            )
-        end
-        local fh = io.open(target_path, "r")
-        if fh then
-            fh:close()
-            return false
-        end
+    -- Also removes a symbolic link to a directory, not what it points to.
+    local removed, remove_err = os.remove(target_path)
+    if removed then
         return true
-    else
-        local ok = os.remove(target_path)
-        if ok then return true end
-        if is_windows and kernel32 then
-            local res = 0
-            pcall(function() res = kernel32.RemoveDirectoryA(target_path) end)
-            if res ~= 0 then return true end
-            local win_path = target_path:gsub("/", "\\")
-            return os.execute(
-                string.format('rmdir /S /Q %s >nul 2>&1', shell_quote(win_path))
-            ) == 0
-        else
-            return os.execute(
-                string.format('rm -rf %s 2>/dev/null', shell_quote(target_path))
-            ) == 0
+    end
+    if is_windows then
+        -- Removes an empty directory or a junction, not its target.
+        if is_dir and kernel32.RemoveDirectoryA(target_path) ~= 0 then
+            return true
+        end
+        if not is_dir and force_delete_windows_file(target_path) then
+            return true
         end
     end
+    if is_dir then
+        return delete_directory_tree(target_path)
+    end
+    return false, "could not delete " .. remove_err
 end
 
 local function is_command_available(cmd)
@@ -5021,8 +5023,9 @@ local function main(args)
                         local count = #targets
                         local deleted_count = 0
                         local failed_count = 0
+                        local first_err
                         for _, item in ipairs(targets) do
-                            local ok = delete_file_or_dir(
+                            local ok, err = delete_file_or_dir(
                                 item.path, item.is_dir
                             )
                             if ok then
@@ -5030,6 +5033,7 @@ local function main(args)
                                 selected_paths[item.path] = nil
                             else
                                 failed_count = failed_count + 1
+                                first_err = first_err or err
                             end
                         end
                         if failed_count == 0 then
@@ -5042,15 +5046,18 @@ local function main(args)
                         elseif deleted_count > 0 then
                             set_status_message(
                                 string.format(
-                                    "\27[1;33m⚠ Deleted %d item(s), %d failed\27[0m",
-                                    deleted_count, failed_count
+                                    "\27[1;33m"
+                                        .. "⚠ Deleted %d item(s), %d failed"
+                                        .. ": %s\27[0m",
+                                    deleted_count, failed_count, first_err
                                 )
                             )
                         else
                             set_status_message(
                                 string.format(
-                                    "\27[1;31m✗ Failed to delete %d item(s)\27[0m",
-                                    failed_count
+                                    "\27[1;31m✗ Failed to delete "
+                                        .. "%d item(s): %s\27[0m",
+                                    failed_count, first_err
                                 )
                             )
                         end
