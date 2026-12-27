@@ -145,6 +145,7 @@ if is_windows then
         int GetConsoleMode(HANDLE hConsoleHandle, uint32_t *lpMode);
         int SetConsoleMode(HANDLE hConsoleHandle, uint32_t dwMode);
         int SetConsoleOutputCP(uint32_t wCodePageID);
+        uint32_t GetConsoleOutputCP(void);
         void Sleep(uint32_t dwMilliseconds);
         int _kbhit(void);
         int _getch(void);
@@ -182,6 +183,7 @@ if is_windows then
     local STD_OUTPUT_HANDLE = 0xFFFFFFF5
     local orig_in_mode = ffi.new("uint32_t[1]")
     local orig_out_mode = ffi.new("uint32_t[1]")
+    local orig_output_codepage
 
     enable_raw_mode = function()
         local hIn = kernel32.GetStdHandle(STD_INPUT_HANDLE)
@@ -189,6 +191,7 @@ if is_windows then
         if kernel32.GetConsoleMode(hIn, orig_in_mode) == 0 then return false end
         kernel32.GetConsoleMode(hOut, orig_out_mode)
 
+        orig_output_codepage = kernel32.GetConsoleOutputCP()
         kernel32.SetConsoleOutputCP(65001)
         local ENABLE_VIRTUAL_TERMINAL_PROCESSING = 0x0004
         kernel32.SetConsoleMode(
@@ -214,6 +217,7 @@ if is_windows then
             local hOut = kernel32.GetStdHandle(STD_OUTPUT_HANDLE)
             kernel32.SetConsoleMode(hIn, orig_in_mode[0])
             kernel32.SetConsoleMode(hOut, orig_out_mode[0])
+            kernel32.SetConsoleOutputCP(orig_output_codepage)
             in_raw_mode = false
         end
     end
@@ -370,6 +374,12 @@ ffi.cdef(posix_termios_cdef[[
         int closedir(DIR *dirp);
 
         typedef long time_t;
+
+        int sigemptyset(void *set);
+        int sigaddset(void *set, int signum);
+        int sigismember(const void *set, int signum);
+        int sigpending(void *set);
+        int sigprocmask(int how, const void *set, void *oldset);
 ]])
 
     if ffi.arch == "arm64" then
@@ -458,6 +468,39 @@ ffi.cdef(posix_termios_cdef[[
     local orig_termios = ffi.new("struct termios")
     local raw_termios  = ffi.new("struct termios")
 
+    -- LuaJIT cannot run Lua code in a signal handler. Instead, these signals
+    -- wait while the screen is in use, and read_key looks for them. Letting
+    -- them through after the terminal is restored ends the program.
+    local TERMINATION_SIGNALS = { 1, 2, 15 } -- SIGHUP, SIGINT, SIGTERM
+    local SIGSET_SIZE = 128 -- sigset_t of Linux; other systems need less
+    local IS_LINUX = ffi.os == "Linux"
+    local SIG_BLOCK = IS_LINUX and 0 or 1
+    local SIG_UNBLOCK = IS_LINUX and 1 or 2
+    local termination_set = ffi.new("uint8_t[?]", SIGSET_SIZE)
+    local pending_set = ffi.new("uint8_t[?]", SIGSET_SIZE)
+    ffi.C.sigemptyset(termination_set)
+    for _, signal in ipairs(TERMINATION_SIGNALS) do
+        ffi.C.sigaddset(termination_set, signal)
+    end
+
+    local function hold_termination_signals()
+        ffi.C.sigprocmask(SIG_BLOCK, termination_set, nil)
+    end
+
+    local function release_termination_signals()
+        ffi.C.sigprocmask(SIG_UNBLOCK, termination_set, nil)
+    end
+
+    local function is_termination_pending()
+        ffi.C.sigpending(pending_set)
+        for _, signal in ipairs(TERMINATION_SIGNALS) do
+            if ffi.C.sigismember(pending_set, signal) == 1 then
+                return true
+            end
+        end
+        return false
+    end
+
     is_stdin_tty = function()
         local ok, res = pcall(function()
             return ffi.C.isatty(STDIN_FILENO) == 1
@@ -472,6 +515,7 @@ ffi.cdef(posix_termios_cdef[[
         raw_termios.c_lflag = bit.band(
             raw_termios.c_lflag, bit.bnot(bit.bor(ICANON, ECHO, ISIG, IEXTEN))
         )
+        hold_termination_signals()
         ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios)
         in_raw_mode = true
 
@@ -488,6 +532,7 @@ ffi.cdef(posix_termios_cdef[[
             ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, orig_termios)
             in_raw_mode = false
             pending_input = ""
+            release_termination_signals()
         end
     end
 
@@ -498,11 +543,13 @@ ffi.cdef(posix_termios_cdef[[
             pending_input = ""
             io.write("\27[?25h\27[?7h")
             io.flush()
+            release_termination_signals()
         end
     end
 
     resume_raw_mode = function()
         if in_raw_mode then
+            hold_termination_signals()
             ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, raw_termios)
             io.write("\27[?25l\27[?7l")
             io.flush()
@@ -543,6 +590,9 @@ ffi.cdef(posix_termios_cdef[[
 
         if #pending_input == 0 then
             pending_input = read_available(timeout_ms or 50)
+        end
+        if in_raw_mode and is_termination_pending() then
+            disable_raw_mode()
         end
         if #pending_input == 0 then
             return nil

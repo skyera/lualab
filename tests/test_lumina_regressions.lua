@@ -123,7 +123,7 @@ local function start_app(path)
 end
 
 -- Types each argument after the directory as one burst, with a pause between
--- them, and prints what the program wrote.
+-- them, and prints what the program wrote. "<TERM>" sends that signal.
 local PTY_SCRIPT = [=[
 import os, pty, select, struct, fcntl, sys, termios, time
 pid, fd = pty.fork()
@@ -143,7 +143,10 @@ def collect(seconds):
 collect(0.4)
 for burst in sys.argv[2:]:
     try:
-        os.write(fd, burst.encode())
+        if burst == "<TERM>":
+            os.kill(pid, 15)
+        else:
+            os.write(fd, burst.encode())
     except OSError:
         break
     collect(0.3)
@@ -689,6 +692,46 @@ test("correct arguments are accepted", function(dir)
     end
     assert_equal(run_with_arguments("--help"), 0, "exit code of --help")
 end)
+
+if IS_WINDOWS then
+    test("the console gets its codepage back", function(dir)
+        local script_path = dir .. "/codepage.lua"
+        write_file(script_path, string.format([[
+            package.path = "./?.lua;" .. package.path
+            local ffi = require("ffi")
+            local lumina = require("lumina")
+            ffi.C.SetConsoleOutputCP(437)
+            local is_raw = lumina.enable_raw_mode()
+            local inside = ffi.C.GetConsoleOutputCP()
+            lumina.disable_raw_mode()
+            local file = io.open(%q, "w")
+            file:write(tostring(is_raw), " ", tonumber(inside), " ",
+                tonumber(ffi.C.GetConsoleOutputCP()))
+            file:close()
+        ]], dir .. "/result"))
+        -- Piped tests have no console, so give this one its own.
+        assert(os.execute(string.format(
+            "powershell -NoProfile -Command \"Start-Process luajit '%s'"
+                .. " -WindowStyle Hidden -Wait\"", script_path
+        )) == 0, "start a console")
+        assert_equal(read_file(dir .. "/result"), "true 65001 437", "codepages")
+    end)
+else
+    test("a termination signal restores the terminal", function(dir)
+        for _, keys in ipairs({ "j", ":", "f" }) do
+            local output = run_in_terminal(dir, { keys, "<TERM>", "j" })
+            assert_contains(output, "\27[?1049l\27[?25h")
+            assert_lacks(output:match("%?1049l(.*)"), "\27[?2026h")
+        end
+    end)
+
+    test("signals still reach the commands it runs", function(dir)
+        local command = ':kill -TERM $$; echo SUR""VIVED\r'
+        local output = run_in_terminal(dir, { command, "\r", "q" })
+        assert_lacks(output, "SURVIVED")
+        assert_contains(output, "Exited Lumina")
+    end)
+end
 
 -- =============================================================================
 -- Runner
