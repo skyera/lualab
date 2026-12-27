@@ -419,6 +419,33 @@ if not IS_WINDOWS then
     end)
 end
 
+local UNSAFE_TEXT = "x\27]0;TITLE\7y\27[2Jz\27[5;5Hw\8\194\155v"
+
+test("text on screen keeps colors but no other control codes", function()
+    assert_equal(
+        lumina.remove_control_codes("\27[1;31mred\27[0m" .. UNSAFE_TEXT),
+        "\27[1;31mred\27[0mx]0;TITLEy[2Jz[5;5Hwv", "cleaned text"
+    )
+    assert_equal(lumina.remove_control_codes("é 中 ⚡"), "é 中 ⚡", "UTF-8")
+end)
+
+test("a text preview cannot control the terminal", function(dir)
+    write_file(dir .. "/x.md", UNSAFE_TEXT)
+    local output = run_app(dir, "zq")
+    assert_contains(output, "TITLEy[2Jz")
+    assert_lacks(output, "\27]0;")
+    assert_lacks(output, "z\27[5;5H")
+end)
+
+if not IS_WINDOWS then
+    test("a file name cannot control the terminal", function(dir)
+        write_file(dir .. "/a\27]0;TITLE\7", "text")
+        local output = run_app(dir, "z/x\nzyDnq")
+        assert_contains(output, "TITLE")
+        assert_lacks(output, "\27]0;")
+    end)
+end
+
 -- =============================================================================
 -- Runner
 -- =============================================================================

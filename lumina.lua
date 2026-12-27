@@ -746,6 +746,23 @@ end
 -- Initialize default theme
 set_theme("tokyo_night")
 
+--- Remove everything from `text` that could control the terminal, such as
+--- cursor movement or a new window title in a file. Keeps color codes.
+local function remove_control_codes(text)
+    local printable = tostring(text)
+        :gsub("[%z\1-\26\28-\31\127]", "")
+        :gsub("\194[\128-\159]", "")
+    local cleaned = printable:gsub("\27(%[?)([%d;]*)(m?)", function(
+        bracket, numbers, final
+    )
+        if bracket == "[" and final == "m" then
+            return nil
+        end
+        return bracket .. numbers .. final
+    end)
+    return cleaned
+end
+
 local function visual_len(str)
     local clean = tostring(str):gsub("\27%[[%d;]*[a-zA-Z]", "")
         :gsub("[\r\n]", "")
@@ -764,7 +781,7 @@ local function visual_len(str)
 end
 
 local function truncate(str, max_w)
-    str = tostring(str):gsub("[\r\n]", "")
+    str = remove_control_codes(str)
     local vlen = visual_len(str)
     if vlen <= max_w then return str end
     if max_w <= 3 then return string.rep(".", max_w) end
@@ -1358,10 +1375,12 @@ local function execute_shell_command(expanded_cmd, target_dir, non_interactive)
     print(
         string.format(
             "\27[1;36m[Lumina]\27[0m Executing shell command in \27[1m%s\27[0m:",
-            target_dir
+            remove_control_codes(target_dir)
         )
     )
-    print(string.format("\27[1;32m$\27[0m %s\n", expanded_cmd))
+    print(string.format(
+        "\27[1;32m$\27[0m %s\n", remove_control_codes(expanded_cmd)
+    ))
 
     local full_cmd
     if is_windows then
@@ -2493,7 +2512,7 @@ local function show_image_fullscreen(images, selected_idx)
         local entry = images[image_indices[image_pos]]
         local term_w, term_h = get_terminal_size()
         local header = string.format("  %s%s%s  %s[%d/%d]%s",
-            C.bold, entry.name, C.reset,
+            C.bold, remove_control_codes(entry.name), C.reset,
             C.dim, image_pos, #image_indices, C.reset)
         local footer = "  " .. C.dim
             .. "[←/→] Previous/Next  [q/Esc/Enter] Return to Lumina" .. C.reset
@@ -2634,7 +2653,9 @@ local function show_fuzzy_finder(root_dir, show_hidden)
                 local is_sel = (item_idx == sel_idx)
                 local icon, col = get_file_type_info(file)
                 local prefix = is_sel and " ▶ " or "   "
-                local name_display = file.rel_path or file.name
+                local name_display = remove_control_codes(
+                    file.rel_path or file.name
+                )
                 local avail_w = box_w - 2 - visual_len(prefix) - 4 - visual_len(
                     file.size_str
                 ) - 2
@@ -2787,10 +2808,11 @@ local function show_input_modal(title, prompt_label, default_text)
 
         local p_str = " " .. prompt_label .. " "
         local cur = "\27[7m \27[0m"
+        local shown_text = remove_control_codes(text)
         local input_str = C.bold
-            .. (C.status_accent or "\27[1;38;2;251;191;36m") .. text .. cur
-            .. C.reset
-        local content_w = visual_len(p_str) + visual_len(text) + 1
+            .. (C.status_accent or "\27[1;38;2;251;191;36m") .. shown_text
+            .. cur .. C.reset
+        local content_w = visual_len(p_str) + visual_len(shown_text) + 1
         local pad = string.rep(" ", math.max(0, box_w - 2 - content_w))
         table.insert(out, string.format("\27[%d;%dH%s│%s%s%s%s│%s",
             start_y + 1, start_x, bcol, C.reset, p_str .. input_str, pad, bcol,
@@ -3284,6 +3306,7 @@ end
 -- 5. Screen Layout & Rendering Engine (Miller Columns)
 -- =============================================================================
 local function draw_pane(out, x, y, w, h, title, is_focused)
+    title = title and remove_control_codes(title)
     local bcol = is_focused and C.border_focus or C.border_col
     local title_str = title
         and string.format(
@@ -3632,6 +3655,7 @@ local function main(args)
                 current_dir, C.reset,
                 C.dim, #current_entries, C.reset)
         end
+        left_info = remove_control_codes(left_info)
         local badge_text = string.format("🎨 %s ", C.name or "Theme")
         local left_len = visual_len(left_info)
         local badge_len = visual_len(badge_text)
@@ -3979,7 +4003,7 @@ local function main(args)
         end
         local footer_line = string.format(
             "\27[%d;1H\27[2K  %s \27[90m│\27[0m \27[90m%s\27[0m",
-            footer_y, status_text, help_hint)
+            footer_y, remove_control_codes(status_text), help_hint)
         table.insert(out, footer_line)
         table.insert(out, "\27[?2026l")
 
@@ -4138,7 +4162,7 @@ local function main(args)
         )
         local footer_line = string.format(
             "\27[%d;1H\27[2K  %s \27[90m│\27[0m \27[90m%s\27[0m",
-            footer_y, status_text, help_hint)
+            footer_y, remove_control_codes(status_text), help_hint)
         table.insert(out, footer_line)
 
         table.insert(out, "\27[?2026l")
@@ -5150,6 +5174,7 @@ local M = {
     C                   = C,
     visual_len          = visual_len,
     truncate            = truncate,
+    remove_control_codes = remove_control_codes,
     format_bytes        = format_bytes,
     is_text_file        = is_text_file,
     resolve_text_editor = resolve_text_editor,
