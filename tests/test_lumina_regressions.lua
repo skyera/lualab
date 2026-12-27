@@ -84,6 +84,18 @@ local function make_dir(path)
     assert(os.execute('mkdir "' .. path .. '"') == 0, "mkdir " .. path)
 end
 
+local function assert_contains(text, expected)
+    if not text:find(expected, 1, true) then
+        error("missing in the output: " .. expected, 2)
+    end
+end
+
+local function assert_lacks(text, unexpected)
+    if text:find(unexpected, 1, true) then
+        error("unexpected in the output: " .. unexpected, 2)
+    end
+end
+
 --- Create a file whose name has no form in the ANSI codepage.
 local function write_cjk_named_file(dir)
     ffi.cdef[[
@@ -205,6 +217,60 @@ test("rename in the app keeps an existing file", function(dir)
     run_app(dir .. "/a", "Rb\nq")
     assert_equal(read_file(dir .. "/ab"), "second", "existing file")
     assert_equal(read_file(dir .. "/a"), "first", "renamed file")
+end)
+
+test("a failed rename says so", function(dir)
+    write_file(dir .. "/a", "first")
+    write_file(dir .. "/ab", "second")
+    local output = run_app(dir .. "/a", "Rb\nq")
+    assert_contains(output, "Rename failed: already exists")
+    assert_lacks(output, "Renamed to")
+end)
+
+test("a successful rename says so", function(dir)
+    write_file(dir .. "/a", "text")
+    assert_contains(run_app(dir .. "/a", "Rb\nq"), "Renamed to 'ab'")
+    assert_equal(read_file(dir .. "/ab"), "text", "renamed file")
+end)
+
+test("a failed create says so", function(dir)
+    write_file(dir .. "/a", "text")
+    local output = run_app(dir, "amissing/x\nq")
+    assert_contains(output, "Create failed: ")
+    assert_lacks(output, "Created")
+    assert_contains(run_app(dir, "aa\nq"), "Create failed: already exists")
+    assert_contains(run_app(dir, "aa/\nq"), "Create failed: already exists")
+    assert_equal(read_file(dir .. "/a"), "text", "existing file")
+end)
+
+test("create makes files and folders", function(dir)
+    local output = run_app(dir, "afile\nanew dir/\nq")
+    assert_contains(output, "Created file 'file'")
+    assert_contains(output, "Created folder 'new dir'")
+    assert_equal(read_file(dir .. "/file"), "", "new file")
+    write_file(dir .. "/new dir/x", "")
+end)
+
+test("a failed cut and paste keeps the item on the clipboard", function(dir)
+    make_dir(dir .. "/sub")
+    write_file(dir .. "/a", "mine")
+    write_file(dir .. "/sub/a", "theirs")
+    local output = run_app(dir .. "/a", "dklpjq")
+    assert_contains(output, "Pasted 0, 1 failed: already exists")
+    local after_failure = output:match("1 failed.*$")
+    assert_contains(after_failure, "[CUT 1]")
+    assert_equal(read_file(dir .. "/a"), "mine", "cut file")
+    assert_equal(read_file(dir .. "/sub/a"), "theirs", "existing file")
+end)
+
+test("cut and paste moves a file and empties the clipboard", function(dir)
+    make_dir(dir .. "/sub")
+    write_file(dir .. "/a", "mine")
+    local output = run_app(dir .. "/a", "dklpjq")
+    assert_contains(output, "Pasted 1 item(s)")
+    assert_lacks(output:match("Pasted 1.*$"), "[CUT")
+    assert_equal(read_file(dir .. "/sub/a"), "mine", "moved file")
+    assert_equal(read_file(dir .. "/a"), nil, "old place")
 end)
 
 -- =============================================================================

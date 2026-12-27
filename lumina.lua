@@ -1040,6 +1040,15 @@ local function check_transfer(src, dst)
     return true
 end
 
+--- Run a shell command that changes files.
+--- Returns true, or false and `failure` when the command fails.
+local function run_file_command(command, failure)
+    if os.execute(command) == 0 then
+        return true
+    end
+    return false, failure
+end
+
 --- Copy a file or directory tree. Never replaces an existing `dst`.
 --- Returns true, or false and an error.
 local function copy_file_or_dir(src, dst)
@@ -1054,12 +1063,12 @@ local function copy_file_or_dir(src, dst)
             'xcopy /E /I /Y %s %s >nul 2>&1 || copy /Y %s %s >nul 2>&1',
             shell_quote(win_src), shell_quote(win_dst), shell_quote(win_src),
             shell_quote(win_dst))
-        return os.execute(cmd) == 0
+        return run_file_command(cmd, "could not copy " .. src)
     else
         local cmd = string.format(
             'cp -r %s %s 2>/dev/null', shell_quote(src), shell_quote(dst)
         )
-        return os.execute(cmd) == 0
+        return run_file_command(cmd, "could not copy " .. src)
     end
 end
 
@@ -1077,13 +1086,58 @@ local function move_file_or_dir(src, dst)
             'move /Y %s %s >nul 2>&1', shell_quote(win_src),
             shell_quote(win_dst)
         )
-        return os.execute(cmd) == 0
+        return run_file_command(cmd, "could not move " .. src)
     else
         local cmd = string.format(
             'mv %s %s 2>/dev/null', shell_quote(src), shell_quote(dst)
         )
-        return os.execute(cmd) == 0
+        return run_file_command(cmd, "could not move " .. src)
     end
+end
+
+local function join_path(dir, name)
+    if dir:match("[/\\]$") then
+        return dir .. name
+    end
+    return dir .. "/" .. name
+end
+
+--- Copy or move clipboard `items` into `target_dir`.
+--- `mode` is "cut" to move them; any other value copies.
+--- Returns the list of items that failed and the first error.
+local function paste_items(items, mode, target_dir)
+    local transfer = mode == "cut" and move_file_or_dir or copy_file_or_dir
+    local failed_items = {}
+    local first_err
+    for _, item in ipairs(items) do
+        local name = item.name or item.path:match("([^/\\]+)$")
+        local done, err = transfer(item.path, join_path(target_dir, name))
+        if not done then
+            table.insert(failed_items, item)
+            first_err = first_err or err
+        end
+    end
+    return failed_items, first_err
+end
+
+--- Create an empty file, or a directory and its missing parents.
+--- Returns true, or false and an error.
+local function create_file_or_dir(path, is_dir)
+    if path_exists(path) then
+        return false, "already exists: " .. path
+    end
+    if is_dir then
+        local command = is_windows
+            and "mkdir " .. shell_quote(path:gsub("/", "\\")) .. " >nul 2>&1"
+            or "mkdir -p " .. shell_quote(path) .. " 2>/dev/null"
+        return run_file_command(command, "could not create " .. path)
+    end
+    local file, err = io.open(path, "a")
+    if not file then
+        return false, err
+    end
+    file:close()
+    return true
 end
 
 local function delete_file_or_dir(target_path, is_dir)
@@ -4850,32 +4904,29 @@ local function main(args)
             elseif k == "p" then
                 -- p: Paste clipboard items into current_dir
                 if clipboard.items and #clipboard.items > 0 then
-                    local count = #clipboard.items
-                    for _, item in ipairs(clipboard.items) do
-                        local item_name = item.name
-                            or item.path:match("([^/\\]+)$")
-                        local dst_path = (
-                            current_dir == "/" and ("/" .. item_name)
-                                or (current_dir .. "/" .. item_name)
-                        )
-                        if item.path ~= dst_path then
-                            if clipboard.mode == "cut" then
-                                move_file_or_dir(item.path, dst_path)
-                            else
-                                copy_file_or_dir(item.path, dst_path)
-                            end
-                        end
-                    end
-                    if clipboard.mode == "cut" then
-                        clipboard = { mode = nil, items = {} }
-                    end
-                    set_status_message(
-                        string.format(
-                            "\27[1;32m✓ Pasted %d item(s) into %s\27[0m",
-                            count,
-                            get_dir_display_name(current_dir)
-                        )
+                    local failed_items, err = paste_items(
+                        clipboard.items, clipboard.mode, current_dir
                     )
+                    local pasted_count = #clipboard.items - #failed_items
+                    if clipboard.mode == "cut" then
+                        clipboard = { mode = "cut", items = failed_items }
+                    end
+                    if #failed_items == 0 then
+                        set_status_message(
+                            string.format(
+                                "\27[1;32m✓ Pasted %d item(s) into %s\27[0m",
+                                pasted_count,
+                                get_dir_display_name(current_dir)
+                            )
+                        )
+                    else
+                        set_status_message(
+                            string.format(
+                                "\27[1;31m✗ Pasted %d, %d failed: %s\27[0m",
+                                pasted_count, #failed_items, err
+                            )
+                        )
+                    end
                     clear_preview_cache()
                     preview_pending = true
                     reload_current()
@@ -4892,34 +4943,22 @@ local function main(args)
                             name:sub(-1) == "/" or name:sub(-1) == "\\"
                         )
                         local clean_name = name:gsub("[/\\]+$", "")
-                        local target = (
-                            current_dir == "/" and ("/" .. clean_name)
-                                or (current_dir .. "/" .. clean_name)
+                        local created, err = create_file_or_dir(
+                            join_path(current_dir, clean_name), is_new_dir
                         )
-                        if is_new_dir then
-                            if is_windows then
-                                os.execute(
-                                    string.format('mkdir %q >nul 2>&1', target)
+                        if created then
+                            set_status_message(
+                                string.format(
+                                    "\27[1;32m✓ Created %s '%s'\27[0m",
+                                    is_new_dir and "folder" or "file",
+                                    clean_name
                                 )
-                            else
-                                os.execute(
-                                    string.format(
-                                        'mkdir -p %s 2>/dev/null',
-                                        shell_quote(target)
-                                    )
-                                )
-                            end
-                        else
-                            local f = io.open(target, "a")
-                            if f then f:close() end
-                        end
-                        set_status_message(
-                            string.format(
-                                "\27[1;32m✓ Created %s '%s'\27[0m",
-                                is_new_dir and "folder" or "file",
-                                clean_name
                             )
-                        )
+                        else
+                            set_status_message(
+                                "\27[1;31m✗ Create failed: " .. err .. "\27[0m"
+                            )
+                        end
                         clear_preview_cache()
                         preview_pending = true
                         reload_current()
@@ -4941,16 +4980,21 @@ local function main(args)
                     )
                     if new_name and #new_name > 0 and new_name ~= cur.name then
                         new_name = new_name:gsub("^%s+", ""):gsub("%s+$", "")
-                        local new_path = (
-                            current_dir == "/" and ("/" .. new_name)
-                                or (current_dir .. "/" .. new_name)
+                        local renamed, err = move_file_or_dir(
+                            cur.path, join_path(current_dir, new_name)
                         )
-                        move_file_or_dir(cur.path, new_path)
-                        set_status_message(
-                            string.format(
-                                "\27[1;32m✓ Renamed to '%s'\27[0m", new_name
+                        if renamed then
+                            set_status_message(
+                                string.format(
+                                    "\27[1;32m✓ Renamed to '%s'\27[0m",
+                                    new_name
+                                )
                             )
-                        )
+                        else
+                            set_status_message(
+                                "\27[1;31m✗ Rename failed: " .. err .. "\27[0m"
+                            )
+                        end
                         clear_preview_cache()
                         preview_pending = true
                         reload_current()
