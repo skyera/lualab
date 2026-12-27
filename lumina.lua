@@ -108,6 +108,17 @@ local function decode_posix_key(bytes)
     return NAMED_KEYS[character] or character, #character
 end
 
+--- Read a key from input that is not a terminal.
+--- At the end of the input this is always "ESC", which leaves every dialog
+--- and mode and then the program.
+local function read_piped_key()
+    local character = io.read(1)
+    if not character then
+        return "ESC"
+    end
+    return NAMED_KEYS[character] or character
+end
+
 if is_windows then
     kernel32 = ffi.load("kernel32")
     local msvcrt = ffi.load("msvcrt")
@@ -256,10 +267,7 @@ if is_windows then
         local hIn = kernel32.GetStdHandle(STD_INPUT_HANDLE)
         local mode = ffi.new("uint32_t[1]")
         if kernel32.GetConsoleMode(hIn, mode) == 0 then
-            local ch = io.read(1)
-            if not ch then return "q" end
-            if ch == "\n" or ch == "\r" then return "ENTER" end
-            return ch
+            return read_piped_key()
         end
 
         timeout_ms = timeout_ms or 50
@@ -530,10 +538,7 @@ ffi.cdef(posix_termios_cdef[[
 
     read_key = function(timeout_ms)
         if not is_stdin_tty() then
-            local ch = io.read(1)
-            if not ch then return "q" end
-            if ch == "\n" or ch == "\r" then return "ENTER" end
-            return ch
+            return read_piped_key()
         end
 
         if #pending_input == 0 then

@@ -446,6 +446,26 @@ if not IS_WINDOWS then
     end)
 end
 
+-- Each of these leaves a dialog or mode open when the input ends.
+local UNFINISHED_KEYS = { ":", "axyz", "R", "D", "/a", "z/a", "s", "m", "?" }
+
+test("the program ends when piped input ends", function(dir)
+    write_file(dir .. "/a", "text")
+    for _, keys in ipairs(UNFINISHED_KEYS) do
+        assert_contains(run_app(dir, keys), "Exited Lumina")
+    end
+    assert_equal(read_file(dir .. "/a"), "text", "the file")
+end)
+
+test("piped Escape, Backspace and Tab have their meaning", function(dir)
+    write_file(dir .. "/a", "text")
+    local output = run_app(dir, "Rxy\127\8b\nabad\27\tq")
+    assert_contains(output, "Renamed to 'ab'")
+    assert_lacks(output, "Created")
+    assert_contains(output, "Already at newest directory")
+    assert_equal(read_file(dir .. "/ab"), "text", "renamed file")
+end)
+
 -- =============================================================================
 -- Runner
 -- =============================================================================
