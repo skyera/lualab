@@ -72,6 +72,42 @@ local read_dir_entries, resolve_canonical_path, get_parent_dir
 local in_raw_mode = false
 local kernel32
 
+local NAMED_KEYS = {
+    ["\27"] = "ESC",
+    ["\n"] = "ENTER",
+    ["\r"] = "ENTER",
+    ["\t"] = "TAB",
+    ["\127"] = "BACKSPACE",
+    ["\8"] = "BACKSPACE",
+    [" "] = "SPACE",
+}
+local ESCAPE_KEYS = {
+    ["\27[A"] = "UP",
+    ["\27[B"] = "DOWN",
+    ["\27[C"] = "RIGHT",
+    ["\27[D"] = "LEFT",
+    ["\27[H"] = "HOME",
+    ["\27[F"] = "END",
+    ["\27[1~"] = "HOME",
+    ["\27[4~"] = "END",
+    ["\27[5~"] = "PAGE_UP",
+    ["\27[6~"] = "PAGE_DOWN",
+}
+local ESCAPE_SEQUENCE_PATTERN = "^\27%[[0-9;]*[@-~]"
+
+--- Read the first key in non-empty terminal input `bytes`.
+--- Returns its name or character and the number of bytes it takes. The name
+--- is nil for an escape sequence without a meaning here.
+local function decode_posix_key(bytes)
+    local sequence = bytes:match(ESCAPE_SEQUENCE_PATTERN)
+    if sequence then
+        return ESCAPE_KEYS[sequence], #sequence
+    end
+    local character = bytes:match("^[\194-\244][\128-\191]+")
+        or bytes:sub(1, 1)
+    return NAMED_KEYS[character] or character, #character
+end
+
 if is_windows then
     kernel32 = ffi.load("kernel32")
     local msvcrt = ffi.load("msvcrt")
@@ -406,6 +442,11 @@ ffi.cdef(posix_termios_cdef[[
         or 0x8000
     local POLLIN       = 1
 
+    local KEY_BUFFER_SIZE = 256
+    local ESCAPE_TIMEOUT_MS = 15
+    -- Bytes that were read but not yet returned as keys.
+    local pending_input = ""
+
     local orig_termios = ffi.new("struct termios")
     local raw_termios  = ffi.new("struct termios")
 
@@ -438,6 +479,7 @@ ffi.cdef(posix_termios_cdef[[
             io.flush()
             ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, orig_termios)
             in_raw_mode = false
+            pending_input = ""
         end
     end
 
@@ -445,6 +487,7 @@ ffi.cdef(posix_termios_cdef[[
         if in_raw_mode then
             ffi.C.tcsetattr(STDIN_FILENO, TCSANOW, orig_termios)
             pcall(function() ffi.C.tcflush(STDIN_FILENO, 0) end)
+            pending_input = ""
             io.write("\27[?25h\27[?7h")
             io.flush()
         end
@@ -471,8 +514,19 @@ ffi.cdef(posix_termios_cdef[[
     local pfd = ffi.new(
         "struct pollfd", { fd = STDIN_FILENO, events = POLLIN, revents = 0 }
     )
-    -- Unsigned: string.char rejects the negative bytes of a signed char.
-    local key_buf = ffi.new("uint8_t[32]")
+    local key_buf = ffi.new("uint8_t[?]", KEY_BUFFER_SIZE)
+
+    --- Wait up to `wait_ms` for input. Returns the bytes, or "" for none.
+    local function read_available(wait_ms)
+        local ready = ffi.C.poll(pfd, 1, wait_ms)
+        if ready <= 0 or bit.band(pfd.revents, POLLIN) == 0 then
+            return ""
+        end
+        local count = tonumber(
+            ffi.C.read(STDIN_FILENO, key_buf, KEY_BUFFER_SIZE)
+        )
+        return count > 0 and ffi.string(key_buf, count) or ""
+    end
 
     read_key = function(timeout_ms)
         if not is_stdin_tty() then
@@ -482,52 +536,23 @@ ffi.cdef(posix_termios_cdef[[
             return ch
         end
 
-        timeout_ms = timeout_ms or 50
-        local ret = ffi.C.poll(pfd, 1, timeout_ms)
-        if ret > 0 and bit.band(pfd.revents, POLLIN) ~= 0 then
-            local n = ffi.C.read(STDIN_FILENO, key_buf, 32)
-            if n > 0 then
-                local c0 = key_buf[0]
-                if c0 == 27 then
-                    while n < 3 do
-                        local more = ffi.C.poll(pfd, 1, 15)
-                        if more <= 0 or bit.band(pfd.revents, POLLIN) == 0 then
-                            break
-                        end
-                        local got = ffi.C.read(STDIN_FILENO, key_buf + n, 3 - n)
-                        if got <= 0 then break end
-                        n = n + got
-                    end
-                    if n >= 3 and key_buf[1] == 91 then
-                        local c2 = key_buf[2]
-                        if c2 == 65 then return "UP" end
-                        if c2 == 66 then return "DOWN" end
-                        if c2 == 67 then return "RIGHT" end
-                        if c2 == 68 then return "LEFT" end
-                        if c2 == 53 and n >= 4 and key_buf[3] == 126 then
-                            return "PAGE_UP"
-                        end
-                        if c2 == 54 and n >= 4 and key_buf[3] == 126 then
-                            return "PAGE_DOWN"
-                        end
-                        if c2 == 72 then return "HOME" end
-                        if c2 == 70 then return "END" end
-                    end
-                    return "ESC"
-                elseif c0 == 10 or c0 == 13 then
-                    return "ENTER"
-                elseif c0 == 9 then
-                    return "TAB"
-                elseif c0 == 127 or c0 == 8 then
-                    return "BACKSPACE"
-                elseif c0 == 32 then
-                    return "SPACE"
-                else
-                    return string.char(c0)
-                end
-            end
+        if #pending_input == 0 then
+            pending_input = read_available(timeout_ms or 50)
         end
-        return nil
+        if #pending_input == 0 then
+            return nil
+        end
+        -- The rest of an escape sequence can arrive a moment later.
+        while pending_input:match("^\27%[?[0-9;]*$") do
+            local more = read_available(ESCAPE_TIMEOUT_MS)
+            if #more == 0 then
+                break
+            end
+            pending_input = pending_input .. more
+        end
+        local key, length = decode_posix_key(pending_input)
+        pending_input = pending_input:sub(length + 1)
+        return key
     end
 end
 
@@ -5153,6 +5178,7 @@ local M = {
     suspend_raw_mode                = suspend_raw_mode,
     resume_raw_mode                 = resume_raw_mode,
     is_stdin_tty                    = is_stdin_tty,
+    decode_posix_key                = decode_posix_key,
     show_command_modal              = show_command_modal,
     render_command_modal_frame      = render_command_modal_frame,
     delete_file_or_dir              = delete_file_or_dir,

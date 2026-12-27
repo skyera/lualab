@@ -386,6 +386,39 @@ if not IS_WINDOWS then
     end)
 end
 
+test("terminal bytes are split into keys", function()
+    local function decode_all(bytes)
+        local keys = {}
+        while #bytes > 0 do
+            local key, length = lumina.decode_posix_key(bytes)
+            table.insert(keys, key or "(none)")
+            bytes = bytes:sub(length + 1)
+        end
+        return table.concat(keys, " ")
+    end
+    assert_equal(decode_all("jk G"), "j k SPACE G", "plain keys")
+    assert_equal(decode_all("\27[A\27[B\27[5~x"), "UP DOWN PAGE_UP x", "arrows")
+    assert_equal(decode_all("\27[1~\27[4~"), "HOME END", "numbered keys")
+    assert_equal(decode_all("\27[3~q"), "(none) q", "unknown key")
+    assert_equal(decode_all("\27"), "ESC", "Escape alone")
+    assert_equal(decode_all("\27q"), "ESC q", "Escape and a key")
+    assert_equal(decode_all("é\r\127\t"), "é ENTER BACKSPACE TAB", "others")
+    assert_equal(decode_all("\195"), "\195", "cut off letter")
+end)
+
+if not IS_WINDOWS then
+    test("a fast burst of keys is typed completely", function(dir)
+        local name = "long name with 40 or so characters.txt"
+        run_in_terminal(dir, { "a", name .. "\r" })
+        assert_equal(read_file(dir .. "/" .. name), "", "created file")
+    end)
+
+    test("the Delete key does not quit", function(dir)
+        local output = run_in_terminal(dir, { "\27[3~" })
+        assert_lacks(output, "Exited Lumina")
+    end)
+end
+
 -- =============================================================================
 -- Runner
 -- =============================================================================
