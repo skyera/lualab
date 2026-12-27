@@ -62,6 +62,28 @@ local function assert_equal(actual, expected, label)
     end
 end
 
+--- Run lumina on `path` with `keys` as its piped input.
+--- Returns everything it wrote.
+local function run_app(path, keys)
+    local key_path = os.tmpname()
+    write_file(key_path, keys)
+    local command = string.format(
+        'luajit lumina.lua "%s" < "%s" 2>&1', path, key_path
+    )
+    local pipe = assert(io.popen(command, IS_WINDOWS and "rb" or "r"))
+    local output = pipe:read("*a")
+    pipe:close()
+    os.remove(key_path)
+    return output
+end
+
+local function make_dir(path)
+    if IS_WINDOWS then
+        path = path:gsub("/", "\\")
+    end
+    assert(os.execute('mkdir "' .. path .. '"') == 0, "mkdir " .. path)
+end
+
 --- Create a file whose name has no form in the ANSI codepage.
 local function write_cjk_named_file(dir)
     ffi.cdef[[
@@ -144,6 +166,45 @@ test("an image with spaces and an apostrophe has a preview", function(dir)
     local entry = lumina.read_dir_entries(dir, true)[1]
     local lines = lumina.generate_preview(entry, 10, 40, false, false)
     assert(lines[1]:find("▄", 1, true), "no image drawn: " .. lines[1])
+end)
+
+test("move and copy refuse to replace a file", function(dir)
+    write_file(dir .. "/new", "new")
+    write_file(dir .. "/old", "old")
+    for _, name in ipairs({ "move_file_or_dir", "copy_file_or_dir" }) do
+        local done, err = lumina[name](dir .. "/new", dir .. "/old")
+        assert(not done, name .. " must fail")
+        assert(err and err:find("already exists"), name .. " gives a reason")
+        assert_equal(read_file(dir .. "/old"), "old", "target of " .. name)
+        assert_equal(read_file(dir .. "/new"), "new", "source of " .. name)
+    end
+end)
+
+test("move and copy still work for a free name", function(dir)
+    write_file(dir .. "/a", "text")
+    make_dir(dir .. "/tree")
+    write_file(dir .. "/tree/leaf", "leaf")
+    assert(lumina.copy_file_or_dir(dir .. "/a", dir .. "/b"))
+    assert(lumina.move_file_or_dir(dir .. "/a", dir .. "/c"))
+    assert(lumina.copy_file_or_dir(dir .. "/tree", dir .. "/copy"))
+    assert_equal(read_file(dir .. "/a"), nil, "moved source")
+    assert_equal(read_file(dir .. "/b"), "text", "copy")
+    assert_equal(read_file(dir .. "/c"), "text", "moved file")
+    assert_equal(read_file(dir .. "/copy/leaf"), "leaf", "copied tree")
+end)
+
+test("a rename can change only the case", function(dir)
+    write_file(dir .. "/readme", "text")
+    assert(lumina.move_file_or_dir(dir .. "/readme", dir .. "/README"))
+    assert_equal(lumina.read_dir_entries(dir, true)[1].name, "README", "name")
+end)
+
+test("rename in the app keeps an existing file", function(dir)
+    write_file(dir .. "/a", "first")
+    write_file(dir .. "/ab", "second")
+    run_app(dir .. "/a", "Rb\nq")
+    assert_equal(read_file(dir .. "/ab"), "second", "existing file")
+    assert_equal(read_file(dir .. "/a"), "first", "renamed file")
 end)
 
 -- =============================================================================

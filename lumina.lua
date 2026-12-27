@@ -124,6 +124,7 @@ if is_windows then
         int   FindClose(void* hFindFile);
         int   DeleteFileA(const char* lpFileName);
         int   RemoveDirectoryA(const char* lpPathName);
+        uint32_t GetFileAttributesA(const char* lpFileName);
         int   SetFileAttributesA(
             const char* lpFileName, uint32_t dwFileAttributes);
         int FlushConsoleInputBuffer(HANDLE hConsoleInput);
@@ -1004,10 +1005,47 @@ local function check_nameable_path(path)
     return true
 end
 
-local function copy_file_or_dir(src, dst)
+local INVALID_FILE_ATTRIBUTES = 0xFFFFFFFF
+
+local function path_exists(path)
+    if is_windows then
+        return kernel32.GetFileAttributesA(path) ~= INVALID_FILE_ATTRIBUTES
+    end
+    return posix_stat(path, ffi.new("struct stat")) == 0
+end
+
+--- Tell whether both paths name one file on Windows and differ in case, as
+--- when "readme" is renamed to "README".
+local function is_case_change(src, dst)
+    if not is_windows or src == dst then
+        return false
+    end
+    local function normalize(path)
+        return path:gsub("/", "\\"):lower()
+    end
+    local same_spelling = src:gsub("/", "\\") == dst:gsub("/", "\\")
+    return normalize(src) == normalize(dst) and not same_spelling
+end
+
+--- Check that `src` can be copied or moved to `dst` without replacing
+--- anything. Returns true, or nil and an error.
+local function check_transfer(src, dst)
     local nameable, name_err = check_nameable_path(src)
     if not nameable then
-        return false, name_err
+        return nil, name_err
+    end
+    if path_exists(dst) and not is_case_change(src, dst) then
+        return nil, "already exists: " .. dst
+    end
+    return true
+end
+
+--- Copy a file or directory tree. Never replaces an existing `dst`.
+--- Returns true, or false and an error.
+local function copy_file_or_dir(src, dst)
+    local allowed, check_err = check_transfer(src, dst)
+    if not allowed then
+        return false, check_err
     end
     if is_windows then
         local win_src = src:gsub("/", "\\")
@@ -1025,10 +1063,12 @@ local function copy_file_or_dir(src, dst)
     end
 end
 
+--- Move or rename a file or directory. Never replaces an existing `dst`.
+--- Returns true, or false and an error.
 local function move_file_or_dir(src, dst)
-    local nameable, name_err = check_nameable_path(src)
-    if not nameable then
-        return false, name_err
+    local allowed, check_err = check_transfer(src, dst)
+    if not allowed then
+        return false, check_err
     end
     if is_windows then
         local win_src = src:gsub("/", "\\")
