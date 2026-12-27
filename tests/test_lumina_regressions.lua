@@ -466,6 +466,22 @@ test("piped Escape, Backspace and Tab have their meaning", function(dir)
     assert_equal(read_file(dir .. "/ab"), "text", "renamed file")
 end)
 
+--- Find in the last frame of `output` which of two names comes first.
+local function is_listed_before(output, first, second)
+    local last_frame = output:match(".*\27%[%?2026h(.*)$")
+    return assert(last_frame:find(first, 1, true), "missing " .. first)
+        < assert(last_frame:find(second, 1, true), "missing " .. second)
+end
+
+test("the parent directory keeps the sort order", function(dir)
+    make_dir(dir .. "/sub")
+    write_file(dir .. "/a_small", "x")
+    write_file(dir .. "/z_big", ("x"):rep(5000))
+    local output = run_app(dir .. "/sub", "ssh")
+    assert_contains(output, "Size ↓")
+    assert(is_listed_before(output, "z_big", "a_small"), "not by size")
+end)
+
 -- =============================================================================
 -- Runner
 -- =============================================================================

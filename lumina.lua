@@ -4701,27 +4701,24 @@ local function main(args)
                     g_prefix = false
                     -- Move to parent directory
                     if not is_root_dir(current_dir) then
-                    local prev_dir = current_dir
-                    current_dir = get_parent_dir(current_dir)
-                    filter_query = ""
-                    clear_preview_cache()
-                    preview_pending = true
-                    dir_history.push(current_dir)
-                    current_entries = read_dir_entries(current_dir, show_hidden)
-                    parent_dir = get_parent_dir(current_dir)
-                    parent_entries = is_root_dir(current_dir) and {}
-                        or read_dir_entries(parent_dir, show_hidden)
+                        local prev_dir = current_dir
+                        current_dir = get_parent_dir(current_dir)
+                        filter_query = ""
+                        clear_preview_cache()
+                        preview_pending = true
+                        dir_history.push(current_dir)
+                        reload_current()
 
-                    -- Retain cursor on the directory we just left
-                    sel_index = 1
-                    for idx, e in ipairs(current_entries) do
-                        if e.path == prev_dir then
-                            sel_index = idx
-                            break
+                        -- Retain cursor on the directory we just left
+                        sel_index = 1
+                        for idx, e in ipairs(current_entries) do
+                            if e.path == prev_dir then
+                                sel_index = idx
+                                break
+                            end
                         end
                     end
                 end
-            end
             elseif k == "RIGHT" or k == "l" or k == "ENTER" then
                 -- Open selected directory; Enter also edits supported text
                 -- files.
