@@ -316,6 +316,20 @@ test('Review grades set SM-2 intervals and due boundaries', function()
     db:close()
 end)
 
+test('Requests without a JSON object are refused', function()
+    local db = DB.open(':memory:', schema)
+    for _, path in ipairs({
+        '/api/proverb/random', '/api/word/random', '/api/search',
+    }) do
+        for _, payload in ipairs({ 5, 'text', true }) do
+            local result, status = service.route(db, 'POST', path, {}, payload)
+            assert(status == 400)
+            assert(result.error == 'Expected a JSON object.')
+        end
+    end
+    db:close()
+end)
+
 test('Accented capitals reuse the saved spelling of a word', function()
     local db = DB.open(':memory:', schema)
     local asked = {}

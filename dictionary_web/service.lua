@@ -177,6 +177,9 @@ local function is_row_id(value)
 end
 
 function M.route(db, method, path, params, payload, background)
+    if method == 'POST' and type(payload) ~= 'table' then
+        return { error = 'Expected a JSON object.' }, 400
+    end
     if path == '/api/proverb/random' or path == '/api/proverbs/random' then
         -- Fetched quotes are saved, so a plain link must not trigger this.
         if method ~= 'POST' then
@@ -260,9 +263,6 @@ function M.route(db, method, path, params, payload, background)
             }, 200
         end
     elseif method == 'POST' then
-        if type(payload) ~= 'table' then
-            return { error = 'Expected a JSON object.' }, 400
-        end
         if path == '/api/proverb/delete' then
             if not is_row_id(payload.id) then
                 return { error = 'Invalid proverb ID.' }, 400
