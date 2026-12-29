@@ -25,6 +25,10 @@ CREATE TABLE IF NOT EXISTS links(source TEXT NOT NULL, target TEXT NOT NULL, PRI
 CREATE INDEX IF NOT EXISTS links_target ON links(target);
 ]]
 
+-- Increase this whenever the stored rows change meaning, for example when more
+-- links are recognized. Unchanged pages are otherwise never indexed again.
+local INDEX_VERSION = 1
+
 -- seconds; full rescans are coalesced for read endpoints
 local SYNC_INTERVAL = 1
 local UNSUPPORTED_NAME = 'This file name cannot be a page name; rename the '
@@ -79,6 +83,7 @@ function Notebook.open(data_dir, cache_dir, progress)
                 .. self.index_path
         )
         self.db = DB.open(self.index_path, SCHEMA)
+        self:discard_outdated_index()
         progress('Recovering interrupted operations')
         self:recover()
         progress('Scanning notebook files')
@@ -89,6 +94,17 @@ function Notebook.open(data_dir, cache_dir, progress)
         error(err)
     end
     return self
+end
+
+--- Empty an index written by a different version so the next scan refills it.
+function Notebook:discard_outdated_index()
+    local stored = self.db:query('PRAGMA user_version')[1].user_version
+    if stored == INDEX_VERSION then
+        return
+    end
+    self.db:query('DELETE FROM pages')
+    self.db:query('DELETE FROM links')
+    self.db:query('PRAGMA user_version = ' .. INDEX_VERSION)
 end
 
 local function require_id(id)

@@ -1209,6 +1209,19 @@ test('links and tasks in deeply indented list items are tracked', function()
     end)
 end)
 
+test('an index built by an older version is rebuilt on open', function()
+    fixture(function(n, directory, cache)
+        n:save('A', '- x\n    - [[B]]', '')
+        n.db:query('DELETE FROM links')
+        n.db:query('PRAGMA user_version = 0')
+        n:close()
+        local reopened = Notebook.open(directory, cache)
+        local count = #reopened:backlinks('B')
+        reopened:close()
+        assert(count == 1)
+    end)
+end)
+
 --------------------------------------------------------------------------------
 -- Search
 --------------------------------------------------------------------------------
