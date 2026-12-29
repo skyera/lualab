@@ -589,7 +589,10 @@ current saved text first; an external edit causes a conflict instead of being
 overwritten. Versions matching the current text cannot be restored again.
 
 Before a changed save, rename, backlink rewrite, or trash operation replaces a
-page, Leaf Wiki writes its current Markdown into `.leaf/history`. History follows
+page, Leaf Wiki writes its current Markdown into `.leaf/history`. Rapid small
+saves share one version: a save adds no version when the page already gained one
+in the last five minutes, unless it removes or replaces 200 bytes or more.
+Restores, renames, folder moves, and trash always keep the replaced text. History follows
 renames and survives trash/restore, restarts, and search-cache rebuilds. Restoring
 an older version after a rename adjusts relative wiki links and owning-page image
 references to the current page location.

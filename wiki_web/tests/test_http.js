@@ -1067,6 +1067,42 @@ test("an unreadable page is reported while others keep working", async () => {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+test("rapid API saves share one version and restore works", async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-merge-"));
+  let server;
+  const versions = async () => {
+    const response = await fetch(server.url + "/api/history?id=Home");
+    return (await response.json()).versions;
+  };
+  try {
+    server = await start(directory, [
+      "--data-dir",
+      path.join(directory, "notebook"),
+    ]);
+    let page = { revision: "" };
+    for (let count = 0; count <= 20; count++) {
+      const saved = await post(server, "/api/page", {
+        id: "Home",
+        content: "Text" + "!".repeat(count),
+        revision: page.revision,
+      });
+      assert.equal(saved.status, 200);
+      page = saved.data;
+    }
+    const [first, ...others] = await versions();
+    assert.equal(others.length, 0);
+    const restored = await post(server, "/api/history/restore", {
+      id: "Home",
+      selected: first.revision,
+      revision: page.revision,
+    });
+    assert.equal(restored.data.content, "Text");
+    assert.equal((await versions())[0].revision, page.revision);
+  } finally {
+    if (server) await stop(server);
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
 test("localhost mode rejects every non-loopback host name", () =>
   checkHosts([], {
     "127.0.0.1": 200,

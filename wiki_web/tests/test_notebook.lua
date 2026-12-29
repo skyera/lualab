@@ -56,6 +56,26 @@ local function test(name, run)
     print('ok ' .. count .. ' - ' .. name)
 end
 
+local START_TIME = 1800000000
+
+-- Run with a clock that only moves through `advance(seconds)`.
+local function with_clock(run)
+    local real_time, now = os.time, START_TIME
+    -- luacheck: push ignore 122
+    -- The history window reads os.time, so the test must replace it.
+    os.time = function(value)
+        return value and real_time(value) or now
+    end
+    local ok, err = pcall(fixture, function(n, directory, cache)
+        run(n, function(seconds)
+            now = now + seconds
+        end, directory, cache)
+    end)
+    os.time = real_time
+    -- luacheck: pop
+    assert(ok, err)
+end
+
 test(
     'notebook backup round trips binary images, history, trash and Unicode without changing the source',
     function()
@@ -245,12 +265,13 @@ end)
 test(
     'image caption metadata survives rename and history restore with owning-page references',
     function()
-    fixture(function(n)
+    with_clock(function(n, advance)
         local page = n:save('Notes/学习', '# Image', '')
         local image = n:image(page.id, '\137PNG\r\n\26\nbytes')
         local small =
             '{width=small caption="学习 \\u005b\\u005bOther\\u005d\\u005d"}'
         local first = n:save(page.id, image.markdown .. small, page.revision)
+        advance(300)
         page = n:save(
             page.id,
             image.markdown .. '{width=medium caption="New caption"}',
@@ -760,7 +781,7 @@ end)
 test(
     'history failures never overwrite live text and damaged snapshots are rejected',
     function()
-    fixture(function(n)
+    with_clock(function(n, advance)
         local page = n:save('Page', 'Protected text', '')
         local original = n.fs.write
         n.fs.write = function(fs, path, text)
@@ -787,6 +808,7 @@ test(
             end
             return original(fs, path, text)
         end
+        advance(300)
         assert(not pcall(n.save, n, page.id, 'Failed text', page.revision))
         n.fs.write = original
         assert(n:page(page.id).content == 'New text')
@@ -797,11 +819,12 @@ end)
 test(
     'restoring pre-rename history keeps page image references usable',
     function()
-    fixture(function(n)
+    with_clock(function(n, advance)
         local page = n:save('Old/Design', 'Original', '')
         local image = n:image(page.id, '\137PNG\r\n\26\nfixture')
         page = n:save(page.id, image.markdown, page.revision)
         local archived = page.revision
+        advance(300)
         page = n:save(page.id, 'Changed', page.revision)
         page = n:rename(page.id, 'New/Plan', page.revision)
         page = n:restore_version(page.id, archived, page.revision)
@@ -1271,6 +1294,99 @@ test('an index failure still stops the scan and rolls back', function()
         n.index_page = nil
         local rows = n.db:query('SELECT id,content FROM pages')
         assert(#rows == 1 and rows[1].content == 'old')
+    end)
+end)
+
+--------------------------------------------------------------------------------
+-- Autosave History Merging
+--------------------------------------------------------------------------------
+local function count_versions(n, id)
+    return #n:versions(id).versions
+end
+
+test('rapid small saves share one version holding the first text', function()
+    with_clock(function(n, advance)
+        local first = n:save('P', 'text', '')
+        local page = first
+        for _ = 1, 100 do
+            advance(1)
+            page = n:save('P', page.content .. 'a', page.revision)
+        end
+        assert(count_versions(n, 'P') == 1)
+        assert(n:version('P', first.revision).content == 'text')
+        assert(n:page('P').content == 'text' .. ('a'):rep(100))
+    end)
+end)
+
+test('a save after five minutes adds a version', function()
+    with_clock(function(n, advance)
+        local page = n:save('P', 'one', '')
+        page = n:save('P', 'one two', page.revision)
+        advance(299)
+        page = n:save('P', 'one two three', page.revision)
+        assert(count_versions(n, 'P') == 1)
+        advance(1)
+        local kept = page
+        n:save('P', 'one two three four', page.revision)
+        assert(count_versions(n, 'P') == 2)
+        assert(n:version('P', kept.revision).content == 'one two three')
+    end)
+end)
+
+test('removing 200 bytes is always kept and 199 is merged', function()
+    with_clock(function(n)
+        local text = 'start ' .. ('x'):rep(600) .. ' end'
+        local page = n:save('P', text, '')
+        page = n:save('P', text .. '!', page.revision)
+        page = n:save('P', page.content:gsub('x', '', 199), page.revision)
+        assert(count_versions(n, 'P') == 1)
+        local before = page
+        page = n:save('P', page.content:gsub('x', '', 200), page.revision)
+        assert(count_versions(n, 'P') == 2)
+        assert(n:version('P', before.revision).content == before.content)
+        local replacement = ('y'):rep(#page.content)
+        n:save('P', replacement, page.revision)
+        assert(count_versions(n, 'P') == 3)
+    end)
+end)
+
+test('restore, rename and trash always keep a version', function()
+    with_clock(function(n)
+        local first = n:save('P', 'one', '')
+        local second = n:save('P', 'two', first.revision)
+        local restored = n:restore_version(
+            'P', first.revision, second.revision
+        )
+        assert(n:version('P', second.revision).content == 'two')
+        local third = n:save('P', 'three', restored.revision)
+        local renamed = n:rename('P', 'Q', third.revision)
+        assert(n:version('Q', third.revision).content == 'three')
+        local fourth = n:save('Q', 'four', renamed.revision)
+        n:trash('Q', fourth.revision)
+        local back = n:restore(n:trash_list()[1].token)
+        assert(n:version('Q', back.revision).content == 'four')
+    end)
+end)
+
+test('a clock that moves backwards keeps the version', function()
+    with_clock(function(n, advance)
+        local page = n:save('P', 'one', '')
+        page = n:save('P', 'one two', page.revision)
+        advance(-60)
+        n:save('P', 'one two three', page.revision)
+        assert(count_versions(n, 'P') == 2)
+    end)
+end)
+
+test('an hour of autosaves on a large page can still be backed up', function()
+    with_clock(function(n, advance)
+        local page = n:save('P', ('lorem ipsum '):rep(40000), '')
+        for _ = 1, 120 do
+            advance(30)
+            page = n:save('P', page.content .. 'more ', page.revision)
+        end
+        assert(count_versions(n, 'P') <= 13)
+        backup.validate(json.decode(backup.export(n)))
     end)
 end)
 print('Passed ' .. count .. ' notebook tests.')

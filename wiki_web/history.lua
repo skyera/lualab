@@ -13,6 +13,10 @@ local History = {}
 History.__index = History
 
 local MAX_MANIFEST = 32 * 1024 * 1024
+-- Autosaves this close together share one history version.
+local MERGE_SECONDS = 5 * 60
+-- A save that drops at least this many bytes is always kept.
+local KEEP_REMOVED_BYTES = 200
 
 --------------------------------------------------------------------------------
 -- History Manifest Helpers
@@ -111,6 +115,35 @@ function History:remember(page)
         bytes = #page.content
     })
     self:write_manifest(page.id, entries)
+end
+
+-- Count the bytes of `old` that are missing from `new`, ignoring their common
+-- start and end.
+local function count_removed_bytes(old, new)
+    local limit = math.min(#old, #new)
+    local first = 0
+    while first < limit and old:byte(first + 1) == new:byte(first + 1) do
+        first = first + 1
+    end
+    local last = 0
+    while last < limit - first
+        and old:byte(#old - last) == new:byte(#new - last) do
+        last = last + 1
+    end
+    return #old - first - last
+end
+
+--- Record `page` before an autosave replaces it with `new_content`, unless a
+--- recent version already covers this small edit.
+function History:remember_autosave(page, new_content)
+    local newest = self:list(page.id)[1]
+    local age = newest and os.time() - newest.saved_at
+    local is_recent = age and age >= 0 and age < MERGE_SECONDS
+    if is_recent and count_removed_bytes(page.content, new_content)
+        < KEEP_REMOVED_BYTES then
+        return
+    end
+    self:remember(page)
 end
 
 function History:inheritance(source, destination, mapping)

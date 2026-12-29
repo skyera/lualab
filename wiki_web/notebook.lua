@@ -418,7 +418,9 @@ function Notebook:update_task(id, line, done, revision)
         404
 end
 
-function Notebook:save(id, content, revision)
+--- Save a page. `keep_version` always records the replaced text in history;
+--- otherwise rapid small edits share one version.
+function Notebook:save(id, content, revision, keep_version)
     require_id(id)
     assert(
         type(content) == 'string'
@@ -436,7 +438,13 @@ function Notebook:save(id, content, revision)
             'This page changed outside this editor. Copy your draft before reloading.',
             409
     end
-    if old and old.content ~= content then self.history:remember(old) end
+    if old and old.content ~= content then
+        if keep_version then
+            self.history:remember(old)
+        else
+            self.history:remember_autosave(old, content)
+        end
+    end
     self.fs:write(id .. '.md', content)
     self:sync_page(id)
     return self:page(id)
@@ -492,7 +500,7 @@ function Notebook:restore_version(id, selected, revision)
             end))
         end)
     end
-    return self:save(id, content, revision)
+    return self:save(id, content, revision, true)
 end
 
 function Notebook:image(id, bytes)
