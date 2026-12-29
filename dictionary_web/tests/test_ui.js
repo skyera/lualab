@@ -132,8 +132,8 @@ function harness() {
   );
   context.refreshCounts = async () => {};
   const state = vm.runInContext("state", context);
-  const key = (keyName, input = false) => {
-    const event = { key: keyName, preventDefault() {} };
+  const key = (keyName, input = false, options = {}) => {
+    const event = { key: keyName, preventDefault() {}, ...options };
     (input ? get("query").handlers.keydown : handlers.keydown)(event);
   };
   return { context, state, get, key };
@@ -415,6 +415,47 @@ test("review loading blocks mouse and keyboard grading; new queue remains intact
     [1],
   );
   assert.equal(state.reviewed, 1);
+});
+
+test("review shortcuts ignore modifiers, key repeat and controls", async () => {
+  const { context, state, key } = harness();
+  const grades = [];
+  context.api = async (route, payload) => {
+    grades.push(payload);
+    return {};
+  };
+  state.view = "review";
+  state.queue = [card(1, "tui"), card(2, "tui")];
+  state.total = 2;
+  state.revealed = true;
+  context.renderReview();
+  for (const options of [
+    { ctrlKey: true },
+    { metaKey: true },
+    { altKey: true },
+    { repeat: true },
+  ]) {
+    key("a", false, options);
+    key("Enter", false, options);
+  }
+  const focus = context.document.activeElement;
+  for (const tagName of ["INPUT", "TEXTAREA", "SELECT"]) {
+    focus.tagName = tagName;
+    key("1");
+  }
+  for (const tagName of ["BUTTON", "A"]) {
+    focus.tagName = tagName;
+    key("Enter");
+    key(" ");
+  }
+  assert.equal(grades.length, 0);
+  key("1");
+  assert.equal(grades.length, 1);
+  assert.equal(grades[0].remembered, false);
+  await new Promise(setImmediate);
+  focus.tagName = "BODY";
+  key(" ");
+  assert.equal(state.revealed, true);
 });
 
 test("grading removes by ID and collection even if the queue changes during the request", async () => {

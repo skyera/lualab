@@ -1845,8 +1845,22 @@ document.addEventListener("click", (event) => {
   }
 });
 
+// Return whether a key belongs to the browser or the focused control instead
+// of the review shortcuts. Held keys must not grade several cards.
+function isReservedKey(event) {
+  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
+    return true;
+  }
+  const focused = document.activeElement?.tagName;
+  if (["INPUT", "TEXTAREA", "SELECT"].includes(focused)) {
+    return true;
+  }
+  const activates = event.key === " " || event.key === "Enter";
+  return activates && ["BUTTON", "A"].includes(focused);
+}
+
 window.addEventListener("keydown", (event) => {
-  if (["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)) {
+  if (isReservedKey(event)) {
     return;
   }
   if (
