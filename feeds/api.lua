@@ -7,6 +7,7 @@
 -- parser, refresher, log, now() and fetch().
 -- =============================================================================
 
+local mute = require("./mute")
 local text_util = require("./text")
 
 local MAX_URL_BYTES = 2048
@@ -63,6 +64,7 @@ local function list_feeds(context, _, reply)
         feeds = feeds,
         unread = counts.unread,
         starred = counts.starred,
+        muted = counts.muted,
         latest_id = counts.latest_id,
         busy_count = context.refresher.busy_count,
     })
@@ -102,6 +104,10 @@ local function show_article(context, query, reply)
     reply(200, article)
 end
 
+local function show_muted_words(context, _, reply)
+    reply(200, { words = context.store:list_muted_words() })
+end
+
 -- =============================================================================
 -- Changing
 -- =============================================================================
@@ -131,6 +137,20 @@ local function mark_all_read(context, body, reply)
     end
     context.store:mark_all_read(feed_id, last_id)
     reply(200, { saved = true })
+end
+
+local function save_muted_words(context, body, reply)
+    if type(body.text) ~= "string" then
+        reply(400, "Send the muted words as text")
+        return
+    end
+    local words, err = mute.parse_words(body.text)
+    if not words then
+        reply(400, err)
+        return
+    end
+    context.store:set_muted_words(words)
+    reply(200, { words = words })
 end
 
 local function refresh_feeds(context, _, reply)
@@ -209,6 +229,8 @@ M.ROUTES = {
     ["GET /api/feeds"] = list_feeds,
     ["GET /api/articles"] = list_articles,
     ["GET /api/article"] = show_article,
+    ["GET /api/muted-words"] = show_muted_words,
+    ["POST /api/muted-words"] = save_muted_words,
     ["POST /api/article"] = mark_article,
     ["POST /api/mark-all-read"] = mark_all_read,
     ["POST /api/refresh"] = refresh_feeds,

@@ -217,6 +217,24 @@ class FeedsTest(unittest.TestCase):
         app.post("/api/feeds/delete", {"id": 1})
         self.assertEqual(app.get("/api/feeds")["feeds"], [])
 
+    def test_muted_words_are_saved(self):
+        app = self.start_app()
+        _, site = self.start_website()
+        app.post("/api/feeds", {"url": site + "/feed.xml"})
+        status, saved = app.post("/api/muted-words", {"text": "first\n"})
+        self.assertEqual((status, saved), (200, {"words": ["first"]}))
+        overview = app.get("/api/feeds")
+        self.assertEqual((overview["unread"], overview["muted"]), (1, 1))
+        app.stop()
+
+        app = self.start_app()
+        self.assertEqual(app.get("/api/muted-words"), {"words": ["first"]})
+        self.assertEqual(app.post("/api/muted-words", {"text": "x" * 101})[0],
+                         400)
+        self.assertEqual(app.post("/api/muted-words", {})[0], 400)
+        app.post("/api/muted-words", {"text": ""})
+        self.assertEqual(app.get("/api/feeds")["unread"], 2)
+
     def test_website_address_finds_its_feed_once(self):
         app = self.start_app()
         _, site = self.start_website()

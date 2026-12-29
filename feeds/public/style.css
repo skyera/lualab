@@ -29,7 +29,7 @@ body {
 #list-pane { border-right: 1px solid var(--line); }
 #reader { padding: 0 2rem 3rem; outline: none; }
 h1 { font-size: 1.25rem; margin: 0 0.5rem; }
-button, input {
+button, input, textarea {
   font: inherit;
   color: inherit;
   background: transparent;
@@ -42,7 +42,9 @@ button:disabled { color: var(--muted); cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 #add-form { display: flex; gap: 0.4rem; }
 #add-url { flex: 1; min-width: 0; }
-footer { margin: auto 0.5rem 0; color: var(--muted); font-size: 0.8rem; }
+#tools { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: auto; }
+#tools button { padding: 0.2rem 0.5rem; font-size: 0.85rem; }
+footer { margin: 0 0.5rem 0; color: var(--muted); font-size: 0.8rem; }
 
 .nav-item {
   display: flex;
@@ -162,6 +164,9 @@ dialog {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+
+dialog h2 { margin-top: 0; font-size: 1.1rem; }
+dialog textarea { display: block; width: 100%; }
 
 @media (max-width: 1000px) {
   body { grid-template-columns: 13rem minmax(0, 1fr); }

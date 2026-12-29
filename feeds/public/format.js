@@ -36,6 +36,14 @@ export function describeEmptyList(state, feedCount) {
   return state.view === "starred" ? "No starred articles." : "No articles.";
 }
 
+export function describeMuted(count) {
+  if (count === 0) {
+    return "No articles are hidden now.";
+  }
+  return count === 1 ? "1 article is hidden now."
+    : `${count} articles are hidden now.`;
+}
+
 export function describeFeed(feed, nowSeconds) {
   if (feed.is_busy) {
     return "Refreshing...";

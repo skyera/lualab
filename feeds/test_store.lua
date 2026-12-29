@@ -3,8 +3,10 @@
 -- root). Needs a SQLite library that the system can find.
 -- =============================================================================
 
-package.path = "./dictionary_web/?.lua;./?.lua;" .. package.path
+package.path = "./feeds/?.lua;./dictionary_web/?.lua;./?.lua;"
+    .. package.path
 local DB = require("db")
+local mute = require("./mute")
 local store_mod = dofile("feeds/store.lua")
 local refresher_mod = dofile("feeds/refresher.lua")
 
@@ -158,6 +160,88 @@ local function test_failed_save_changes_nothing()
 end
 
 -- =============================================================================
+-- Muted Words
+-- =============================================================================
+
+local function test_muted_words_match_whole_words()
+    local function is_match(title, word)
+        return mute.matches(title, { word })
+    end
+    assert(is_match("New AI model", "ai") and is_match("ai", "AI"))
+    assert(not is_match("Maintain it", "ai"))
+    assert(is_match("Maintain AI", "ai"), "a later match counts")
+    assert(is_match("Learn C++ now", "c++"))
+    assert(is_match("Price: 100%", "100%") and not is_match("1000", "100"))
+    assert(is_match("A Big  Sale", "big  sale"))
+    assert(is_match("\228\187\138\229\164\169AI\230\150\176", "ai"))
+    assert(is_match("\228\187\138\229\164\169", "\229\164\169"))
+    assert(not mute.matches("Anything", {}))
+end
+
+local function test_muted_words_are_read_from_lines()
+    local words = mute.parse_words("  AI \r\n\n big   sale\nai\n")
+    assert(#words == 2 and words[1] == "AI" and words[2] == "big sale")
+    assert(#mute.parse_words("") == 0)
+    local _, err = mute.parse_words(("x"):rep(101))
+    assert(err:find("100"))
+    local lines = {}
+    for index = 1, 201 do
+        lines[index] = "w" .. index
+    end
+    _, err = mute.parse_words(table.concat(lines, "\n"))
+    assert(err:find("200"))
+end
+
+local function test_muted_articles_are_hidden_until_unmuted()
+    local store = open_store()
+    local id = store:add_feed(URL, make_feed(
+        make_item("cats", 1), make_item("dogs", 2), make_item("cats two", 3)
+    ), {}, NOW)
+    store:mark_article(1, nil, true)
+    store:set_muted_words({ "cats" })
+    assert(store:list_muted_words()[1] == "cats")
+    assert(list_guids(store, { view = "all" }) == "dogs")
+    assert(list_guids(store, { view = "starred" }) == "cats")
+    local counts = store:count_articles()
+    assert(counts.unread == 1 and counts.muted == 2)
+    assert(counts.latest_id == 2 and store:list_feeds()[1].unread == 1)
+
+    store:save_feed(id, make_feed(make_item("more cats", 4)), {}, NOW)
+    assert(store:count_articles().muted == 3, "new articles are muted too")
+    store:mark_all_read(nil, 100)
+    store:set_muted_words({})
+    assert(list_guids(store, { view = "unread" }) == "more cats cats two cats")
+    store:close()
+end
+
+local function test_older_database_is_upgraded()
+    local path = os.tmpname():gsub("\\", "/")
+    local old = DB.open(path, [[
+        CREATE TABLE feeds (id INTEGER PRIMARY KEY AUTOINCREMENT,
+            url TEXT NOT NULL UNIQUE, title TEXT NOT NULL, site TEXT,
+            etag TEXT, last_modified TEXT, checked_at INTEGER, error TEXT);
+        CREATE TABLE articles (id INTEGER PRIMARY KEY AUTOINCREMENT,
+            feed_id INTEGER NOT NULL, guid TEXT NOT NULL,
+            title TEXT NOT NULL, link TEXT, author TEXT, html TEXT NOT NULL,
+            text TEXT NOT NULL, published INTEGER NOT NULL,
+            is_read INTEGER NOT NULL DEFAULT 0,
+            is_starred INTEGER NOT NULL DEFAULT 0, UNIQUE (feed_id, guid));
+        INSERT INTO feeds (url, title) VALUES ('https://a.test/', 'Old');
+        INSERT INTO articles (feed_id, guid, title, html, text, published)
+            VALUES (1, 'x', 'Title x', '', '', 5);
+    ]])
+    old:close()
+    for _ = 1, 2 do -- the second time there is nothing left to do
+        local store = store_mod.open(DB, path)
+        assert(list_guids(store, { view = "unread" }) == "x")
+        store:close()
+    end
+    for _, suffix in ipairs({ "", "-wal", "-shm" }) do
+        os.remove(path .. suffix)
+    end
+end
+
+-- =============================================================================
 -- Refresh Queue
 -- =============================================================================
 
@@ -258,6 +342,10 @@ local TESTS = {
     test_mark_all_read_leaves_newer_articles,
     test_delete_removes_articles,
     test_failed_save_changes_nothing,
+    test_muted_words_match_whole_words,
+    test_muted_words_are_read_from_lines,
+    test_muted_articles_are_hidden_until_unmuted,
+    test_older_database_is_upgraded,
     test_downloads_are_limited_and_not_repeated,
     test_failures_are_kept_until_success,
     test_store_failure_does_not_stop_the_queue,

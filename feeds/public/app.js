@@ -7,6 +7,8 @@ import {
   renderFeedBar, renderSidebar, renderStar, renderSuggestions,
   showSuggestions, updateArticleRow,
 } from "./render.js";
+import { post, request } from "./requests.js";
+import { connectTools } from "./tools.js";
 
 const IDLE_POLL_MS = 60000;
 const BUSY_POLL_MS = 1000;
@@ -20,7 +22,9 @@ const state = {
   articles: [],
   current: null, // the open article, one of `articles`
   shownLatestId: 0, // newest article that existed when the list was loaded
-  overview: { feeds: [], unread: 0, starred: 0, latest_id: 0 },
+  overview: {
+    feeds: [], unread: 0, starred: 0, muted: 0, latest_id: 0,
+  },
 };
 let listRequest = null;
 let articleRequest = null;
@@ -29,24 +33,8 @@ let searchTimer = null;
 const addingUrls = new Set(); // suggested sites that are being added
 
 // ---------------------------------------------------------------------------
-// Server
+// Failures
 // ---------------------------------------------------------------------------
-
-async function request(url, options) {
-  const response = await fetch(url, options);
-  if (!response.ok) {
-    throw new Error((await response.text()).trim());
-  }
-  return response.json();
-}
-
-function post(url, body) {
-  return request(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
 
 function showError(error) {
   byId("error").hidden = !error;
@@ -178,6 +166,16 @@ function openView(target) {
     openSuggestions();
   } else {
     openList(target);
+  }
+}
+
+/** Show the open view again after its feeds or articles have changed. */
+async function reloadView() {
+  if (state.view === SUGGESTED) {
+    await attempt(loadOverview);
+    openSuggestions();
+  } else {
+    await reloadList();
   }
 }
 
@@ -392,5 +390,10 @@ function connectEvents() {
 }
 
 connectEvents();
+connectTools({
+  attempt,
+  getOverview: () => state.overview,
+  reload: reloadView,
+});
 await openStart();
 poll();

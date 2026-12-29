@@ -19,6 +19,9 @@
     </form>
     <div id="views"></div>
     <div id="feeds"></div>
+    <div id="tools">
+      <button id="open-muted" type="button">Muted words</button>
+    </div>
     <footer>Powered by {{runtime}}</footer>
   </nav>
   <section id="list-pane" aria-label="Articles">
@@ -62,6 +65,18 @@
       <p id="confirm-text"></p>
       <button value="cancel">Cancel</button>
       <button value="unsubscribe">Unsubscribe</button>
+    </form>
+  </dialog>
+  <dialog id="muted-dialog" aria-labelledby="muted-title">
+    <form id="muted-form">
+      <h2 id="muted-title">Muted words</h2>
+      <p>Hide articles with these words in the title. Write one word or phrase
+        per line. Starred articles stay in Starred.</p>
+      <textarea id="muted-words" rows="8" aria-label="Muted words"></textarea>
+      <p id="muted-status" class="details"></p>
+      <p id="muted-error" class="failed" role="alert" hidden></p>
+      <button id="muted-cancel" type="button">Cancel</button>
+      <button id="muted-save" type="submit">Save</button>
     </form>
   </dialog>
 </body>

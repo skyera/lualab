@@ -5,6 +5,8 @@
 -- as errors; callers catch them for each request or refresh.
 -- =============================================================================
 
+local mute = require("./mute")
+
 local PAGE_SIZE = 50
 local MAX_SEARCH_TERMS = 8
 local SNIPPET_CHARACTERS = 200
@@ -35,26 +37,34 @@ CREATE TABLE IF NOT EXISTS articles (
     is_starred INTEGER NOT NULL DEFAULT 0,
     UNIQUE (feed_id, guid)
 );
+CREATE TABLE IF NOT EXISTS muted_words (word TEXT PRIMARY KEY);
 CREATE INDEX IF NOT EXISTS articles_by_date ON articles (published, id);
 ]]
+
+-- Columns that databases made by earlier versions do not have.
+local ADDED_COLUMNS = {
+    { "articles", "is_muted", "INTEGER NOT NULL DEFAULT 0" },
+}
 
 -- An article keeps its read and starred marks when the feed changes it.
 local SAVE_ARTICLE = [[
 INSERT INTO articles
-    (feed_id, guid, title, link, author, html, text, published)
-VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, ?))
+    (feed_id, guid, title, link, author, html, text, is_muted, published)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, ?))
 ON CONFLICT (feed_id, guid) DO UPDATE SET
     title = excluded.title,
     link = excluded.link,
     author = excluded.author,
     html = excluded.html,
     text = excluded.text,
+    is_muted = excluded.is_muted,
     published = COALESCE(?, articles.published)
 ]]
 
+-- A starred article is one the reader wants, even with a muted word.
 local VIEW_CONDITIONS = {
-    all = "1 = 1",
-    unread = "a.is_read = 0",
+    all = "a.is_muted = 0",
+    unread = "a.is_read = 0 AND a.is_muted = 0",
     starred = "a.is_starred = 1",
 }
 
@@ -65,7 +75,24 @@ local M = {}
 
 --- Open or create the database at `path`. `DB` is dictionary_web/db.lua.
 function M.open(DB, path)
-    return setmetatable({ db = DB.open(path, SCHEMA) }, Store)
+    local store = setmetatable({ db = DB.open(path, SCHEMA) }, Store)
+    for _, column in ipairs(ADDED_COLUMNS) do
+        store:add_missing_column(unpack(column))
+    end
+    store.muted_words = store:list_muted_words()
+    return store
+end
+
+function Store:add_missing_column(table_name, name, definition)
+    local columns = self.db:query("PRAGMA table_info(" .. table_name .. ")")
+    for _, column in ipairs(columns) do
+        if column.name == name then
+            return
+        end
+    end
+    self.db:query(string.format(
+        "ALTER TABLE %s ADD COLUMN %s %s", table_name, name, definition
+    ))
 end
 
 function Store:close()
@@ -91,7 +118,8 @@ function Store:list_feeds()
     return self.db:query([[
         SELECT f.id, f.url, f.title, f.site, f.checked_at, f.error,
             (SELECT COUNT(*) FROM articles a
-                WHERE a.feed_id = f.id AND a.is_read = 0) AS unread
+                WHERE a.feed_id = f.id AND a.is_read = 0
+                AND a.is_muted = 0) AS unread
         FROM feeds f ORDER BY f.title COLLATE NOCASE, f.id
     ]])
 end
@@ -129,6 +157,7 @@ function Store:save_article(feed_id, item, now)
         item.author or false,
         item.html,
         item.text,
+        mute.matches(item.title, self.muted_words) and 1 or 0,
         published,
         now,
         published,
@@ -194,12 +223,15 @@ end
 -- Articles
 -- =============================================================================
 
---- Return the numbers of unread and starred articles, and the latest id.
+--- Return the numbers of unread, starred and muted articles, and the latest
+--- id of those that are not muted.
 function Store:count_articles()
     return self.db:query([[
-        SELECT COUNT(CASE WHEN is_read = 0 THEN 1 END) AS unread,
+        SELECT COUNT(CASE WHEN is_read = 0 AND is_muted = 0 THEN 1 END)
+                AS unread,
             COUNT(CASE WHEN is_starred = 1 THEN 1 END) AS starred,
-            COALESCE(MAX(id), 0) AS latest_id
+            COUNT(CASE WHEN is_muted = 1 THEN 1 END) AS muted,
+            COALESCE(MAX(CASE WHEN is_muted = 0 THEN id END), 0) AS latest_id
         FROM articles
     ]])[1]
 end
@@ -271,13 +303,48 @@ function Store:mark_article(id, is_read, is_starred)
 end
 
 --- Mark articles read, of one feed or (feed_id nil) all. Articles newer than
---- `last_id` stay unread, because the reader has not been shown them.
+--- `last_id` and muted ones stay unread, because they have not been shown.
 function Store:mark_all_read(feed_id, last_id)
-    local sql = "UPDATE articles SET is_read = 1 WHERE is_read = 0 AND id <= ?"
+    local sql = "UPDATE articles SET is_read = 1 "
+        .. "WHERE is_read = 0 AND is_muted = 0 AND id <= ?"
     if feed_id then
         sql = sql .. " AND feed_id = ?"
     end
     self.db:query(sql, { last_id, feed_id })
+end
+
+-- =============================================================================
+-- Muted Words
+-- =============================================================================
+
+function Store:list_muted_words()
+    local words = {}
+    for index, row in ipairs(self.db:query(
+        "SELECT word FROM muted_words ORDER BY rowid"
+    )) do
+        words[index] = row.word
+    end
+    return words
+end
+
+--- Replace the muted words, and hide or show the saved articles to match.
+function Store:set_muted_words(words)
+    self:in_transaction(function()
+        self.db:query("DELETE FROM muted_words")
+        for _, word in ipairs(words) do
+            self.db:query("INSERT INTO muted_words VALUES (?)", { word })
+        end
+        for _, article in ipairs(self.db:query(
+            "SELECT id, title, is_muted FROM articles"
+        )) do
+            local is_muted = mute.matches(article.title, words) and 1 or 0
+            if is_muted ~= article.is_muted then
+                self.db:query("UPDATE articles SET is_muted = ? WHERE id = ?",
+                    { is_muted, article.id })
+            end
+        end
+    end)
+    self.muted_words = words
 end
 
 return M

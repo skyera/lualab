@@ -35,6 +35,9 @@ the list, edit `feeds/public/suggestions.js`.
   the reason.
 - **Mark all read** covers the open feed, or all feeds, but not articles that
   arrived after you loaded the list.
+- **Muted words** hides articles by their title. It matches whole words, so
+  "ai" does not hide "maintain". The articles come back when you remove the
+  word.
 - Unsubscribing deletes the articles of that feed, including starred ones.
   Nothing else is deleted automatically.
 - Many feeds contain only a summary. **Open original** shows the full page.
