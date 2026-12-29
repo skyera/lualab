@@ -3,11 +3,12 @@
 import { describeEmptyList } from "./format.js";
 import { loadFullArticle } from "./fulltext.js";
 import { findKeyAction } from "./keys.js";
+import { buildWikiPage } from "./markdown.js";
 import {
   appendArticles, byId, clearArticle, findArticleRow, renderArticle,
-  renderContent, renderFeedBar, renderFullArticleLoading, renderSidebar,
-  renderStar, renderSuggestions, showMessage, showSuggestions,
-  updateArticleRow,
+  renderContent, renderFeedBar, renderFullArticleLoading, renderSaveButton,
+  renderSidebar, renderStar, renderSuggestions, resetSaveButton, showMessage,
+  showSuggestions, updateArticleRow,
 } from "./render.js";
 import { post, request } from "./requests.js";
 import { connectTools } from "./tools.js";
@@ -289,6 +290,29 @@ function toggleFullArticle() {
   }
 }
 
+/** Create a page in Leaf Wiki from the version that is shown. */
+async function saveToWiki() {
+  const { content } = state;
+  const isOpen = () => state.content === content;
+  showArticleError(null);
+  const page = buildWikiPage(content, byId("article-content"));
+  renderSaveButton("Saving...");
+  try {
+    await post("/api/article/wiki", { page: page.id, content: page.content });
+    if (isOpen()) {
+      renderSaveButton("Saved ✓");
+      byId("save-wiki").title = page.id;
+    }
+  } catch (error) {
+    if (!isOpen()) {
+      showError(error);
+      return;
+    }
+    resetSaveButton();
+    showArticleError(error);
+  }
+}
+
 function toggleStar() {
   const article = state.current;
   if (!article) {
@@ -466,6 +490,7 @@ function connectEvents() {
   byId("back").addEventListener("click", closeArticle);
   byId("star").addEventListener("click", toggleStar);
   byId("full").addEventListener("click", toggleFullArticle);
+  byId("save-wiki").addEventListener("click", saveToWiki);
   byId("keep-unread").addEventListener("click", keepUnread);
   byId("unsubscribe").addEventListener("click", askToUnsubscribe);
   byId("confirm").addEventListener("close", unsubscribe);

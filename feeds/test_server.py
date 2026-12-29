@@ -63,6 +63,21 @@ class Website(BaseHTTPRequestHandler):
         else:
             self.answer(404, b"")
 
+    def do_POST(self):
+        """Behave like Leaf Wiki's API for saving a page."""
+        length = int(self.headers["Content-Length"])
+        page = json.loads(self.rfile.read(length))
+        pages = self.server.pages
+        if self.path != "/api/page" or page["revision"] != "":
+            self.answer(400, b'{"error": "unexpected request"}')
+        elif page["id"] == "bad":
+            self.answer(400, b'{"error": "Invalid page name"}')
+        elif page["id"] in pages:
+            self.answer(409, b'{"error": "changed"}')
+        else:
+            pages[page["id"]] = page["content"]
+            self.answer(200, json.dumps(page).encode())
+
     def serve_feed(self):
         if self.headers.get("If-None-Match") == '"v1"':
             self.send_response(304)
@@ -89,14 +104,14 @@ class Website(BaseHTTPRequestHandler):
 class App:
     """One running feeds server that keeps its files in `directory`."""
 
-    def __init__(self, directory):
+    def __init__(self, directory, *arguments):
         self.directory = Path(directory)
         self.log = open(self.directory / "log", "a+", encoding="utf-8")
         with socket.socket() as reservation:
             reservation.bind(("127.0.0.1", 0))
             self.port = reservation.getsockname()[1]
         self.process = subprocess.Popen(
-            build_command(directory, "--port", str(self.port)),
+            build_command(directory, "--port", str(self.port), *arguments),
             cwd=directory, stdout=self.log, stderr=subprocess.STDOUT,
             env=make_environment(),
         )
@@ -164,8 +179,8 @@ class FeedsTest(unittest.TestCase):
         self.directory = tempfile.mkdtemp(prefix="feeds \u8ba2\u9605 ")
         self.addCleanup(shutil.rmtree, self.directory, ignore_errors=True)
 
-    def start_app(self):
-        app = App(self.directory)
+    def start_app(self, *arguments):
+        app = App(self.directory, *arguments)
         self.addCleanup(app.stop)
         return app
 
@@ -173,6 +188,7 @@ class FeedsTest(unittest.TestCase):
         website = ThreadingHTTPServer(("127.0.0.1", 0), Website)
         website.broken = False
         website.feed = FEED
+        website.pages = {}
         website.seen = []
         threading.Thread(target=website.serve_forever, daemon=True).start()
         self.addCleanup(website.server_close)
@@ -325,6 +341,32 @@ class FeedsTest(unittest.TestCase):
             self.assertIn(reason, result[2])
         self.assertEqual(self.request_page(app, 99)[0], 404)
 
+    def test_save_to_wiki(self):
+        website, site = self.start_website()
+        app = self.start_app("--wiki", site)
+        page = {"page": "Articles/\u4f60", "content": "\u597d" * 100000}
+        self.assertEqual(app.post("/api/article/wiki", page),
+                         (200, {"page": page["page"]}))
+        self.assertEqual(website.pages, {page["page"]: page["content"]})
+
+        changed = {**page, "content": "other"}
+        status, reason = app.post("/api/article/wiki", changed)
+        self.assertEqual(status, 502)
+        self.assertIn("already has a page", reason)
+        self.assertEqual(website.pages[page["page"]], page["content"])
+        status, reason = app.post("/api/article/wiki",
+                                  {"page": "bad", "content": ""})
+        self.assertIn("Invalid page name", reason)
+        self.assertEqual(app.post("/api/article/wiki", {})[0], 400)
+
+    def test_wiki_that_is_not_running(self):
+        app = self.start_app("--wiki", "http://127.0.0.1:1")
+        status, reason = app.post("/api/article/wiki",
+                                  {"page": "x", "content": "y"})
+        self.assertEqual(status, 502)
+        self.assertRegex(reason, "Cannot reach Leaf Wiki: .*connect.* port 1")
+        self.assertIn("luvit luvit_web.lua wiki", reason)
+
     def test_folders(self):
         app = self.start_app()
         _, site = self.start_website()
@@ -446,7 +488,8 @@ class FeedsTest(unittest.TestCase):
         for arguments, code, reason in (
                 (["--port", "x"], 2, "--port needs a whole number"),
                 (["--interval", "1"], 2, "from 5 to 10080"),
-                (["--db"], 2, "--db needs a file"),
+                (["--db"], 2, "--db needs a value"),
+                (["--wiki", "ftp://x"], 2, "--wiki needs an address"),
                 (["--nope"], 2, "unknown option: --nope"),
                 (["--sqlite-dll", "missing.dll"], 1, "--sqlite-select")):
             with self.subTest(arguments=arguments):

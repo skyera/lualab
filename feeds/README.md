@@ -36,6 +36,11 @@ the list, edit `feeds/public/suggestions.js`.
   the reason.
 - **Mark all read** covers the open feed or folder, or all feeds, but not articles that
   arrived after you loaded the list.
+- **Save to wiki** creates the page `Articles/<title>` in
+  [Leaf Wiki](../wiki_web/README.md) from the version that you see, with a link
+  to the original. Leaf Wiki must be running; use `--wiki ADDRESS` if it is not
+  at `http://127.0.0.1:8115`. An existing page is never changed. Images become
+  links.
 - To put a feed in a folder, open the feed and press **Folder**. Open a folder
   to see the articles of all its feeds. A folder without feeds disappears.
 - **Import** and **Export** read and write your list of feeds as an OPML file,

@@ -5,7 +5,7 @@
 -- GET or the JSON body of a POST; `reply(status, value)` sends a table as
 -- JSON or a string as an error message, exactly once. A table with content,
 -- mime and headers is sent as a file. `context` has store, parser,
--- refresher, log, now() and fetch().
+-- refresher, log, now(), fetch() and create_wiki_page().
 -- =============================================================================
 
 local mute = require("./mute")
@@ -18,6 +18,7 @@ local MAX_TITLE_BYTES = 500
 local MAX_IMPORTED_FEEDS = 1000
 local MAX_IMPORT_BYTES = 1024 * 1024
 local MAX_FULL_ARTICLE_BYTES = 2 * 1024 * 1024
+local MAX_WIKI_PAGE_BYTES = 2 * 1024 * 1024
 local MAX_MIME_BYTES = 200
 local ACCEPT_PAGE = "text/html, application/xhtml+xml, */*;q=0.1"
 local PAGE_MIME_TYPES = {
@@ -339,6 +340,22 @@ local function save_full_article(context, body, reply)
     reply(200, { saved = true })
 end
 
+--- Create a page in Leaf Wiki. The browser wrote it, because it has the HTML
+--- of the article as a tree.
+local function save_to_wiki(context, body, reply)
+    if type(body.page) ~= "string" or type(body.content) ~= "string" then
+        reply(400, "Send a page name and its content")
+        return
+    end
+    context.create_wiki_page(body.page, body.content, function(saved, err)
+        if saved then
+            reply(200, { page = body.page })
+        else
+            reply(502, err)
+        end
+    end)
+end
+
 -- =============================================================================
 -- Lists of Feeds
 -- =============================================================================
@@ -396,6 +413,7 @@ end
 M.BODY_LIMITS = {
     ["/api/opml"] = MAX_IMPORT_BYTES,
     ["/api/article/full"] = MAX_FULL_ARTICLE_BYTES,
+    ["/api/article/wiki"] = MAX_WIKI_PAGE_BYTES,
 }
 
 M.ROUTES = {
@@ -409,6 +427,7 @@ M.ROUTES = {
     ["POST /api/article"] = mark_article,
     ["POST /api/article/page"] = load_page,
     ["POST /api/article/full"] = save_full_article,
+    ["POST /api/article/wiki"] = save_to_wiki,
     ["POST /api/mark-all-read"] = mark_all_read,
     ["POST /api/refresh"] = refresh_feeds,
     ["POST /api/feeds"] = add_feed,

@@ -222,10 +222,22 @@ export function renderContent(article, isFull) {
   const html = isFull ? article.full_html : article.html;
   byId("article-content").replaceChildren(
     sanitizeHtml(html, article.link ?? article.feed_url));
+  resetSaveButton();
   byId("full").hidden = !article.link;
   byId("full").disabled = false;
   byId("full").textContent = isFull ? "Show feed version" : "Full article";
   byId("reader").scrollTop = 0;
+}
+
+export function resetSaveButton() {
+  byId("save-wiki").disabled = false;
+  byId("save-wiki").textContent = "Save to wiki";
+  byId("save-wiki").title = "Create a page in Leaf Wiki";
+}
+
+export function renderSaveButton(label) {
+  byId("save-wiki").disabled = true;
+  byId("save-wiki").textContent = label;
 }
 
 export function renderFullArticleLoading() {

@@ -120,10 +120,20 @@ local function finish_download(download, callback)
     callback(read_response(table.concat(download.chunks), download.errors))
 end
 
+--- Send `input` to a process and close its pipe. A process that ends early
+--- reports the reason itself, so a failed write is not an error here.
+local function write_pipe(pipe, input)
+    pipe:write(input, function()
+        pipe:close()
+    end)
+end
+
 --- Start curl. `on_done(download)` runs once it has exited and both of its
---- outputs have ended. Returns true, or nil, err.
-local function start_curl(arguments, on_done)
+--- outputs have ended. `input`, if any, goes to its standard input. Returns
+--- true, or nil, err.
+local function start_curl(arguments, on_done, input)
     local stdout, stderr = uv.new_pipe(false), uv.new_pipe(false)
+    local stdin = input and uv.new_pipe(false)
     local download = { chunks = {}, size = 0, error_chunks = {} }
     local error_size, pending = 0, 3
     local function complete_one()
@@ -136,7 +146,7 @@ local function start_curl(arguments, on_done)
     local process, spawn_err
     process, spawn_err = uv.spawn("curl", {
         args = arguments,
-        stdio = { nil, stdout, stderr },
+        stdio = { stdin or nil, stdout, stderr },
         hide = true,
     }, function(code)
         process:close()
@@ -146,10 +156,16 @@ local function start_curl(arguments, on_done)
     if not process then
         stdout:close()
         stderr:close()
+        if stdin then
+            stdin:close()
+        end
         return nil, "start curl: " .. tostring(spawn_err)
             .. "; is curl installed and on PATH?"
     end
 
+    if stdin then
+        write_pipe(stdin, input)
+    end
     read_pipe(stdout, function(data)
         download.size = download.size + #data
         if download.size <= MAX_BYTES then
@@ -180,6 +196,35 @@ function M.fetch(url, options, callback)
             finish_download(download, callback)
         end
     )
+    if not started then
+        callback(nil, err)
+    end
+end
+
+--- Send JSON text to a server in the local network, without a proxy. Calls
+--- `callback(response)`, which has status and body whatever the status is, or
+--- `callback(nil, err)` once.
+function M.post_json(url, body, callback)
+    local started, err = start_curl({
+        "-q", "--silent", "--show-error", "--globoff",
+        "--noproxy", "*", "--proto", "=http",
+        "--connect-timeout", "5", "--max-time", "15",
+        "--header", "Content-Type: application/json",
+        "--header", "Expect:", -- send the body without asking first
+        "--data-binary", "@-",
+        "--write-out", "%{stderr}%{http_code}",
+        "--url", url,
+    }, function(download)
+        download.errors = table.concat(download.error_chunks)
+        if download.exit_code ~= 0 or download.is_too_large then
+            callback(nil, describe_failure(download))
+            return
+        end
+        callback({
+            status = tonumber(download.errors),
+            body = table.concat(download.chunks),
+        })
+    end, body)
     if not started then
         callback(nil, err)
     end

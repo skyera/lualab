@@ -204,6 +204,7 @@ local APPS = {
             "feeds/public/fulltext.js",
             "feeds/public/index.html",
             "feeds/public/keys.js",
+            "feeds/public/markdown.js",
             "feeds/public/render.js",
             "feeds/public/requests.js",
             "feeds/public/sanitize.js",

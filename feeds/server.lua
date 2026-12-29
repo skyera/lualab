@@ -23,10 +23,12 @@ local fetcher = require("./fetcher")
 local parser = require("./parser")
 local refresher_mod = require("./refresher")
 local store_mod = require("./store")
+local wiki = require("./wiki")
 
 local HOST = "127.0.0.1"
 local DEFAULT_PORT = 8120
 local DEFAULT_INTERVAL_MINUTES = 30
+local DEFAULT_WIKI = "http://127.0.0.1:8115"
 local CHECK_INTERVAL_MS = 60 * 1000
 local MAX_BODY_BYTES = 64 * 1024
 local EXIT_FAILED = 1
@@ -41,6 +43,7 @@ Reads RSS and Atom feeds in the browser. Needs curl and SQLite.
   --interval N       minutes between checks of each feed (default 30)
   --db FILE          database with your feeds and articles
   --config FILE      settings file
+  --wiki ADDRESS     your Leaf Wiki (default http://127.0.0.1:8115)
   --sqlite-list      list the SQLite libraries found, then exit
   --sqlite-select    choose a SQLite library, save it, then exit
   --sqlite-dll FILE  use this SQLite library for this run
@@ -65,6 +68,7 @@ local STATIC_ROUTES = {
     ["/extract.js"] = { file = "extract.js", mime = SCRIPT_MIME },
     ["/fulltext.js"] = { file = "fulltext.js", mime = SCRIPT_MIME },
     ["/keys.js"] = { file = "keys.js", mime = SCRIPT_MIME },
+    ["/markdown.js"] = { file = "markdown.js", mime = SCRIPT_MIME },
     ["/render.js"] = { file = "render.js", mime = SCRIPT_MIME },
     ["/requests.js"] = { file = "requests.js", mime = SCRIPT_MIME },
     ["/sanitize.js"] = { file = "sanitize.js", mime = SCRIPT_MIME },
@@ -118,6 +122,7 @@ local TEXT_FLAGS = {
     ["--db"] = "db",
     ["--config"] = "config",
     ["--sqlite-dll"] = "sqlite_dll",
+    ["--wiki"] = "wiki",
 }
 
 local SWITCHES = {
@@ -149,6 +154,7 @@ local function parse_options(argv)
     local options = {
         port = DEFAULT_PORT,
         interval = DEFAULT_INTERVAL_MINUTES,
+        wiki = DEFAULT_WIKI,
     }
     local i = 1
     while i <= #argv do
@@ -165,13 +171,17 @@ local function parse_options(argv)
         elseif TEXT_FLAGS[argument] then
             i = i + 1
             if not argv[i] or argv[i] == "" or argv[i]:sub(1, 2) == "--" then
-                return nil, argument .. " needs a file"
+                return nil, argument .. " needs a value"
             end
             options[TEXT_FLAGS[argument]] = argv[i]
         else
             return nil, "unknown option: " .. argument
         end
         i = i + 1
+    end
+    if not wiki.is_valid_address(options.wiki) then
+        return nil, "--wiki needs an address such as " .. DEFAULT_WIKI
+            .. ", got: " .. options.wiki
     end
     return options
 end
@@ -470,13 +480,18 @@ local function start_listening(context, options)
     end)
 end
 
-local function create_context(store, log)
+local function create_context(store, log, wiki_address)
     local context = {
         store = store,
         parser = parser,
         fetch = fetcher.fetch,
         now = os.time,
         log = log,
+        create_wiki_page = function(page, content, callback)
+            wiki.create_page(
+                fetcher.post_json, wiki_address, page, content, callback
+            )
+        end,
     }
     context.refresher = refresher_mod.new(context)
     return context
@@ -514,7 +529,7 @@ local function main()
         os.exit(0)
     end
     local store = open_store(setup, database_path)
-    start_listening(create_context(store, log), options)
+    start_listening(create_context(store, log, options.wiki), options)
 end
 
 main()

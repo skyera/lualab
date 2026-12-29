@@ -8,6 +8,8 @@ import {
 } from "./public/format.js";
 import { extractContent, findCharset } from "./public/extract.js";
 import { findKeyAction } from "./public/keys.js";
+import { buildWikiPage, chooseWikiPageName, toMarkdown }
+  from "./public/markdown.js";
 import { classifyTag, toSafeUrl } from "./public/sanitize.js";
 import { groupSuggestions, SUGGESTIONS } from "./public/suggestions.js";
 
@@ -165,6 +167,95 @@ test("the encoding of a page comes from its bytes, server or text", () => {
   assert.equal(findCharset("text/html", encode("<p>charset=x")), "utf-8");
   assert.equal(findCharset("text/html; charset=GBK",
     new Uint8Array([0xef, 0xbb, 0xbf])), "utf-8");
+});
+
+const link = (href, ...children) => el("a", { href }, ...children);
+
+test("inline HTML becomes Markdown", () => {
+  const cases = [
+    [["Hello\n  ", el("strong", {}, " big "), "world"], "Hello **big** world"],
+    [[el("em", {}, "a"), el("code", {}, "x`y")], "*a*``x`y``"],
+    [[el("b", {}, " "), "x", el("br"), "y"], "x\ny"],
+    [[link("https://a.test/b_(c)", "see [1]")],
+      "[see (1)](https://a.test/b_%28c%29)"],
+    [[link("https://a.test/", el("img", { src: "https://a.test/i.png" }))],
+      "[Image](https://a.test/)"],
+    [[el("img", { src: "https://a.test/i.png", alt: "A [cat]" })],
+      "[Image: A (cat)](https://a.test/i.png)"],
+    [[el("a", {}, "no address")], "no address"],
+  ];
+  for (const [children, expected] of cases) {
+    assert.equal(toMarkdown(el("div", {}, ...children)), expected);
+  }
+});
+
+test("text that looks like Markdown stays text", () => {
+  const cases = [
+    ["2 * 3 [[Page]] `x`", "2 \\* 3 \\[\\[Page\\]\\] \\`x\\`"],
+    ["#tag and C# #2", "\\#tag and C# \\#2"],
+    ["snake_case _x_ ~~y~~", "snake_case \\_x\\_ \\~\\~y\\~\\~"],
+    ["- item", "\\- item"],
+    ["1. item", "1\\. item"],
+    ["> quote", "\\> quote"],
+    ["---", "\\---"],
+    ["a \\ b", "a \\\\ b"],
+  ];
+  for (const [text, expected] of cases) {
+    assert.equal(toMarkdown(el("p", {}, text)), expected);
+  }
+});
+
+test("blocks are separated and nested", () => {
+  const content = el("div", {},
+    el("h2", {}, "Part"), "Loose ", el("i", {}, "text"),
+    el("div", {}, el("p", {}, "One"), el("p", {}, " ")),
+    el("ul", {}, " ", el("li", {}, "a", el("ol", {}, el("li", {}, "b"))),
+      el("li", {}, el("p", {}, "c"), el("p", {}, "d"))),
+    el("blockquote", {}, el("p", {}, "q"), el("p", {}, "r")),
+    el("pre", {}, el("code", {}, "if x:\n\n  ```\n")), el("hr"));
+  assert.equal(toMarkdown(content), [
+    "## Part", "Loose *text*", "One", "- a\n  1. b\n- c\n\n  d",
+    "> q\n>\n> r", "````\nif x:\n\n  ```\n````", "---",
+  ].join("\n\n"));
+});
+
+test("tables with data stay tables, others become paragraphs", () => {
+  const row = (tag, ...cells) =>
+    el("tr", {}, ...cells.map((cell) => el(tag, {}, cell)));
+  assert.equal(toMarkdown(el("div", {}, el("table", {},
+    el("thead", {}, row("th", "A", "B")), el("tbody", {}, row("td", "1|2"))))),
+  "| A | B |\n| --- | --- |\n| 1\\|2 |  |");
+  assert.equal(toMarkdown(el("div", {}, el("table", {},
+    row("td", el("p", {}, "x"), el("p", {}, "y"))))), "x\n\ny");
+});
+
+test("page names are valid in Leaf Wiki on every system", () => {
+  const names = {
+    "A: B/C? [x] #1": "A B C x 1",
+    "...hidden. ": "hidden",
+    "CON": "CON article",
+    "nul.txt": "nul.txt article",
+    "a.attachments": "a.attachments article",
+    "???": "Untitled",
+  };
+  for (const [title, name] of Object.entries(names)) {
+    assert.equal(chooseWikiPageName(title), `Articles/${name}`, title);
+  }
+  const long = chooseWikiPageName("\u4f60".repeat(300));
+  assert.ok(new TextEncoder().encode(long).length <= 200);
+  assert.ok(!long.includes("\ufffd"));
+});
+
+test("a wiki page names its source", () => {
+  const page = buildWikiPage({
+    title: "A *b*", link: "https://a.test/x", feed_title: "Feed [1]",
+    author: "Ann", published: 1709632800,
+  }, el("div", {}, el("p", {}, "Text")));
+  assert.equal(page.id, "Articles/A b");
+  assert.match(page.content, /^# A \\\*b\\\*\n\n\[Original article\]/);
+  assert.ok(page.content.includes(
+    "(https://a.test/x)\n\nFeed \\[1\\] · Ann · "));
+  assert.match(page.content, /\n\nText\n$/);
 });
 
 test("only web addresses are kept", () => {
