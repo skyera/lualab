@@ -18,9 +18,10 @@ const state = {
   view: "search",
   busy: false,
   daily: null,
-  words: [],
+  // The lists stay null until first loaded.
+  words: null,
   queue: [],
-  proverbs: [],
+  proverbs: null,
   reviewed: 0,
   total: 0,
   revealed: false,
@@ -537,25 +538,28 @@ async function searchWord(word, source) {
   }
 }
 
+// Update the header counts and filters, and reload the list on screen.
 async function refreshCounts() {
-  const [data, proverbsData] = await Promise.all([
-    api("/api/words"),
-    api("/api/proverbs"),
+  const { view } = state;
+  const [counts, words, proverbs] = await Promise.all([
+    api("/api/counts"),
+    view === "words" ? api("/api/words") : null,
+    view === "proverbs" ? api("/api/proverbs") : null,
   ]);
-  state.words = data.words;
-  state.proverbs = proverbsData.proverbs || [];
-  $("word-count").textContent = String(data.words.length);
-  $("due-count").textContent = String(
-    data.words.filter((word) => word.due_at <= Date.now() / 1000).length,
-  );
-  if ($("proverbs-count")) {
-    $("proverbs-count").textContent = String(state.proverbs.length);
+  $("word-count").textContent = String(counts.words);
+  $("due-count").textContent = String(counts.due);
+  $("proverbs-count").textContent = String(counts.proverbs);
+  refreshOrganizationFilters(counts.folders, counts.tags);
+  if (words) {
+    state.words = words.words;
   }
-  refreshOrganizationFilters();
-  if (state.view === "words") {
+  if (proverbs) {
+    state.proverbs = proverbs.proverbs;
+  }
+  if (words && state.view === "words") {
     renderWords();
   }
-  if (state.view === "proverbs") {
+  if (proverbs && state.view === "proverbs") {
     renderProverbs();
   }
 }
@@ -565,6 +569,10 @@ async function refreshCounts() {
 // -----------------------------------------------------------------------------
 
 function renderProverbs() {
+  if (!state.proverbs) {
+    $("proverbs-status").textContent = "Loading your proverbs…";
+    return;
+  }
   const filter = ($("proverb-filter")?.value || "").trim().toLocaleLowerCase();
   const proverbs = state.proverbs.filter(
     (p) =>
@@ -731,22 +739,12 @@ function organizationKey(value) {
   return value.replace(/[A-Z]/g, (character) => character.toLowerCase());
 }
 
-function refreshOrganizationFilters() {
-  const folders = new Map();
-  const tags = new Map();
-  for (const word of state.words) {
-    if (word.folder) {
-      folders.set(organizationKey(word.folder), word.folder);
-    }
-    for (const tag of word.tags || []) {
-      tags.set(organizationKey(tag), tag);
-    }
-  }
+function refreshOrganizationFilters(folders, tags) {
   for (const [ids, values, label] of [
     [["word-folder", "review-folder"], folders, "All collections"],
     [["word-tag", "review-tag"], tags, "All tags"],
   ]) {
-    const names = [...values.values()].sort((a, b) => a.localeCompare(b));
+    const names = [...values].sort((a, b) => a.localeCompare(b));
     for (const id of ids) {
       const select = $(id);
       if (!select) {
@@ -896,6 +894,8 @@ async function restoreBackup(file) {
     $("result").replaceChildren();
     $("result").hidden = true;
     wordRows.clear();
+    state.words = null;
+    state.proverbs = null;
     await refreshCounts();
     renderReview();
     status.textContent = `Restored ${result.web_words} journal entries and ${result.shared_words} shared words.`;
@@ -1348,6 +1348,10 @@ function arrangeRows(list, nodes) {
 }
 
 function renderWords() {
+  if (!state.words) {
+    $("words-status").textContent = "Loading your words…";
+    return;
+  }
   const { words, contexts, isFiltered } = filterWords();
   const sorted = sortWords(words, $("word-sort")?.value || "recent");
   $("words-status").textContent =

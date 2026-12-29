@@ -237,6 +237,9 @@ function M.route(db, method, path, params, payload, background)
             local result, err = db:session(params)
             return result or { error = err }, result and 200 or 400
         end
+        if path == '/api/counts' then
+            return db:counts(), 200
+        end
         if path == '/api/words' then
             return { words = db:words(params.q, params.due == '1') }, 200
         end

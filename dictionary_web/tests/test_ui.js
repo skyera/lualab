@@ -130,13 +130,14 @@ function harness() {
     ),
     context,
   );
+  const refreshCounts = context.refreshCounts;
   context.refreshCounts = async () => {};
   const state = vm.runInContext("state", context);
   const key = (keyName, input = false, options = {}) => {
     const event = { key: keyName, preventDefault() {}, ...options };
     (input ? get("query").handlers.keydown : handlers.keydown)(event);
   };
-  return { context, state, get, key };
+  return { context, state, get, key, refreshCounts };
 }
 
 function deferred() {
@@ -682,10 +683,15 @@ test("organization filters and editors retain word identity and safely render la
     { ...card(2), folder: "Work", tags: ["verbs"] },
   ];
 
-  context.refreshOrganizationFilters();
+  const refreshFilters = () =>
+    context.refreshOrganizationFilters(
+      ["Books", "Work"],
+      ["Travel", "<tag>", "verbs"],
+    );
+  refreshFilters();
   assert.equal(get("word-folder").children.length, 3);
   get("word-folder").value = "books";
-  context.refreshOrganizationFilters();
+  refreshFilters();
   assert.equal(get("word-folder").value, "Books");
 
   get("word-tag").value = "travel";
@@ -767,6 +773,36 @@ test("refreshing My words keeps open and edited editors", async () => {
   state.words = [word(1, "one"), word(2, "two")];
   context.renderWords();
   assert.equal(rowOf("word-1").querySelectorAll("textarea").length, 0);
+});
+
+test("refreshing loads only the list that is on screen", async () => {
+  const { context, state, get, refreshCounts } = harness();
+  let calls = [];
+  context.api = async (route) => {
+    calls.push(route);
+    return {
+      "/api/counts": { words: 9, due: 4, proverbs: 2, folders: [], tags: [] },
+      "/api/words": { words: [card(1)] },
+      "/api/proverbs": { proverbs: [] },
+    }[route];
+  };
+  context.renderWords();
+  assert.match(get("words-status").textContent, /Loading/);
+  await refreshCounts();
+  assert.deepEqual(calls, ["/api/counts"]);
+  assert.equal(get("word-count").textContent, "9");
+  assert.equal(get("due-count").textContent, "4");
+  assert.equal(get("proverbs-count").textContent, "2");
+  for (const [view, route] of [
+    ["words", "/api/words"],
+    ["proverbs", "/api/proverbs"],
+  ]) {
+    calls = [];
+    state.view = view;
+    await refreshCounts();
+    assert.deepEqual(calls.sort(), ["/api/counts", route]);
+  }
+  assert.equal(get("words-status").textContent, "1 saved entry");
 });
 
 test("My words shows a page of rows at a time", () => {

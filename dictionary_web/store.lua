@@ -334,8 +334,8 @@ function Store:deck_cards(query)
 end
 
 --- Return the web journal's rows, one per word and dictionary, without words
---- that belong to the shared deck.
-function Store:journal_rows(query)
+--- that belong to the shared deck. `without_entries` skips definitions.
+function Store:journal_rows(query, without_entries)
     local deck_words = {}
     if self.shared then
         for _, row in ipairs(
@@ -345,7 +345,9 @@ function Store:journal_rows(query)
         end
     end
     local rows = {}
-    for _, row in ipairs(self.web:words(query)) do
+    local saved = without_entries and self.web:word_list(query)
+        or self.web:words(query)
+    for _, row in ipairs(saved) do
         if not deck_words[row.word:lower()] then
             row.collection = 'web'
             rows[#rows + 1] = row
@@ -407,6 +409,30 @@ function Store:source_rows()
         rows[#rows + 1] = row
     end
     return add_study_fields(self, sort_by_last_seen(rows))
+end
+
+--- Return the number of cards, due cards and proverbs, with every
+--- collection and tag in use.
+function Store:counts(stamp)
+    stamp = stamp or os.time()
+    local all = self:deck_cards()
+    for _, card in ipairs(cards.combine_sources(self:journal_rows('', true))) do
+        all[#all + 1] = card
+    end
+    local due = 0
+    for _, card in ipairs(all) do
+        if card.due_at <= stamp then
+            due = due + 1
+        end
+    end
+    local folders, tags = learning.labels(learning.decorate(self, all))
+    return {
+        words = #all,
+        due = due,
+        proverbs = #self:proverbs(),
+        folders = folders,
+        tags = tags,
+    }
 end
 
 function Store:suggest(prefix, limit)

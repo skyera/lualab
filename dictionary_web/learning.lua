@@ -87,6 +87,29 @@ function M.decorate(store, rows)
     return rows
 end
 
+-- Append `name` unless the list has it in another ASCII letter case.
+local function add_label(list, seen, name)
+    if name ~= '' and not seen[name:lower()] then
+        seen[name:lower()] = true
+        list[#list + 1] = name
+    end
+end
+
+--- Return the sorted collections and tags used by decorated `rows`.
+function M.labels(rows)
+    local folders, tags = {}, {}
+    local seen_folders, seen_tags = {}, {}
+    for _, row in ipairs(rows) do
+        add_label(folders, seen_folders, row.folder)
+        for _, tag in ipairs(row.tags) do
+            add_label(tags, seen_tags, tag)
+        end
+    end
+    table.sort(folders)
+    table.sort(tags)
+    return folders, tags
+end
+
 function M.organize(store, id, collection, folder, tags)
     local data, err = M.validate(folder, tags)
     if not data then

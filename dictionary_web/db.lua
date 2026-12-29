@@ -307,6 +307,20 @@ function DB:save(word, source, entry, stamp)
     return self:get(word, source)
 end
 
+local LIST_COLUMNS = 'id,word,source,lookup_count,first_seen,last_seen,'
+    .. 'note,review_count,streak,due_at'
+
+--- Return the rows whose spelling contains `query`, without their entries.
+function DB:word_list(query)
+    local escaped = (query or ''):gsub('\\', '\\\\'):gsub('%%', '\\%%')
+        :gsub('_', '\\_')
+    return self:query(
+        'SELECT ' .. LIST_COLUMNS
+            .. " FROM words WHERE word LIKE ? ESCAPE '\\'",
+        { '%' .. escaped .. '%' }
+    )
+end
+
 function DB:words(query, due, stamp)
     local escaped = (query or ''):gsub('\\', '\\\\'):gsub('%%', '\\%%')
         :gsub('_', '\\_')
