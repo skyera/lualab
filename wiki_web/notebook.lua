@@ -55,6 +55,7 @@ function Notebook.open(data_dir, cache_dir, progress)
         assert(not fs:read('.leaf/restore-incomplete.json'),
             'Incomplete notebook restore: ' .. fs.root
                 .. '. Preserve it for inspection and restore to a new folder.')
+        self:remove_stale_writes(progress)
         progress('Preparing search cache: ' .. tostring(cache_dir))
         local cache = Fs.absolute(cache_dir)
         local cache_key, root_key = cache, fs.root
@@ -94,6 +95,25 @@ function Notebook.open(data_dir, cache_dir, progress)
         error(err)
     end
     return self
+end
+
+--- Remove temporary files left by writes that were interrupted. Only call this
+--- while holding the notebook lock, when no write can be in progress.
+function Notebook:remove_stale_writes(progress)
+    local paths = self.fs:list('', 0, 'stale')
+    local removed = 0
+    for _, path in ipairs(paths) do
+        local ok, err = pcall(self.fs.remove, self.fs, path)
+        if ok then
+            removed = removed + 1
+        else
+            progress('Cannot remove leftover file ' .. path .. ': '
+                .. tostring(err))
+        end
+    end
+    if removed > 0 then
+        progress('Removed ' .. removed .. ' leftover temporary files')
+    end
 end
 
 --- Empty an index written by a different version so the next scan refills it.

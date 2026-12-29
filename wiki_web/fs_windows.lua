@@ -402,6 +402,20 @@ function Fs:directory_exists(path)
     return false
 end
 
+-- Add leftover temporary files below `entries` of folder `prefix` to `found`.
+local function add_stale_writes(fs, prefix, depth, entry, found)
+    local path = prefix == '' and entry.name or prefix .. '/' .. entry.name
+    if entry.is_directory then
+        -- A folder that cannot be listed is reported by the page scan.
+        local ok, children = pcall(fs.list, fs, path, depth + 1, 'stale')
+        for _, child in ipairs(ok and children or {}) do
+            found[#found + 1] = child
+        end
+    elseif entry.is_file and entry.name:match('^%.leaf%-write%-%d+%-%d+$') then
+        found[#found + 1] = path
+    end
+end
+
 -- List a child folder's pages. With a `problems` table, a folder that cannot be
 -- listed is recorded there as `{ file, error }` instead of raising.
 local function list_child_pages(fs, path, depth, problems)
@@ -418,14 +432,15 @@ local function list_child_pages(fs, path, depth, problems)
 end
 
 --- List files below `prefix`: pages by default, images when `attachments` is
---- true, or every file when it is 'backup'.
+--- true, every file when it is 'backup', or the temporary files left by an
+--- interrupted write when it is 'stale'.
 function Fs:list(prefix, depth, attachments, problems)
-    local backup = attachments == 'backup'
+    local backup, stale = attachments == 'backup', attachments == 'stale'
     attachments = attachments == true
     prefix, depth = prefix or '', depth or 0
     assert(self.handle, 'Notebook is closed')
     assert(
-        depth <= (backup and 32 or 16),
+        depth <= ((backup or stale) and 32 or 16),
         'Notebook nesting exceeds the listing limit'
     )
     local full, release = self.root, function() end
@@ -463,7 +478,8 @@ function Fs:list(prefix, depth, attachments, problems)
             release()
             error('Unsafe reparse point in backup: ' .. full .. '/' .. name)
         end
-        if name ~= '.' and name ~= '..' and (backup or name:sub(1, 1) ~= '.')
+        if name ~= '.' and name ~= '..'
+            and (backup or stale or name:sub(1, 1) ~= '.')
             and bit.band(attributes, REPARSE) == 0 then
             entries[#entries + 1] = {
                 name = name,
@@ -481,7 +497,11 @@ function Fs:list(prefix, depth, attachments, problems)
     local pages = {}
     for _, entry in ipairs(entries) do
         local path = prefix == '' and entry.name or prefix .. '/' .. entry.name
-        if backup then
+        if stale then
+            entry.is_directory = entry.directory
+            entry.is_file = not entry.directory
+            add_stale_writes(self, prefix, depth, entry, pages)
+        elseif backup then
             if entry.directory then
                 for _, child in ipairs(self:list(path, depth + 1, 'backup')) do
                     pages[#pages + 1] = child

@@ -1448,6 +1448,59 @@ if ffi.os ~= 'Windows' then
     end)
 end
 
+test('opening removes only leftover temporary files', function()
+    fixture(function(n, directory, cache)
+        n:save('Sub/A', 'text', '')
+        n:close()
+        local leftovers = {
+            '.leaf-write-12-3', 'Sub/.leaf-write-4-5',
+            '.leaf/.leaf-write-6-7',
+        }
+        for _, name in ipairs(leftovers) do
+            write_raw(directory, name, 'partial')
+        end
+        write_raw(directory, '.leaf-write-notes', 'mine')
+        local messages = {}
+        local reopened = Notebook.open(directory, cache, function(message)
+            messages[#messages + 1] = message
+        end)
+        reopened:close()
+        for _, name in ipairs(leftovers) do
+            assert(not io.open(directory .. '/' .. name), name)
+        end
+        assert(read_raw(directory, '.leaf-write-notes') == 'mine')
+        assert(read_raw(directory, 'Sub/A.md') == 'text')
+        assert(table.concat(messages, '\n'):find(
+            'Removed 3 leftover temporary files', 1, true
+        ))
+    end)
+end)
+
+if ffi.os ~= 'Windows' then
+    test('a leftover file that cannot be removed is only reported', function()
+        fixture(function(n, directory, cache)
+            n:save('Sub/A', 'text', '')
+            n:close()
+            write_raw(directory, 'Sub/.leaf-write-4-5', 'partial')
+            os.execute("chmod 555 '" .. directory .. "/Sub'")
+            local messages = {}
+            local ok, reopened = pcall(
+                Notebook.open, directory, cache, function(message)
+                    messages[#messages + 1] = message
+                end
+            )
+            os.execute("chmod 755 '" .. directory .. "/Sub'")
+            assert(ok, reopened)
+            local page = reopened:page('Sub/A')
+            reopened:close()
+            assert(page.content == 'text')
+            assert(table.concat(messages, '\n'):find(
+                'Cannot remove leftover file Sub/.leaf-write-4-5', 1, true
+            ))
+        end)
+    end)
+end
+
 test('fixing an unreadable page clears the problem', function()
     fixture(function(n, directory)
         local page = n:save('Page', 'first', '')
