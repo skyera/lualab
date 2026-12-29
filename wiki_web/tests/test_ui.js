@@ -760,6 +760,48 @@ test("heading ids are prefixed, unique and shared by outline and links", () => {
   for (const link of links) link.handlers.click({ preventDefault() {} });
   assert.deepEqual(visited, ["heading-my-heading", "heading-my-heading", ""]);
 });
+test("failed saves retry with growing delays until one succeeds", async () => {
+  const { context, state, get, timers, delays } = harness();
+  let failures = 7,
+    calls = 0;
+  context.api = async () => {
+    calls++;
+    if (failures-- > 0) throw new Error("Server unreachable");
+    return { revision: "r2", tags: [] };
+  };
+  const takeTimer = () => {
+    assert.equal(timers.size, 1);
+    const [[id, run]] = timers;
+    timers.delete(id);
+    return { run, delay: delays.get(id) };
+  };
+  state.dirty = true;
+  get("editor").value = "Draft";
+  assert.equal(await context.save(), false);
+  assert.match(get("save-status").textContent, /Retrying in 2 s/);
+  const waited = [];
+  while (state.dirty) {
+    const { run, delay } = takeTimer();
+    waited.push(delay / 1000);
+    await run();
+  }
+  assert.deepEqual(waited, [2, 4, 8, 16, 32, 60, 60]);
+  assert.equal(calls, 8);
+  assert.equal(get("save-status").textContent, "✓ Saved");
+  assert.equal(get("message").textContent, "");
+  assert.equal(timers.size, 0);
+});
+test("a save conflict is never retried", async () => {
+  const { context, state, get, timers } = harness();
+  context.api = async () => {
+    throw Object.assign(new Error("Changed"), { status: 409 });
+  };
+  state.dirty = true;
+  get("editor").value = "Draft";
+  assert.equal(await context.save(), false);
+  assert.equal(state.blocked, true);
+  assert.equal(timers.size, 0);
+});
 test("nested task checkboxes report their own source line", () => {
   const { markdown } = harness();
   const toggled = [];
@@ -1257,7 +1299,8 @@ function harness() {
     events = {},
     stored = new Map();
   let serial = 0;
-  const timers = new Map();
+  const timers = new Map(),
+    delays = new Map();
   const get = (id) => {
     if (!nodes.has(id)) nodes.set(id, new Node());
     return nodes.get(id);
@@ -1268,8 +1311,9 @@ function harness() {
     AbortController,
     console,
     innerWidth: 1200,
-    setTimeout: (fn) => {
+    setTimeout: (fn, delay) => {
       timers.set(++serial, fn);
+      delays.set(serial, delay);
       return serial;
     },
     clearTimeout: (id) => timers.delete(id),
@@ -1325,7 +1369,17 @@ function harness() {
   get("statistics-panel").hidden = true;
   const refresh = context.refresh;
   context.refresh = async () => {};
-  return { context, state, get, events, stored, markdown, timers, refresh };
+  return {
+    context,
+    state,
+    get,
+    events,
+    stored,
+    markdown,
+    timers,
+    delays,
+    refresh,
+  };
 }
 test("pinned pages persist, unpin, reload, and remain isolated by notebook", () => {
   const { context, state, get, stored } = harness();

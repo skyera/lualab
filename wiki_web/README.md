@@ -571,7 +571,8 @@ successful save. Edits typed during an in-flight save remain unsaved until their
 own save succeeds.
 
 The editor keeps a recovery draft in browser storage when available. On a save
-failure, the editor retains your text. If the file changed externally, copy the
+failure, the editor retains your text and tries again after 2 seconds, waiting
+longer after each failure, up to a minute. If the file changed externally, copy the
 draft before using **Load saved file**; the server rejects stale revisions.
 While the editor is idle, Leaf Wiki checks the open page's revision every five
 seconds and flags an external edit without refreshing the whole notebook. Other

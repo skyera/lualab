@@ -2963,6 +2963,19 @@ async function refresh(fresh = false) {
   if ($("switcher-dialog").open && !switcherState.busy) renderSwitcher(true);
   return data;
 }
+const RETRY_FIRST_MS = 2000;
+const RETRY_MAX_MS = 60000;
+let retryDelay = RETRY_FIRST_MS;
+// Try a failed save again later, waiting longer after each failure.
+function scheduleSaveRetry() {
+  status(
+    "Save failed · Draft kept · Retrying in " + retryDelay / 1000 + " s",
+    true,
+  );
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, retryDelay);
+  retryDelay = Math.min(retryDelay * 2, RETRY_MAX_MS);
+}
 async function save() {
   clearTimeout(saveTimer);
   if (!state.page || !state.dirty || state.blocked) return !state.blocked;
@@ -2978,6 +2991,8 @@ async function save() {
         revision: page.revision,
       });
       if (state.page !== page) return false;
+      if (retryDelay !== RETRY_FIRST_MS) message();
+      retryDelay = RETRY_FIRST_MS;
       page.revision = saved.revision;
       page.content = content;
       page.tags = saved.tags || [];
@@ -2998,13 +3013,9 @@ async function save() {
       if (indexed) indexed.revision = saved.revision;
       return true;
     } catch (error) {
-      status(
-        error.status === 409
-          ? "Conflict · Draft kept"
-          : "Save failed · Draft kept",
-        true,
-      );
       state.blocked = error.status === 409;
+      if (state.blocked) status("Conflict · Draft kept", true);
+      else scheduleSaveRetry();
       $("conflict").hidden = !state.blocked;
       message(error.message);
       rememberDraft();
