@@ -325,7 +325,7 @@ exports include personal examples; restoring version 1 or 2 leaves them empty.
 **Statistics** shows saved words, due cards, today's reviews, a review streak,
 vocabulary mastery (**New**, **Learning**, **Reviewing**, **Mastered**), a
 **7-day review forecast**, a 30-day activity grid, and words with the most
-**Again** grades. Dates use UTC.
+**Again** grades. Days follow the clock of the computer running Wordbook.
 Recall rate is the share of recorded grades above Again, based on your own
 ratings. A streak continues through yesterday until today's first review.
 Web and shared TUI review events are combined. Existing web review counts still

@@ -12,6 +12,7 @@ local Store = require('store')
 local dictionary = require('ffi_dict')
 local service = require('service')
 local json = require('json')
+local ffi = require('ffi')
 
 local file = assert(io.open(directory .. '/schema.sql', 'rb'))
 local schema = file:read('*a')
@@ -166,9 +167,82 @@ test(
     end)
 end)
 
+if ffi.os ~= 'Windows' then
+    ffi.cdef([[
+        int setenv(const char *name, const char *value, int overwrite);
+        int unsetenv(const char *name);
+        void tzset(void);
+    ]])
+end
+
+-- Run `run` in a time zone. Windows cannot switch zones, so it is skipped.
+local function in_timezone(zone, run)
+    if ffi.os == 'Windows' then
+        return
+    end
+    local original = os.getenv('TZ')
+    ffi.C.setenv('TZ', zone, 1)
+    ffi.C.tzset()
+    local ok, err = pcall(run)
+    if original then
+        ffi.C.setenv('TZ', original, 1)
+    else
+        ffi.C.unsetenv('TZ')
+    end
+    ffi.C.tzset()
+    assert(ok, err)
+end
+
+local function local_time(month, day, hour)
+    return os.time({
+        year = 2026, month = month, day = day, hour = hour, min = 0, sec = 0,
+    })
+end
+
+test('statistics count days on the local calendar', function()
+    in_timezone('America/Los_Angeles', function()
+        fixture(function(store)
+            local row = save(store, 'web')
+            store:review(row.id, true, local_time(6, 9, 9), 'web')
+            store:review(row.id, true, local_time(6, 10, 20), 'web')
+            local stats = store:statistics(local_time(6, 10, 21))
+            assert(stats.date == '2026-06-10')
+            assert(stats.today_reviews == 1 and stats.streak == 2)
+            assert(stats.days[29].date == '2026-06-09')
+            assert(stats.days[29].total == 1)
+            assert(stats.forecast[1].date == '2026-06-10')
+
+            store.web:query(
+                'UPDATE words SET due_at=? WHERE id=?',
+                { local_time(6, 11, 23), row.id }
+            )
+            stats = store:statistics(local_time(6, 10, 21))
+            assert(stats.forecast[1].due == 0 and stats.forecast[2].due == 1)
+        end)
+    end)
+end)
+
+test('statistics list each day once across a clock change', function()
+    in_timezone('America/Los_Angeles', function()
+        fixture(function(store)
+            for _, month in ipairs({ 3, 11 }) do
+                -- Clocks change on 8 March and 1 November 2026.
+                local stats = store:statistics(local_time(month, 14, 23))
+                local seen = {}
+                for _, item in ipairs(stats.days) do
+                    assert(not seen[item.date])
+                    seen[item.date] = true
+                end
+                assert(#stats.days == 30 and stats.days[30].date == stats.date)
+            end
+        end)
+    end)
+end)
+
 test(
-    'UTC activity, recall rate, streak and difficult words combine web and TUI grades',
+    'activity, recall rate, streak and difficult words combine both decks',
     function()
+    in_timezone('UTC0', function()
     fixture(function(store, native)
         local day, now = 40, 40 * 86400 + 1000
         local row = save(store, 'web')
@@ -214,6 +288,7 @@ test(
             { row.id, now + 2000, 2 }
         )
         assert(store:statistics(now).today_reviews == 2)
+    end)
     end)
 end)
 
