@@ -21,6 +21,10 @@
     <div id="feeds"></div>
     <div id="tools">
       <button id="open-muted" type="button">Muted words</button>
+      <button id="import" type="button">Import</button>
+      <input id="import-file" type="file" accept=".opml,.xml" hidden>
+      <a id="export" class="button" href="/api/opml"
+        download="feeds.opml">Export</a>
     </div>
     <footer>Powered by {{runtime}}</footer>
   </nav>
@@ -32,6 +36,7 @@
       <button id="refresh" type="button">Refresh</button>
     </div>
     <div id="error" class="notice" role="alert" hidden></div>
+    <div id="message" class="notice" role="status" hidden></div>
     <div id="feed-bar" hidden>
       <span id="feed-status"></span>
       <button id="folder" type="button">Folder</button>

@@ -241,6 +241,10 @@ local test_suites = {
         description = "feeds RSS and Atom parser",
     },
     {
+        file = "feeds/test_opml.lua",
+        description = "feeds OPML lists",
+    },
+    {
         file = "feeds/test_store.lua",
         description = "feeds article store and refresh queue",
     },

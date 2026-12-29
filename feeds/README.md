@@ -37,6 +37,9 @@ the list, edit `feeds/public/suggestions.js`.
   arrived after you loaded the list.
 - To put a feed in a folder, open the feed and press **Folder**. Open a folder
   to see the articles of all its feeds. A folder without feeds disappears.
+- **Import** and **Export** read and write your list of feeds as an OPML file,
+  which other readers use too. Articles and stars are not included. Of nested
+  folders, only the innermost is kept.
 - **Muted words** hides articles by their title. It matches whole words, so
   "ai" does not hide "maintain". The articles come back when you remove the
   word.
@@ -82,6 +85,7 @@ saved choice.
 ```sh
 luajit feeds/test_text.lua
 luajit feeds/test_parser.lua
+luajit feeds/test_opml.lua
 luajit feeds/test_store.lua
 node --test feeds/test_public.mjs
 python3 feeds/test_server.py

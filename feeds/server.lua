@@ -178,8 +178,12 @@ end
 -- HTTP Responses
 -- =============================================================================
 
-local function send_response(res, status, content_type, body)
+--- Send `body`. `headers` can add to the usual headers.
+local function send_response(res, status, content_type, body, headers)
     res.statusCode = status
+    for name, value in pairs(headers or {}) do
+        res:setHeader(name, value)
+    end
     res:setHeader("Content-Type", content_type)
     res:setHeader("Content-Length", #body)
     res:setHeader("Cache-Control", "no-store")
@@ -235,20 +239,21 @@ local function find_rejection(req)
     end
 end
 
---- Collect a request body and call `callback(body)`, or answer 413.
-local function read_body(req, res, callback)
+--- Collect a request body and call `callback(body)`, or answer 413 when it
+--- has more than `max_bytes`.
+local function read_body(req, res, max_bytes, callback)
     local chunks, size = {}, 0
     req:on("data", function(chunk)
-        local was_too_large = size > MAX_BODY_BYTES
+        local was_too_large = size > max_bytes
         size = size + #chunk
-        if size <= MAX_BODY_BYTES then
+        if size <= max_bytes then
             chunks[#chunks + 1] = chunk
         elseif not was_too_large then
             send_text(res, 413, "The request is too large")
         end
     end)
     req:on("end", function()
-        if size <= MAX_BODY_BYTES then
+        if size <= max_bytes then
             callback(table.concat(chunks))
         end
     end)
@@ -258,6 +263,9 @@ local function run_api_route(res, context, route, input)
     local function reply(status, value)
         if type(value) == "string" then
             send_text(res, status, value)
+        elseif value.content then
+            send_response(res, status, value.mime, value.content,
+                value.headers)
         else
             send_response(res, status, "application/json",
                 json.stringify(value))
@@ -270,7 +278,8 @@ local function run_api_route(res, context, route, input)
     end
 end
 
-local function serve_api(req, res, context, route, query_text)
+local function serve_api(req, res, context, pathname, query_text)
+    local route = api.ROUTES[req.method .. " " .. pathname]
     if req.method == "GET" then
         local query = querystring.parse(query_text or "")
         for _, value in pairs(query) do
@@ -283,7 +292,8 @@ local function serve_api(req, res, context, route, query_text)
         run_api_route(res, context, route, query)
         return
     end
-    read_body(req, res, function(body)
+    local max_bytes = api.BODY_LIMITS[pathname] or MAX_BODY_BYTES
+    read_body(req, res, max_bytes, function(body)
         local input = json.parse(body)
         if type(input) ~= "table" then
             send_text(res, 400, "Invalid JSON")
@@ -304,9 +314,8 @@ local function create_server(context)
             send_text(res, status, reason)
             return
         end
-        local route = api.ROUTES[req.method .. " " .. pathname]
-        if route then
-            serve_api(req, res, context, route, parsed.query)
+        if api.ROUTES[req.method .. " " .. pathname] then
+            serve_api(req, res, context, pathname, parsed.query)
         elseif req.method == "GET" and STATIC_ROUTES[pathname] then
             serve_static(res, STATIC_ROUTES[pathname], log)
         else

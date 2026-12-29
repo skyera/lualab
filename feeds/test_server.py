@@ -16,6 +16,7 @@ import threading
 import time
 import unittest
 from urllib.parse import quote
+from xml.etree import ElementTree
 
 SERVER = Path(__file__).resolve().parent / "server.lua"
 START_TIMEOUT_SECONDS = 15
@@ -174,6 +175,9 @@ class FeedsTest(unittest.TestCase):
 
     def refresh(self, app):
         self.assertEqual(app.post("/api/refresh", {})[0], 200)
+        return self.wait_until_idle(app)
+
+    def wait_until_idle(self, app):
         deadline = time.monotonic() + WAIT_SECONDS
         while time.monotonic() < deadline:
             overview = app.get("/api/feeds")
@@ -216,6 +220,49 @@ class FeedsTest(unittest.TestCase):
         app.post("/api/mark-all-read", {"last_id": 2})
         self.assertEqual(app.get("/api/feeds")["unread"], 0)
         app.post("/api/feeds/delete", {"id": 1})
+        self.assertEqual(app.get("/api/feeds")["feeds"], [])
+
+    def test_import_and_export(self):
+        app = self.start_app()
+        _, site = self.start_website()
+        text = f"""<opml version="1.0"><body><outline text="Caf\u00e9 &amp; co">
+            <outline text="One" xmlUrl="{site}/feed.xml"/>
+            <outline text="Gone" xmlUrl="{site}/missing"/>
+            <outline text="Bad" xmlUrl="file:///etc/passwd"/></outline>
+            <outline text="Again" xmlUrl="{site}/feed.xml"/></body></opml>"""
+        status, result = app.post("/api/opml", {"text": text})
+        self.assertEqual((status, result),
+                         (200, {"added": 2, "known": 1, "invalid": 1}))
+        gone, loaded = self.wait_until_idle(app)["feeds"]
+        self.assertEqual((loaded["title"], loaded["unread"]),
+                         ("Test feed", 2))
+        self.assertEqual(gone["title"], "Gone")
+        self.assertIn("404", gone["error"])
+        self.assertEqual(gone["folder"], "Caf\u00e9 & co")
+
+        status, headers, exported = app.request("GET", "/api/opml")
+        self.assertEqual(status, 200)
+        self.assertIn("feeds.opml", headers["Content-Disposition"])
+        outlines = ElementTree.fromstring(exported.encode()).iter("outline")
+        self.assertEqual(
+            [outline.get("xmlUrl") for outline in outlines],
+            [None, site + "/missing", site + "/feed.xml"])
+        self.assertEqual(
+            app.post("/api/opml", {"text": exported})[1],
+            {"added": 0, "known": 2, "invalid": 0})
+
+    def test_lists_that_cannot_be_imported(self):
+        app = self.start_app()
+        outline = '<outline xmlUrl="https://a.test/"/>'
+        for body, status, reason in (
+                ({}, 400, "as text"),
+                ({"text": "hello"}, 422, "not XML"),
+                ({"text": f"<opml><body>{outline * 1001}</body></opml>"},
+                 422, "1001 feeds"),
+                ({"text": "x" * 1024 * 1024}, 413, "too large")):
+            result = app.post("/api/opml", body)
+            self.assertEqual(result[0], status, result[1])
+            self.assertIn(reason, result[1])
         self.assertEqual(app.get("/api/feeds")["feeds"], [])
 
     def test_folders(self):

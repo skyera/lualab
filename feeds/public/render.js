@@ -219,6 +219,12 @@ export function renderArticle(article) {
   byId("reader").scrollTop = 0;
 }
 
+/** Show the result of an action above the list, or hide it. */
+export function showMessage(text) {
+  byId("message").hidden = !text;
+  byId("message").textContent = text ?? "";
+}
+
 export function clearArticle() {
   byId("reader-empty").hidden = false;
   byId("article").hidden = true;

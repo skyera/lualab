@@ -4,7 +4,7 @@ import { describeEmptyList } from "./format.js";
 import { findKeyAction } from "./keys.js";
 import {
   appendArticles, byId, clearArticle, findArticleRow, renderArticle,
-  renderFeedBar, renderSidebar, renderStar, renderSuggestions,
+  renderFeedBar, renderSidebar, renderStar, renderSuggestions, showMessage,
   showSuggestions, updateArticleRow,
 } from "./render.js";
 import { post, request } from "./requests.js";
@@ -38,6 +38,7 @@ const addingUrls = new Set(); // suggested sites that are being added
 // ---------------------------------------------------------------------------
 
 function showError(error) {
+  showMessage(null); // it was about an earlier action
   byId("error").hidden = !error;
   byId("error").textContent = error?.message ?? "";
 }
@@ -421,6 +422,7 @@ connectTools({
   attempt,
   getOverview: () => state.overview,
   reload: reloadView,
+  poll,
 });
 await openStart();
 poll();

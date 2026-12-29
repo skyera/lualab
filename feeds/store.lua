@@ -191,15 +191,26 @@ function Store:save_feed(id, feed, download, now)
     end)
 end
 
+--- Subscribe to `url` without its articles. Returns the new id, or nil when
+--- it was already there. The title is replaced at the first refresh.
+function Store:add_empty_feed(url, title, folder)
+    if self:find_feed_by_url(url) then
+        return nil
+    end
+    self.db:query(
+        "INSERT INTO feeds (url, title) VALUES (?, ?)",
+        { url, title or url:match("^%a+://([^/]+)") or url }
+    )
+    local id = self:find_feed_by_url(url).id
+    self:set_folder(id, folder)
+    return id
+end
+
 --- Subscribe to `url` and save its first articles. Returns the new id.
 function Store:add_feed(url, feed, download, now)
     local id
     self:in_transaction(function()
-        self.db:query(
-            "INSERT INTO feeds (url, title) VALUES (?, ?)",
-            { url, url:match("^%a+://([^/]+)") or url }
-        )
-        id = self:find_feed_by_url(url).id
+        id = assert(self:add_empty_feed(url), "this feed exists already")
     end)
     self:save_feed(id, feed, download, now)
     return id

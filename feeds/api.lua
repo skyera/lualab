@@ -3,15 +3,20 @@
 --
 -- Each route is a function (context, input, reply). `input` is the query of a
 -- GET or the JSON body of a POST; `reply(status, value)` sends a table as
--- JSON or a string as an error message, exactly once. `context` has store,
--- parser, refresher, log, now() and fetch().
+-- JSON or a string as an error message, exactly once. A table with content,
+-- mime and headers is sent as a file. `context` has store, parser,
+-- refresher, log, now() and fetch().
 -- =============================================================================
 
 local mute = require("./mute")
+local opml = require("./opml")
 local text_util = require("./text")
 
 local MAX_URL_BYTES = 2048
 local MAX_FOLDER_BYTES = 100
+local MAX_TITLE_BYTES = 500
+local MAX_IMPORTED_FEEDS = 1000
+local MAX_IMPORT_BYTES = 1024 * 1024
 local VIEWS = { all = true, unread = true, starred = true }
 
 local M = {}
@@ -111,6 +116,16 @@ end
 
 local function show_muted_words(context, _, reply)
     reply(200, { words = context.store:list_muted_words() })
+end
+
+local function export_feeds(context, _, reply)
+    reply(200, {
+        content = opml.write(context.store:list_feeds()),
+        mime = "text/x-opml; charset=utf-8",
+        headers = {
+            ["Content-Disposition"] = 'attachment; filename="feeds.opml"',
+        },
+    })
 end
 
 -- =============================================================================
@@ -249,7 +264,63 @@ local function add_feed(context, body, reply)
     end)
 end
 
+--- Subscribe to one feed of an imported list. Returns "added", "known" or
+--- "invalid", and the id if it was added.
+local function import_feed(store, feed)
+    local url = normalize_url(feed.url)
+    if not url then
+        return "invalid"
+    end
+    local title = feed.title
+        and text_util.truncate(feed.title, MAX_TITLE_BYTES)
+    local folder = feed.folder
+        and text_util.truncate(feed.folder, MAX_FOLDER_BYTES)
+    local id = store:add_empty_feed(url, title, folder)
+    return id and "added" or "known", id
+end
+
+--- Subscribe to the feeds in `list`. Returns how many were added, known
+--- already, and invalid, and the ids of those that were added.
+local function save_import(store, list)
+    local result, ids = { added = 0, known = 0, invalid = 0 }, {}
+    store:in_transaction(function()
+        for _, feed in ipairs(list) do
+            local outcome, id = import_feed(store, feed)
+            result[outcome] = result[outcome] + 1
+            ids[#ids + 1] = id
+        end
+    end)
+    return result, ids
+end
+
+local function import_feeds(context, body, reply)
+    if type(body.text) ~= "string" then
+        reply(400, "Send the file as text")
+        return
+    end
+    local list, err = opml.read(body.text)
+    if not list then
+        reply(422, err)
+        return
+    end
+    if #list > MAX_IMPORTED_FEEDS then
+        reply(422, "This file has " .. #list .. " feeds; at most "
+            .. MAX_IMPORTED_FEEDS .. " can be imported at once")
+        return
+    end
+    local result, ids = save_import(context.store, list)
+    context.refresher:request(ids)
+    reply(200, result)
+end
+
+-- How large a request may be, for routes that need more than the default.
+M.BODY_LIMITS = {
+    ["/api/opml"] = MAX_IMPORT_BYTES,
+}
+
 M.ROUTES = {
+    ["GET /api/opml"] = export_feeds,
+    ["POST /api/opml"] = import_feeds,
     ["GET /api/feeds"] = list_feeds,
     ["GET /api/articles"] = list_articles,
     ["GET /api/article"] = show_article,

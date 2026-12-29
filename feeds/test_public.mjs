@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
-  describeEmptyList, describeFeed, describeMuted, formatAge, groupByFolder,
+  describeEmptyList, describeFeed, describeImport, describeMuted, formatAge,
+  groupByFolder,
 } from "./public/format.js";
 import { findKeyAction } from "./public/keys.js";
 import { classifyTag, toSafeUrl } from "./public/sanitize.js";
@@ -51,6 +52,14 @@ test("folders come before loose feeds and count their articles", () => {
   assert.deepEqual(folders.map((folder) => folder.unread), [2, 4]);
   assert.deepEqual(folders[1].feeds.map((feed) => feed.id), [1, 4]);
   assert.deepEqual(loose.map((feed) => feed.id), [2]);
+});
+
+test("an import tells what happened to every feed", () => {
+  assert.equal(describeImport({ added: 1, known: 0, invalid: 0 }),
+    "Added 1 feed.");
+  assert.equal(describeImport({ added: 0, known: 2, invalid: 1 }),
+    "Added 0 feeds. You already follow 2 feeds. "
+      + "Skipped 1 feed without a web address.");
 });
 
 test("keys act only when they are not typed text or shortcuts", () => {

@@ -53,6 +53,22 @@ export function groupByFolder(feeds) {
   };
 }
 
+function countFeeds(count) {
+  return count === 1 ? "1 feed" : `${count} feeds`;
+}
+
+/** Say what an import did with the feeds of a file. */
+export function describeImport({ added, known, invalid }) {
+  const sentences = [`Added ${countFeeds(added)}.`];
+  if (known > 0) {
+    sentences.push(`You already follow ${countFeeds(known)}.`);
+  }
+  if (invalid > 0) {
+    sentences.push(`Skipped ${countFeeds(invalid)} without a web address.`);
+  }
+  return sentences.join(" ");
+}
+
 export function describeMuted(count) {
   if (count === 0) {
     return "No articles are hidden now.";
