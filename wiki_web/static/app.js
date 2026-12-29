@@ -2983,10 +2983,18 @@ async function openJournalDate(key) {
   }
   return openPage(id);
 }
-function renderProblems(problems) {
+// Name pages that Windows and notebook backups cannot store.
+function describeNonPortable(ids) {
+  if (!ids.length) return "";
+  return (
+    "⚠ Rename these pages. Windows and notebook backups do not accept " +
+    "their names:\n" +
+    ids.join("\n")
+  );
+}
+function renderProblems(problems, nonPortable = []) {
   const count = problems.length;
-  $("page-problems").hidden = !count;
-  $("page-problems").textContent = count
+  const unreadable = count
     ? "⚠ " +
       (count === 1
         ? "1 item could not be read and is not shown:"
@@ -2994,13 +3002,18 @@ function renderProblems(problems) {
       problems.map((row) => "\n" + row.file + ": " + row.error).join("") +
       "\nFix this outside Leaf Wiki, then reload this page."
     : "";
+  const text = [unreadable, describeNonPortable(nonPortable)]
+    .filter(Boolean)
+    .join("\n\n");
+  $("page-problems").hidden = !text;
+  $("page-problems").textContent = text;
 }
 async function refresh(fresh = false) {
   const data = await api("/api/state" + (fresh ? "?fresh=1" : ""));
   state.pages = data.pages;
   state.trash = data.trash;
   state.root = data.data_dir;
-  renderProblems(data.problems || []);
+  renderProblems(data.problems || [], data.non_portable);
   loadNavigation();
   renderNavigation();
   loadSavedSearches();

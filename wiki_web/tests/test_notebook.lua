@@ -1566,6 +1566,49 @@ test('an interrupted permanent deletion can be repeated', function()
     end)
 end)
 
+test('new page names must work on Windows and in backups', function()
+    fixture(function(n)
+        for _, id in ipairs({
+            'Plan?', 'Notes.', 'CON', 'Sub/aux.old', 'a<b', 'A./B', 'x"y',
+        }) do
+            local ok, err = pcall(n.save, n, id, 'text', '')
+            assert(not ok, id)
+            if ffi.os ~= 'Windows' then
+                assert(err:find('Choose another name', 1, true), err)
+            end
+        end
+        local page = n:save('Console.v2/Plan', 'text', '')
+        expect_error('name', n.rename, n, 'Console.v2/Plan', 'Plan?',
+            page.revision)
+        expect_error('name', n.folder_plan, n, 'Console.v2', 'NUL')
+        assert(#n:state('', true).pages == 1)
+    end)
+end)
+
+if ffi.os ~= 'Windows' then
+    test('existing non-portable pages work and are reported', function()
+        fixture(function(n, directory, cache)
+            write_raw(directory, 'Plan?.md', 'old')
+            n:close()
+            local messages = {}
+            local reopened = Notebook.open(directory, cache, function(text)
+                messages[#messages + 1] = text
+            end)
+            assert(table.concat(messages, '\n'):find(
+                'Page name does not work on Windows or in backups: Plan?', 1,
+                true
+            ))
+            assert(reopened:state().non_portable[1] == 'Plan?')
+            local page = reopened:page('Plan?')
+            page = reopened:save('Plan?', 'new', page.revision)
+            reopened:rename('Plan?', 'Plan', page.revision)
+            assert(#reopened:state().non_portable == 0)
+            assert(reopened:page('Plan').content == 'new')
+            reopened:close()
+        end)
+    end)
+end
+
 test('fixing an unreadable page clears the problem', function()
     fixture(function(n, directory)
         local page = n:save('Page', 'first', '')

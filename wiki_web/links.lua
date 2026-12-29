@@ -7,6 +7,7 @@ local ffi = require('ffi')
 local lines = require('lines')
 
 local M = {}
+local IS_WINDOWS = package.config:sub(1, 1) == '\\'
 
 --------------------------------------------------------------------------------
 -- UTF-8 & Page ID Validation
@@ -62,6 +63,22 @@ function M.valid_utf8(text)
     return true
 end
 
+--- Return whether every part of `path` is a valid file name on Windows.
+function M.is_portable(path)
+    if path:find('[<>:"|?*\\]') then
+        return false
+    end
+    for part in path:gmatch('[^/]+') do
+        local stem = part:match('^([^.]*)'):upper()
+        if part:match('[ .]$')
+            or stem == 'CON' or stem == 'PRN' or stem == 'AUX' or stem == 'NUL'
+            or stem:match('^COM[1-9]$') or stem:match('^LPT[1-9]$') then
+            return false
+        end
+    end
+    return true
+end
+
 function M.page_id(value)
     if not M.valid_utf8(value)
         or #value > 240
@@ -79,17 +96,9 @@ function M.page_id(value)
             or part:match('%.attachments$') then
             return nil
         end
-        if package.config:sub(1, 1) == '\\' then
-            local stem = part:match('^([^.]*)'):upper()
-            if part:find('[<>"|?*]')
-                or part:match('[ .]$')
-                or stem == 'CON'
-                or stem == 'PRN'
-                or stem == 'AUX' or stem == 'NUL' or stem:match('^COM[1-9]$')
-                or stem:match('^LPT[1-9]$') then
-                return nil
-            end
-        end
+    end
+    if IS_WINDOWS and not M.is_portable(value) then
+        return nil
     end
     return count <= 16 and value or nil
 end

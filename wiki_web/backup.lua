@@ -30,19 +30,14 @@ local function valid_path(path)
         or path:sub(-1) == '/'
             or path:find('//', 1, true)
             or not links.valid_utf8(path)
-        or path:find('[%z\1-\31\127\\:<>"|?*]') then
+        or path:find('[%z\1-\31\127]')
+        or not links.is_portable(path) then
         return false
     end
     local depth = 0
     for part in path:gmatch('[^/]+') do
         depth = depth + 1
-        local stem = part:match('^([^.]*)'):upper()
-        if part == '.'
-            or part == '..'
-            or part:match('[ .]$')
-            or part:match('^%s')
-            or stem == 'CON' or stem == 'PRN' or stem == 'AUX' or stem == 'NUL'
-            or stem:match('^COM[1-9]$') or stem:match('^LPT[1-9]$') then
+        if part:match('^%s') then
             return false
         end
     end

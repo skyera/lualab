@@ -116,6 +116,16 @@ function Notebook:remove_stale_writes(progress)
     end
 end
 
+-- Reject a new page name that Windows or a notebook backup cannot store.
+-- Existing pages with such names stay usable.
+local function require_portable(id)
+    if not links.is_portable(id) then
+        error('Choose another name: Windows and notebook backups do not accept '
+            .. '< > " ? *, names such as CON or NUL, or names that end with a '
+            .. 'space or dot', 0)
+    end
+end
+
 --- Empty an index written by a different version so the next scan refills it.
 function Notebook:discard_outdated_index()
     local stored = self.db:query('PRAGMA user_version')[1].user_version
@@ -218,6 +228,10 @@ function Notebook:sync(progress)
                 progress('Indexing ' .. index .. '/' .. #paths .. ': ' .. path)
             end
             local id = path:sub(1, -4)
+            if progress and not links.is_portable(id) then
+                progress('Page name does not work on Windows or in backups: '
+                    .. id)
+            end
             if links.page_id(id) then
                 local page, problem = self:read_for_index(id)
                 if page then
@@ -361,8 +375,12 @@ function Notebook:state(query, fresh)
             end
         end
     end
+    local non_portable = {}
     for _, row in ipairs(rows) do
         row.tags = row.tags or self.page_tags[row.id] or {}
+        if not links.is_portable(row.id) then
+            non_portable[#non_portable + 1] = row.id
+        end
     end
     return {
         pages = rows,
@@ -371,6 +389,7 @@ function Notebook:state(query, fresh)
         trash = self:trash_list(),
         terms = parsed.terms,
         problems = self.problems,
+        non_portable = non_portable,
     }
 end
 
@@ -545,6 +564,9 @@ function Notebook:save(id, content, revision, keep_version)
         return nil,
             'This page changed outside this editor. Copy your draft before reloading.',
             409
+    end
+    if not old then
+        require_portable(id)
     end
     if old and old.content ~= content then
         if keep_version then
@@ -787,6 +809,7 @@ end
 function Notebook:rename(id, destination, revision)
     require_id(id)
     require_id(destination)
+    require_portable(destination)
     local page = self:page(id)
     assert(page, 'Page not found')
     if page.revision ~= revision then
@@ -873,6 +896,7 @@ end
 function Notebook:folder_plan(source, destination)
     require_id(source)
     require_id(destination)
+    require_portable(destination)
     assert(
         source ~= destination
             and source:sub(1, #destination + 1) ~= destination .. '/'

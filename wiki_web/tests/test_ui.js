@@ -616,6 +616,18 @@ test("unreadable pages are listed in a warning that clears", async () => {
   assert.equal(warning.hidden, true);
   assert.equal(warning.textContent, "");
 });
+test("pages with non-portable names are listed for renaming", () => {
+  const { context, get } = harness();
+  const warning = get("page-problems");
+  context.renderProblems([], ["Plan?", "Sub/CON"]);
+  assert.equal(warning.hidden, false);
+  assert.match(warning.textContent, /Rename these pages.*Plan\?\nSub\/CON$/s);
+  assert.doesNotMatch(warning.textContent, /could not be read/);
+  context.renderProblems([{ file: "Bad.md", error: "Not UTF-8" }], ["Plan?"]);
+  assert.match(warning.textContent, /Bad\.md: Not UTF-8.*Plan\?$/s);
+  context.renderProblems([], []);
+  assert.equal(warning.hidden, true);
+});
 test("HTML export uses saved content, downloads the requested scope and restores editor state", async () => {
   const { context, state, get } = harness();
   let args, downloaded;

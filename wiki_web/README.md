@@ -746,6 +746,11 @@ outgoing relative links and images. Child pages remain at their existing paths;
   use **Move folder** for a subtree move. A destination page or attachment-directory
 collision is rejected.
 
+New page names must also work on Windows and in notebook backups: they cannot
+contain `< > " ? *`, be a reserved name such as `CON`, or end with a space or dot.
+Existing pages with such names still open; Leaf Wiki lists them so you can rename
+them.
+
 **Trash page** removes one page and its images from the active notebook. Child
 pages remain. Open **Trash** to restore it. Restoration rejects occupied page
 paths or attachment directories.
