@@ -261,13 +261,14 @@ Requests do not execute a shell or put credentials in command arguments.
 - Existing TUI vocabulary appears in My words and Review with a **Shared with
   TUI** label. Imported dictionary entries are searchable through Local
   dictionary; the entire dictionary is not added to your review queue.
-- Notes on shared words update the TUI's mnemonic field. Shared review cards
-  offer **Again / Hard / Good / Easy**, using the existing SM-2 scheduler and
-  writing the same `srs` and `reviews` tables. Changes made in either interface
+- Notes on shared words update the TUI's mnemonic field. Review cards
+  offer **Again / Hard / Good / Easy**, using the existing SM-2 scheduler. Shared
+  words write the same `srs` and `reviews` tables. Changes made in either interface
   appear when you reopen the relevant view or look up the word again.
 - Online history remains in `wordbook.db`. If an online query matches a shared
   deck word, its note and review controls use that shared word; My words avoids
-  duplicate entries. Online-only words retain the original web review schedule.
+  duplicate entries. Online-only words use the same scheduler, stored in
+  `wordbook.db`. Words reviewed before this keep their earlier interval.
 
 - Failed, missing, or empty-definition results do not create history or
   increment lookup counts. In All dictionaries, only successful sources are
@@ -283,14 +284,15 @@ Requests do not execute a shell or put credentials in command arguments.
   source. Its definitions appear only during the current lookup.
 - My words filters your journal. Add your own study notes from a lookup result.
 - My words also has a **Delete** button with confirmation. For online-only
-  entries it removes the selected saved entry and its notes/review state. For
+  entries it removes the word from every source, with its notes/review state. For
   shared TUI vocabulary it removes the deck word, mnemonic, scheduling, review
   history, study-plan membership, and matching web history together. Imported
   dictionary entries remain searchable, and another lookup can save the word
   again. Cancelling the confirmation makes no changes.
 - Review reveals saved definitions and notes. **Again** schedules a review in
-  10 minutes. **Remembered** schedules 1, 2, 4, 8, 16, then up to 30 days, with
-  the interval reset after an Again grade.
+  10 minutes and restarts the interval. **Good** schedules 1, then 3 days, then
+  grows with how easy the word has been; **Hard** and **Easy** shorten or
+  lengthen it.
 - With local integration, the daily word matches the TUI's daily selection:
   saved vocabulary first, imported dictionary otherwise. A curated selection
   is the fallback when no local words are available. Proverbs rotate from a
@@ -319,7 +321,7 @@ Use **Your example sentence** on a saved lookup or **Edit example** in My words
 to write one sentence using the word. Review keeps it hidden until you reveal
 the answer. The sentence follows the word across sources and shared TUI entries;
 it does not replace provider examples or the TUI's existing example. An empty
-value clears it. The limit is 4,000 UTF-8 bytes. Version 3 JSON backups and CSV
+value clears it. The limit is 4,000 UTF-8 bytes. JSON backups since version 3 and CSV
 exports include personal examples; restoring version 1 or 2 leaves them empty.
 
 **Statistics** shows saved words, due cards, today's reviews, a review streak,
@@ -360,7 +362,7 @@ shared SM-2 scheduler and appear oldest-due first. Empty filters show all words.
 
 ## Backup and export
 
-**Download backup** saves a version 3 JSON file with the web journal, notes,
+**Download backup** saves a version 4 JSON file with the web journal, notes,
 review state, dated review history, your meanings and examples, saved proverbs, collections,
 and tags. When local integration is
 enabled, it also includes the saved TUI deck, SM-2 states, review history, and

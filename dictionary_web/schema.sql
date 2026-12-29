@@ -47,3 +47,10 @@ CREATE TABLE IF NOT EXISTS review_log (
     grade INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS review_log_time ON review_log(rated_at);
+
+CREATE TABLE IF NOT EXISTS word_schedules (
+    word_id INTEGER PRIMARY KEY,
+    ease REAL NOT NULL,
+    interval_days REAL NOT NULL,
+    lapses INTEGER NOT NULL
+);

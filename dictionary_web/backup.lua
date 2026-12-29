@@ -6,7 +6,10 @@
 
 local json = require('json')
 local learning = require('learning')
+
 local M = {}
+
+local MIN_EASE = require('ffi_dict').SM2.MIN_EASE
 
 --------------------------------------------------------------------------------
 -- Explicit Table/Column Allowlist: Imported Dictionaries & Credentials Stay Out
@@ -81,6 +84,20 @@ WEB[#WEB + 1] = {
         { 'example', 'text' },
     },
 }
+
+local WEB_V3 = { WEB[1], WEB[2], WEB[3], WEB[4], WEB[5], WEB[6] }
+
+WEB[#WEB + 1] = {
+    name = 'word_schedules',
+    columns = {
+        { 'word_id', 'id' },
+        { 'ease', 'number' },
+        { 'interval_days', 'number' },
+        { 'lapses', 'integer' },
+    },
+}
+
+local SPECS = { WEB_V1, WEB_V2, WEB_V3, WEB }
 
 local SHARED = {
     {
@@ -174,7 +191,7 @@ function M.export(store)
     local ok, data = pcall(function()
         local result = {
             format = 'wordbook',
-            version = 3,
+            version = #SPECS,
             created_at = os.time(),
             web = snapshot(store.web, 'main', WEB),
         }
@@ -364,16 +381,10 @@ end
 
 function M.validate(payload)
     if type(payload) ~= 'table' or payload.format ~= 'wordbook'
-        or (
-            payload.version ~= 1
-                and payload.version ~= 2
-                and payload.version ~= 3
-        ) then
-        return nil, 'Select a Wordbook version 1, 2 or 3 JSON backup.'
+        or not SPECS[payload.version] then
+        return nil, 'Select a Wordbook version 1 to 4 JSON backup.'
     end
-    local specs = payload.version == 1 and WEB_V1
-        or payload.version == 2 and WEB_V2
-        or WEB
+    local specs = SPECS[payload.version]
     local ok, err = validate_tables(payload.web, specs)
     if not ok then
         return nil, err
@@ -397,7 +408,7 @@ function M.validate(payload)
                     return nil, 'Review data references a missing word.'
                 end
                 if spec == 'srs' then
-                    if row.ease < 1.3 then
+                    if row.ease < MIN_EASE then
                         return nil, 'Invalid review ease.'
                     end
                     states[row.word_id] = true
@@ -417,6 +428,14 @@ function M.validate(payload)
     for _, row in ipairs(payload.web.review_log or {}) do
         if not ids[row.word_id] then
             return nil, 'Review data references a missing word.'
+        end
+    end
+    for _, row in ipairs(payload.web.word_schedules or {}) do
+        if not ids[row.word_id] then
+            return nil, 'Review data references a missing word.'
+        end
+        if row.ease < MIN_EASE then
+            return nil, 'Invalid review ease.'
         end
     end
     local names, dates = {}, {}
@@ -482,17 +501,10 @@ function M.restore(store, payload)
     attach(store)
     store.web:query('BEGIN IMMEDIATE;')
     local restored, failure = pcall(function()
-        local web = payload.web
-        if payload.version < 3 then
-            web = {
-                words = web.words,
-                proverbs = web.proverbs,
-                word_organization = web.word_organization,
-                study_meanings = payload.version == 2 and web.study_meanings
-                    or {},
-                review_log = payload.version == 2 and web.review_log or {},
-                study_examples = {},
-            }
+        -- Tables that an older version lacks are emptied.
+        local web = {}
+        for _, spec in ipairs(WEB) do
+            web[spec.name] = payload.web[spec.name] or {}
         end
         replace(store.web, 'main', WEB, web)
         if payload.shared then

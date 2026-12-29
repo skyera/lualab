@@ -9,6 +9,10 @@ local M = {}
 local HISTORY_DAYS = 30
 local FORECAST_DAYS = 7
 local MAX_DIFFICULT = 10
+
+-- Shortest review intervals of each mastery level.
+local REVIEWING_DAYS = 3
+local MASTERED_DAYS = 14
 local DATE_FORMAT = '%Y-%m-%d'
 
 --------------------------------------------------------------------------------
@@ -134,16 +138,11 @@ end
 --------------------------------------------------------------------------------
 
 local function mastery_level(row)
-    local reviews = row.review_count or 0
-    local is_tui = row.collection == 'tui'
-    local span = is_tui and (row.interval_days or 0) or (row.streak or 0)
-    if reviews == 0 then
+    if row.review_count == 0 then
         return 'new'
-    elseif (is_tui and span >= 14)
-        or (not is_tui and (span >= 4 or reviews >= 5)) then
+    elseif row.interval_days >= MASTERED_DAYS then
         return 'mastered'
-    elseif (is_tui and span >= 3)
-        or (not is_tui and (span >= 2 or reviews >= 2)) then
+    elseif row.interval_days >= REVIEWING_DAYS then
         return 'reviewing'
     end
     return 'learning'

@@ -4,6 +4,7 @@
 --------------------------------------------------------------------------------
 
 local ffi = require('ffi')
+local SM2 = require('ffi_dict').SM2
 local json = require('json')
 
 --------------------------------------------------------------------------------
@@ -332,30 +333,46 @@ function DB:save(word, source, entry, stamp)
     return self:get(word, source)
 end
 
-local LIST_COLUMNS = 'id,word,source,lookup_count,first_seen,last_seen,'
-    .. 'note,review_count,streak,due_at'
+local LIST_COLUMNS = 'w.id,w.word,w.source,w.lookup_count,w.first_seen,'
+    .. 'w.last_seen,w.note,w.review_count,w.streak,w.due_at'
+local WORDS_WITH_INTERVAL = ',s.interval_days FROM words w '
+    .. "LEFT JOIN word_schedules s ON s.word_id=w.id WHERE w.word LIKE ? "
+    .. "ESCAPE '\\'"
+
+-- The interval in days that `streak` earned before words used SM-2.
+local function legacy_interval(streak)
+    return streak > 0 and math.min(30, 2 ^ math.min(streak - 1, 5)) or 0
+end
+
+local function fill_intervals(rows)
+    for _, row in ipairs(rows) do
+        row.interval_days = row.interval_days or legacy_interval(row.streak)
+    end
+    return rows
+end
 
 --- Return the rows whose spelling contains `query`, without their entries.
 function DB:word_list(query)
     local escaped = (query or ''):gsub('\\', '\\\\'):gsub('%%', '\\%%')
         :gsub('_', '\\_')
-    return self:query(
-        'SELECT ' .. LIST_COLUMNS
-            .. " FROM words WHERE word LIKE ? ESCAPE '\\'",
+    return fill_intervals(self:query(
+        'SELECT ' .. LIST_COLUMNS .. WORDS_WITH_INTERVAL,
         { '%' .. escaped .. '%' }
-    )
+    ))
 end
 
 function DB:words(query, due, stamp)
     local escaped = (query or ''):gsub('\\', '\\\\'):gsub('%%', '\\%%')
         :gsub('_', '\\_')
-    local sql = "SELECT * FROM words WHERE word LIKE ? ESCAPE '\\'"
+    local sql = 'SELECT w.*' .. WORDS_WITH_INTERVAL
     local params = { '%' .. escaped .. '%' }
     if due then
-        sql = sql .. ' AND due_at<=?'
+        sql = sql .. ' AND w.due_at<=?'
         params[2] = stamp or os.time()
     end
-    local rows = self:query(sql .. ' ORDER BY last_seen DESC,id DESC', params)
+    local rows = fill_intervals(
+        self:query(sql .. ' ORDER BY w.last_seen DESC,w.id DESC', params)
+    )
     for _, row in ipairs(rows) do
         if row.entry then
             row.entry = json.decode(row.entry)
@@ -386,26 +403,49 @@ end
 -- Spaced Repetition Review & Lifecycle Operations
 --------------------------------------------------------------------------------
 
-function DB:review(id, remembered, stamp)
+local function review_state(row)
+    return {
+        ease = row.ease or SM2.new_state().ease,
+        interval_days = row.interval_days or legacy_interval(row.streak),
+        due_at = row.due_at,
+        reps = row.streak,
+        lapses = row.lapses or 0,
+    }
+end
+
+function DB:save_review(id, state, stamp, grade)
+    self:query([[UPDATE words SET streak=?,review_count=review_count+1,
+        due_at=? WHERE id=?]], { state.reps, state.due_at, id })
+    self:query([[INSERT OR REPLACE INTO word_schedules
+        (word_id,ease,interval_days,lapses) VALUES(?,?,?,?)]],
+        { id, state.ease, state.interval_days, state.lapses })
+    self:query(
+        'INSERT INTO review_log(word_id,rated_at,grade) VALUES(?,?,?)',
+        { id, stamp, grade }
+    )
+end
+
+--- Grade word `id` and schedule its next review with SM-2. `grade` is 0
+--- (Again) to 3 (Easy); without it, `remembered` means Good or Again.
+function DB:review(id, remembered, stamp, grade)
     stamp = stamp or os.time()
+    grade = grade or (remembered and SM2.GRADE_GOOD or SM2.GRADE_AGAIN)
     self:query('BEGIN IMMEDIATE;')
-    local ok, result = pcall(function()
-        local row = self:query('SELECT streak FROM words WHERE id=?', { id })[1]
+    local ok, result, err = pcall(function()
+        local row = self:query([[SELECT w.streak,w.due_at,s.ease,
+            s.interval_days,s.lapses FROM words w
+            LEFT JOIN word_schedules s ON s.word_id=w.id WHERE w.id=?]],
+            { id })[1]
         if not row then
-            return nil
+            return nil, 'Word not found.'
         end
-        local streak = remembered and row.streak + 1 or 0
-        local delay = remembered
-            and math.min(30, 2 ^ math.min(streak - 1, 5)) * 86400
-            or 600
-        self:query(
-            'UPDATE words SET streak=?,review_count=review_count+1,due_at=? WHERE id=?',
-            { streak, stamp + delay, id })
-        self:query(
-            'INSERT INTO review_log(word_id,rated_at,grade) VALUES(?,?,?)',
-            { id, stamp, remembered and 2 or 0 })
+        local state, failure = SM2.schedule(review_state(row), grade, stamp)
+        if not state then
+            return nil, failure
+        end
+        self:save_review(id, state, stamp, grade)
         self:query('COMMIT;')
-        return { due_at = stamp + delay }
+        return { due_at = state.due_at }
     end)
     if not ok or not result then
         self:query('ROLLBACK;')
@@ -413,7 +453,7 @@ function DB:review(id, remembered, stamp)
     if not ok then
         error(result)
     end
-    return result, not result and 'Word not found.' or nil
+    return result, err
 end
 
 function DB:note(id, note)
@@ -432,9 +472,11 @@ function DB:delete(id, preserve_meaning)
         if not row then
             return nil
         end
-        self:query('DELETE FROM review_log WHERE word_id IN '
-            .. '(SELECT id FROM words WHERE lower(word)=lower(?))',
-            { row.word })
+        for _, name in ipairs({ 'review_log', 'word_schedules' }) do
+            self:query('DELETE FROM ' .. name .. ' WHERE word_id IN '
+                .. '(SELECT id FROM words WHERE lower(word)=lower(?))',
+                { row.word })
+        end
         self:query('DELETE FROM words WHERE lower(word)=lower(?)', { row.word })
         if not preserve_meaning then
             self:query(

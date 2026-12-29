@@ -13,6 +13,17 @@ const $ = (id) => document.getElementById(id);
 
 const WORDS_PER_PAGE = 100;
 
+// Shortest review interval of a mastered word, as in statistics.lua.
+const MASTERED_DAYS = 14;
+
+const GRADE_GOOD = 2;
+const REVIEW_GRADES = [
+  { label: "Again · 10 min", grade: 0, style: "secondary" },
+  { label: "Hard", grade: 1, style: "secondary" },
+  { label: "Good", grade: GRADE_GOOD, style: "primary" },
+  { label: "Easy", grade: 3, style: "secondary" },
+];
+
 const state = {
   wordLimit: WORDS_PER_PAGE,
   view: "search",
@@ -886,8 +897,9 @@ async function restoreBackup(file) {
   if (state.grading || state.reviewLoading || state.restoring) {
     return;
   }
-  if (backup?.format !== "wordbook" || ![1, 2, 3].includes(backup?.version)) {
-    status.textContent = "Choose a Wordbook version 1, 2 or 3 JSON backup.";
+  const isSupported = [1, 2, 3, 4].includes(backup?.version);
+  if (backup?.format !== "wordbook" || !isSupported) {
+    status.textContent = "Choose a Wordbook version 1 to 4 JSON backup.";
     return;
   }
   if (
@@ -1140,9 +1152,7 @@ function wordMatchesStatus(word, status, nowSec = Date.now() / 1000) {
     return (word.review_count || 0) === 0;
   }
   if (status === "mastered") {
-    return word.collection === "tui"
-      ? (word.interval_days || 0) >= 14
-      : (word.streak || 0) >= 4 || (word.review_count || 0) >= 5;
+    return (word.interval_days || 0) >= MASTERED_DAYS;
   }
   if (status === "missing-meaning") {
     return !(word.study_meaning && word.study_meaning.trim());
@@ -1473,7 +1483,7 @@ function renderEntries(word, target) {
   }
 }
 
-async function gradeWord(word, remembered, gradeValue) {
+async function gradeWord(word, grade) {
   if (
     state.grading ||
     state.reviewLoading ||
@@ -1502,8 +1512,8 @@ async function gradeWord(word, remembered, gradeValue) {
     await api("/api/review", {
       id: word.id,
       collection: word.collection,
-      remembered,
-      grade: gradeValue,
+      remembered: grade > 0,
+      grade,
     });
     const index = state.queue.findIndex(sameCard);
     if (index < 0) {
@@ -1689,33 +1699,15 @@ function renderReview() {
   }
 
   const actions = element("div", undefined, "review-actions");
-  const grades =
-    word.collection === "tui"
-      ? [
-          ["Again · 10 min", false, "secondary", 0, "1"],
-          ["Hard", true, "secondary", 1, "2"],
-          ["Good", true, "primary", 2, "3"],
-          ["Easy", true, "secondary", 3, "4"],
-        ]
-      : [
-          ["Again · 10 min", false, "secondary", undefined, "1"],
-          ["Remembered ✓", true, "primary", undefined, "2"],
-        ];
-
-  for (const [label, remembered, style, gradeValue, kbd] of grades) {
-    const grade = button(
-      label,
-      () => gradeWord(word, remembered, gradeValue),
-      style,
-      kbd,
-    );
-    actions.append(grade);
+  for (const { label, grade, style } of REVIEW_GRADES) {
+    const submit = () => gradeWord(word, grade);
+    actions.append(button(label, submit, style, String(grade + 1)));
   }
   target.append(actions);
   target.append(
     element(
       "p",
-      `Shortcuts: [1–${grades.length}] grade · [Space] confirm · [P] pronounce`,
+      "Shortcuts: [1–4] grade · [Space] confirm · [P] pronounce",
       "review-shortcuts-hint",
     ),
   );
@@ -1968,6 +1960,16 @@ document.addEventListener("click", (event) => {
   }
 });
 
+const GRADE_KEYS = {
+  1: 0,
+  a: 0,
+  2: 1,
+  3: GRADE_GOOD,
+  4: 3,
+  " ": GRADE_GOOD,
+  enter: GRADE_GOOD,
+};
+
 // Return whether a key belongs to the browser or the focused control instead
 // of the review shortcuts. Held keys must not grade several cards.
 function isReservedKey(event) {
@@ -2013,22 +2015,10 @@ window.addEventListener("keydown", (event) => {
     }
     return;
   }
-  const isTui = word.collection === "tui";
-  if (event.key === "1" || event.key === "a" || event.key === "A") {
+  const grade = GRADE_KEYS[event.key.toLowerCase()];
+  if (grade !== undefined) {
     event.preventDefault();
-    gradeWord(word, false, isTui ? 0 : undefined);
-  } else if (event.key === "2") {
-    event.preventDefault();
-    gradeWord(word, true, isTui ? 1 : undefined);
-  } else if (event.key === "3" && isTui) {
-    event.preventDefault();
-    gradeWord(word, true, 2);
-  } else if (event.key === "4" && isTui) {
-    event.preventDefault();
-    gradeWord(word, true, 3);
-  } else if (event.key === " " || event.key === "Enter") {
-    event.preventDefault();
-    gradeWord(word, true, isTui ? 2 : undefined);
+    gradeWord(word, grade);
   }
 });
 

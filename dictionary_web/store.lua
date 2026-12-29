@@ -485,7 +485,7 @@ end
 
 function Store:review(id, remembered, stamp, collection, grade)
     if collection ~= 'tui' then
-        return self.web:review(id, remembered, stamp)
+        return self.web:review(id, remembered, stamp, grade)
     end
     if not self.shared then
         return nil, 'Shared dictionary is unavailable.'
@@ -595,9 +595,11 @@ function Store:delete(id, collection)
             )
         end
         self.web:query('DELETE FROM shared_deletion.words WHERE id=?', { id })
-        self.web:query('DELETE FROM main.review_log WHERE word_id IN '
-            .. '(SELECT id FROM main.words WHERE lower(word)=lower(?))',
-            { row.word })
+        for _, name in ipairs({ 'review_log', 'word_schedules' }) do
+            self.web:query('DELETE FROM main.' .. name .. ' WHERE word_id IN '
+                .. '(SELECT id FROM main.words WHERE lower(word)=lower(?))',
+                { row.word })
+        end
         self.web:query(
             'DELETE FROM main.words WHERE lower(word)=lower(?)', { row.word }
         )

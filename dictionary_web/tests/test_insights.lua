@@ -273,8 +273,8 @@ test(
                 and stats.due_cards == 0
                 and #stats.difficult == 2
         )
-        assert(stats.mastery.new == 0 and stats.mastery.mastered == 1)
-        assert(stats.mastery.learning + stats.mastery.reviewing == 1)
+        assert(stats.mastery.new == 0 and stats.mastery.mastered == 0)
+        assert(stats.mastery.reviewing == 1 and stats.mastery.learning == 1)
         assert(#stats.forecast == 7 and stats.forecast[1].due == 0)
         assert(
             stats.days[30].total == 2
@@ -305,19 +305,25 @@ test(
         store:review(row.id, true, 100, 'web')
         local exported = json.decode(json.encode(store:export_backup()))
         assert(
-            exported.version == 3
+            exported.version == 4
                 and #exported.web.study_meanings == 1
+                and exported.web.word_schedules[1].interval_days == 1
                 and #exported.web.review_log == 1
         )
         store:meaning(row.id, 'web', 'Changed')
+        store:review(row.id, true, 100, 'web')
         assert(store:restore(exported))
+        assert(store:words()[1].interval_days == 1)
         assert(store:study_meaning('hello') == 'Original personal meaning')
         assert(
             store.web:query('SELECT count(*) AS total FROM review_log')[1].total
                 == 1
         )
         assert(store:export_csv():find('Original personal meaning', 1, true))
+        exported.web.word_schedules[1].ease = 1
+        assert(not store:restore(exported))
         exported.version = 1
+        exported.web.word_schedules = nil
         exported.web.study_meanings = nil
         exported.web.review_log = nil
         exported.web.study_examples = nil
@@ -461,7 +467,7 @@ test(
         store:meaning(row.id, 'web', 'Keep meaning')
         store:review(row.id, true, 200, 'web')
         local backup = json.decode(json.encode(store:export_backup()))
-        assert(backup.version == 3 and #backup.web.study_examples == 1)
+        assert(backup.version == 4 and #backup.web.study_examples == 1)
         store:example(row.id, 'web', 'Changed')
         assert(
             store:restore(backup)
@@ -474,6 +480,11 @@ test(
             not store:restore(invalid)
                 and store:study_example('hello') == '=personal,"example"\n学习'
         )
+        backup.version = 3
+        backup.web.word_schedules = nil
+        assert(store:restore(backup))
+        assert(#store.web:query('SELECT * FROM word_schedules') == 0)
+        assert(store:study_example('hello') ~= '')
         backup.version = 2
         backup.web.study_examples = nil
         assert(store:restore(backup) and store:study_example('hello') == '')

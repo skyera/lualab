@@ -293,19 +293,36 @@ test(
     db:close()
 end)
 
-test('Review intervals, due boundaries and maximum spacing', function()
+test('Review grades set SM-2 intervals and due boundaries', function()
     local db = DB.open(':memory:', schema)
     local row = db:save('word', 'dict.cn', entry('word'), 100)
     assert(#db:words('', true, 99) == 0 and #db:words('', true, 100) == 1)
     assert(db:review(row.id, true, 100).due_at == 86500)
-    assert(db:review(row.id, true, 100).due_at == 172900)
-    assert(db:review(row.id, false, 100).due_at == 700)
+    assert(db:review(row.id, true, 100).due_at == 100 + 3 * 86400)
+    assert(db:review(row.id, true, 100).due_at == 100 + 7.5 * 86400)
+    assert(db:words()[1].interval_days == 7.5)
+    assert(db:review(row.id, false, 100, 0).due_at == 700)
     assert(db:get('word', 'dict.cn').streak == 0)
-    for _ = 1, 10 do
-        db:review(row.id, true, 100)
+    assert(db:review(row.id, true, 100, 1).due_at == 100 + 43200)
+    assert(db:review(row.id, true, 100, 3).due_at == 100 + 4 * 86400)
+    local grades = {}
+    for _, log in ipairs(db:query('SELECT grade FROM review_log')) do
+        grades[#grades + 1] = log.grade
     end
-    assert(db:get('word', 'dict.cn').due_at == 100 + 30 * 86400)
+    assert(table.concat(grades, ',') == '2,2,2,0,1,3')
     assert(not db:review(999, true, 100))
+    assert(db:delete(row.id).deleted)
+    assert(#db:query('SELECT * FROM word_schedules') == 0)
+    db:close()
+end)
+
+test('Words reviewed before SM-2 keep their interval', function()
+    local db = DB.open(':memory:', schema)
+    local row = db:save('word', 'dict.cn', entry('word'), 100)
+    db:query('UPDATE words SET streak=4,review_count=9 WHERE id=?', { row.id })
+    assert(db:words()[1].interval_days == 8)
+    assert(db:word_list()[1].interval_days == 8)
+    assert(db:review(row.id, true, 100).due_at == 100 + 20 * 86400)
     db:close()
 end)
 

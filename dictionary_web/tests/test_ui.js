@@ -391,7 +391,7 @@ test("review loading blocks mouse and keyboard grading; new queue remains intact
   assert.equal(state.reviewLoading, true);
   assert.equal(get("review-card").querySelectorAll("button").length, 0);
 
-  await context.gradeWord(old, true);
+  await context.gradeWord(old, 2);
   for (const token of [" ", "ENTER", "Enter", "1", "2", "3", "4"]) {
     key(token);
   }
@@ -402,7 +402,7 @@ test("review loading blocks mouse and keyboard grading; new queue remains intact
   assert.equal(state.reviewLoading, false);
 
   // Detached old-card callback must also be ignored.
-  await context.gradeWord(old, true);
+  await context.gradeWord(old, 2);
   assert.deepEqual(reviewed, []);
 
   key(" "); // Reveal through the real key handler.
@@ -466,7 +466,7 @@ test("grading removes by ID and collection even if the queue changes during the 
   state.view = "review";
   const word = card(1, "tui");
   state.queue = [word];
-  const grading = context.gradeWord(word, true, 2);
+  const grading = context.gradeWord(word, 2);
   state.queue = [card(1, "web"), word, card(2)];
   grade.resolve({});
   await grading;
@@ -627,10 +627,7 @@ test("review renderers handle empty, web, shared, Unicode and long notes", () =>
     assert.equal(get("review-card").querySelectorAll("button").length, 1);
     state.revealed = true;
     context.renderReview();
-    assert.equal(
-      get("review-card").querySelectorAll("button").length,
-      collection === "tui" ? 4 : 2,
-    );
+    assert.equal(get("review-card").querySelectorAll("button").length, 4);
   }
 });
 
@@ -845,6 +842,33 @@ test("quotes are fetched on request only and can be deleted", async () => {
   assert.equal(calls[before][1].id, 6);
 });
 
+test("every word offers the four review grades", async () => {
+  const { context, state, get, key } = harness();
+  const grades = [];
+  context.api = async (route, payload) => {
+    grades.push([payload.remembered, payload.grade]);
+    return {};
+  };
+  state.view = "review";
+  state.queue = [1, 2, 3, 4, 5].map((id) => card(id));
+  state.total = 5;
+  for (const name of ["1", "2", "3", "4", " "]) {
+    state.revealed = true;
+    context.renderReview();
+    key(name);
+    await new Promise(setImmediate);
+  }
+  assert.deepEqual(grades, [
+    [false, 0],
+    [true, 1],
+    [true, 2],
+    [true, 3],
+    [true, 2],
+  ]);
+  const failing = { ...card(6), review_count: 9, interval_days: 0 };
+  assert.equal(context.wordMatchesStatus(failing, "mastered"), false);
+});
+
 test("My words shows a page of rows at a time", () => {
   const { context, state, get } = harness();
   const list = get("word-list");
@@ -1026,7 +1050,7 @@ test("My words filters by definition/meaning/example/note, filters by status, an
       word: "candor",
       lookup_count: 4,
       review_count: 5,
-      streak: 4,
+      interval_days: 14,
       due_at: nowSec + 86400 * 2,
       study_meaning: "frankness and honesty",
       entry: {
