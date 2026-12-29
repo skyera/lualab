@@ -1385,6 +1385,28 @@ test('unsupported file names are reported without blocking renames', function()
     end)
 end)
 
+if ffi.os ~= 'Windows' then
+    test('saving keeps the file mode and new pages stay private', function()
+        fixture(function(n, directory)
+            local function mode_of(name)
+                local pipe = assert(io.popen(
+                    "stat -c %a '" .. directory .. '/' .. name .. "'"
+                ))
+                local mode = pipe:read('*l')
+                pipe:close()
+                return mode
+            end
+            local page = n:save('P', 'one', '')
+            assert(mode_of('P.md') == '600')
+            assert(os.execute("chmod 664 '" .. directory .. "/P.md'") == 0)
+            page = n:save('P', 'two', page.revision)
+            assert(mode_of('P.md') == '664')
+            n:save('P', 'three', page.revision)
+            assert(mode_of('P.md') == '664')
+        end)
+    end)
+end
+
 test('fixing an unreadable page clears the problem', function()
     fixture(function(n, directory)
         local page = n:save('Page', 'first', '')

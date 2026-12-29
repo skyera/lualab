@@ -40,6 +40,7 @@ int renameat(int, const char *, int, const char *);
 int unlinkat(int, const char *, int);
 int close(int);
 int fsync(int);
+int fchmod(int, unsigned int);
 int flock(int, int);
 int getpid(void);
 long read(int, void *, size_t);
@@ -227,6 +228,22 @@ function Fs:file_exists(path)
     return true
 end
 
+-- Return the permission bits of a regular file, or nil when it is missing or
+-- cannot be opened.
+local function read_mode(parent, name)
+    local fd = C.openat(parent, name, NOFOLLOW)
+    if fd < 0 then
+        return nil
+    end
+    local stamp = ffi.new('struct leaf_stat[1]')
+    local is_regular = stat_fd(fd, stamp) == 0
+        and bit.band(stamp[0].mode, 61440) == 32768
+    C.close(fd)
+    return is_regular and bit.band(stamp[0].mode, 511) or nil
+end
+
+--- Atomically replace a file, keeping its permissions. New files are private
+--- to the user.
 function Fs:write(path, text)
     local parent, name = self:parent(path, true)
     serial = serial + 1
@@ -238,7 +255,11 @@ function Fs:write(path, text)
         C.close(parent)
         error('Cannot create temporary file')
     end
+    local mode = read_mode(parent, name)
     local ok, err = pcall(function()
+        if mode then
+            assert(C.fchmod(fd, mode) == 0, 'Cannot keep file permissions')
+        end
         local pointer, offset = ffi.cast('const char *', text), 0
         while offset < #text do
             local bytes = tonumber(
