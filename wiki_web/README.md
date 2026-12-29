@@ -577,7 +577,8 @@ failure, the editor retains your text and tries again after 2 seconds, waiting
 longer after each failure, up to a minute. If the file changed externally, copy the
 draft before using **Load saved file**; the server rejects stale revisions.
 While the editor is idle, Leaf Wiki checks the open page's revision every five
-seconds and flags an external edit without refreshing the whole notebook. Other
+seconds. If the file changed and you have no unsaved edits, the new text loads and
+your cursor stays in place; otherwise the change is flagged as a conflict. Other
 pages are rescanned on notebook requests, with full scans coalesced to at most
 once per second; the open page is always read directly. Reloading the file
 requires confirmation.

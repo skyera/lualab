@@ -3368,6 +3368,7 @@ test("external revisions preserve editor text and stale search results cannot re
     assert.equal(route, "/api/revision?id=Home");
     return { id: "Home", revision: "external" };
   };
+  state.dirty = true;
   await context.checkExternal();
   assert.equal(state.blocked, true);
   assert.equal(get("editor").value, "Initial");
@@ -3407,6 +3408,33 @@ test("an external-change poll cannot flag a save that completed while the poll w
   assert.equal(state.blocked, false);
   assert.equal(get("conflict").hidden, true);
   assert.equal(get("save-status").textContent, "✓ Saved");
+});
+
+test("a clean page changed on disk reloads and keeps the cursor", async () => {
+  const { context, state, get } = harness();
+  let edit = () => {};
+  context.api = async (route) => {
+    if (route.startsWith("/api/revision")) return { revision: "disk" };
+    edit();
+    return { revision: "disk", content: "From disk", backlinks: [] };
+  };
+  get("conflict").hidden = true;
+  get("editor").setSelectionRange(3, 5);
+  await context.checkExternal();
+  assert.equal(get("editor").value, "From disk");
+  assert.equal(get("editor").selectionStart, 3);
+  assert.equal(state.page.revision, "disk");
+  assert.equal(state.blocked, false);
+  assert.equal(get("conflict").hidden, true);
+  assert.equal(get("save-status").textContent, "✓ Updated from disk");
+  state.page.revision = "older";
+  edit = () => {
+    state.dirty = true;
+    get("editor").value = "Typed meanwhile";
+  };
+  await context.checkExternal();
+  assert.equal(get("editor").value, "Typed meanwhile");
+  assert.equal(state.blocked, true);
 });
 
 test("an idle external check reads only the open page revision and never rebuilds the notebook", async () => {

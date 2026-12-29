@@ -4583,6 +4583,24 @@ window.addEventListener("popstate", followBrowserHistory);
 window.addEventListener("resize", () => {
   if (innerWidth <= 950 && state.mode === "split") setMode("edit");
 });
+// Show the new file contents when the open page changed on disk and has no
+// unsaved edits. Returns false when the user began editing meanwhile.
+async function reloadChangedPage(page) {
+  const latest = await api("/api/page?id=" + encodeURIComponent(page.id));
+  if (state.page !== page || state.dirty || state.saving || state.loading)
+    return false;
+  const editor = $("editor");
+  const { selectionStart, selectionEnd, scrollTop } = editor;
+  Object.assign(page, latest);
+  editor.value = latest.content;
+  editor.setSelectionRange(selectionStart, selectionEnd);
+  editor.scrollTop = scrollTop;
+  await refresh(true);
+  renderOutline();
+  backlinks(page.backlinks || []);
+  status("✓ Updated from disk");
+  return true;
+}
 async function checkExternal() {
   if (
     state.loading ||
@@ -4606,6 +4624,9 @@ async function checkExternal() {
       page.revision !== revision ||
       result.revision === revision
     )
+      return;
+    if (!state.dirty && (await reloadChangedPage(page))) return;
+    if (state.page !== page || state.saving || page.revision !== revision)
       return;
     state.blocked = true;
     $("conflict").hidden = false;
