@@ -1,0 +1,19 @@
+[
+  { "name": "plain text and blanks", "text": "a\n\nb", "kinds": "text blank text" },
+  { "name": "indented code outside a list", "text": "a\n\n    code\n\tcode", "kinds": "text blank code code" },
+  { "name": "nested items with four spaces", "text": "- a\n    - b\n        - c", "kinds": "item item item" },
+  { "name": "nested items with tabs", "text": "- a\n\t- b\n\t\t- c", "kinds": "item item item" },
+  { "name": "nested items with two spaces", "text": "- a\n  - b\n    - c\n- d", "kinds": "item item item item" },
+  { "name": "loose nesting under a number", "text": "1. a\n  - b", "kinds": "item item" },
+  { "name": "item continuation after a blank", "text": "- a\n\n  more\n\n    still text", "kinds": "item blank text blank text" },
+  { "name": "code inside an item", "text": "- a\n\n      code\n", "kinds": "item blank code blank" },
+  { "name": "a paragraph closes the list", "text": "- a\n\ntext\n\n    code", "kinds": "item blank text blank code" },
+  { "name": "fence hides items", "text": "```\n- a\n```\n- b", "kinds": "code code code item" },
+  { "name": "fence inside an item", "text": "1. a\n\n    ```sh\n    - x\n    ```\n2. b", "kinds": "item blank code code code item" },
+  { "name": "indented marker does not close a fence", "text": "```\n    ```\n```\na", "kinds": "code code code text" },
+  { "name": "tilde fence ignores backticks and short runs", "text": "~~~~\n```\n~~~\n~~~~\na", "kinds": "code code code code text" },
+  { "name": "CRLF lines", "text": "- a\r\n\r\n    - b\r\n", "kinds": "item blank item blank" },
+  { "name": "emphasis and rules are not items", "text": "*a*\n---\n-x", "kinds": "text text text" },
+  { "name": "parenthesis markers", "text": "1) a\n   - b", "kinds": "item item" },
+  { "name": "unclosed fence runs to the end", "text": "- a\n  ```\nb\n- c", "kinds": "item code code code" }
+]

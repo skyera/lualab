@@ -38,6 +38,83 @@ const WikiMarkdown = (() => {
     if (text !== undefined) node.textContent = text;
     return node;
   }
+  const TAB_WIDTH = 4;
+  const CODE_INDENT = 4;
+  function indentWidth(space) {
+    let width = 0;
+    for (const char of space)
+      width += char === "\t" ? TAB_WIDTH - (width % TAB_WIDTH) : 1;
+    return width;
+  }
+  function listMarkerWidth(rest) {
+    const match = rest.match(/^([-*+]|\d+[.)])(\s+)\S/);
+    if (!match) return 0;
+    const spaces = match[2].length;
+    // Extra spaces belong to the item's text, not to its indentation.
+    return match[1].length + (spaces <= CODE_INDENT ? spaces : 1);
+  }
+  // Two columns past the marker is enough to stay inside an item, so "1. a"
+  // followed by "  - b" still nests.
+  function closeItems(items, indent) {
+    while (items.length) {
+      const item = items.at(-1);
+      if (indent >= Math.min(item.content, item.marker + 2)) return;
+      items.pop();
+    }
+  }
+  /*
+   * Classify each line as "blank", "code", "fence", "item" or "text", with its
+   * list depth and the indentation (base) of its enclosing item. Keep in step
+   * with lines.lua, where fence markers count as code; tests/line_cases.json
+   * covers both.
+   */
+  function scan(lines) {
+    const items = [];
+    let fence = null;
+    return lines.map((raw) => {
+      const line = raw.replace(/\r$/, "");
+      const [, space, rest] = line.match(/^([ \t]*)([^]*)$/);
+      const indent = indentWidth(space);
+      const entry = (kind, base) => ({
+        kind,
+        base,
+        indent,
+        rest,
+        depth: items.length,
+      });
+      if (fence) {
+        const marker = rest.match(/^(`+|~+)\s*$/)?.[1];
+        const closes =
+          indent - fence.base < CODE_INDENT &&
+          marker?.[0] === fence.marker[0] &&
+          marker.length >= fence.marker.length;
+        const { base } = fence;
+        if (closes) fence = null;
+        return entry(closes ? "fence" : "code", base);
+      }
+      if (!rest) return entry("blank", items.at(-1)?.content || 0);
+      closeItems(items, indent);
+      const base = items.at(-1)?.content || 0;
+      if (indent - base >= CODE_INDENT) return entry("code", base);
+      const marker = rest.match(/^(`{3,}|~{3,})/)?.[1];
+      if (marker) {
+        fence = { marker, base };
+        return entry("fence", base);
+      }
+      const width = listMarkerWidth(rest);
+      if (!width) return entry("text", base);
+      items.push({ marker: indent, content: indent + width });
+      return entry("item", base);
+    });
+  }
+  // Remove up to `columns` of leading whitespace, expanding partial tabs.
+  function dedent(line, columns) {
+    const space = line.match(/^[ \t]*/)[0];
+    return (
+      " ".repeat(Math.max(0, indentWidth(space) - columns)) +
+      line.slice(space.length)
+    );
+  }
   function inlinePattern() {
     return /(`+)([\s\S]*?)\1|!\[([^\]]*)\]\(([^)\s]+)\)|\[\[([^\]]+)\]\]|\[([^\]]+)\]\(([^)\s]+)\)|~~([^~]+)~~|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
   }
@@ -71,7 +148,6 @@ const WikiMarkdown = (() => {
   function images(text, page) {
     const items = [];
     let offset = 0,
-      fence = null,
       chunk = "",
       chunkStart = 0;
     function flush() {
@@ -93,19 +169,11 @@ const WikiMarkdown = (() => {
       }
       chunk = "";
     }
-    for (const raw of text.split("\n")) {
+    const lines = text.split("\n");
+    const entries = scan(lines);
+    for (const [index, raw] of lines.entries()) {
       const line = raw.replace(/\r$/, "");
-      const marker = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
-      if (marker) {
-        flush();
-        if (!fence) fence = marker[1];
-        else if (
-          marker[1][0] === fence[0] &&
-          marker[1].length >= fence.length &&
-          !marker[2].trim()
-        )
-          fence = null;
-      } else if (fence || /^( {4}|\t)/.test(line) || !line.trim()) flush();
+      if (!["item", "text"].includes(entries[index].kind)) flush();
       else {
         const block = /^(#{1,6}\s+|\s*(?:[-*]|\d+\.)\s+| {0,3}>)/.test(line);
         if (block) flush();
@@ -229,316 +297,316 @@ const WikiMarkdown = (() => {
     if (text.endsWith("|") && cells.at(-1) === "") cells.pop();
     return cells;
   }
-  function render(text, page, pages, navigate, onTaskToggle) {
-    const root = document.createDocumentFragment();
-    const lines = text.split(/\r?\n/);
-    let paragraph = [],
-      list = null;
-    function flush() {
-      if (paragraph.length) {
-        const node = element("p");
-        inline(paragraph.join("\n"), node, page, pages, navigate);
-        root.append(node);
-        paragraph = [];
-      }
-      list = null;
+  function copyButton(text) {
+    const node = element("button", "Copy");
+    node.type = "button";
+    node.className = "code-copy-btn";
+    node.setAttribute("aria-label", "Copy code to clipboard");
+    node.title = "Copy code";
+    const show = (label, copied) => {
+      node.textContent = label;
+      if (copied) node.classList.add("copied");
+      setTimeout(() => {
+        node.textContent = "Copy";
+        node.classList.remove("copied");
+      }, 2000);
+    };
+    node.addEventListener("click", () => {
+      if (typeof navigator === "undefined" || !navigator?.clipboard?.writeText)
+        return show("Copied!", true);
+      navigator.clipboard
+        .writeText(text)
+        .then(() => show("Copied!", true))
+        .catch(() => show("Error", false));
+    });
+    return node;
+  }
+  function codeBlock(text) {
+    const container = element("div");
+    container.className = "code-block";
+    const pre = element("pre");
+    pre.append(element("code", text));
+    container.append(pre, copyButton(text));
+    return container;
+  }
+  // Append blank-separated paragraphs from a quote or alert body.
+  function appendParagraphs(lines, target, context) {
+    const paragraphs = lines
+      .map((line) => (line.trim() ? line : ""))
+      .join("\n")
+      .split(/\n{2,}/)
+      .map((text) => text.replace(/^\n+|\n+$/g, ""))
+      .filter(Boolean);
+    for (const text of paragraphs) {
+      const node = element("p");
+      context.inline(text, node);
+      target.append(node);
     }
-    function codeBlock(bodyText) {
-      const container = element("div");
-      container.className = "code-block";
-      const pre = element("pre");
-      pre.append(element("code", bodyText));
-      const copyBtn = element("button", "Copy");
-      copyBtn.type = "button";
-      copyBtn.className = "code-copy-btn";
-      copyBtn.setAttribute("aria-label", "Copy code to clipboard");
-      copyBtn.title = "Copy code";
-      copyBtn.addEventListener("click", () => {
-        const reset = () => {
-          setTimeout(() => {
-            copyBtn.textContent = "Copy";
-            copyBtn.classList.remove("copied");
-          }, 2000);
-        };
-        if (
-          typeof navigator !== "undefined" &&
-          navigator?.clipboard?.writeText
-        ) {
-          navigator.clipboard
-            .writeText(bodyText)
-            .then(() => {
-              copyBtn.textContent = "Copied!";
-              copyBtn.classList.add("copied");
-              reset();
-            })
-            .catch(() => {
-              copyBtn.textContent = "Error";
-              reset();
-            });
-        } else {
-          copyBtn.textContent = "Copied!";
-          copyBtn.classList.add("copied");
-          reset();
-        }
+  }
+  const ALERT_TITLES = {
+    note: "Note",
+    tip: "Tip",
+    important: "Important",
+    warning: "Warning",
+    caution: "Caution",
+  };
+  function renderAlert(match, body, context) {
+    const kind = match[1].toLowerCase();
+    let title = match[2]?.trim() || ALERT_TITLES[kind];
+    if (match[2]?.trim() && !body.length) {
+      body = [title];
+      title = ALERT_TITLES[kind];
+    }
+    const node = element("div");
+    node.className = "markdown-alert markdown-alert-" + kind;
+    node.setAttribute("role", "region");
+    node.setAttribute("aria-label", title);
+    const heading = element("p");
+    heading.className = "markdown-alert-title";
+    const icon = element("span");
+    icon.className = "markdown-alert-icon";
+    icon.setAttribute("aria-hidden", "true");
+    heading.append(icon, document.createTextNode(title));
+    node.append(heading);
+    appendParagraphs(body, node, context);
+    return node;
+  }
+  function renderQuote(lines, context) {
+    const alert = lines[0].match(
+      /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s*(.*))?$/i,
+    );
+    if (alert) return renderAlert(alert, lines.slice(1), context);
+    const node = element("blockquote");
+    const filled = lines.filter((line) => line.trim());
+    if (filled.length === 1) context.inline(filled[0], node);
+    else appendParagraphs(lines, node, context);
+    return node;
+  }
+  function columnAlignment(cell) {
+    if (!cell.endsWith(":")) return "left";
+    return cell.startsWith(":") ? "center" : "right";
+  }
+  // Return the divider cells when a table starts at `index`, or null.
+  function tableDivider(context, index, end) {
+    if (index + 1 >= end) return null;
+    const headers = table_row(context.text(index));
+    const divider = table_row(context.text(index + 1));
+    return headers?.length &&
+      divider?.length === headers.length &&
+      divider.every((cell) => /^:?-{3,}:?$/.test(cell))
+      ? divider
+      : null;
+  }
+  // Append the table at `index` and return the index of its last line.
+  function renderTable(context, index, end, divider, target) {
+    const headers = table_row(context.text(index));
+    const wrapper = element("div");
+    wrapper.className = "markdown-table";
+    const table = element("table"),
+      head = element("thead"),
+      body = element("tbody");
+    const addRow = (cells, parent, tag) => {
+      const row = element("tr");
+      divider.forEach((cell, column) => {
+        const node = element(tag);
+        node.className = "align-" + columnAlignment(cell);
+        if (tag === "th") node.scope = "col";
+        context.inline(cells[column] || "", node);
+        row.append(node);
       });
-      container.append(pre, copyBtn);
-      return container;
+      parent.append(row);
+    };
+    addRow(headers, head, "th");
+    let last = index + 1;
+    while (last + 1 < end && context.entries[last + 1].kind === "text") {
+      const next = context.text(last + 1);
+      const cells = /^ {0,3}(#{1,6}\s|>)/.test(next) ? null : table_row(next);
+      if (!cells) break;
+      addRow(cells, body, "td");
+      last++;
     }
-    for (let index = 0; index < lines.length; index++) {
-      const line = lines[index];
-      const fence = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
-      if (fence) {
-        flush();
-        const body = [];
-        while (++index < lines.length) {
-          const ending = lines[index].match(/^ {0,3}(`{3,}|~{3,})\s*$/);
-          if (
-            ending &&
-            ending[1][0] === fence[1][0] &&
-            ending[1].length >= fence[1].length
-          )
-            break;
-          body.push(lines[index]);
-        }
-        root.append(codeBlock(body.join("\n")));
-        continue;
-      }
-      if (/^( {4}|\t)/.test(line)) {
-        flush();
-        const body = [line.replace(/^( {4}|\t)/, "")];
-        while (index + 1 < lines.length && /^( {4}|\t)/.test(lines[index + 1]))
-          body.push(lines[++index].replace(/^( {4}|\t)/, ""));
-        root.append(codeBlock(body.join("\n")));
-        continue;
-      }
-      const headers = table_row(line);
-      const divider =
-        index + 1 < lines.length ? table_row(lines[index + 1]) : null;
-      if (
-        headers?.length &&
-        divider?.length === headers.length &&
-        divider.every((cell) => /^:?-{3,}:?$/.test(cell))
-      ) {
-        flush();
-        const wrapper = element("div");
-        wrapper.className = "markdown-table";
-        const table = element("table"),
-          head = element("thead"),
-          body = element("tbody");
-        const alignments = divider.map((cell) =>
-          cell.startsWith(":")
-            ? cell.endsWith(":")
-              ? "center"
-              : "left"
-            : cell.endsWith(":")
-              ? "right"
-              : "left",
-        );
-        function add_row(cells, target, tag) {
-          const row = element("tr");
-          headers.forEach((_, column) => {
-            const node = element(tag);
-            node.className = "align-" + alignments[column];
-            if (tag === "th") node.scope = "col";
-            inline(cells[column] || "", node, page, pages, navigate);
-            row.append(node);
-          });
-          target.append(row);
-        }
-        add_row(headers, head, "th");
+    table.append(head, body);
+    wrapper.append(table);
+    target.append(wrapper);
+    return last;
+  }
+  // Append the code block at `index` and return the index of its last line.
+  function renderCode(context, index, end, target) {
+    const { kind, base, indent } = context.entries[index];
+    const columns = kind === "code" ? base + CODE_INDENT : indent;
+    const body = [];
+    if (kind === "code") index--;
+    while (index + 1 < end && context.entries[index + 1].kind === "code")
+      body.push(dedent(context.lines[++index], columns));
+    if (kind === "fence" && index + 1 < end) index++;
+    target.append(codeBlock(body.join("\n")));
+    return index;
+  }
+  function taskCheckbox(context, index, checked) {
+    const node = element("input");
+    node.type = "checkbox";
+    node.checked = checked;
+    if (context.onTaskToggle)
+      node.addEventListener("change", () =>
+        context.onTaskToggle(index, node.checked),
+      );
+    else node.disabled = true;
+    return node;
+  }
+  // Append the item at `index` to `list`; return the index of its last line.
+  function renderItem(context, index, end, list) {
+    const { depth, rest } = context.entries[index];
+    let last = index;
+    while (last + 1 < end) {
+      const next = context.entries[last + 1];
+      const isInside =
+        next.kind === "blank" ||
+        next.depth > depth ||
+        (next.depth === depth && next.kind !== "item");
+      if (!isInside) break;
+      last++;
+    }
+    const node = element("li");
+    let text = rest.replace(/^([-*+]|\d+[.)])\s+/, "");
+    const task = text.match(/^\[([ xX])\]\s*(.*)$/);
+    if (task) {
+      node.className = "task-item";
+      node.append(
+        taskCheckbox(context, index, task[1] !== " "),
+        document.createTextNode(" "),
+      );
+      text = task[2];
+    }
+    renderBlocks(context, index + 1, last + 1, node, text);
+    list.append(node);
+    return last;
+  }
+  function openList(rest, target) {
+    const number = rest.match(/^\d+/)?.[0];
+    const list = element(number === undefined ? "ul" : "ol");
+    if (number !== undefined && Number(number) !== 1)
+      list.start = Number(number);
+    target.append(list);
+    return list;
+  }
+  function renderHeading(match, context) {
+    const node = element("h" + match[1].length);
+    node.id = match[2]
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-|-$/g, "");
+    context.inline(match[2], node);
+    return node;
+  }
+  function quotedText(context, index, end) {
+    if (index >= end || context.entries[index].kind !== "text") return null;
+    return context.text(index).match(/^ {0,3}> ?(.*)$/)?.[1] ?? null;
+  }
+  /*
+   * Append a heading, rule, quote or table starting at `index` and return the
+   * index of its last line, or -1 when the line is paragraph text.
+   */
+  function renderTextBlock(context, index, end, target) {
+    const line = context.text(index);
+    const divider = tableDivider(context, index, end);
+    if (divider) return renderTable(context, index, end, divider, target);
+    const heading = line.match(/^(#{1,6})\s+(.+)$/);
+    if (heading) target.append(renderHeading(heading, context));
+    else if (/^\s*---+\s*$/.test(line)) target.append(element("hr"));
+    else {
+      const quote = [];
+      let text;
+      while ((text = quotedText(context, index, end)) !== null) {
+        quote.push(text);
         index++;
-        while (index + 1 < lines.length) {
-          const next = lines[index + 1];
-          if (
-            /^(\s*$| {4}|\t| {0,3}(?:#{1,6}\s|>|`{3,}|~{3,}|[-*+]\s|\d+\.\s))/.test(
-              next,
-            )
-          )
-            break;
-          const cells = table_row(next);
-          if (!cells) break;
-          add_row(cells, body, "td");
-          index++;
-        }
-        table.append(head, body);
-        wrapper.append(table);
-        root.append(wrapper);
-        continue;
       }
-      const heading = line.match(/^(#{1,6})\s+(.+)$/);
-      const item = line.match(/^\s*([-*+]|\d+\.)\s+(.+)$/);
-      if (heading) {
+      if (!quote.length) return -1;
+      target.append(renderQuote(quote, context));
+      return index - 1;
+    }
+    return index;
+  }
+  /*
+   * Append the blocks in lines [start, end) to `target`. For a list item,
+   * `itemText` is the text after its marker; it starts the first paragraph,
+   * which is not wrapped in <p>.
+   */
+  function renderBlocks(context, start, end, target, itemText) {
+    let paragraph = itemText === undefined ? [] : [itemText];
+    let isItemText = itemText !== undefined;
+    let list = null;
+    const flush = () => {
+      if (paragraph.length) {
+        const node = isItemText ? target : element("p");
+        context.inline(paragraph.join("\n"), node);
+        if (node !== target) target.append(node);
+      }
+      paragraph = [];
+      isItemText = false;
+    };
+    for (let index = start; index < end; index++) {
+      const { kind, rest } = context.entries[index];
+      if (kind === "blank") {
         flush();
-        const node = element("h" + heading[1].length);
-        node.id = heading[2]
-          .toLowerCase()
-          .replace(/[^\p{L}\p{N}]+/gu, "-")
-          .replace(/^-|-$/g, "");
-        inline(heading[2], node, page, pages, navigate);
-        root.append(node);
-      } else if (item) {
-        if (paragraph.length) flush();
-        const type = /\d/.test(item[1]) ? "ol" : "ul";
-        if (!list || list.tagName.toLowerCase() !== type) {
-          list = element(type);
-          root.append(list);
-        }
-        const li = element("li");
-        const task = item[2].match(/^\[([ xX])\]\s*(.*)$/);
-        if (task) {
-          li.className = "task-item";
-          const check = element("input");
-          check.type = "checkbox";
-          check.checked = task[1] !== " ";
-          if (onTaskToggle) {
-            const lineIndex = index;
-            check.addEventListener("change", () =>
-              onTaskToggle(lineIndex, check.checked),
-            );
-          } else {
-            check.disabled = true;
-          }
-          li.append(check, document.createTextNode(" "));
-          inline(task[2], li, page, pages, navigate);
-        } else inline(item[2], li, page, pages, navigate);
-        list.append(li);
-      } else if (/^ {0,3}> ?/.test(line)) {
-        const bqMatch = line.match(/^ {0,3}> ?(.*)$/);
+      } else if (kind === "item") {
         flush();
-        const bqLines = [bqMatch[1]];
-        while (index + 1 < lines.length) {
-          const nextBq = lines[index + 1].match(/^ {0,3}> ?(.*)$/);
-          if (!nextBq) break;
-          bqLines.push(nextBq[1]);
-          index++;
+        const tag = /^\d/.test(rest) ? "OL" : "UL";
+        if (list?.tagName.toUpperCase() !== tag) list = openList(rest, target);
+        index = renderItem(context, index, end, list);
+      } else {
+        list = null;
+        const block = document.createDocumentFragment();
+        const last =
+          kind === "text"
+            ? renderTextBlock(context, index, end, block)
+            : renderCode(context, index, end, block);
+        if (last < 0) {
+          paragraph.push(context.text(index));
+          continue;
         }
-        const alertMatch = bqLines[0].match(
-          /^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s*(.*))?$/i,
-        );
-        if (alertMatch) {
-          const kind = alertMatch[1].toLowerCase();
-          const defaultTitles = {
-            note: "Note",
-            tip: "Tip",
-            important: "Important",
-            warning: "Warning",
-            caution: "Caution",
-          };
-          const customTitle = alertMatch[2]?.trim();
-          let title = customTitle || defaultTitles[kind] || "Note";
-          const bodyLines = bqLines.slice(1);
-          if (customTitle && bodyLines.length === 0) {
-            title = defaultTitles[kind] || "Note";
-            bodyLines.push(customTitle);
-          }
-          const alertNode = element("div");
-          alertNode.className = "markdown-alert markdown-alert-" + kind;
-          alertNode.setAttribute("role", "region");
-          alertNode.setAttribute("aria-label", title);
-
-          const titleP = element("p");
-          titleP.className = "markdown-alert-title";
-          const icon = element("span");
-          icon.className = "markdown-alert-icon";
-          icon.setAttribute("aria-hidden", "true");
-          titleP.append(icon, document.createTextNode(title));
-          alertNode.append(titleP);
-
-          let currentParagraph = [];
-          for (const bodyLine of bodyLines) {
-            if (!bodyLine.trim()) {
-              if (currentParagraph.length) {
-                const p = element("p");
-                inline(currentParagraph.join("\n"), p, page, pages, navigate);
-                alertNode.append(p);
-                currentParagraph = [];
-              }
-            } else {
-              currentParagraph.push(bodyLine);
-            }
-          }
-          if (currentParagraph.length) {
-            const p = element("p");
-            inline(currentParagraph.join("\n"), p, page, pages, navigate);
-            alertNode.append(p);
-          }
-          root.append(alertNode);
-        } else {
-          const node = element("blockquote");
-          let currentParagraph = [];
-          for (const bqLine of bqLines) {
-            if (!bqLine.trim()) {
-              if (currentParagraph.length) {
-                const p = element("p");
-                inline(currentParagraph.join("\n"), p, page, pages, navigate);
-                node.append(p);
-                currentParagraph = [];
-              }
-            } else {
-              currentParagraph.push(bqLine);
-            }
-          }
-          if (currentParagraph.length) {
-            if (node.children.length === 0 && currentParagraph.length === 1) {
-              inline(currentParagraph[0], node, page, pages, navigate);
-            } else {
-              const p = element("p");
-              inline(currentParagraph.join("\n"), p, page, pages, navigate);
-              node.append(p);
-            }
-          }
-          root.append(node);
-        }
-      } else if (/^\s*---+\s*$/.test(line)) {
         flush();
-        root.append(element("hr"));
-      } else if (!line.trim()) flush();
-      else {
-        if (list) list = null;
-        paragraph.push(line);
+        target.append(block);
+        index = last;
       }
     }
     flush();
+  }
+  function render(text, page, pages, navigate, onTaskToggle) {
+    const lines = text.split(/\r?\n/);
+    const entries = scan(lines);
+    const root = document.createDocumentFragment();
+    renderBlocks(
+      {
+        lines,
+        entries,
+        onTaskToggle,
+        text: (index) => dedent(lines[index], entries[index].base),
+        inline: (value, target) => inline(value, target, page, pages, navigate),
+      },
+      0,
+      lines.length,
+      root,
+    );
     return root;
   }
   function headings(text) {
-    const list = [];
-    if (typeof text !== "string") return list;
+    if (typeof text !== "string") return [];
     const lines = text.split(/\r?\n/);
-    for (let index = 0; index < lines.length; index++) {
-      const line = lines[index];
-      const fence = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
-      if (fence) {
-        while (++index < lines.length) {
-          const ending = lines[index].match(/^ {0,3}(`{3,}|~{3,})\s*$/);
-          if (
-            ending &&
-            ending[1][0] === fence[1][0] &&
-            ending[1].length >= fence[1].length
-          )
-            break;
-        }
-        continue;
-      }
-      if (/^( {4}|\t)/.test(line)) {
-        while (index + 1 < lines.length && /^( {4}|\t)/.test(lines[index + 1]))
-          index++;
-        continue;
-      }
+    const entries = scan(lines);
+    const list = [];
+    for (const [index, line] of lines.entries()) {
       const heading = line.match(/^(#{1,6})\s+(.+)$/);
-      if (heading) {
-        const title = heading[2].trim();
-        const id = title
+      if (!heading || entries[index].kind !== "text") continue;
+      const title = heading[2].trim();
+      list.push({
+        level: heading[1].length,
+        text: title,
+        line: index + 1,
+        id: title
           .toLowerCase()
           .replace(/[^\p{L}\p{N}]+/gu, "-")
-          .replace(/^-|-$/g, "");
-        list.push({
-          level: heading[1].length,
-          text: title,
-          line: index + 1,
-          id,
-        });
-      }
+          .replace(/^-|-$/g, ""),
+      });
     }
     return list;
   }
@@ -567,5 +635,13 @@ const WikiMarkdown = (() => {
       images: frame.querySelectorAll("img").length,
     };
   }
-  return { render, resolve, headings, statistics, images, imageOptions };
+  return {
+    render,
+    resolve,
+    scan,
+    headings,
+    statistics,
+    images,
+    imageOptions,
+  };
 })();

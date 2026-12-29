@@ -179,7 +179,9 @@ or replaced as part of recovery advice.
   `> [!WARNING]`, `> [!CAUTION]`), tables, links, and local images. Task checkboxes in
   the rendered preview can be clicked directly to toggle completion; checking or unchecking
   updates its Markdown in the editor and schedules an autosave. Raw HTML is shown as text.
-  This is a deliberately limited renderer, not full CommonMark.
+  Lists nest when indented by two or more columns, and an item can hold several
+  paragraphs, code blocks, and quotes. Links and tasks inside nested items are
+  tracked. This is a deliberately limited renderer, not full CommonMark.
 - Use `[[Home]]`, `[[Projects:Wiki:Tasks|Tasks]]`, or
   `[[Projects/Wiki/Tasks#next-steps]]` for notebook links. Unprefixed links address
   the notebook root. `[[./Tasks]]` and `[[../Other]]` resolve relative to the

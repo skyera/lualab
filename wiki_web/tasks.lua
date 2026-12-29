@@ -1,4 +1,6 @@
 -- Markdown task extraction with source positions, code exclusion and due dates.
+local lines = require('lines')
+
 local M = {}
 
 --------------------------------------------------------------------------------
@@ -16,39 +18,45 @@ local function valid_date(value)
     return day >= 1 and day <= days[month]
 end
 
+-- Return the first valid `due:YYYY-MM-DD` date in a task label, or "".
+local function find_due_date(label)
+    for value in (' ' .. label .. ' '):gmatch('%sdue:([^%s]+)') do
+        if valid_date(value) then
+            return value
+        end
+    end
+    return ''
+end
+
+-- Split a task line into the text before its checkbox mark, the mark and the
+-- label; returns nil for ordinary list items.
+local function split_task(line)
+    local prefix, mark, label = line:match(
+        '^(%s*[-*+]%s+%[)([ xX])%]%s+(.*)$'
+    )
+    if prefix then
+        return prefix, mark, label
+    end
+    return line:match('^(%s*%d+[.)]%s+%[)([ xX])%]%s+(.*)$')
+end
+
+--- List the tasks in `text`. `position` is the byte offset of the mark.
 function M.parse(text)
-    local result, fence, offset, number = {}, nil, 1, 0
-    for raw in (text .. '\n'):gmatch('(.-)\n') do
+    local result, offset, number = {}, 1, 0
+    for raw, kind in lines.each(text) do
         number = number + 1
-        local line = raw:gsub('\r$', '')
-        local marker = line:match('^ ? ? ?(```+)')
-            or line:match('^ ? ? ?(~~~+)')
-        if marker then
-            if not fence then fence = marker
-            elseif marker:sub(1, 1) == fence:sub(1, 1) and #marker >= #fence
-                and line:match('^%s*[`~]+%s*$') then fence = nil end
-        elseif not fence
-            and not line:match('^    ')
-            and not line:match('^\t') then
-            local prefix, checked, label = line:match(
-                '^( *[-+*]%s+%[)([ xX])%]%s+(.*)$'
-            )
-            if not prefix then
-                prefix, checked, label = line:match(
-                    '^( *%d+[.)]%s+%[)([ xX])%]%s+(.*)$'
-                )
-            end
-            if prefix then
-                local due = ''
-                for value in (' ' .. label .. ' '):gmatch('%sdue:([^%s]+)') do
-                    if valid_date(value) then due = value; break end
-                end
-                result[#result + 1] = {
-                    line = number,
-                    text = label,
-                    done = checked ~= ' ',
-                    due = due, position = offset + #prefix }
-            end
+        local prefix, mark, label
+        if kind == 'item' then
+            prefix, mark, label = split_task((raw:gsub('\r$', '')))
+        end
+        if prefix then
+            result[#result + 1] = {
+                line = number,
+                text = label,
+                done = mark ~= ' ',
+                due = find_due_date(label),
+                position = offset + #prefix,
+            }
         end
         offset = offset + #raw + 1
     end

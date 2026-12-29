@@ -4,6 +4,7 @@
 --------------------------------------------------------------------------------
 
 local ffi = require('ffi')
+local lines = require('lines')
 
 local M = {}
 
@@ -119,39 +120,35 @@ end
 --------------------------------------------------------------------------------
 -- Prose Transformation (Code Fences & Inline Backticks Protection)
 --------------------------------------------------------------------------------
+-- Apply `transform` to the parts of a line outside inline code spans.
+local function transform_line(line, transform)
+    local pieces, start = {}, 1
+    while true do
+        local first, last, ticks = line:find('(`+)', start)
+        if not first then
+            pieces[#pieces + 1] = transform(line:sub(start))
+            break
+        end
+        pieces[#pieces + 1] = transform(line:sub(start, first - 1))
+        local ending = line:find(ticks, last + 1, true)
+        if not ending then
+            pieces[#pieces + 1] = transform(line:sub(first))
+            break
+        end
+        pieces[#pieces + 1] = line:sub(first, ending + #ticks - 1)
+        start = ending + #ticks
+    end
+    return table.concat(pieces)
+end
+
+--- Return `text` with `transform` applied to everything outside code.
 function M.prose(text, transform)
-    local result, fence = {}, nil
-    for line in (text .. '\n'):gmatch('(.-)\n') do
-        local marker = line:match('^ ? ? ?(```+)')
-            or line:match('^ ? ? ?(~~~+)')
-        if marker then
-            if not fence then
-                fence = marker
-            elseif fence:sub(1, 1) == marker:sub(1, 1) and #marker >= #fence
-                and line:match('^%s*[`~]+%s*$') then
-                fence = nil
-            end
-            result[#result + 1] = line
-        elseif fence or line:match('^    ') or line:match('^\t') then
+    local result = {}
+    for line, kind in lines.each(text) do
+        if kind == 'code' then
             result[#result + 1] = line
         else
-            local pieces, start = {}, 1
-            while true do
-                local first, last, ticks = line:find('(`+)', start)
-                if not first then
-                    pieces[#pieces + 1] = transform(line:sub(start))
-                    break
-                end
-                pieces[#pieces + 1] = transform(line:sub(start, first - 1))
-                local ending = line:find(ticks, last + 1, true)
-                if not ending then
-                    pieces[#pieces + 1] = transform(line:sub(first))
-                    break
-                end
-                pieces[#pieces + 1] = line:sub(first, ending + #ticks - 1)
-                start = ending + #ticks
-            end
-            result[#result + 1] = table.concat(pieces)
+            result[#result + 1] = transform_line(line, transform)
         end
     end
     return table.concat(result, '\n')

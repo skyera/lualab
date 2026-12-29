@@ -15,6 +15,7 @@ local json = require('json')
 local backup = require('backup')
 local Fs = require('fs')
 local ffi = require('ffi')
+local lines = require('lines')
 
 if ffi.os ~= 'Windows' then
     ffi.cdef[[int symlink(const char *, const char *);]]
@@ -1165,6 +1166,46 @@ test(
         assert(#n:backlinks('Home') == 0)
         assert(#n:state('tag:beta').pages == 0)
         assert(n:revision(updated.id) == nil)
+    end)
+end)
+
+--------------------------------------------------------------------------------
+-- Markdown Lines
+--------------------------------------------------------------------------------
+test('the line scanner matches the shared fixture', function()
+    local path = root .. '/wiki_web/tests/line_cases.json'
+    local file = assert(io.open(path, 'rb'))
+    local cases = json.decode(file:read('*a'))
+    file:close()
+    assert(#cases > 10)
+    for _, case in ipairs(cases) do
+        local kinds = {}
+        for _, kind in lines.each(case.text) do
+            kinds[#kinds + 1] = kind
+        end
+        local actual = table.concat(kinds, ' ')
+        assert(actual == case.kinds, case.name .. ': ' .. actual)
+    end
+end)
+
+test('links and tasks in deeply indented list items are tracked', function()
+    fixture(function(n)
+        local target = n:save('Old', 'text', '')
+        local source = n:save(
+            'Source',
+            '- a\r\n    - [[Old]] #deep\r\n        - [ ] sub [[Old]]\r\n\r\n'
+                .. 'text\r\n\r\n    [[Old]] #code\r\n    - [ ] code',
+            ''
+        )
+        assert(#n:backlinks('Old') == 1)
+        assert(source.tags[1] == 'deep' and #source.tags == 1)
+        local found = n:tasks(true).tasks
+        assert(#found == 1 and found[1].line == 3)
+        assert(n:update_task('Source', 3, true, source.revision))
+        n:rename('Old', 'New', target.revision)
+        assert(n:page('Source').content
+            == '- a\r\n    - [[New]] #deep\r\n        - [x] sub [[New]]'
+                .. '\r\n\r\ntext\r\n\r\n    [[Old]] #code\r\n    - [ ] code')
     end)
 end)
 

@@ -677,6 +677,77 @@ test("export cancellation, failures and unsaved conflicts never download partial
   assert.equal(downloads, 0);
   assert.equal(get("editor").value, "Draft");
 });
+// Describe rendered nodes as nested tags, e.g. "ul(li(a ul(li(b))))".
+function outline(node) {
+  const inner = node.children.map(outline).filter(Boolean).join(" ");
+  const tag = node.tagName.toLowerCase();
+  const text = (node.textContent || "").trim();
+  if (tag === "#text") return text;
+  const body = [text, inner].filter(Boolean).join(" ");
+  if (tag === "fragment") return body;
+  if (tag === "button") return "";
+  return tag + (node.start ? "@" + node.start : "") + "(" + body + ")";
+}
+const renderOutline = (markdown, text) =>
+  outline(markdown.render(text, "Home", new Set(["Home"]), () => {}));
+test("the line scanner matches the shared fixture", () => {
+  const { markdown } = harness();
+  const cases = JSON.parse(
+    fs.readFileSync(path.join(__dirname, "line_cases.json"), "utf8"),
+  );
+  assert.ok(cases.length > 10);
+  for (const { name, text, kinds } of cases) {
+    const actual = markdown
+      .scan(text.split("\n"))
+      .map(({ kind }) => (kind === "fence" ? "code" : kind));
+    assert.equal(actual.join(" "), kinds, name);
+  }
+});
+test("lists nest, continue across blank lines and hold other blocks", () => {
+  const { markdown } = harness();
+  for (const [text, expected] of [
+    ["- a\n    - b\n- c", "ul(li(a ul(li(b))) li(c))"],
+    ["- a\n  1. b\n  2. c", "ul(li(a ol(li(b) li(c))))"],
+    ["1. a\n\n2. b\n\n3. c", "ol(li(a) li(b) li(c))"],
+    ["3. a\n4. b", "ol@3(li(a) li(b))"],
+    ["- a\n  more\n\n  next", "ul(li(a\nmore p(next)))"],
+    ["- a\n\ntext\n\n- b", "ul(li(a)) p(text) ul(li(b))"],
+    [
+      "1. a\n\n    ```\n    x\n      y\n    ```\n2. b",
+      "ol(li(a div(pre(code(x\n  y)))) li(b))",
+    ],
+    ["- a\n\n      code\n- b", "ul(li(a div(pre(code(code)))) li(b))"],
+    ["- a\n  > q", "ul(li(a blockquote(q)))"],
+    ["p\n\n    code\n\tmore", "p(p) div(pre(code(code\nmore)))"],
+    ["```\n- a\n```\n", "div(pre(code(- a)))"],
+    ["```\n```\n# T", "div(pre(code())) h1(T)"],
+    ["- a\n1. b", "ul(li(a)) ol(li(b))"],
+  ]) {
+    assert.equal(renderOutline(markdown, text), expected);
+  }
+});
+test("nested task checkboxes report their own source line", () => {
+  const { markdown } = harness();
+  const toggled = [];
+  const root = markdown.render(
+    "- [ ] a\n    - [x] b\n\n- [ ] c",
+    "Home",
+    new Set(),
+    () => {},
+    (line, checked) => toggled.push([line, checked]),
+  );
+  const boxes = root.querySelectorAll("input");
+  assert.deepEqual(
+    boxes.map((box) => box.checked),
+    [false, true, false],
+  );
+  for (const box of boxes) box.handlers.change();
+  assert.deepEqual(toggled, [
+    [0, false],
+    [1, true],
+    [3, false],
+  ]);
+});
 test("tag filters group pages across folders and preserve search matches", () => {
   const { context, state, get } = harness();
   state.pages = [
