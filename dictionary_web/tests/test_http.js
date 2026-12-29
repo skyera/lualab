@@ -565,8 +565,21 @@ test("all-interface mode accepts remote Host headers and same-origin browser wri
   let server;
 
   try {
-    server = await start(path.join(directory, "words.db"), "0.0.0.0");
+    server = await start(
+      path.join(directory, "words.db"),
+      "0.0.0.0",
+      "none",
+      ["--allow-host", "Wordbook.example"],
+    );
     const port = new URL(server.url).port;
+    for (const hostname of ["evil.example", "127.0.0.1.evil.example"]) {
+      const refused = await raw(
+        server.url,
+        `GET /api/words HTTP/1.1\r\nHost: ${hostname}:${port}\r\n\r\n`,
+      );
+      assert.match(refused, /^HTTP\/1.1 403/);
+      assert.match(refused, /--allow-host NAME/);
+    }
     assert.match(server.logs(), /IPv4 \+ IPv6/);
 
     for (const address of ["127.0.0.1", "::1"]) {

@@ -83,6 +83,16 @@ and review progress; the app has no login. Internet access also depends on
 your router's port forwarding and network configuration. This option does
 not enable IPv6 listening.
 
+To stop other websites from reaching your journal, requests are accepted only for
+known host names. The default mode accepts `127.0.0.1` and `localhost`. LAN mode
+also accepts IPv4 addresses, single-word names, and `.local` names. Allow any
+other name, such as one used by a reverse proxy, with `--allow-host NAME`; repeat
+it for each name:
+
+```sh
+luajit dictionary_web/app.lua --host 0.0.0.0 --allow-host words.example.com
+```
+
 Windows uses its built-in WinHTTP HTTPS client by default. No curl DLL selection
 is needed for normal lookups. It uses automatic Windows system/user proxy and
 authentication handling, browser-like headers, HTTPS-only redirects, and the normal

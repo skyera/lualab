@@ -19,6 +19,7 @@ local function main()
     windows_args.normalize()
     local json = require('json')
     local http = require('http')
+    local host_check = require('host_check')
     local ffi = require('ffi')
     local workers = ffi.os ~= 'Windows'
         and require('workers').new(http.close_inherited)
@@ -34,6 +35,7 @@ local function main()
         return data
     end
 
+    local allowed_hosts = {}
     local port, database, bind_host = 8103, root .. '/wordbook.db', '127.0.0.1'
     local dictionary_path = root .. '/../.dict.db'
     local auto_import, force_import = true, false
@@ -42,7 +44,9 @@ local function main()
 
     while index <= #arg do
         if arg[index] == '--help' then
-            print('Usage: luajit dictionary_web/app.lua [--host 127.0.0.1|0.0.0.0] [--port 8103] '
+            print('Usage: luajit dictionary_web/app.lua '
+                .. '[--host 127.0.0.1|0.0.0.0] [--allow-host NAME]... '
+                .. '[--port 8103] '
                 .. '[--db /path/wordbook.db] [--dict-db /path/.dict.db|none] [--import-dict] '
                 .. '[--no-auto-import] [--sqlite-list] [--sqlite-select] [--sqlite-dll PATH] '
                 .. '[--curl-list] [--curl-select] [--curl-dll PATH] '
@@ -86,6 +90,14 @@ local function main()
             if bind_host ~= '127.0.0.1' and bind_host ~= '0.0.0.0' then
                 error('Invalid --host (127.0.0.1 or 0.0.0.0).')
             end
+        elseif arg[index] == '--allow-host' then
+            index = index + 1
+            local name = arg[index]
+            assert(
+                name and name:match('^%w[%w%.%-]*$'),
+                '--allow-host needs a host name without a port'
+            )
+            allowed_hosts[name:lower()] = true
         elseif arg[index] == '--auto-import' then
             auto_import = true
         elseif arg[index] == '--no-auto-import' then
@@ -144,16 +156,14 @@ local function main()
             return json.encode(data), status, 'application/json; charset=utf-8'
         end
         local host = request.headers.host
-        local allowed = {
-            ['127.0.0.1:' .. actual_port] = true,
-            ['localhost:' .. actual_port] = true
-        }
-        local hostname, host_port = (host or ''):match('^([%w%.%-]+):(%d+)$')
-        local network_host = bind_host == '0.0.0.0'
-            and hostname
-            and tonumber(host_port) == actual_port
-        if not allowed[host] and not network_host then
-            return reply({ error = 'Invalid Host header.' }, 403)
+        if not host_check.is_allowed(host, actual_port, {
+            lan = bind_host == '0.0.0.0',
+            allowed = allowed_hosts,
+        }) then
+            return reply({
+                error = 'Host not allowed. To use this name, '
+                    .. 'restart with --allow-host NAME.',
+            }, 403)
         end
         local origin = request.headers.origin
         if origin and origin ~= 'http://' .. host then
