@@ -37,7 +37,8 @@ const WikiExport = (() => {
       scope === "page"
         ? state.pages.filter((page) => page.id === current)
         : state.pages;
-    const problem = scope === "notebook" && state.problems?.[0];
+    const problem =
+      scope === "notebook" && state.problems?.find((row) => !row.unsupported);
     if (problem)
       throw new Error(
         "Export stopped: cannot read " + problem.file + ". " + problem.error,

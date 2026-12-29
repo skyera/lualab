@@ -27,6 +27,8 @@ CREATE INDEX IF NOT EXISTS links_target ON links(target);
 
 -- seconds; full rescans are coalesced for read endpoints
 local SYNC_INTERVAL = 1
+local UNSUPPORTED_NAME = 'This file name cannot be a page name; rename the '
+    .. 'file without \\ : # [ ] | or leading and trailing spaces'
 
 --------------------------------------------------------------------------------
 -- Notebook Lifecycle & Database Initialization
@@ -129,12 +131,14 @@ function Notebook:read_for_index(id)
     return nil, { file = id .. '.md', error = reason }
 end
 
---- Raise when unreadable pages would make `action` incomplete.
+--- Raise when unreadable pages would make `action` incomplete. Files with
+--- unsupported names were never pages, so they do not block anything.
 function Notebook:require_readable(action)
-    local problem = self.problems[1]
-    if problem then
-        error(action .. ' stopped: cannot read ' .. problem.file
-            .. ' (' .. problem.error .. ')', 0)
+    for _, problem in ipairs(self.problems) do
+        if not problem.unsupported then
+            error(action .. ' stopped: cannot read ' .. problem.file
+                .. ' (' .. problem.error .. ')', 0)
+        end
     end
 end
 
@@ -190,6 +194,15 @@ function Notebook:sync(progress)
                         progress('Skipped unreadable page: ' .. problem.file
                             .. ' (' .. problem.error .. ')')
                     end
+                end
+            else
+                problems[#problems + 1] = {
+                    file = path,
+                    error = UNSUPPORTED_NAME,
+                    unsupported = true,
+                }
+                if progress then
+                    progress('Skipped unsupported file name: ' .. path)
                 end
             end
         end
@@ -703,9 +716,9 @@ function Notebook:rename(id, destination, revision)
         { id = destination, before = false, after = page.content },
         { id = id, before = page.content, after = false },
     }
-    for _, path in ipairs(self.fs:list()) do
-        local source = path:sub(1, -4)
-        local before = self:page(source).content
+    local pages = self.db:query('SELECT id, content FROM pages ORDER BY id')
+    for _, indexed in ipairs(pages) do
+        local source, before = indexed.id, indexed.content
         local after = links.rename(before, source, id, destination)
         if source == id then
             local old_name, new_name = id:match('[^/]+$'),

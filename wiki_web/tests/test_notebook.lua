@@ -1279,6 +1279,22 @@ if can_block_access then
     end)
 end
 
+test('unsupported file names are reported without blocking renames', function()
+    fixture(function(n, directory)
+        local page = n:save('Good', 'text', '')
+        n:save('Linking', '[[Good]]', '')
+        write_raw(directory, 'C# notes.md', '[[Good]]')
+        local state = n:state('', true)
+        assert(#state.pages == 2 and #state.problems == 1)
+        assert(state.problems[1].file == 'C# notes.md')
+        assert(state.problems[1].unsupported == true)
+        assert(n:rename('Good', 'Better', page.revision))
+        assert(n:page('Linking').content == '[[Better]]')
+        n:folder_plan('Better', 'Archive')
+        assert(read_raw(directory, 'C# notes.md') == '[[Good]]')
+    end)
+end)
+
 test('fixing an unreadable page clears the problem', function()
     fixture(function(n, directory)
         local page = n:save('Page', 'first', '')

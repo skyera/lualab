@@ -820,7 +820,8 @@ backslashes, wiki syntax delimiters, hidden components, or `.attachments`
 components. Notebook symlinks are not followed. Pages that are oversized or
 not valid UTF-8, and folders that cannot be read, are skipped and named in a
 warning at startup and in the browser;
-their files are left unchanged. Until they are fixed externally, renames, folder
+their files are left unchanged. Files whose names cannot be page names, such as
+`C# notes.md`, are also listed but block nothing. Until unreadable items are fixed externally, renames, folder
 moves, and whole-notebook export stop with an error naming the file, because their
 links or content would be missed. On Windows, junctions
 and other reparse points are also excluded. Windows device names, reserved
