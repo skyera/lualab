@@ -726,6 +726,40 @@ test("lists nest, continue across blank lines and hold other blocks", () => {
     assert.equal(renderOutline(markdown, text), expected);
   }
 });
+test("heading ids are prefixed, unique and shared by outline and links", () => {
+  const { markdown } = harness();
+  const text =
+    "# Backlinks\n## Notes\n## Notes\n## Notes 2\n- a\n\n  ## In list\n## 学习";
+  const ids = [
+    "heading-backlinks",
+    "heading-notes",
+    "heading-notes-2",
+    "heading-notes-2-2",
+    "heading-in-list",
+    "heading-学习",
+  ];
+  const visited = [];
+  const root = markdown.render(text, "Home", new Set(["Home"]), () => {});
+  const rendered = ["h1", "h2"].flatMap((tag) => root.querySelectorAll(tag));
+  assert.deepEqual(
+    rendered.map((node) => node.id),
+    ids,
+  );
+  assert.deepEqual(
+    Array.from(markdown.headings(text), (item) => item.id),
+    ids,
+  );
+  const links = markdown
+    .render(
+      "[[Home#My Heading]] [[Home#my-heading]] [[Home]]",
+      "Home",
+      new Set(["Home"]),
+      (id, anchor) => visited.push(anchor),
+    )
+    .querySelectorAll("a");
+  for (const link of links) link.handlers.click({ preventDefault() {} });
+  assert.deepEqual(visited, ["heading-my-heading", "heading-my-heading", ""]);
+});
 test("nested task checkboxes report their own source line", () => {
   const { markdown } = harness();
   const toggled = [];
@@ -3357,7 +3391,7 @@ test("page outline extracts headings, navigates editor lines and updates on live
   assert.equal(headings[0].text, "Project Title");
   assert.equal(headings[0].level, 1);
   assert.equal(headings[0].line, 1);
-  assert.equal(headings[0].id, "project-title");
+  assert.equal(headings[0].id, "heading-project-title");
   assert.equal(headings[1].text, "Architecture");
   assert.equal(headings[1].level, 2);
   assert.equal(headings[1].line, 9);

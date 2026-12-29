@@ -38,6 +38,25 @@ const WikiMarkdown = (() => {
     if (text !== undefined) node.textContent = text;
     return node;
   }
+  /*
+   * Element id for a heading or for the text after "#" in a wiki link, so
+   * "#My Heading" and "#my-heading" both work. The prefix keeps headings such
+   * as "Backlinks" from colliding with the app's own element ids.
+   */
+  function headingId(text) {
+    const slug = text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-|-$/g, "");
+    return "heading-" + slug;
+  }
+  // Number repeated ids: "heading-notes", "heading-notes-2", ...
+  function uniqueId(id, used) {
+    let result = id;
+    for (let count = 2; used.has(result); count++) result = id + "-" + count;
+    used.add(result);
+    return result;
+  }
   const TAB_WIDTH = 4;
   const CODE_INDENT = 4;
   function indentWidth(space) {
@@ -228,14 +247,15 @@ const WikiMarkdown = (() => {
           node = element("a", label);
           node.href = "#page=" + encodeURIComponent(resolved.id);
           node.dataset.wikiPage = resolved.id;
-          node.dataset.wikiAnchor = resolved.anchor || "";
+          const anchor = resolved.anchor && headingId(resolved.anchor);
+          node.dataset.wikiAnchor = anchor;
           if (!pages.has(resolved.id)) {
             node.className = "missing";
             node.title = "Create this page";
           }
           node.addEventListener("click", (event) => {
             event.preventDefault();
-            navigate(resolved.id, resolved.anchor);
+            navigate(resolved.id, anchor);
           });
         } else node = element("span", match[0]);
       } else if (match[6] !== undefined) {
@@ -491,10 +511,7 @@ const WikiMarkdown = (() => {
   }
   function renderHeading(match, context) {
     const node = element("h" + match[1].length);
-    node.id = match[2]
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, "-")
-      .replace(/^-|-$/g, "");
+    node.id = uniqueId(headingId(match[2]), context.headingIds);
     context.inline(match[2], node);
     return node;
   }
@@ -580,6 +597,7 @@ const WikiMarkdown = (() => {
         lines,
         entries,
         onTaskToggle,
+        headingIds: new Set(),
         text: (index) => dedent(lines[index], entries[index].base),
         inline: (value, target) => inline(value, target, page, pages, navigate),
       },
@@ -593,19 +611,19 @@ const WikiMarkdown = (() => {
     if (typeof text !== "string") return [];
     const lines = text.split(/\r?\n/);
     const entries = scan(lines);
-    const list = [];
+    const list = [],
+      used = new Set();
     for (const [index, line] of lines.entries()) {
-      const heading = line.match(/^(#{1,6})\s+(.+)$/);
+      const heading = dedent(line, entries[index].base).match(
+        /^(#{1,6})\s+(.+)$/,
+      );
       if (!heading || entries[index].kind !== "text") continue;
       const title = heading[2].trim();
       list.push({
         level: heading[1].length,
         text: title,
         line: index + 1,
-        id: title
-          .toLowerCase()
-          .replace(/[^\p{L}\p{N}]+/gu, "-")
-          .replace(/^-|-$/g, ""),
+        id: uniqueId(headingId(title), used),
       });
     }
     return list;

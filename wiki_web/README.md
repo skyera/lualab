@@ -184,7 +184,9 @@ or replaced as part of recovery advice.
   tracked. This is a deliberately limited renderer, not full CommonMark.
 - Use `[[Home]]`, `[[Projects:Wiki:Tasks|Tasks]]`, or
   `[[Projects/Wiki/Tasks#next-steps]]` for notebook links. Unprefixed links address
-  the notebook root. `[[./Tasks]]` and `[[../Other]]` resolve relative to the
+  the notebook root. The part after `#` is the heading's text, such as
+  `#Next steps` or `#next-steps`; a repeated heading adds `-2`, `-3`, and so on.
+  `[[./Tasks]]` and `[[../Other]]` resolve relative to the
   current page's containing folder. Missing targets offer page creation.
 - **Linked from** lists backlinks. Links inside code are excluded.
 - **Outline** opens the document heading outline to navigate long notes.
