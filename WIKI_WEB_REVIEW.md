@@ -4,7 +4,8 @@ Date: 2026-10-20
 Scope: `wiki_web/` backend, `wiki_web/static/` frontend, and the shared
 `dictionary_web/` HTTP/DB modules it uses.
 Status: Items 1–2 were implemented and verified on 2026-10-20. Item 3 was
-resolved with item 1. Items 4–8 remain proposals.
+resolved with item 1. Items 4, 5, 6, and 8 were implemented on 2026-12-29. Item 7
+was measured and declined; see "Result" in its section.
 
 ## Summary
 
@@ -326,6 +327,11 @@ page.
 - Links inside code fences and inline code are not reported.
 - Valid links, self-links, and external URLs are excluded.
 
+### Result (2026-12-29)
+
+Implemented as `Notebook:broken_links`, `GET /api/broken-links`, and a dashboard
+section. Pages that exist but cannot be read are not reported as missing.
+
 ## 5. Revision comparison in History
 
 ### Evidence
@@ -364,6 +370,12 @@ preview with a notice.
 - Large-file cap shows the fallback notice instead of freezing.
 - Restore still uses the existing revision checks; diff never mutates data.
 
+### Result (2026-12-29)
+
+Implemented in `static/diff.js`. It shows the changes since the selected version.
+Beyond 1,500 changed lines it shows one removed and one added block instead of
+the plain preview, with a notice.
+
 ## 6. Disk hygiene
 
 ### Stale temporary writes
@@ -389,6 +401,14 @@ Verification: deleting a trashed page removes its `.md` and `.attachments`
 directory; a failed move leaves the entry intact and visible; concurrent
 restore/delete conflicts are rejected through the existing journal.
 
+### Result (2026-12-29)
+
+Leftover temporary files are removed when the notebook opens. The trash has
+**Delete forever** and **Empty trash**; both use a normal confirmation, not a typed
+one. Files are removed before their trash entry instead of through the journal, so
+an interrupted deletion stays listed and can be repeated. The Backup dialog can
+also thin old page history after a preview and a confirmation.
+
 ## 7. Optional FTS5 search
 
 Search builds `content LIKE '%term%'` queries (`notebook.lua:140-160`), which
@@ -406,6 +426,13 @@ log which path is active.
 Verification: identical result sets for the same queries on both paths;
 snippets still highlight terms; index rebuild after a cache delete; a build
 without FTS5 still starts and searches.
+
+### Result (2026-12-29): declined
+
+On 2,000 pages of 32 KB (64 MB), SQLite's `LIKE` scan takes 32–39 ms. The slow part
+was building snippets in Lua, which FTS5 would not change. Faster case folding
+(`wiki_web/fold.lua`) cut a search that matches every page from 1.1 s to 0.16 s.
+FTS5 would add a second index and a second search path to save about 30 ms.
 
 ## 8. Portable page-name mismatch on Linux
 
@@ -434,11 +461,17 @@ Verification: create `Plan?`, `Notes.`, and `CON` pages on Linux; creation must
 fail with a specific message. An existing `Plan?.md` must still be readable and
 must produce the documented backup diagnostic.
 
+### Result (2026-12-29)
+
+Implemented option 1 for creating, renaming, and moving pages. Existing pages with
+such names still work and are listed at startup and in the page so they can be
+renamed.
+
 ## Smaller fixes
 
 - `dictionary_web/http.lua:100` has no reason phrase for 503, so disabled
   dictionary responses read `HTTP/1.1 503 Error`. Add `[503] = 'Service
-  Unavailable'`.
+  Unavailable'`. Done on 2026-12-29.
 - Static assets are served with `Cache-Control: no-store`
   (`http.lua:233`), so `app.js` (132 KiB), `style.css`, and the other assets are
   re-downloaded on every load. Serve them with an ETag or
@@ -498,4 +531,5 @@ with the largest measured payoff and no user-facing contract changes. Then item
 4 (small and immediately useful), then item 5. Items 6–8 are independent
 patches suitable for separate commits.
 
-Items 4–8 remain proposals.
+Every numbered item is now implemented or declined. The other smaller fixes remain
+open.
