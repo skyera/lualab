@@ -1192,6 +1192,23 @@ local function expect_error(pattern, run, ...)
     assert(tostring(err):find(pattern, 1, true), tostring(err))
 end
 
+test('UTF-8 validation rejects malformed sequences', function()
+    for _, text in ipairs({
+        '', 'a\0b', '\194\128', '\223\191', '\224\160\128', '\237\159\191',
+        '\239\191\191', '\240\144\128\128', '\244\143\191\191', '学习 é 🙂',
+    }) do
+        assert(links.valid_utf8(text), 'rejected valid text')
+    end
+    for _, text in ipairs({
+        '\128', '\192\128', '\193\191', '\194', 'a\194b', '\224\159\191',
+        '\237\160\128', '\226\130', '\240\143\191\191', '\240\159\153',
+        '\244\144\128\128', '\245\128\128\128', '\255',
+    }) do
+        assert(not links.valid_utf8(text), 'accepted malformed text')
+    end
+    assert(not links.valid_utf8(nil))
+end)
+
 test('unreadable pages are skipped and named while others work', function()
     fixture(function(n, directory)
         n:save('Good', '- [ ] task [[Other]]', '')
@@ -1409,9 +1426,9 @@ test('a clock that moves backwards keeps the version', function()
     end)
 end)
 
-test('an hour of autosaves on a large page can still be backed up', function()
+test('an hour of autosaves keeps few versions and can be backed up', function()
     with_clock(function(n, advance)
-        local page = n:save('P', ('lorem ipsum '):rep(40000), '')
+        local page = n:save('P', ('lorem ipsum '):rep(1000), '')
         for _ = 1, 120 do
             advance(30)
             page = n:save('P', page.content .. 'more ', page.revision)

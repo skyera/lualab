@@ -3,30 +3,62 @@
 -- Wiki link parsing: absolute namespaces and explicit ./ or ../ relative links.
 --------------------------------------------------------------------------------
 
+local ffi = require('ffi')
+
 local M = {}
 
 --------------------------------------------------------------------------------
 -- UTF-8 & Page ID Validation
 --------------------------------------------------------------------------------
-function M.valid_utf8(text)
-    if type(text) ~= 'string' then return false end
-    local bytes = 0
-    for char in text:gmatch('[%z\1-\127\194-\244][\128-\191]*') do
-        local first, second = char:byte(1, 2)
-        local expected = first < 128 and 1
-            or first < 224 and 2
-            or first < 240 and 3
-            or 4
-        if #char ~= expected
-            or (first == 224 and second < 160)
-            or (first == 237 and second >= 160)
-            or (first == 240 and second < 144)
-                or (first == 244 and second >= 144) then
-            return false
-        end
-        bytes = bytes + #char
+-- Return the sequence length for a lead byte and the range allowed for the
+-- second byte, or nil when the byte cannot start a character. The narrower
+-- ranges exclude overlong forms, surrogates and values above U+10FFFF.
+local function describe_lead_byte(lead)
+    if lead >= 0xC2 and lead <= 0xDF then
+        return 2, 0x80, 0xBF
+    elseif lead == 0xE0 then
+        return 3, 0xA0, 0xBF
+    elseif lead == 0xED then
+        return 3, 0x80, 0x9F
+    elseif lead >= 0xE1 and lead <= 0xEF then
+        return 3, 0x80, 0xBF
+    elseif lead == 0xF0 then
+        return 4, 0x90, 0xBF
+    elseif lead >= 0xF1 and lead <= 0xF3 then
+        return 4, 0x80, 0xBF
+    elseif lead == 0xF4 then
+        return 4, 0x80, 0x8F
     end
-    return bytes == #text
+    return nil
+end
+
+--- Return whether `text` is a string of well-formed UTF-8. Reads bytes
+--- through FFI because every page load and save validates the whole text.
+function M.valid_utf8(text)
+    if type(text) ~= 'string' then
+        return false
+    end
+    local bytes, size, index = ffi.cast('const uint8_t *', text), #text, 0
+    while index < size do
+        local lead = bytes[index]
+        if lead < 0x80 then
+            index = index + 1
+        else
+            local length, low, high = describe_lead_byte(lead)
+            if not length or index + length > size
+                or bytes[index + 1] < low or bytes[index + 1] > high then
+                return false
+            end
+            for offset = 2, length - 1 do
+                if bytes[index + offset] < 0x80
+                    or bytes[index + offset] > 0xBF then
+                    return false
+                end
+            end
+            index = index + length
+        end
+    end
+    return true
 end
 
 function M.page_id(value)
