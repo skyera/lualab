@@ -523,9 +523,7 @@ async function searchWord(word, source) {
         : "Lookup failed. No new history saved.";
     }
     await refreshCounts();
-    // Refresh the Word of the Day and Wisdom/Proverb on each new search
     fetchNextWord();
-    fetchNextProverb();
   } catch (error) {
     $("search-status").textContent = error.message;
   } finally {
@@ -606,7 +604,13 @@ function renderProverbs() {
       "secondary",
     );
     listen.setAttribute("aria-label", `Listen to proverb: ${p.text}`);
-    actions.append(listen);
+    const remove = button(
+      "Delete",
+      () => deleteProverb(p, remove),
+      "secondary delete-button",
+    );
+    remove.setAttribute("aria-label", `Delete proverb: ${p.text}`);
+    actions.append(listen, remove);
     row.append(copy, actions);
     fragment.append(row);
   }
@@ -627,6 +631,35 @@ function renderProverbs() {
   }
 }
 
+function showDailyProverb(proverb) {
+  if (state.daily) {
+    state.daily.proverb = proverb;
+  }
+  $("daily-proverb").textContent = `“${proverb.text}”`;
+  $("daily-chinese").textContent = proverb.chinese;
+  $("daily-explanation").textContent = proverb.explanation || "";
+  $("daily-proverb-audio").hidden = false;
+}
+
+async function deleteProverb(proverb, trigger) {
+  if (state.restoring) {
+    return;
+  }
+  if (!window.confirm(`Delete this proverb?\n\n“${proverb.text}”`)) {
+    return;
+  }
+  trigger.disabled = true;
+  $("app-message").textContent = "";
+  try {
+    await api("/api/proverb/delete", { id: proverb.id });
+    await refreshCounts();
+  } catch (error) {
+    report(error);
+  } finally {
+    trigger.disabled = false;
+  }
+}
+
 async function fetchNextProverb(trigger) {
   if (trigger) {
     trigger.disabled = true;
@@ -634,20 +667,9 @@ async function fetchNextProverb(trigger) {
   $("app-message").textContent = "";
   try {
     const src = $("daily-proverb-source")?.value || "all";
-    const res = await api(
-      "/api/proverb/random?source=" + encodeURIComponent(src),
-    );
+    const res = await api("/api/proverb/random", { source: src });
     if (res.proverb) {
-      if (state.daily) {
-        state.daily.proverb = res.proverb;
-      }
-      $("daily-proverb").textContent = `“${res.proverb.text}”`;
-      $("daily-chinese").textContent = res.proverb.chinese;
-      $("daily-explanation").textContent = res.proverb.explanation || "";
-      const audioBtn = $("daily-proverb-audio");
-      if (audioBtn) {
-        audioBtn.hidden = false;
-      }
+      showDailyProverb(res.proverb);
       await refreshCounts();
     }
   } catch (err) {
@@ -1789,8 +1811,8 @@ async function loadDaily() {
     timeZone: "UTC",
   });
 
-  // Automatically discover a fresh word & proverb on page refresh/load
-  await Promise.all([fetchNextWord(), fetchNextProverb()]);
+  showDailyProverb(data.proverb);
+  await fetchNextWord();
 
   // Fallback to daily content if dynamic cards were not populated
   if (!$("daily-word").textContent || $("daily-word").textContent === "…") {
@@ -1806,18 +1828,6 @@ async function loadDaily() {
     const exampleAudioBtn = $("daily-example-audio");
     if (exampleAudioBtn) {
       exampleAudioBtn.hidden = !data.word.example;
-    }
-  }
-  if (
-    !$("daily-proverb").textContent ||
-    $("daily-proverb").textContent === "…"
-  ) {
-    $("daily-proverb").textContent = `“${data.proverb.text}”`;
-    $("daily-chinese").textContent = data.proverb.chinese;
-    $("daily-explanation").textContent = data.proverb.explanation || "";
-    const audioBtn = $("daily-proverb-audio");
-    if (audioBtn) {
-      audioBtn.hidden = false;
     }
   }
 }

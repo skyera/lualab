@@ -200,6 +200,10 @@ function Store:proverbs(query)
     return self.web:proverbs(query)
 end
 
+function Store:delete_proverb(id)
+    return self.web:delete_proverb(id)
+end
+
 function Store:random_proverb(fetch_fn, source, quote_fn)
     -- Try fetching from online quote / proverb services first
     local online

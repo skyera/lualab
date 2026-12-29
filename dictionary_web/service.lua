@@ -171,9 +171,14 @@ end
 -- HTTP API Request Routing
 --------------------------------------------------------------------------------
 
+local function is_row_id(value)
+    return type(value) == 'number' and value >= 1 and value % 1 == 0
+end
+
 function M.route(db, method, path, params, payload, background)
     if path == '/api/proverb/random' or path == '/api/proverbs/random' then
-        if method ~= 'GET' and method ~= 'POST' then
+        -- Fetched quotes are saved, so a plain link must not trigger this.
+        if method ~= 'POST' then
             return { error = 'Method not allowed.' }, 405
         end
         local src = (params and params.source) or (payload and payload.source)
@@ -257,6 +262,13 @@ function M.route(db, method, path, params, payload, background)
         if type(payload) ~= 'table' then
             return { error = 'Expected a JSON object.' }, 400
         end
+        if path == '/api/proverb/delete' then
+            if not is_row_id(payload.id) then
+                return { error = 'Invalid proverb ID.' }, 400
+            end
+            local result, err = db:delete_proverb(payload.id)
+            return result or { error = err }, result and 200 or 404
+        end
         if path == '/api/restore' then
             local result, err = db:restore(payload)
             return result or { error = err }, result and 200 or 400
@@ -280,9 +292,7 @@ function M.route(db, method, path, params, payload, background)
             if collection ~= 'web' and collection ~= 'tui' then
                 return { error = 'Invalid word collection.' }, 400
             end
-            if type(payload.id) ~= 'number'
-                or payload.id < 1
-                or payload.id % 1 ~= 0 then
+            if not is_row_id(payload.id) then
                 return { error = 'Invalid word ID.' }, 400
             end
             local result, err

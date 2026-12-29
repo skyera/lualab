@@ -302,7 +302,9 @@ Requests do not execute a shell or put credentials in command arguments.
 Collected proverbs show one card per matching text and translation, ignoring extra
 whitespace and retaining the newest matching entry. Repeated random fetches reuse
 the saved entry. Different translations remain separate. Daily records and JSON
-backups preserve all stored history, including older duplicate records.
+backups preserve all stored history, including older duplicate records. New quotes are
+fetched only when you choose **Discover another** or a source. **Delete** on the Proverbs
+page removes a proverb and its older duplicates; today's may return, as it is the daily one.
 
 ## Your meanings and learning statistics
 

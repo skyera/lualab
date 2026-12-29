@@ -805,6 +805,46 @@ test("refreshing loads only the list that is on screen", async () => {
   assert.equal(get("words-status").textContent, "1 saved entry");
 });
 
+test("quotes are fetched on request only and can be deleted", async () => {
+  const { context, state, get } = harness();
+  const calls = [];
+  let proverb = { id: 5, text: "Daily quote", chinese: "每日" };
+  context.api = async (route, payload) => {
+    calls.push([route, payload]);
+    return {
+      date: "2026-01-01",
+      word: { word: "daily", meaning: "m", example: "" },
+      proverb,
+      results: [],
+      deleted: true,
+    };
+  };
+  await context.loadDaily();
+  assert.equal(get("daily-proverb").textContent, "“Daily quote”");
+  await context.searchWord("hello", "local");
+  await new Promise(setImmediate);
+  const isRandom = ([route]) => route.includes("proverb/random");
+  assert.equal(calls.filter(isRandom).length, 0);
+  proverb = { id: 6, text: "Another", chinese: "" };
+  await context.fetchNextProverb();
+  assert.equal(calls.at(-1)[1].source, "all");
+  assert.equal(get("daily-proverb").textContent, "“Another”");
+
+  state.proverbs = [proverb];
+  context.renderProverbs();
+  const remove = get("proverb-list")
+    .querySelectorAll("button")
+    .find((node) => node.textContent === "Delete");
+  context.window.confirm = () => false;
+  const before = calls.length;
+  await remove.handlers.click();
+  assert.equal(calls.length, before);
+  context.window.confirm = () => true;
+  await remove.handlers.click();
+  assert.equal(calls[before][0], "/api/proverb/delete");
+  assert.equal(calls[before][1].id, 6);
+});
+
 test("My words shows a page of rows at a time", () => {
   const { context, state, get } = harness();
   const list = get("word-list");

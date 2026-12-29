@@ -100,11 +100,17 @@ test(
         }
       }
 
-      const proverb = await fetch(url + "/api/proverb/random?source=all");
+      const postProverb = (source) =>
+        fetch(url + "/api/proverb/random", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ source }),
+        });
+      const proverb = await postProverb("all");
       assert.equal(proverb.status, 200);
       assert.ok((await proverb.json()).proverb.text);
 
-      const fortune = await fetch(url + "/api/proverb/random?source=fortune");
+      const fortune = await postProverb("fortune");
       assert.equal(fortune.status, 400);
       assert.match((await fortune.json()).error, /Fortune requires Linux/);
 

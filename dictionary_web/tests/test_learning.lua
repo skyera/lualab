@@ -445,4 +445,33 @@ test('counts match the word list without loading definitions', function()
     end)
 end)
 
+test('deleting a proverb removes its stored duplicates', function()
+    fixture(false, function(store)
+        local function add(date, text)
+            return store.web:save_proverb({
+                date = date,
+                text = text,
+                chinese = '',
+            }, 100)
+        end
+        add('2026-01-01', 'Same  text')
+        local newest = add('2026-01-02', 'Same text')
+        add('2026-01-03', 'Other')
+        local function delete(payload)
+            return service.route(
+                store, 'POST', '/api/proverb/delete', {}, payload
+            )
+        end
+        local result, status = delete({ id = newest.id })
+        assert(status == 200 and result.deleted)
+        assert(#store.web:query('SELECT * FROM proverbs') == 1)
+        assert(store:proverbs()[1].text == 'Other')
+        local _, missing = delete({ id = newest.id })
+        local _, invalid = delete({ id = 'x' })
+        assert(missing == 404 and invalid == 400)
+        local _, code = service.route(store, 'GET', '/api/proverb/random', {})
+        assert(code == 405)
+    end)
+end)
+
 print('Passed ' .. count .. ' learning/backup tests.')

@@ -267,6 +267,31 @@ function DB:find_proverb(proverb)
     end
 end
 
+--- Delete proverb `id` and the older duplicates its card stands for.
+function DB:delete_proverb(id)
+    local proverb = self:query(
+        'SELECT text,chinese FROM proverbs WHERE id=?', { id }
+    )[1]
+    if not proverb then
+        return nil, 'Proverb not found.'
+    end
+    local key = proverb_key(proverb)
+    self:query('BEGIN IMMEDIATE;')
+    local ok, err = pcall(function()
+        for _, row in ipairs(self:query('SELECT * FROM proverbs')) do
+            if proverb_key(row) == key then
+                self:query('DELETE FROM proverbs WHERE id=?', { row.id })
+            end
+        end
+        self:query('COMMIT;')
+    end)
+    if not ok then
+        self:query('ROLLBACK;')
+        error(err)
+    end
+    return { deleted = true }
+end
+
 function DB:save_proverb(p, stamp)
     stamp = stamp or os.time()
     self:query([[INSERT INTO proverbs(date, text, chinese, explanation, audio_url, created_at)
