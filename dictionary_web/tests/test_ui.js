@@ -822,6 +822,8 @@ test("quotes are fetched on request only and can be deleted", async () => {
   await new Promise(setImmediate);
   const isRandom = ([route]) => route.includes("proverb/random");
   assert.equal(calls.filter(isRandom).length, 0);
+  assert.equal(calls.some(([route]) => route === "/api/word/random"), false);
+  assert.equal(get("daily-word").textContent, "daily");
   proverb = { id: 6, text: "Another", chinese: "" };
   await context.fetchNextProverb();
   assert.equal(calls.at(-1)[1].source, "all");

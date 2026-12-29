@@ -534,7 +534,6 @@ async function searchWord(word, source) {
         : "Lookup failed. No new history saved.";
     }
     await refreshCounts();
-    fetchNextWord();
   } catch (error) {
     $("search-status").textContent = error.message;
   } finally {
@@ -692,6 +691,20 @@ async function fetchNextProverb(trigger) {
   }
 }
 
+function showDailyWord(word) {
+  if (state.daily) {
+    state.daily.word = word;
+  }
+  $("daily-word").textContent = word.word;
+  $("daily-meaning").textContent = word.meaning;
+  $("daily-label").textContent =
+    word.source === "local"
+      ? "01 / FROM YOUR LOCAL VOCABULARY"
+      : "01 / WORD OF THE DAY";
+  $("daily-example").textContent = word.example ? `“${word.example}”` : "";
+  $("daily-example-audio").hidden = !word.example;
+}
+
 async function fetchNextWord(trigger) {
   if (trigger) {
     trigger.disabled = true;
@@ -699,24 +712,7 @@ async function fetchNextWord(trigger) {
   $("app-message").textContent = "";
   try {
     const res = await api("/api/word/random");
-    if (res.word) {
-      if (state.daily) {
-        state.daily.word = res.word;
-      }
-      $("daily-word").textContent = res.word.word;
-      $("daily-meaning").textContent = res.word.meaning;
-      $("daily-label").textContent =
-        res.word.source === "local"
-          ? "01 / FROM YOUR LOCAL VOCABULARY"
-          : "01 / WORD OF THE DAY";
-      $("daily-example").textContent = res.word.example
-        ? `“${res.word.example}”`
-        : "";
-      const exampleAudioBtn = $("daily-example-audio");
-      if (exampleAudioBtn) {
-        exampleAudioBtn.hidden = !res.word.example;
-      }
-    }
+    showDailyWord(res.word);
   } catch (err) {
     report(err);
   } finally {
@@ -1803,25 +1799,8 @@ async function loadDaily() {
     timeZone: "UTC",
   });
 
+  showDailyWord(data.word);
   showDailyProverb(data.proverb);
-  await fetchNextWord();
-
-  // Fallback to daily content if dynamic cards were not populated
-  if (!$("daily-word").textContent || $("daily-word").textContent === "…") {
-    $("daily-word").textContent = data.word.word;
-    $("daily-meaning").textContent = data.word.meaning;
-    $("daily-label").textContent =
-      data.word.source === "local"
-        ? "01 / FROM YOUR LOCAL VOCABULARY"
-        : "01 / WORD OF THE DAY";
-    $("daily-example").textContent = data.word.example
-      ? `“${data.word.example}”`
-      : "";
-    const exampleAudioBtn = $("daily-example-audio");
-    if (exampleAudioBtn) {
-      exampleAudioBtn.hidden = !data.word.example;
-    }
-  }
 }
 
 // -----------------------------------------------------------------------------
