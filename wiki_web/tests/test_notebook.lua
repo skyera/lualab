@@ -1619,6 +1619,88 @@ if ffi.os ~= 'Windows' then
     end)
 end
 
+local function save_versions(n, advance, id, total, seconds)
+    for _ = 1, total do
+        advance(seconds)
+        local page = n:page(id)
+        n:save(id, id .. ' text ' .. os.time(), page and page.revision or '')
+    end
+end
+
+local function count_blobs(n)
+    return #n.fs:list('.leaf/history/blobs', 0, 'all')
+end
+
+test('history cleanup keeps recent versions and one per older day', function()
+    with_clock(function(n, advance)
+        save_versions(n, advance, 'A', 6, 400)
+        advance(10 * 86400)
+        save_versions(n, advance, 'A', 4, 400)
+        local oldest = n.history:list('A')[9]
+        n:save('Same', n:version('A', oldest.revision).content, '')
+        n:trash('Same', n:page('Same').revision)
+        local before = n.history:list('A')
+        assert(#before == 9 and count_blobs(n) == 9)
+        local plan = n:plan_history_cleanup(7)
+        assert(plan.versions == #before - #n.history:thin(before, 7))
+        assert(plan.versions >= 3 and plan.pages == 1 and plan.bytes > 0)
+        assert(#n.history:list('A') == 9 and count_blobs(n) == 9)
+        n:clean_history(7, plan.revision)
+        local after = n.history:list('A')
+        assert(#after == 9 - plan.versions)
+        for index = 1, 4 do
+            assert(after[index].revision == before[index].revision)
+        end
+        for _, entry in ipairs(after) do
+            assert(n:version('A', entry.revision).content)
+        end
+        assert(n:version('Same', n.history:list('Same')[1].revision))
+        assert(n:plan_history_cleanup(7).versions == 0)
+    end)
+end)
+
+test('history cleanup refuses a changed plan or damaged history', function()
+    with_clock(function(n, advance, directory)
+        assert(n:plan_history_cleanup(1).versions == 0)
+        save_versions(n, advance, 'A', 5, 400)
+        advance(3 * 86400)
+        local plan = n:plan_history_cleanup(1)
+        assert(plan.versions >= 2)
+        save_versions(n, advance, 'A', 1, 400)
+        save_versions(n, advance, 'B', 3, 400)
+        advance(2 * 86400)
+        local result, _, status = n:clean_history(1, plan.revision)
+        assert(not result and status == 409 and #n.history:list('A') == 5)
+        expect_error('Days to keep', n.plan_history_cleanup, n, 0)
+        local blobs = count_blobs(n)
+        local manifest = n.history:manifest_path('B')
+        write_raw(directory, manifest, '{"broken"')
+        expect_error(manifest, n.plan_history_cleanup, n, 1)
+        assert(count_blobs(n) == blobs)
+    end)
+end)
+
+test('an interrupted history cleanup never loses a listed version', function()
+    with_clock(function(n, advance)
+        save_versions(n, advance, 'A', 6, 400)
+        advance(3 * 86400)
+        local remove = n.fs.remove
+        n.fs.remove = function()
+            error('Disk error')
+        end
+        expect_error('Disk error', n.clean_history, n, 1,
+            n:plan_history_cleanup(1).revision)
+        n.fs.remove = remove
+        for _, entry in ipairs(n.history:list('A')) do
+            assert(n:version('A', entry.revision).content)
+        end
+        local plan = n:plan_history_cleanup(1)
+        assert(plan.versions == 0 and plan.files >= 3)
+        n:clean_history(1, plan.revision)
+        assert(count_blobs(n) == #n.history:list('A'))
+    end)
+end)
+
 test('fixing an unreadable page clears the problem', function()
     fixture(function(n, directory)
         local page = n:save('Page', 'first', '')

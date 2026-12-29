@@ -226,6 +226,10 @@
     <label for="backup-file">Leaf Wiki JSON backup</label><input id="backup-file" type="file" accept=".json,application/json">
     <label for="backup-name">New folder beside the current notebook</label><input id="backup-name" maxlength="120" placeholder="LeafWiki-restored">
     <p>The destination must not exist. Restoring keeps the current notebook open.</p>
+    <h3>Clean up history</h3>
+    <p>Frees space when a backup is too large. Older versions are thinned to the last one of each day. Current pages, images, and trash are not changed.</p>
+    <label for="cleanup-days">Keep every version from the last</label><select id="cleanup-days"><option value="1">1 day</option><option value="7" selected>7 days</option><option value="30">30 days</option><option value="365">365 days</option></select>
+    <div class="dialog-actions"><button id="cleanup-preview" type="button">Preview cleanup</button><button id="cleanup-apply" type="button" disabled>Delete old versions</button></div>
     <p id="backup-status" role="status" aria-live="polite"></p><p id="backup-error" role="alert"></p>
     <div class="dialog-actions"><button id="backup-close" type="button">Close</button><button id="backup-validate" type="button">Validate backup</button><button id="backup-restore" type="button" disabled>Restore</button></div>
   </dialog>

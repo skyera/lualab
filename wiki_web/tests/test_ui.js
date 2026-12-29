@@ -2091,6 +2091,46 @@ test("backup dialog downloads JSON, validates a file, restores a sibling and ret
   assert.equal(get("backup-dialog").open, false);
 });
 
+test("history cleanup previews, confirms and rejects stale plans", async () => {
+  const { context, get } = harness();
+  const calls = [];
+  let plan = { versions: 9, pages: 2, files: 8, bytes: 3145728, revision: "p" };
+  let failure;
+  context.api = async (route, body) => {
+    calls.push([route, body.keep_days, body.revision]);
+    if (failure) throw failure;
+    return plan;
+  };
+  let answer = false;
+  context.confirm = () => answer;
+  get("cleanup-days").value = "7";
+  await get("backup-open").handlers.click();
+  assert.equal(get("cleanup-apply").disabled, true);
+  await get("cleanup-preview").handlers.click();
+  const status = get("backup-status");
+  assert.match(status.textContent, /Would delete: 9 old.*2 pages.*3\.0 MiB/);
+  assert.equal(get("cleanup-apply").disabled, false);
+  await get("cleanup-apply").handlers.click();
+  assert.equal(calls.length, 1);
+  answer = true;
+  await get("cleanup-apply").handlers.click();
+  assert.deepEqual(calls[1], ["/api/history/cleanup", 7, "p"]);
+  assert.match(status.textContent, /^Deleted: 9/);
+  assert.equal(get("cleanup-apply").disabled, true);
+  await get("cleanup-preview").handlers.click();
+  get("cleanup-days").handlers.change();
+  assert.equal(get("cleanup-apply").disabled, true);
+  await get("cleanup-preview").handlers.click();
+  failure = new Error("History changed. Preview the cleanup again.");
+  await get("cleanup-apply").handlers.click();
+  assert.match(get("backup-error").textContent, /Preview the cleanup again/);
+  assert.equal(get("cleanup-apply").disabled, true);
+  failure = null;
+  plan = { versions: 0, pages: 0, files: 0, bytes: 0, revision: "e" };
+  await get("cleanup-preview").handlers.click();
+  assert.equal(status.textContent, "Nothing to clean up.");
+  assert.equal(get("cleanup-apply").disabled, true);
+});
 test("backup failures retain selected files and folder names, block dismissal while busy, and invalidate changed files", async () => {
   const { context, state, get } = harness();
   state.dirty = true;

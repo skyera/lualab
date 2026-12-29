@@ -621,8 +621,11 @@ Snapshots contain Markdown only; image files are not versioned. Versions saved
 before this feature was installed cannot be recovered, and edits made entirely
 outside Leaf Wiki between its saves are not captured. History is associated with
 page paths: reusing an old path retains that path's earlier history. Identical
-content shares a snapshot, and history is never automatically pruned, so disk
-usage grows with distinct versions. Include `.leaf/history` in notebook backups.
+content shares a snapshot, and history is never pruned automatically, so disk
+usage grows with distinct versions. To shrink it, open **Backup**, choose how many
+recent days to keep in full, and click **Preview cleanup**. **Delete old versions**
+then thins older versions to the last one of each day, after you confirm; this
+cannot be undone. If any version list is damaged, nothing is deleted. Include `.leaf/history` in notebook backups.
 If a snapshot or history manifest is damaged, preserve it for manual recovery;
 Leaf Wiki rejects damaged snapshots and blocks changes when history cannot be
 written safely. A page's history manifest is limited to 32 MiB.

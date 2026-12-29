@@ -367,10 +367,15 @@ local function list_child_pages(fs, path, depth, problems)
 end
 
 --- List files below `prefix`: pages by default, images when `attachments` is
---- true, every file when it is 'backup', or the temporary files left by an
---- interrupted write when it is 'stale'.
+--- true, every file when it is 'backup' (at most 10,000) or 'all', or the
+--- temporary files left by an interrupted write when it is 'stale'.
 function Fs:list(prefix, depth, attachments, problems)
-    local backup, stale = attachments == 'backup', attachments == 'stale'
+    local kind = attachments
+    local backup, stale = kind == 'backup' or kind == 'all', kind == 'stale'
+    local limit = kind == 'backup' and 10000 or 2000
+    if kind == 'all' or stale then
+        limit = math.huge
+    end
     attachments = attachments == true
     prefix, depth = prefix or '', depth or 0
     assert(
@@ -436,7 +441,7 @@ function Fs:list(prefix, depth, attachments, problems)
                 'Unsafe or unsupported backup entry: ' .. path
             )
             if entry.kind == 4 then
-                for _, child in ipairs(self:list(path, depth + 1, 'backup')) do
+                for _, child in ipairs(self:list(path, depth + 1, kind)) do
                     pages[#pages + 1] = child
                 end
             else
@@ -474,7 +479,7 @@ function Fs:list(prefix, depth, attachments, problems)
             and entry.name:match('%.md$') then
             pages[#pages + 1] = path
         end
-        assert(#pages <= (backup and 10000 or 2000),
+        assert(#pages <= limit,
             attachments
                 and 'Attachment directory is limited to 2,000 images: '
                     .. prefix

@@ -803,7 +803,7 @@ $("folder-move").addEventListener("click", async () => {
   }
 });
 
-const backupState = { busy: false, bundle: null, file: null };
+const backupState = { busy: false, bundle: null, file: null, cleanup: null };
 function backupControls() {
   for (const id of [
     "backup-download",
@@ -811,15 +811,78 @@ function backupControls() {
     "backup-close",
     "backup-file",
     "backup-name",
+    "cleanup-days",
+    "cleanup-preview",
   ])
     $(id).disabled = backupState.busy;
+  $("cleanup-apply").disabled =
+    backupState.busy || !backupState.cleanup?.files;
   $("backup-restore").disabled = backupState.busy || !backupState.bundle;
 }
 function closeBackup() {
   if (!backupState.busy) $("backup-dialog").close();
 }
+function describeCleanup({ versions, pages, files, bytes }) {
+  if (!files) return "Nothing to clean up.";
+  const size = (bytes / 1024 / 1024).toFixed(1);
+  return (
+    `${versions.toLocaleString()} old versions of ` +
+    `${pages.toLocaleString()} page${pages === 1 ? "" : "s"} ` +
+    `(${files.toLocaleString()} files, ` +
+    `${size} MiB)`
+  );
+}
+// Run one backup-dialog task: block the dialog and report any failure in it.
+async function runBackupTask(progress, failure, task) {
+  if (backupState.busy) return;
+  backupState.busy = true;
+  backupControls();
+  $("backup-error").textContent = "";
+  $("backup-status").textContent = progress;
+  try {
+    $("backup-status").textContent = await task();
+  } catch (error) {
+    $("backup-status").textContent = failure;
+    $("backup-error").textContent = error.message;
+  } finally {
+    backupState.busy = false;
+    backupControls();
+  }
+}
+function forgetCleanup() {
+  backupState.cleanup = null;
+  backupControls();
+}
+function previewCleanup() {
+  forgetCleanup();
+  return runBackupTask("Checking history…", "Check failed.", async () => {
+    const days = Number($("cleanup-days").value);
+    const plan = await api("/api/history/cleanup/preview", { keep_days: days });
+    backupState.cleanup = { ...plan, days };
+    return (plan.files ? "Would delete: " : "") + describeCleanup(plan);
+  });
+}
+async function applyCleanup() {
+  const plan = backupState.cleanup;
+  if (!plan?.files || backupState.busy) return;
+  const question =
+    "Permanently delete " + describeCleanup(plan) + "? This cannot be undone.";
+  if (!confirm(question)) return;
+  forgetCleanup();
+  await runBackupTask("Deleting old versions…", "Cleanup failed.", async () => {
+    const result = await api("/api/history/cleanup", {
+      keep_days: plan.days,
+      revision: plan.revision,
+    });
+    return "Deleted: " + describeCleanup(result);
+  });
+}
+$("cleanup-days").addEventListener("change", forgetCleanup);
+$("cleanup-preview").addEventListener("click", previewCleanup);
+$("cleanup-apply").addEventListener("click", applyCleanup);
 $("backup-open").addEventListener("click", async () => {
   if (anyDialogOpen() || !(await ensureSaved()) || anyDialogOpen()) return;
+  backupState.cleanup = null;
   backupControls();
   $("backup-dialog").showModal();
 });

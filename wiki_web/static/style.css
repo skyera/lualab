@@ -169,6 +169,7 @@
 #backup-dialog{max-width:min(600px,calc(100vw - 32px));max-height:85vh;overflow:auto}
 #backup-dialog p{font-size:13px;overflow-wrap:anywhere}
 #backup-dialog label{margin-top:14px}
+#backup-dialog h3{font:normal 20px Georgia;margin:22px 0 0;border-top:1px solid var(--line);padding-top:16px}
 #backup-error{color:var(--error)}
 #folder-dialog{max-height:85vh;overflow:auto}
 #folder-dialog p{font-size:13px;overflow-wrap:anywhere}

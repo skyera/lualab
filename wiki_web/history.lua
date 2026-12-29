@@ -44,7 +44,11 @@ end
 -- Manifest Read & Write Operations
 --------------------------------------------------------------------------------
 function History:list(id)
-    local raw = self.fs:read(manifest_path(id), MAX_MANIFEST)
+    return self:read_manifest(manifest_path(id))
+end
+
+function History:read_manifest(path)
+    local raw = self.fs:read(path, MAX_MANIFEST)
     if not raw then return {} end
     local entries = json.decode(raw)
     assert(type(entries) == 'table', 'Invalid page history')
@@ -204,6 +208,95 @@ function History:version(id, revision)
         end
     end
     return nil
+end
+
+--------------------------------------------------------------------------------
+-- Cleanup
+--------------------------------------------------------------------------------
+--- Return the entries to keep: every version from the last `keep_days` days and
+--- the newest version of each earlier day.
+function History:thin(entries, keep_days)
+    local cutoff, newest = os.time() - keep_days * 86400, {}
+    for _, entry in ipairs(entries) do
+        local day = os.date('%Y-%m-%d', entry.saved_at)
+        if not newest[day] or entry.saved_at > newest[day].saved_at then
+            newest[day] = entry
+        end
+    end
+    local kept = {}
+    for _, entry in ipairs(entries) do
+        local day = os.date('%Y-%m-%d', entry.saved_at)
+        if entry.saved_at >= cutoff or newest[day] == entry then
+            kept[#kept + 1] = entry
+        end
+    end
+    return kept
+end
+
+-- Thin every page's version list. Returns the changed lists, the revisions
+-- still in use, and the number of versions dropped.
+function History:thin_all(keep_days)
+    local changed, used, dropped = {}, {}, 0
+    if not self.fs:directory_exists('.leaf/history/pages') then
+        return changed, used, dropped
+    end
+    for _, path in ipairs(self.fs:list('.leaf/history/pages', 0, 'all')) do
+        if path:match('%.json$') then
+            local ok, entries = pcall(self.read_manifest, self, path)
+            if not ok then
+                error('Cannot read page history ' .. path .. ': ' .. entries
+                    .. '. Nothing was deleted.', 0)
+            end
+            local kept = self:thin(entries, keep_days)
+            if #kept < #entries then
+                changed[#changed + 1] = { path = path, entries = kept }
+                dropped = dropped + #entries - #kept
+            end
+            for _, entry in ipairs(kept) do
+                used[entry.revision] = true
+            end
+        end
+    end
+    return changed, used, dropped
+end
+
+--- Plan a cleanup without changing anything. A snapshot is listed in `blobs`
+--- only when no page, present, renamed, or deleted, still refers to it.
+function History:plan_cleanup(keep_days)
+    assert(type(keep_days) == 'number' and keep_days >= 1
+        and keep_days <= 3650 and keep_days % 1 == 0,
+        'Days to keep must be a whole number from 1 to 3650')
+    local changed, used, dropped = self:thin_all(keep_days)
+    local plan = {
+        changed = changed, blobs = {}, versions = dropped, bytes = 0,
+    }
+    local names = {}
+    for _, manifest in ipairs(changed) do
+        names[#names + 1] = manifest.path .. json.encode(manifest.entries)
+    end
+    if self.fs:directory_exists('.leaf/history/blobs') then
+        for _, path in ipairs(self.fs:list('.leaf/history/blobs', 0, 'all')) do
+            local revision = path:match('/(%x+)%.md$')
+            if valid_revision(revision) and not used[revision] then
+                plan.blobs[#plan.blobs + 1] = path
+                plan.bytes = plan.bytes + #assert(self.fs:read(path))
+                names[#names + 1] = path
+            end
+        end
+    end
+    plan.revision = hash.sha256(table.concat(names, '\n'))
+    return plan
+end
+
+--- Carry out a plan. Version lists are written before snapshots are removed, so
+--- an interruption leaves only unused files for the next cleanup.
+function History:apply_cleanup(plan)
+    for _, manifest in ipairs(plan.changed) do
+        self.fs:write(manifest.path, json.encode(manifest.entries))
+    end
+    for _, path in ipairs(plan.blobs) do
+        self.fs:remove(path)
+    end
 end
 
 return History

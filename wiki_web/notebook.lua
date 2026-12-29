@@ -1223,7 +1223,7 @@ end
 -- Remove a folder in the notebook with everything in it.
 function Notebook:remove_folder(folder)
     local children, seen = {}, {}
-    for _, path in ipairs(self.fs:list(folder, 0, 'backup')) do
+    for _, path in ipairs(self.fs:list(folder, 0, 'all')) do
         self.fs:remove(path)
         local parent = path:match('^(.*)/')
         while #parent > #folder and not seen[parent] do
@@ -1275,6 +1275,34 @@ function Notebook:delete_forever(tokens)
     end
     self.fs:write('.leaf/trash.json', json.encode(kept))
     return { deleted = deleted }
+end
+
+--------------------------------------------------------------------------------
+-- History Cleanup
+--------------------------------------------------------------------------------
+local function summarize_cleanup(plan)
+    return {
+        versions = plan.versions,
+        pages = #plan.changed,
+        files = #plan.blobs,
+        bytes = plan.bytes,
+        revision = plan.revision,
+    }
+end
+
+--- Describe what `clean_history` would delete; see `History:thin`.
+function Notebook:plan_history_cleanup(keep_days)
+    return summarize_cleanup(self.history:plan_cleanup(keep_days))
+end
+
+--- Permanently delete old page versions, if the plan still matches `revision`.
+function Notebook:clean_history(keep_days, revision)
+    local plan = self.history:plan_cleanup(keep_days)
+    if plan.revision ~= revision then
+        return nil, 'History changed. Preview the cleanup again.', 409
+    end
+    self.history:apply_cleanup(plan)
+    return summarize_cleanup(plan)
 end
 
 --------------------------------------------------------------------------------

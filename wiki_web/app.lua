@@ -476,6 +476,13 @@ function M.run(root)
                 value, err, status = notebook:restore_version(
                     payload.id, payload.selected, payload.revision
                 )
+            elseif path == '/api/history/cleanup/preview' then
+                value = notebook:plan_history_cleanup(payload.keep_days)
+            elseif path == '/api/history/cleanup' then
+                startup.report('Cleaning up page history')
+                value, err, status = notebook:clean_history(
+                    payload.keep_days, payload.revision
+                )
             elseif path == '/api/rename' then
                 value, err, status = notebook:rename(
                     payload.id, payload.destination, payload.revision
