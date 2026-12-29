@@ -56,6 +56,9 @@ local SQLITE_DONE    = 101
 local DB = {}
 DB.__index = DB
 
+-- Tables with the user's own data, keyed by lowercase word.
+DB.STUDY_TABLES = { 'study_meanings', 'study_examples', 'word_organization' }
+
 --------------------------------------------------------------------------------
 -- Library Initialization & Connection Management
 --------------------------------------------------------------------------------
@@ -498,12 +501,12 @@ function DB:delete(id, preserve_meaning)
         end
         self:query('DELETE FROM words WHERE lower(word)=lower(?)', { row.word })
         if not preserve_meaning then
-            self:query(
-                'DELETE FROM study_meanings WHERE word=lower(?)', { row.word }
-            )
-            self:query(
-                'DELETE FROM study_examples WHERE word=lower(?)', { row.word }
-            )
+            for _, name in ipairs(DB.STUDY_TABLES) do
+                self:query(
+                    'DELETE FROM ' .. name .. ' WHERE word=lower(?)',
+                    { row.word }
+                )
+            end
         end
         self:query('COMMIT;')
         return { deleted = true, word = row.word }

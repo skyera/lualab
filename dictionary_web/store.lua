@@ -607,12 +607,12 @@ function Store:delete(id, collection)
         self.web:query(
             'DELETE FROM main.words WHERE lower(word)=lower(?)', { row.word }
         )
-        self.web:query(
-            'DELETE FROM main.study_meanings WHERE word=lower(?)', { row.word }
-        )
-        self.web:query(
-            'DELETE FROM main.study_examples WHERE word=lower(?)', { row.word }
-        )
+        for _, name in ipairs(DB.STUDY_TABLES) do
+            self.web:query(
+                'DELETE FROM main.' .. name .. ' WHERE word=lower(?)',
+                { row.word }
+            )
+        end
         self.web:query('COMMIT;')
         return { deleted = true, word = row.word, collection = 'tui' }
     end)
