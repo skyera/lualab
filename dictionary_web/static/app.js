@@ -11,7 +11,10 @@
 
 const $ = (id) => document.getElementById(id);
 
+const WORDS_PER_PAGE = 100;
+
 const state = {
+  wordLimit: WORDS_PER_PAGE,
   view: "search",
   busy: false,
   daily: null,
@@ -1315,6 +1318,24 @@ function filterWords() {
   return { words, contexts, isFiltered: !!(filter || folder || tag || status) };
 }
 
+function showMoreButton(remaining) {
+  const count = Math.min(WORDS_PER_PAGE, remaining);
+  return button(
+    `Show ${count} more of ${remaining}`,
+    () => {
+      state.wordLimit += WORDS_PER_PAGE;
+      renderWords();
+    },
+    "secondary show-more",
+  );
+}
+
+// Show the first page again after the filters or the order change.
+function renderFirstWords() {
+  state.wordLimit = WORDS_PER_PAGE;
+  renderWords();
+}
+
 // Leave the list alone when its rows are already in order, so the focused
 // editor keeps its cursor.
 function arrangeRows(list, nodes) {
@@ -1332,7 +1353,12 @@ function renderWords() {
   $("words-status").textContent =
     `${words.length} saved entr${words.length === 1 ? "y" : "ies"}`;
   forgetRemovedWords();
-  const nodes = sorted.map((word) => wordRow(word, contexts.get(word)));
+  const nodes = sorted
+    .slice(0, state.wordLimit)
+    .map((word) => wordRow(word, contexts.get(word)));
+  if (sorted.length > nodes.length) {
+    nodes.push(showMoreButton(sorted.length - nodes.length));
+  }
   if (!nodes.length) {
     nodes.push(
       empty(
@@ -1998,11 +2024,11 @@ $("search-form").addEventListener("submit", (event) => {
   searchWord($("query").value);
 });
 
-$("word-filter").addEventListener("input", renderWords);
-$("word-folder")?.addEventListener("change", renderWords);
-$("word-tag")?.addEventListener("change", renderWords);
-$("word-status")?.addEventListener("change", renderWords);
-$("word-sort")?.addEventListener("change", renderWords);
+$("word-filter").addEventListener("input", renderFirstWords);
+$("word-folder")?.addEventListener("change", renderFirstWords);
+$("word-tag")?.addEventListener("change", renderFirstWords);
+$("word-status")?.addEventListener("change", renderFirstWords);
+$("word-sort")?.addEventListener("change", renderFirstWords);
 
 $("review-quiz")?.addEventListener("change", () => {
   if (state.view === "review" && !state.grading && !state.reviewLoading) {

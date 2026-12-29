@@ -196,3 +196,4 @@ input::placeholder,textarea::placeholder{color:var(--placeholder)}
 .quiz-feedback.correct{background:var(--active);color:var(--green);border:1px solid var(--word-border)}
 .quiz-feedback.incorrect{background:var(--error-bg);color:var(--error);border:1px solid var(--error-border)}
 @media(max-width:620px){.stats-forecast{grid-template-columns:repeat(4,minmax(0,1fr))}.quiz-input{max-width:100%}}
+.show-more{justify-self:center}

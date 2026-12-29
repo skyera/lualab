@@ -769,6 +769,26 @@ test("refreshing My words keeps open and edited editors", async () => {
   assert.equal(rowOf("word-1").querySelectorAll("textarea").length, 0);
 });
 
+test("My words shows a page of rows at a time", () => {
+  const { context, state, get } = harness();
+  const list = get("word-list");
+  const rows = () => list.querySelectorAll(".word-row").length;
+  const more = () => list.querySelectorAll(".show-more")[0];
+  state.words = Array.from({ length: 250 }, (_, index) => card(index + 1));
+  context.renderWords();
+  assert.equal(rows(), 100);
+  assert.equal(get("words-status").textContent, "250 saved entries");
+  assert.equal(more().textContent, "Show 100 more of 150");
+  more().handlers.click();
+  assert.equal(rows(), 200);
+  more().handlers.click();
+  assert.equal(rows(), 250);
+  assert.equal(more(), undefined);
+  get("word-filter").value = "word-";
+  get("word-filter").handlers.input();
+  assert.equal(rows(), 100);
+});
+
 test("a card shows and searches the definitions of every source", () => {
   const { context, state, get } = harness();
   const word = {
