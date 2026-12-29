@@ -3,11 +3,13 @@
 
 import { describeFeed, formatAge, formatDate } from "./format.js";
 import { sanitizeHtml } from "./sanitize.js";
+import { groupSuggestions } from "./suggestions.js";
 
 const VIEWS = [
   ["unread", "Unread"],
   ["all", "All"],
   ["starred", "Starred"],
+  ["suggested", "Suggested"],
 ];
 
 export const byId = (id) => document.getElementById(id);
@@ -61,6 +63,45 @@ export function renderFeedBar(feed) {
     byId("feed-status").textContent = describeFeed(feed, getNow());
     byId("feed-status").classList.toggle("failed", Boolean(feed.error));
   }
+}
+
+function createSuggestion(site, isAdding, onAdd) {
+  const row = createElement("div", "suggestion");
+  const text = createElement("div", "suggestion-text");
+  text.append(
+    createElement("div", "suggestion-name", site.name),
+    createElement("div", "details", site.description),
+  );
+  row.append(text);
+  if (site.isFollowed) {
+    row.append(createElement("span", "details", "✓ Following"));
+    return row;
+  }
+  const button = createElement("button", "", isAdding ? "Adding..." : "Add");
+  button.type = "button";
+  button.disabled = isAdding;
+  button.setAttribute("aria-label", `Add ${site.name}`);
+  button.addEventListener("click", () => onAdd(site));
+  row.append(button);
+  return row;
+}
+
+/** Fill the Suggested page; `addingUrls` are the sites being added now. */
+export function renderSuggestions(feeds, addingUrls, onAdd) {
+  const groups = groupSuggestions(feeds).map(({ topic, sites }) => {
+    const group = createElement("section", "suggestion-group");
+    group.append(createElement("h2", "", topic), ...sites.map(
+      (site) => createSuggestion(site, addingUrls.has(site.url), onAdd)));
+    return group;
+  });
+  byId("suggestions").replaceChildren(...groups);
+}
+
+/** Show either the Suggested page or a list of articles. */
+export function showSuggestions(isShown) {
+  byId("suggestions").hidden = !isShown;
+  byId("list-tools").hidden = isShown;
+  byId("articles").hidden = isShown;
 }
 
 function createArticleRow(article, onOpen) {

@@ -204,6 +204,7 @@ local APPS = {
             "feeds/public/render.js",
             "feeds/public/sanitize.js",
             "feeds/public/style.css",
+            "feeds/public/suggestions.js",
         },
         system_modules = {
             "bit", "fs", "http", "json", "path", "querystring", "timer",

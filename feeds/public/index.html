@@ -22,7 +22,7 @@
     <footer>Powered by {{runtime}}</footer>
   </nav>
   <section id="list-pane" aria-label="Articles">
-    <div class="toolbar">
+    <div id="list-tools" class="toolbar">
       <input id="search" type="search" placeholder="Search"
         aria-label="Search articles">
       <button id="mark-all" type="button">Mark all read</button>
@@ -37,6 +37,7 @@
     <div id="articles"></div>
     <p id="empty" hidden></p>
     <button id="more" type="button" hidden>Load more</button>
+    <div id="suggestions" hidden></div>
   </section>
   <main id="reader" tabindex="-1">
     <p id="reader-empty">Choose an article.

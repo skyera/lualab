@@ -3,12 +3,14 @@
 import { describeEmptyList } from "./format.js";
 import {
   appendArticles, byId, clearArticle, findArticleRow, renderArticle,
-  renderFeedBar, renderSidebar, renderStar, updateArticleRow,
+  renderFeedBar, renderSidebar, renderStar, renderSuggestions,
+  showSuggestions, updateArticleRow,
 } from "./render.js";
 
 const IDLE_POLL_MS = 60000;
 const BUSY_POLL_MS = 1000;
 const SEARCH_DELAY_MS = 250;
+const SUGGESTED = "suggested"; // the view that lists sites, not articles
 
 const state = {
   view: "unread",
@@ -23,6 +25,7 @@ let listRequest = null;
 let articleRequest = null;
 let pollTimer = null;
 let searchTimer = null;
+const addingUrls = new Set(); // suggested sites that are being added
 
 // ---------------------------------------------------------------------------
 // Server
@@ -69,12 +72,13 @@ const getOpenFeed = () =>
 
 function renderOverview() {
   const { overview } = state;
-  renderSidebar(overview, state, openList);
+  renderSidebar(overview, state, openView);
   renderFeedBar(getOpenFeed());
   byId("refresh").disabled = overview.busy_count > 0;
   byId("refresh").textContent =
     overview.busy_count > 0 ? "Refreshing..." : "Refresh";
-  byId("show-new").hidden = overview.latest_id <= state.shownLatestId;
+  byId("show-new").hidden = state.view === SUGGESTED
+    || overview.latest_id <= state.shownLatestId;
 }
 
 async function loadOverview() {
@@ -128,6 +132,9 @@ function reloadList() {
   return attempt(async () => {
     showError(null);
     await loadOverview();
+    if (state.view === SUGGESTED) {
+      return; // opened while the overview was loading
+    }
     const latestId = state.overview.latest_id;
     await loadArticles(false);
     state.shownLatestId = latestId;
@@ -146,7 +153,41 @@ function openList({ view, feedId }) {
   state.view = view;
   state.feedId = feedId;
   closeArticle();
+  showSuggestions(false);
   return reloadList();
+}
+
+function openSuggestions() {
+  clearTimeout(searchTimer);
+  listRequest?.abort();
+  state.view = SUGGESTED;
+  state.feedId = null;
+  state.articles = [];
+  closeArticle();
+  showError(null);
+  byId("more").hidden = true;
+  byId("empty").hidden = true;
+  showSuggestions(true);
+  renderSuggestions(state.overview.feeds, addingUrls, addSuggestion);
+  renderOverview();
+}
+
+function openView(target) {
+  if (target.view === SUGGESTED) {
+    openSuggestions();
+  } else {
+    openList(target);
+  }
+}
+
+/** Open the unread articles, or suggestions when there are no feeds yet. */
+async function openStart() {
+  await attempt(loadOverview);
+  if (state.overview.feeds.length === 0 && byId("error").hidden) {
+    openSuggestions();
+  } else {
+    await openList({ view: "unread", feedId: null });
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -233,6 +274,21 @@ async function addFeed(event) {
   button.textContent = "Add";
 }
 
+/** Follow a suggested site and stay on the page to add more. */
+async function addSuggestion(site) {
+  const render = () =>
+    renderSuggestions(state.overview.feeds, addingUrls, addSuggestion);
+  addingUrls.add(site.url);
+  render();
+  await attempt(async () => {
+    showError(null);
+    await post("/api/feeds", { url: site.url });
+    await loadOverview();
+  });
+  addingUrls.delete(site.url);
+  render();
+}
+
 function clearSearch() {
   byId("search").value = "";
   state.search = "";
@@ -272,7 +328,7 @@ function unsubscribe() {
   }
   attempt(async () => {
     await post("/api/feeds/delete", { id: state.feedId });
-    await openList({ view: "unread", feedId: null });
+    await openStart();
   });
 }
 
@@ -321,5 +377,5 @@ function connectEvents() {
 }
 
 connectEvents();
-await reloadList();
+await openStart();
 poll();

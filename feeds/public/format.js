@@ -28,7 +28,7 @@ export function describeEmptyList(state, feedCount) {
     return `Nothing matches "${state.search}".`;
   }
   if (feedCount === 0) {
-    return "Add the address of a feed or website to begin.";
+    return "Add the address of a feed or website, or pick a suggested one.";
   }
   if (state.view === "unread") {
     return "You have read everything.";

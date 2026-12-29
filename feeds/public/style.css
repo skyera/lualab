@@ -74,7 +74,7 @@ footer { margin: auto 0.5rem 0; color: var(--muted); font-size: 0.8rem; }
 #search { flex: 1; min-width: 0; }
 .toolbar button { white-space: nowrap; }
 .notice {
-  margin: 0 0.75rem 0.75rem;
+  margin: 0.75rem;
   border: 1px solid var(--bad);
   border-radius: 6px;
   padding: 0.5rem 0.75rem;
@@ -116,6 +116,24 @@ footer { margin: auto 0.5rem 0; color: var(--muted); font-size: 0.8rem; }
 .article-row.starred .title::after { content: " ★"; color: var(--accent); }
 .details, .snippet { color: var(--muted); font-size: 0.85rem; }
 .snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+#suggestions { padding: 0 0.75rem 1rem; }
+.suggestion-group h2 {
+  margin: 1rem 0 0.25rem;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.suggestion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-top: 1px solid var(--line);
+  padding: 0.6rem 0;
+}
+.suggestion-text { min-width: 0; }
+.suggestion-name { font-weight: 600; }
+.suggestion > :last-child { flex: none; }
 
 #reader-empty { margin-top: 30vh; text-align: center; color: var(--muted); }
 #article { max-width: 44rem; margin: 0 auto; }

@@ -276,6 +276,12 @@ class FeedsTest(unittest.TestCase):
         self.assertIn("script-src 'self'", headers["Content-Security-Policy"])
         self.assertIn("Powered by Luvit", page)
 
+    def test_every_page_file_is_served(self):
+        app = self.start_app()
+        for file in (SERVER.parent / "public").iterdir():
+            path = "/" if file.name == "index.html" else "/" + file.name
+            self.assertEqual(app.request("GET", path)[0], 200, path)
+
     def test_invalid_requests(self):
         app = self.start_app()
         for path in ("view=x", "feed=-1", "before=x", "view=all&view=all"):

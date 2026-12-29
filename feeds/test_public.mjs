@@ -5,6 +5,7 @@ import test from "node:test";
 import { describeEmptyList, describeFeed, formatAge }
   from "./public/format.js";
 import { classifyTag, toSafeUrl } from "./public/sanitize.js";
+import { groupSuggestions, SUGGESTIONS } from "./public/suggestions.js";
 
 const BASE = "https://example.com/blog/post";
 
@@ -49,4 +50,28 @@ test("active content is dropped and unknown tags are unwrapped", () => {
   assert.equal(classifyTag("custom-tag"), "unwrap");
   // Lazy-loading blogs keep the real image in here.
   assert.equal(classifyTag("noscript"), "unwrap");
+});
+
+test("suggestions are complete, secure and not repeated", () => {
+  for (const site of SUGGESTIONS) {
+    for (const key of ["topic", "name", "url", "description"]) {
+      assert.ok(site[key], `${site.name} has no ${key}`);
+    }
+    assert.equal(new URL(site.url).protocol, "https:", site.name);
+  }
+  const urls = new Set(SUGGESTIONS.map((site) => site.url));
+  assert.equal(urls.size, SUGGESTIONS.length);
+});
+
+test("suggestions are grouped and show which sites are followed", () => {
+  const [first] = SUGGESTIONS;
+  const sameFeed = first.url.replace("https://", "http://www.") + "/";
+  const groups = groupSuggestions([{ url: sameFeed }]);
+  const topics = groups.map((group) => group.topic);
+  assert.equal(new Set(topics).size, topics.length);
+
+  const sites = groups.flatMap((group) => group.sites);
+  assert.equal(sites.length, SUGGESTIONS.length);
+  const followed = sites.filter((site) => site.isFollowed);
+  assert.deepEqual(followed.map((site) => site.url), [first.url]);
 });
