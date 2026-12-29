@@ -806,6 +806,7 @@ function organizationForm(word) {
           .map((tag) => tag.trim())
           .filter(Boolean),
       });
+      status.textContent = "Organization saved";
       await refreshCounts();
     } catch (error) {
       status.textContent = error.message;
@@ -892,6 +893,7 @@ async function restoreBackup(file) {
     state.revealed = false;
     $("result").replaceChildren();
     $("result").hidden = true;
+    wordRows.clear();
     await refreshCounts();
     renderReview();
     status.textContent = `Restored ${result.web_words} journal entries and ${result.shared_words} shared words.`;
@@ -1146,135 +1148,192 @@ function sortWords(words, sortKey) {
   return list;
 }
 
-function renderWords() {
+// Rows of My words by identity, so a refresh can keep unsaved edits.
+const wordRows = new Map();
+
+const WORD_EDITORS = [
+  ["Edit meaning", meaningForm],
+  ["Edit example", exampleForm],
+  ["Organize", organizationForm],
+];
+
+function wordKey(word) {
+  return [word.collection || "web", word.id, word.word].join(":");
+}
+
+// Describe a word's dictionary, lookups and next review in one line.
+function describeWord(word, nowSec) {
+  const history =
+    word.collection === "tui"
+      ? "Shared with TUI"
+      : `${word.lookup_count} lookup${word.lookup_count === 1 ? "" : "s"}`;
+  const nextReview =
+    word.due_at <= nowSec
+      ? "Ready for review"
+      : "Next review " + formatTime(word.due_at);
+  return [
+    sourceNames[word.source],
+    history,
+    "Last seen " + formatTime(word.last_seen),
+    nextReview,
+  ].join(" · ");
+}
+
+function wordSummary(word, matchedContext) {
+  const copy = element("div");
+  const summary =
+    word.study_meaning ||
+    word.note ||
+    word.entry?.definitions?.[0] ||
+    "Add your own study note when you look up this word.";
+  copy.append(element("h2", word.word), element("p", summary));
+  if (word.study_example) {
+    copy.append(element("p", word.study_example, "personal-example"));
+  }
+  if (matchedContext) {
+    copy.append(
+      element("p", "Matched · " + matchedContext, "word-match-snippet"),
+    );
+  }
+  copy.append(
+    element("p", describeWord(word, Date.now() / 1000), "word-meta"),
+  );
+  const badges = element("div", undefined, "word-tags");
+  if (word.folder) {
+    badges.append(element("span", "Collection: " + word.folder, "word-tag"));
+  }
+  for (const tag of word.tags || []) {
+    badges.append(element("span", tag, "word-tag"));
+  }
+  copy.append(badges);
+  return copy;
+}
+
+// Show or hide one of the item's editors, creating it when first needed.
+function toggleEditor(item, name, build) {
+  const editor = item.editors.get(name);
+  if (editor) {
+    editor.form.hidden = !editor.form.hidden;
+    return;
+  }
+  const form = build(item.word);
+  const created = { form, isEdited: false };
+  form.addEventListener("input", () => {
+    created.isEdited = true;
+  });
+  item.editors.set(name, created);
+  item.row.append(form);
+}
+
+function wordActions(item) {
+  const { word } = item;
+  const actions = element("div", undefined, "word-actions");
+  const remove = button(
+    "Delete",
+    () => deleteWord(item.word, remove),
+    "secondary delete-button",
+  );
+  remove.setAttribute("aria-label", `Delete ${word.word}`);
+  actions.append(
+    button("Look up ↗", () => searchWord(word.word)),
+    ...WORD_EDITORS.map(([name, build]) =>
+      button(name, () => toggleEditor(item, name, build)),
+    ),
+    remove,
+  );
+  return actions;
+}
+
+// Return the row for a word, with current text and any editors still in use.
+function wordRow(word, matchedContext) {
+  const key = wordKey(word);
+  let item = wordRows.get(key);
+  if (!item) {
+    item = { word, editors: new Map() };
+    item.row = element("article", undefined, "word-row organizable-row");
+    item.actions = wordActions(item);
+    wordRows.set(key, item);
+  }
+  item.word = word;
+  for (const [name, { form, isEdited }] of item.editors) {
+    if (form.hidden && !isEdited) {
+      item.editors.delete(name);
+    }
+  }
+  const summary = wordSummary(word, matchedContext);
+  if (item.editors.size) {
+    // Moving an editor in the page would lose focus, so replace only the text.
+    item.summary.replaceWith(summary);
+  } else {
+    item.row.replaceChildren(summary, item.actions);
+  }
+  item.summary = summary;
+  return item.row;
+}
+
+function forgetRemovedWords() {
+  const current = new Set(state.words.map(wordKey));
+  for (const key of wordRows.keys()) {
+    if (!current.has(key)) {
+      wordRows.delete(key);
+    }
+  }
+}
+
+// Return the words matching every filter and why each matched.
+function filterWords() {
   const filter = $("word-filter").value.trim().toLocaleLowerCase();
   const folder = organizationKey($("word-folder")?.value || "");
   const tag = organizationKey($("word-tag")?.value || "");
   const status = $("word-status")?.value || "";
-  const sortKey = $("word-sort")?.value || "recent";
-  const nowSec = Date.now() / 1000;
-  const matchContexts = new Map();
-
-  const filtered = state.words.filter((word) => {
+  const contexts = new Map();
+  const words = state.words.filter((word) => {
     if (folder && organizationKey(word.folder || "") !== folder) {
       return false;
     }
-    if (
-      tag &&
-      !(word.tags || []).some((value) => organizationKey(value) === tag)
-    ) {
-      return false;
-    }
-    if (!wordMatchesStatus(word, status, nowSec)) {
+    const hasTag = (word.tags || []).some(
+      (value) => organizationKey(value) === tag,
+    );
+    if ((tag && !hasTag) || !wordMatchesStatus(word, status)) {
       return false;
     }
     const match = wordMatchesFilter(word, filter);
-    if (!match.matched) {
-      return false;
-    }
-    if (match.context) {
-      matchContexts.set(word, match.context);
-    }
-    return true;
+    contexts.set(word, match.context);
+    return match.matched;
   });
+  return { words, contexts, isFiltered: !!(filter || folder || tag || status) };
+}
 
-  const words = sortWords(filtered, sortKey);
+// Leave the list alone when its rows are already in order, so the focused
+// editor keeps its cursor.
+function arrangeRows(list, nodes) {
+  const isSame =
+    list.children.length === nodes.length &&
+    nodes.every((node, index) => list.children[index] === node);
+  if (!isSame) {
+    list.replaceChildren(...nodes);
+  }
+}
+
+function renderWords() {
+  const { words, contexts, isFiltered } = filterWords();
+  const sorted = sortWords(words, $("word-sort")?.value || "recent");
   $("words-status").textContent =
     `${words.length} saved entr${words.length === 1 ? "y" : "ies"}`;
-  const fragment = document.createDocumentFragment();
-
-  for (const word of words) {
-    const row = element("article", undefined, "word-row organizable-row");
-    const copy = element("div");
-    const summary =
-      word.study_meaning ||
-      word.note ||
-      word.entry?.definitions?.[0] ||
-      "Add your own study note when you look up this word.";
-    copy.append(element("h2", word.word), element("p", summary));
-
-    if (word.study_example) {
-      copy.append(element("p", word.study_example, "personal-example"));
-    }
-    const matchedContext = matchContexts.get(word);
-    if (matchedContext) {
-      copy.append(
-        element("p", "Matched · " + matchedContext, "word-match-snippet"),
-      );
-    }
-    const history =
-      word.collection === "tui"
-        ? "Shared with TUI"
-        : `${word.lookup_count} lookup${word.lookup_count === 1 ? "" : "s"}`;
-    const nextReview =
-      word.due_at <= nowSec
-        ? "Ready for review"
-        : "Next review " + formatTime(word.due_at);
-    copy.append(
-      element(
-        "p",
-        `${sourceNames[word.source]} · ${history} · Last seen ${formatTime(word.last_seen)} · ${nextReview}`,
-        "word-meta",
-      ),
-    );
-
-    const actions = element("div", undefined, "word-actions");
-    const badges = element("div", undefined, "word-tags");
-    if (word.folder) {
-      badges.append(element("span", "Collection: " + word.folder, "word-tag"));
-    }
-    for (const tagItem of word.tags || []) {
-      badges.append(element("span", tagItem, "word-tag"));
-    }
-    copy.append(badges);
-
-    const editor = organizationForm(word);
-    editor.hidden = true;
-    const meaningEditor = meaningForm(word);
-    meaningEditor.hidden = true;
-    const exampleEditor = exampleForm(word);
-    exampleEditor.hidden = true;
-
-    const editExample = button("Edit example", () => {
-      exampleEditor.hidden = !exampleEditor.hidden;
-    });
-    const editMeaning = button("Edit meaning", () => {
-      meaningEditor.hidden = !meaningEditor.hidden;
-    });
-    const organize = button("Organize", () => {
-      editor.hidden = !editor.hidden;
-    });
-    const remove = button(
-      "Delete",
-      () => deleteWord(word, remove),
-      "secondary delete-button",
-    );
-    remove.setAttribute("aria-label", `Delete ${word.word}`);
-
-    actions.append(
-      button("Look up ↗", () => searchWord(word.word)),
-      editMeaning,
-      editExample,
-      organize,
-      remove,
-    );
-    row.append(copy, actions, editor, meaningEditor, exampleEditor);
-    fragment.append(row);
-  }
-
-  const hasActiveFilter = Boolean(filter || folder || tag || status);
-  if (!words.length) {
-    fragment.append(
+  forgetRemovedWords();
+  const nodes = sorted.map((word) => wordRow(word, contexts.get(word)));
+  if (!nodes.length) {
+    nodes.push(
       empty(
-        hasActiveFilter ? "No matching words." : "Your first word is waiting.",
-        hasActiveFilter
+        isFiltered ? "No matching words." : "Your first word is waiting.",
+        isFiltered
           ? "Try a different filter."
           : "Look up something new. It will appear here automatically.",
-        !hasActiveFilter,
+        !isFiltered,
       ),
     );
   }
-  $("word-list").replaceChildren(fragment);
+  arrangeRows($("word-list"), nodes);
 }
 
 // -----------------------------------------------------------------------------

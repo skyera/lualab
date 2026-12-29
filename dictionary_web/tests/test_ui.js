@@ -265,9 +265,9 @@ test("example editor saves literal text, handles errors, and hides the sentence 
   const edit = get("word-list")
     .querySelectorAll("button")
     .find((node) => node.textContent === "Edit example");
-  const editor = get("word-list").querySelectorAll(".example-form")[0];
-  assert.equal(editor.hidden, true);
+  assert.equal(get("word-list").querySelectorAll(".example-form").length, 0);
   edit.handlers.click();
+  const editor = get("word-list").querySelectorAll(".example-form")[0];
   assert.equal(editor.hidden, false);
 
   context.api = async () => {
@@ -720,6 +720,53 @@ test("organization filters and editors retain word identity and safely render la
     context.organizationKey("Books"),
     context.organizationKey("books"),
   );
+});
+
+test("refreshing My words keeps open and edited editors", async () => {
+  const { context, state, get } = harness();
+  const list = get("word-list");
+  const word = (id, meaning) => ({ ...card(id), study_meaning: meaning });
+  const rowOf = (text) =>
+    list
+      .querySelectorAll(".word-row")
+      .find((row) => row.querySelectorAll("h2")[0].textContent === text);
+  const press = (row, label) =>
+    row
+      .querySelectorAll("button")
+      .find((node) => node.textContent === label)
+      .handlers.click();
+  state.words = [word(1, "one"), word(2, "two"), word(3, "three")];
+  context.renderWords();
+  assert.equal(list.querySelectorAll("form").length, 0);
+  press(rowOf("word-1"), "Edit meaning");
+  const draft = rowOf("word-1").querySelectorAll("textarea")[0];
+  assert.equal(draft.value, "one");
+  draft.value = "unsaved draft";
+  press(rowOf("word-2"), "Edit meaning");
+  press(rowOf("word-2"), "Edit meaning");
+  state.words = [word(3, "new three"), word(2, "new two"), word(1, "one")];
+  context.renderWords();
+  const names = list
+    .querySelectorAll("h2")
+    .map((node) => node.textContent);
+  assert.deepEqual([...names], ["word-3", "word-2", "word-1"]);
+  assert.equal(rowOf("word-1").querySelectorAll("textarea")[0], draft);
+  const [summary] = rowOf("word-3").querySelectorAll("p");
+  assert.equal(summary.textContent, "new three");
+  press(rowOf("word-2"), "Edit meaning");
+  const fresh = rowOf("word-2").querySelectorAll("textarea")[0];
+  assert.equal(fresh.value, "new two");
+  get("word-filter").value = "word-3";
+  context.renderWords();
+  assert.equal(list.querySelectorAll(".word-row").length, 1);
+  get("word-filter").value = "";
+  context.renderWords();
+  assert.equal(rowOf("word-1").querySelectorAll("textarea")[0], draft);
+  state.words = [word(2, "two")];
+  context.renderWords();
+  state.words = [word(1, "one"), word(2, "two")];
+  context.renderWords();
+  assert.equal(rowOf("word-1").querySelectorAll("textarea").length, 0);
 });
 
 test("review options generate the filtered session URL and lock during loading", async () => {
