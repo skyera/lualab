@@ -197,7 +197,7 @@ input::placeholder,textarea::placeholder{color:var(--placeholder)}
 .quiz-feedback.incorrect{background:var(--error-bg);color:var(--error);border:1px solid var(--error-border)}
 @media(max-width:620px){.stats-forecast{grid-template-columns:repeat(4,minmax(0,1fr))}.quiz-input{max-width:100%}}
 .show-more{justify-self:center}
-.daily-actions{display:flex;align-items:center;justify-content:space-between;margin-top:20px;flex-wrap:wrap;gap:8px}
+.daily-actions{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;margin-top:20px;flex-wrap:wrap;gap:8px}
 .daily-source{display:flex;align-items:center;gap:6px}
 .daily-source .proverb-label{margin-top:0}
 .example .example-audio-btn{margin-left:10px}
