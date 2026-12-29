@@ -37,6 +37,11 @@ const WikiExport = (() => {
       scope === "page"
         ? state.pages.filter((page) => page.id === current)
         : state.pages;
+    const problem = scope === "notebook" && state.problems?.[0];
+    if (problem)
+      throw new Error(
+        "Export stopped: cannot read " + problem.file + ". " + problem.error,
+      );
     if (!pages.length) throw new Error("There are no saved pages to export.");
     const anchors = new Map(
       pages.map((page, index) => [page.id, "page-" + index]),

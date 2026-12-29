@@ -1144,6 +1144,135 @@ test(
         assert(n:revision(updated.id) == nil)
     end)
 end)
+
+--------------------------------------------------------------------------------
+-- Unreadable Pages
+--------------------------------------------------------------------------------
+local LATIN1 = 'caf\233 [[Good]]'
+
+local function write_raw(directory, name, bytes)
+    local file = assert(io.open(directory .. '/' .. name, 'wb'))
+    file:write(bytes)
+    file:close()
+end
+
+local function read_raw(directory, name)
+    local file = assert(io.open(directory .. '/' .. name, 'rb'))
+    local bytes = file:read('*a')
+    file:close()
+    return bytes
+end
+
+local function expect_error(pattern, run, ...)
+    local ok, err = pcall(run, ...)
+    assert(not ok, 'expected an error matching ' .. pattern)
+    assert(tostring(err):find(pattern, 1, true), tostring(err))
+end
+
+test('unreadable pages are skipped and named while others work', function()
+    fixture(function(n, directory)
+        n:save('Good', '- [ ] task [[Other]]', '')
+        write_raw(directory, 'Big.md', ('x'):rep(1024 * 1024 + 1))
+        write_raw(directory, 'Latin.md', LATIN1)
+        write_raw(directory, 'Nul.md', 'a\0b')
+        local state = n:state('', true)
+        assert(#state.pages == 1 and state.pages[1].id == 'Good')
+        assert(#state.problems == 3)
+        assert(state.problems[1].file == 'Big.md')
+        assert(state.problems[1].error:find('size limit', 1, true))
+        assert(state.problems[2].file == 'Latin.md')
+        assert(state.problems[2].error
+            == 'Page must be UTF-8 text without NUL bytes')
+        assert(state.problems[3].file == 'Nul.md')
+        assert(#n:tasks(true).tasks == 1)
+        assert(#n:graph(true).nodes == 1)
+        assert(#n:backlinks('Good') == 0)
+    end)
+end)
+
+test('a notebook opens with an unreadable page and reports it', function()
+    fixture(function(n, directory, cache)
+        n:save('Good', 'text', '')
+        write_raw(directory, 'Bad.md', LATIN1)
+        n:close()
+        local messages = {}
+        local reopened = Notebook.open(directory, cache, function(message)
+            messages[#messages + 1] = message
+        end)
+        local pages = #reopened:state('').pages
+        reopened:close()
+        assert(pages == 1)
+        assert(table.concat(messages, '\n'):find(
+            'Skipped unreadable page: Bad.md', 1, true
+        ))
+    end)
+end)
+
+test('fixing an unreadable page clears the problem', function()
+    fixture(function(n, directory)
+        local page = n:save('Page', 'first', '')
+        write_raw(directory, 'Page.md', LATIN1)
+        assert(#n:state('', true).pages == 0)
+        write_raw(directory, 'Page.md', 'first')
+        local state = n:state('', true)
+        assert(#state.problems == 0)
+        assert(state.pages[1].revision == page.revision)
+    end)
+end)
+
+test('rename and folder move refuse while a page is unreadable', function()
+    fixture(function(n, directory)
+        local page = n:save('Notes/Good', 'text', '')
+        write_raw(directory, 'Bad.md', LATIN1)
+        expect_error(
+            'cannot read Bad.md', n.rename, n, page.id, 'New', page.revision
+        )
+        expect_error(
+            'cannot read Bad.md', n.folder_plan, n, 'Notes', 'Archive'
+        )
+        assert(n:page('Notes/Good') and not n:page('New'))
+        assert(read_raw(directory, 'Bad.md') == LATIN1)
+    end)
+end)
+
+test('saving never overwrites an unreadable page', function()
+    fixture(function(n, directory)
+        write_raw(directory, 'Bad.md', LATIN1)
+        expect_error('Bad.md', n.save, n, 'Bad', 'new', '')
+        assert(read_raw(directory, 'Bad.md') == LATIN1)
+    end)
+end)
+
+test('a page deleted during a scan is skipped without a problem', function()
+    fixture(function(n)
+        n:save('Good', 'text', '')
+        n.fs.list = function()
+            return { 'Gone.md', 'Good.md' }
+        end
+        local state = n:state('', true)
+        n.fs.list = nil
+        assert(#state.pages == 1 and #state.problems == 0)
+    end)
+end)
+
+test('an index failure still stops the scan and rolls back', function()
+    fixture(function(n, directory)
+        n:save('A', 'old', '')
+        write_raw(directory, 'A.md', 'new')
+        write_raw(directory, 'B.md', 'text')
+        local index_page = n.index_page
+        n.index_page = function(self, page)
+            if page.id == 'B' then
+                error('disk full')
+            end
+            index_page(self, page)
+        end
+        expect_error('disk full', n.sync, n)
+        n.index_page = nil
+        local rows = n.db:query('SELECT id,content FROM pages')
+        assert(#rows == 1 and rows[1].content == 'old')
+    end)
+end)
 print('Passed ' .. count .. ' notebook tests.')
 if own_directory then
     os.execute("rm -rf -- '" .. own_directory .. "'")

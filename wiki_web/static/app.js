@@ -2933,11 +2933,24 @@ async function openJournalDate(key) {
   }
   return openPage(id);
 }
+function renderProblems(problems) {
+  const count = problems.length;
+  $("page-problems").hidden = !count;
+  $("page-problems").textContent = count
+    ? "⚠ " +
+      (count === 1
+        ? "1 page could not be read and is not shown:"
+        : count + " pages could not be read and are not shown:") +
+      problems.map((row) => "\n" + row.file + ": " + row.error).join("") +
+      "\nFix the file outside Leaf Wiki, then reload this page."
+    : "";
+}
 async function refresh(fresh = false) {
   const data = await api("/api/state" + (fresh ? "?fresh=1" : ""));
   state.pages = data.pages;
   state.trash = data.trash;
   state.root = data.data_dir;
+  renderProblems(data.problems || []);
   loadNavigation();
   renderNavigation();
   loadSavedSearches();

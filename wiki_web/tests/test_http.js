@@ -669,8 +669,11 @@ test("both launchers print startup phases and identify configuration, file, and 
     }
     fs.writeFileSync(config, "{}");
     const notebook = path.join(directory, "notebook");
-    fs.mkdirSync(notebook);
-    fs.writeFileSync(path.join(notebook, "Invalid.md"), Buffer.from([255]));
+    fs.mkdirSync(path.join(notebook, ".leaf"), { recursive: true });
+    fs.writeFileSync(
+      path.join(notebook, ".leaf", "transaction.json"),
+      "{broken",
+    );
     const result = spawnSync(
       "luajit",
       [
@@ -687,9 +690,11 @@ test("both launchers print startup phases and identify configuration, file, and 
       { encoding: "utf8", timeout: 5000 },
     );
     assert.equal(result.status, 1, result.stderr);
-    assert.match(result.stdout, /Indexing 1\/1: Invalid.md/);
-    assert.match(result.stderr, /failed during: Indexing 1\/1: Invalid.md/);
-    assert.match(result.stderr, /UTF-8/);
+    assert.match(
+      result.stderr,
+      /failed during: Recovering interrupted operations/,
+    );
+    assert.match(result.stderr, /recovery journal/);
   } finally {
     fs.rmSync(directory, { recursive: true, force: true });
   }
@@ -1026,6 +1031,42 @@ async function checkHosts(flags, expected) {
     fs.rmSync(directory, { recursive: true, force: true });
   }
 }
+test("an unreadable page is reported while others keep working", async () => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-unreadable-"));
+  const notebook = path.join(directory, "notebook");
+  const get = async (route) => {
+    const response = await fetch(server.url + route);
+    return { status: response.status, data: await response.json() };
+  };
+  let server;
+  try {
+    fs.mkdirSync(notebook);
+    fs.writeFileSync(path.join(notebook, "Good.md"), "hello");
+    fs.writeFileSync(path.join(notebook, "Bad.md"), Buffer.from([99, 0xe9]));
+    server = await start(directory, ["--data-dir", notebook]);
+    assert.match(server.logs(), /Skipped unreadable page: Bad\.md/);
+    const { data } = await get("/api/state?fresh=1");
+    assert.deepEqual(
+      data.pages.map((page) => page.id),
+      ["Good"],
+    );
+    assert.deepEqual(
+      data.problems.map((row) => row.file),
+      ["Bad.md"],
+    );
+    for (const route of [
+      "page?id=Good",
+      "tasks?fresh=1",
+      "graph?fresh=1",
+      "attachments?fresh=1",
+      "backup",
+    ])
+      assert.equal((await get("/api/" + route)).status, 200, route);
+  } finally {
+    if (server) await stop(server);
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+});
 test("localhost mode rejects every non-loopback host name", () =>
   checkHosts([], {
     "127.0.0.1": 200,

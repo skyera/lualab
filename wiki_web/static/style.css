@@ -374,3 +374,5 @@ mark.search-highlight{background:var(--mark-bg);color:var(--mark-ink);padding:0 
 .link-suggest[hidden]{display:none}
 .link-suggest-option{text-align:left;border:0;border-radius:0;background:transparent;color:var(--ink);padding:7px 12px;font:13px/1.4 system-ui,sans-serif;overflow-wrap:anywhere;cursor:pointer}
 .link-suggest-option.selected,.link-suggest-option:hover{background:var(--soft);color:var(--green)}
+#page-problems{margin:0 0 14px;padding:12px 15px;background:var(--conflict-bg);border:1px solid var(--conflict-border);border-radius:7px;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+#page-problems[hidden]{display:none}

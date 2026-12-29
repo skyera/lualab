@@ -568,6 +568,54 @@ test("export generator rejects empty scopes, changed revisions, missing files an
     /64 MiB/,
   );
 });
+test("whole-notebook export refuses to omit unreadable pages", async () => {
+  const { context } = harness();
+  context.fetch = async () => ({
+    ok: true,
+    json: async () => ({
+      pages: [{ id: "Home", revision: "one" }],
+      problems: [{ file: "Bad.md", error: "Not UTF-8" }],
+    }),
+  });
+  vm.runInContext(
+    fs.readFileSync(path.join(__dirname, "../static/export.js"), "utf8"),
+    context,
+  );
+  const exporter = vm.runInContext("WikiExport", context);
+  const { signal } = new AbortController();
+  await assert.rejects(
+    exporter.generate("notebook", "", signal),
+    /cannot read Bad\.md/,
+  );
+  // A single page gets past the check and stops at the stubbed page data.
+  await assert.rejects(
+    exporter.generate("page", "Home", signal),
+    /changed during export/,
+  );
+});
+test("unreadable pages are listed in a warning that clears", async () => {
+  const { context, get, refresh } = harness();
+  const refreshWith = async (problems) => {
+    context.api = async () => ({
+      pages: [],
+      trash: [],
+      data_dir: "/notes",
+      problems,
+    });
+    await refresh();
+    return get("page-problems");
+  };
+  const bad = { file: "Bad.md", error: "Not UTF-8" };
+  let warning = await refreshWith([bad]);
+  assert.equal(warning.hidden, false);
+  assert.match(warning.textContent, /1 page could not/);
+  assert.match(warning.textContent, /Bad\.md: Not UTF-8/);
+  warning = await refreshWith([bad, { file: "Two.md", error: "Too big" }]);
+  assert.match(warning.textContent, /2 pages could not/);
+  warning = await refreshWith([]);
+  assert.equal(warning.hidden, true);
+  assert.equal(warning.textContent, "");
+});
 test("HTML export uses saved content, downloads the requested scope and restores editor state", async () => {
   const { context, state, get } = harness();
   let args, downloaded;
@@ -1170,8 +1218,9 @@ function harness() {
   get("outline-panel").hidden = true;
   get("dictionary-panel").hidden = true;
   get("statistics-panel").hidden = true;
+  const refresh = context.refresh;
   context.refresh = async () => {};
-  return { context, state, get, events, stored, markdown, timers };
+  return { context, state, get, events, stored, markdown, timers, refresh };
 }
 test("pinned pages persist, unpin, reload, and remain isolated by notebook", () => {
   const { context, state, get, stored } = harness();

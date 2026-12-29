@@ -41,7 +41,9 @@ function Notebook.open(data_dir, cache_dir, progress)
         fs:close()
         error(lock)
     end
-    local self = setmetatable({ fs = fs, lock = lock }, Notebook)
+    local self = setmetatable(
+        { fs = fs, lock = lock, problems = {} }, Notebook
+    )
     self.history = History.open(fs)
     local ok, err = pcall(function()
         assert(not fs:read('.leaf/restore-incomplete.json'),
@@ -116,8 +118,51 @@ function Notebook:revision(id)
     return { id = id, revision = page.revision }
 end
 
+--- Read a page for indexing. Returns the page, nil when the file is gone, or
+--- nil and a `{ file, error }` problem when it cannot be read.
+function Notebook:read_for_index(id)
+    local ok, result = pcall(self.page, self, id)
+    if ok then
+        return result
+    end
+    local reason = tostring(result):gsub('^.-:%d+: ', '')
+    return nil, { file = id .. '.md', error = reason }
+end
+
+--- Raise when unreadable pages would make `action` incomplete.
+function Notebook:require_readable(action)
+    local problem = self.problems[1]
+    if problem then
+        error(action .. ' stopped: cannot read ' .. problem.file
+            .. ' (' .. problem.error .. ')', 0)
+    end
+end
+
+--- Update a page's index row and outgoing links when its revision changed.
+--- The caller owns the surrounding transaction.
+function Notebook:index_page(page)
+    local current = self.db:query(
+        'SELECT revision FROM pages WHERE id=?', { page.id }
+    )[1]
+    if current and current.revision == page.revision then
+        return
+    end
+    self.db:query([[
+        INSERT INTO pages VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+            title=excluded.title,
+            content=excluded.content,
+            revision=excluded.revision
+    ]], { page.id, page.title, page.content, page.revision })
+    self.db:query('DELETE FROM links WHERE source=?', { page.id })
+    for target in pairs(links.targets(page.id, page.content)) do
+        self.db:query('INSERT INTO links VALUES(?,?)', { page.id, target })
+    end
+end
+
+--- Rescan the notebook. Unreadable pages are left out of the index and listed
+--- in `self.problems`; index failures roll back and raise.
 function Notebook:sync(progress)
-    local seen, page_tags = {}, {}
+    local seen, page_tags, problems = {}, {}, {}
     self.db:query('BEGIN;')
     local ok, err = pcall(function()
         local paths = self.fs:list()
@@ -128,21 +173,16 @@ function Notebook:sync(progress)
             end
             local id = path:sub(1, -4)
             if links.page_id(id) then
-                local page = self:page(id)
-                page_tags[id] = page.tags
-                seen[id] = true
-                local old = self.db:query(
-                    'SELECT revision FROM pages WHERE id=?', { id }
-                )[1]
-                if not old or old.revision ~= page.revision then
-                    self.db:query([[INSERT INTO pages VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET
-                        title=excluded.title,content=excluded.content,revision=excluded.revision]],
-                        { id, page.title, page.content, page.revision })
-                    self.db:query('DELETE FROM links WHERE source=?', { id })
-                    for target in pairs(links.targets(id, page.content)) do
-                        self.db:query(
-                            'INSERT INTO links VALUES(?,?)', { id, target }
-                        )
+                local page, problem = self:read_for_index(id)
+                if page then
+                    page_tags[id] = page.tags
+                    seen[id] = true
+                    self:index_page(page)
+                elseif problem then
+                    problems[#problems + 1] = problem
+                    if progress then
+                        progress('Skipped unreadable page: ' .. problem.file
+                            .. ' (' .. problem.error .. ')')
                     end
                 end
             end
@@ -160,6 +200,7 @@ function Notebook:sync(progress)
         error(err)
     end
     self.page_tags = page_tags
+    self.problems = problems
     self.last_sync = os.time()
 end
 
@@ -186,23 +227,13 @@ function Notebook:sync_page(id)
         end
         return
     end
-    if not current or current.revision ~= page.revision then
-        self.db:query('BEGIN;')
-        local ok, err = pcall(function()
-            self.db:query([[INSERT INTO pages VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET
-                title=excluded.title,content=excluded.content,revision=excluded.revision]],
-                { id, page.title, page.content, page.revision })
-            self.db:query('DELETE FROM links WHERE source=?', { id })
-            for target in pairs(links.targets(id, page.content)) do
-                self.db:query('INSERT INTO links VALUES(?,?)', { id, target })
-            end
-        end)
-        if not ok then
-            self.db:query('ROLLBACK;')
-            error(err)
-        end
-        self.db:query('COMMIT;')
+    self.db:query('BEGIN;')
+    local ok, err = pcall(self.index_page, self, page)
+    if not ok then
+        self.db:query('ROLLBACK;')
+        error(err)
     end
+    self.db:query('COMMIT;')
     self.page_tags[id] = page.tags
 end
 
@@ -266,6 +297,7 @@ function Notebook:state(query, fresh)
         index_path = self.index_path,
         trash = self:trash_list(),
         terms = parsed.terms,
+        problems = self.problems,
     }
 end
 
@@ -394,7 +426,11 @@ function Notebook:save(id, content, revision)
             and not content:find('%z')
         and links.valid_utf8(content), 'Page must be UTF-8 text up to 1 MiB')
     assert(type(revision) == 'string', 'Revision is required')
-    local old = self:page(id)
+    local old, problem = self:read_for_index(id)
+    if problem then
+        error('Cannot save over unreadable page ' .. problem.file
+            .. ' (' .. problem.error .. ')', 0)
+    end
     if (old and old.revision or '') ~= revision then
         return nil,
             'This page changed outside this editor. Copy your draft before reloading.',
@@ -647,6 +683,8 @@ function Notebook:rename(id, destination, revision)
         not self.fs:directory_exists(destination .. '.attachments'),
         'Destination attachment directory already exists'
     )
+    self:sync()
+    self:require_readable('Rename')
     local files = {
         { id = destination, before = false, after = page.content },
         { id = id, before = page.content, after = false },
@@ -725,6 +763,7 @@ function Notebook:folder_plan(source, destination)
         and destination:sub(1, #source + 1) ~= source .. '/',
         'Source and destination folders must not overlap')
     self:sync()
+    self:require_readable('Folder move')
     local pages = self.db:query(
         'SELECT id, content, revision FROM pages ORDER BY id'
     )
