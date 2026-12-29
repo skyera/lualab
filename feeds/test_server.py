@@ -15,6 +15,7 @@ import tempfile
 import threading
 import time
 import unittest
+from urllib.parse import quote
 
 SERVER = Path(__file__).resolve().parent / "server.lua"
 START_TIMEOUT_SECONDS = 15
@@ -216,6 +217,29 @@ class FeedsTest(unittest.TestCase):
         self.assertEqual(app.get("/api/feeds")["unread"], 0)
         app.post("/api/feeds/delete", {"id": 1})
         self.assertEqual(app.get("/api/feeds")["feeds"], [])
+
+    def test_folders(self):
+        app = self.start_app()
+        _, site = self.start_website()
+        app.post("/api/feeds", {"url": site + "/feed.xml"})
+        status, saved = app.post("/api/feeds/folder",
+                                 {"id": 1, "folder": "  \u65b0\u95fb  & co "})
+        self.assertEqual((status, saved),
+                         (200, {"folder": "\u65b0\u95fb & co"}))
+        name = quote(saved["folder"])
+        found = app.get(f"/api/articles?folder={name}")
+        self.assertEqual(len(found["articles"]), 2)
+        self.assertEqual(app.get("/api/articles?folder=x")["articles"], [])
+        app.post("/api/mark-all-read",
+                 {"last_id": 9, "folder": saved["folder"]})
+        self.assertEqual(app.get("/api/feeds")["unread"], 0)
+
+        app.post("/api/feeds/folder", {"id": 1, "folder": " "})
+        self.assertNotIn("folder", app.get("/api/feeds")["feeds"][0])
+        for body, status in (({"id": 9, "folder": "x"}, 404),
+                             ({"id": 1}, 400),
+                             ({"id": 1, "folder": "x" * 101}, 400)):
+            self.assertEqual(app.post("/api/feeds/folder", body)[0], status)
 
     def test_muted_words_are_saved(self):
         app = self.start_app()

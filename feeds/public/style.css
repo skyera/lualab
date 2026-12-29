@@ -58,6 +58,10 @@ footer { margin: 0 0.5rem 0; color: var(--muted); font-size: 0.8rem; }
 .nav-item[aria-current], .article-row[aria-current] {
   background: var(--selected);
 }
+.folder-heading { display: flex; }
+.folder-heading .nav-item { flex: 1; min-width: 0; font-weight: 600; }
+.folder-toggle { flex: none; width: 1.6rem; border: 0; padding: 0; }
+.folder-feeds { padding-left: 1.6rem; }
 .nav-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .count { color: var(--muted); font-size: 0.85rem; }
 .failed { color: var(--bad); }
@@ -92,6 +96,7 @@ footer { margin: 0 0.5rem 0; color: var(--muted); font-size: 0.8rem; }
   font-size: 0.85rem;
   overflow-wrap: anywhere;
 }
+#feed-status { flex: 1; }
 #feed-status.failed { color: var(--bad); }
 #show-new, #more {
   display: block;

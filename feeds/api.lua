@@ -11,6 +11,7 @@ local mute = require("./mute")
 local text_util = require("./text")
 
 local MAX_URL_BYTES = 2048
+local MAX_FOLDER_BYTES = 100
 local VIEWS = { all = true, unread = true, starred = true }
 
 local M = {}
@@ -71,7 +72,11 @@ local function list_feeds(context, _, reply)
 end
 
 local function list_articles(context, query, reply)
-    local filter = { view = query.view or "all", search = query.search }
+    local filter = {
+        view = query.view or "all",
+        search = query.search,
+        folder = query.folder,
+    }
     if not VIEWS[filter.view] then
         reply(400, "Unknown view")
         return
@@ -131,11 +136,14 @@ end
 local function mark_all_read(context, body, reply)
     local last_id = to_id(body.last_id)
     local feed_id = to_id(body.feed_id)
-    if not last_id or (body.feed_id ~= nil and not feed_id) then
-        reply(400, "Invalid feed or article")
+    if not last_id or (body.feed_id ~= nil and not feed_id)
+        or (body.folder ~= nil and type(body.folder) ~= "string") then
+        reply(400, "Invalid feed, folder or article")
         return
     end
-    context.store:mark_all_read(feed_id, last_id)
+    context.store:mark_all_read(
+        { feed_id = feed_id, folder = body.folder }, last_id
+    )
     reply(200, { saved = true })
 end
 
@@ -158,6 +166,22 @@ local function refresh_feeds(context, _, reply)
         context.store:find_feeds_checked_before(context.now())
     )
     reply(200, { busy_count = context.refresher.busy_count })
+end
+
+local function move_feed(context, body, reply)
+    local id = to_id(body.id)
+    if type(body.folder) ~= "string" or #body.folder > MAX_FOLDER_BYTES then
+        reply(400, "A folder name can have at most " .. MAX_FOLDER_BYTES
+            .. " bytes")
+        return
+    end
+    if not id or not context.store:find_feed(id) then
+        reply(404, "This subscription no longer exists")
+        return
+    end
+    local name = text_util.collapse_spaces(body.folder)
+    context.store:set_folder(id, name ~= "" and name or nil)
+    reply(200, { folder = context.store:find_feed(id).folder })
 end
 
 local function delete_feed(context, body, reply)
@@ -235,6 +259,7 @@ M.ROUTES = {
     ["POST /api/mark-all-read"] = mark_all_read,
     ["POST /api/refresh"] = refresh_feeds,
     ["POST /api/feeds"] = add_feed,
+    ["POST /api/feeds/folder"] = move_feed,
     ["POST /api/feeds/delete"] = delete_feed,
 }
 

@@ -36,6 +36,23 @@ export function describeEmptyList(state, feedCount) {
   return state.view === "starred" ? "No starred articles." : "No articles.";
 }
 
+/** Split feeds into folders, by name, and feeds without a folder. */
+export function groupByFolder(feeds) {
+  const folders = new Map();
+  for (const feed of feeds.filter((candidate) => candidate.folder)) {
+    const folder = folders.get(feed.folder)
+      ?? { name: feed.folder, unread: 0, feeds: [] };
+    folder.unread += feed.unread;
+    folder.feeds.push(feed);
+    folders.set(feed.folder, folder);
+  }
+  return {
+    folders: [...folders.values()].sort(
+      (left, right) => left.name.localeCompare(right.name)),
+    loose: feeds.filter((feed) => !feed.folder),
+  };
+}
+
 export function describeMuted(count) {
   if (count === 0) {
     return "No articles are hidden now.";

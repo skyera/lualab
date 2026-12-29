@@ -44,6 +44,7 @@ CREATE INDEX IF NOT EXISTS articles_by_date ON articles (published, id);
 -- Columns that databases made by earlier versions do not have.
 local ADDED_COLUMNS = {
     { "articles", "is_muted", "INTEGER NOT NULL DEFAULT 0" },
+    { "feeds", "folder", "TEXT" },
 }
 
 -- An article keeps its read and starred marks when the feed changes it.
@@ -116,7 +117,7 @@ end
 --- Return the subscriptions by name, each with its number of unread articles.
 function Store:list_feeds()
     return self.db:query([[
-        SELECT f.id, f.url, f.title, f.site, f.checked_at, f.error,
+        SELECT f.id, f.url, f.title, f.site, f.checked_at, f.error, f.folder,
             (SELECT COUNT(*) FROM articles a
                 WHERE a.feed_id = f.id AND a.is_read = 0
                 AND a.is_muted = 0) AS unread
@@ -212,6 +213,19 @@ function Store:mark_checked(id, now, err)
     )
 end
 
+--- Move a feed to the folder `name`, or out of its folder when it is nil.
+--- A folder exists as long as it has feeds. Names that differ only in case
+--- are the same folder.
+function Store:set_folder(id, name)
+    local existing = name and self.db:query(
+        "SELECT folder FROM feeds WHERE folder = ? COLLATE NOCASE "
+            .. "AND id <> ? LIMIT 1",
+        { name, id }
+    )[1]
+    self.db:query("UPDATE feeds SET folder = ? WHERE id = ?",
+        { existing and existing.folder or name or false, id })
+end
+
 function Store:delete_feed(id)
     self:in_transaction(function()
         self.db:query("DELETE FROM articles WHERE feed_id = ?", { id })
@@ -236,6 +250,18 @@ function Store:count_articles()
     ]])[1]
 end
 
+--- Limit a query to filter.feed_id or filter.folder, if there is one.
+local function add_source(filter, conditions, values)
+    if filter.feed_id then
+        conditions[#conditions + 1] = "feed_id = ?"
+        values[#values + 1] = filter.feed_id
+    elseif filter.folder then
+        conditions[#conditions + 1] =
+            "feed_id IN (SELECT id FROM feeds WHERE folder = ?)"
+        values[#values + 1] = filter.folder
+    end
+end
+
 local function add_search_terms(search, conditions, values)
     local count = 0
     for term in search:gmatch("%S+") do
@@ -253,14 +279,12 @@ end
 
 --- Return up to 50 articles, newest first, without their content, and whether
 --- there are more. `filter` has view (a key of VIEW_CONDITIONS) and
---- optionally feed_id, search, and before = { published, id } to continue.
+--- optionally feed_id or folder, search, and before = { published, id } to
+--- continue.
 function Store:list_articles(filter)
     local conditions = { VIEW_CONDITIONS[filter.view] }
     local values = {}
-    if filter.feed_id then
-        conditions[#conditions + 1] = "a.feed_id = ?"
-        values[#values + 1] = filter.feed_id
-    end
+    add_source(filter, conditions, values)
     if filter.before then
         conditions[#conditions + 1] =
             "(a.published < ? OR (a.published = ? AND a.id < ?))"
@@ -302,15 +326,15 @@ function Store:mark_article(id, is_read, is_starred)
     end
 end
 
---- Mark articles read, of one feed or (feed_id nil) all. Articles newer than
---- `last_id` and muted ones stay unread, because they have not been shown.
-function Store:mark_all_read(feed_id, last_id)
-    local sql = "UPDATE articles SET is_read = 1 "
-        .. "WHERE is_read = 0 AND is_muted = 0 AND id <= ?"
-    if feed_id then
-        sql = sql .. " AND feed_id = ?"
-    end
-    self.db:query(sql, { last_id, feed_id })
+--- Mark articles read: those of source.feed_id or source.folder, or else all.
+--- Articles newer than `last_id` and muted ones stay unread, because they
+--- have not been shown.
+function Store:mark_all_read(source, last_id)
+    local conditions = { "is_read = 0", "is_muted = 0", "id <= ?" }
+    local values = { last_id }
+    add_source(source, conditions, values)
+    self.db:query("UPDATE articles SET is_read = 1 WHERE "
+        .. table.concat(conditions, " AND "), values)
 end
 
 -- =============================================================================

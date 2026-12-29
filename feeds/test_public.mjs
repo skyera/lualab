@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { describeEmptyList, describeFeed, describeMuted, formatAge }
-  from "./public/format.js";
+import {
+  describeEmptyList, describeFeed, describeMuted, formatAge, groupByFolder,
+} from "./public/format.js";
 import { findKeyAction } from "./public/keys.js";
 import { classifyTag, toSafeUrl } from "./public/sanitize.js";
 import { groupSuggestions, SUGGESTIONS } from "./public/suggestions.js";
@@ -38,6 +39,18 @@ test("the number of hidden articles is told", () => {
   assert.match(describeMuted(0), /^No articles are/);
   assert.match(describeMuted(1), /^1 article is/);
   assert.match(describeMuted(2), /^2 articles are/);
+});
+
+test("folders come before loose feeds and count their articles", () => {
+  const feeds = [
+    { id: 1, unread: 1, folder: "zoo" }, { id: 2, unread: 5 },
+    { id: 3, unread: 2, folder: "Art" }, { id: 4, unread: 3, folder: "zoo" },
+  ];
+  const { folders, loose } = groupByFolder(feeds);
+  assert.deepEqual(folders.map((folder) => folder.name), ["Art", "zoo"]);
+  assert.deepEqual(folders.map((folder) => folder.unread), [2, 4]);
+  assert.deepEqual(folders[1].feeds.map((feed) => feed.id), [1, 4]);
+  assert.deepEqual(loose.map((feed) => feed.id), [2]);
 });
 
 test("keys act only when they are not typed text or shortcuts", () => {

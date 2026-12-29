@@ -18,6 +18,7 @@ const SUGGESTED = "suggested"; // the view that lists sites, not articles
 const state = {
   view: "unread",
   feedId: null,
+  folder: null, // the open folder; at most one of feedId and folder is set
   search: "",
   articles: [],
   current: null, // the open article, one of `articles`
@@ -88,6 +89,9 @@ function buildListUrl(isNextPage) {
   if (state.feedId !== null) {
     query.set("feed", state.feedId);
   }
+  if (state.folder !== null) {
+    query.set("folder", state.folder);
+  }
   if (state.search !== "") {
     query.set("search", state.search);
   }
@@ -138,9 +142,10 @@ function closeArticle() {
   clearArticle();
 }
 
-function openList({ view, feedId }) {
+function openList({ view, feedId = null, folder = null }) {
   state.view = view;
   state.feedId = feedId;
+  state.folder = folder;
   closeArticle();
   showSuggestions(false);
   return reloadList();
@@ -151,6 +156,7 @@ function openSuggestions() {
   listRequest?.abort();
   state.view = SUGGESTED;
   state.feedId = null;
+  state.folder = null;
   state.articles = [];
   closeArticle();
   showError(null);
@@ -185,7 +191,7 @@ async function openStart() {
   if (state.overview.feeds.length === 0 && byId("error").hidden) {
     openSuggestions();
   } else {
-    await openList({ view: "unread", feedId: null });
+    await openList({ view: "unread" });
   }
 }
 
@@ -310,9 +316,28 @@ function markAllRead() {
       await post("/api/mark-all-read", {
         last_id: state.shownLatestId,
         feed_id: state.feedId ?? undefined,
+        folder: state.folder ?? undefined,
       });
     }
     await reloadList();
+  });
+}
+
+function openFolderDialog() {
+  byId("folder-name").value = getOpenFeed().folder ?? "";
+  byId("folder-dialog").returnValue = "";
+  byId("folder-dialog").showModal();
+}
+
+function moveToFolder() {
+  if (byId("folder-dialog").returnValue !== "move") {
+    return;
+  }
+  attempt(async () => {
+    showError(null);
+    await post("/api/feeds/folder",
+      { id: state.feedId, folder: byId("folder-name").value });
+    await loadOverview();
   });
 }
 
@@ -386,6 +411,8 @@ function connectEvents() {
   byId("keep-unread").addEventListener("click", keepUnread);
   byId("unsubscribe").addEventListener("click", askToUnsubscribe);
   byId("confirm").addEventListener("close", unsubscribe);
+  byId("folder").addEventListener("click", openFolderDialog);
+  byId("folder-dialog").addEventListener("close", moveToFolder);
   document.addEventListener("keydown", handleKey);
 }
 

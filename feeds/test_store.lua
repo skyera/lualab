@@ -126,10 +126,34 @@ local function test_mark_all_read_leaves_newer_articles()
     local first = store:add_feed(URL, make_feed(make_item("a", 1)), {}, NOW)
     store:add_feed(URL .. "2", make_feed(make_item("b", 2)), {}, NOW)
     store:save_feed(first, make_feed(make_item("c", 3)), {}, NOW)
-    store:mark_all_read(first, 2)
+    store:mark_all_read({ feed_id = first }, 2)
     assert(list_guids(store, { view = "unread" }) == "c b")
-    store:mark_all_read(nil, 3)
+    store:mark_all_read({}, 3)
     assert(store:count_articles().unread == 0)
+    store:close()
+end
+
+local function test_folders_group_feeds()
+    local store = open_store()
+    local first = store:add_feed(URL, make_feed(make_item("a", 1)), {}, NOW)
+    local second = store:add_feed(URL .. 2, make_feed(make_item("b", 2)), {},
+        NOW)
+    store:add_feed(URL .. 3, make_feed(make_item("c", 3)), {}, NOW)
+    store:set_folder(first, "Tech")
+    store:set_folder(second, "tech")
+    assert(store:find_feed(second).folder == "Tech", "one spelling is kept")
+    assert(list_guids(store, { view = "all", folder = "Tech" }) == "b a")
+
+    store:mark_all_read({ folder = "Tech" }, 100)
+    assert(list_guids(store, { view = "unread" }) == "c")
+    store:save_feed(first, make_feed(make_item("d", 4)), {}, NOW)
+    assert(store:find_feed(first).folder == "Tech", "a refresh keeps it")
+    store:set_folder(first, nil)
+    assert(store:find_feed(first).folder == nil)
+    assert(list_guids(store, { view = "all", folder = "Tech" }) == "b")
+    -- The only feed of a folder can change the spelling of its name.
+    store:set_folder(second, "TECH")
+    assert(store:find_feed(second).folder == "TECH")
     store:close()
 end
 
@@ -208,7 +232,7 @@ local function test_muted_articles_are_hidden_until_unmuted()
 
     store:save_feed(id, make_feed(make_item("more cats", 4)), {}, NOW)
     assert(store:count_articles().muted == 3, "new articles are muted too")
-    store:mark_all_read(nil, 100)
+    store:mark_all_read({}, 100)
     store:set_muted_words({})
     assert(list_guids(store, { view = "unread" }) == "more cats cats two cats")
     store:close()
@@ -340,6 +364,7 @@ local TESTS = {
     test_search_needs_every_word_and_no_wildcards,
     test_pages_do_not_overlap,
     test_mark_all_read_leaves_newer_articles,
+    test_folders_group_feeds,
     test_delete_removes_articles,
     test_failed_save_changes_nothing,
     test_muted_words_match_whole_words,

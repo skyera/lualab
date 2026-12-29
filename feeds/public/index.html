@@ -34,6 +34,7 @@
     <div id="error" class="notice" role="alert" hidden></div>
     <div id="feed-bar" hidden>
       <span id="feed-status"></span>
+      <button id="folder" type="button">Folder</button>
       <button id="unsubscribe" type="button">Unsubscribe</button>
     </div>
     <button id="show-new" type="button" hidden>Show new articles</button>
@@ -65,6 +66,17 @@
       <p id="confirm-text"></p>
       <button value="cancel">Cancel</button>
       <button value="unsubscribe">Unsubscribe</button>
+    </form>
+  </dialog>
+  <dialog id="folder-dialog" aria-labelledby="folder-title">
+    <form method="dialog">
+      <h2 id="folder-title">Move to folder</h2>
+      <p>Pick a folder or type a new name. Leave it empty for no folder.</p>
+      <p><input id="folder-name" list="folder-names" maxlength="100"
+        autocomplete="off" aria-label="Folder"></p>
+      <datalist id="folder-names"></datalist>
+      <button value="move">Move</button>
+      <button value="cancel">Cancel</button>
     </form>
   </dialog>
   <dialog id="muted-dialog" aria-labelledby="muted-title">

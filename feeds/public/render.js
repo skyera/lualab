@@ -1,7 +1,9 @@
 // Builds the parts of the page. All text from feeds is set as plain text;
 // article content goes through sanitize.js.
 
-import { describeFeed, formatAge, formatDate } from "./format.js";
+import {
+  describeFeed, formatAge, formatDate, groupByFolder,
+} from "./format.js";
 import { sanitizeHtml } from "./sanitize.js";
 import { groupSuggestions } from "./suggestions.js";
 
@@ -11,6 +13,8 @@ const VIEWS = [
   ["starred", "Starred"],
   ["suggested", "Suggested"],
 ];
+
+const CLOSED_FOLDERS_KEY = "feeds.closedFolders";
 
 export const byId = (id) => document.getElementById(id);
 
@@ -37,21 +41,80 @@ function createNavigationButton(label, count, isCurrent, onClick) {
   return button;
 }
 
-/** Fill the sidebar; `open({ view, feedId })` shows another list. */
+function createFeedButton(feed, state, open) {
+  const button = createNavigationButton(feed.title, feed.unread,
+    state.feedId === feed.id, () => open({ view: "all", feedId: feed.id }));
+  button.title = `${feed.url}\n${describeFeed(feed, getNow())}`;
+  button.classList.toggle("failed", Boolean(feed.error));
+  return button;
+}
+
+function readClosedFolders() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(CLOSED_FOLDERS_KEY)));
+  } catch {
+    return new Set(); // damaged or blocked; all folders are then open
+  }
+}
+
+function saveFolderState(name, isOpen) {
+  const closed = readClosedFolders();
+  closed[isOpen ? "delete" : "add"](name);
+  try {
+    localStorage.setItem(CLOSED_FOLDERS_KEY, JSON.stringify([...closed]));
+  } catch (error) {
+    console.warn("Cannot remember closed folders:", error);
+  }
+}
+
+function createFolder(folder, isOpen, state, open) {
+  const list = createElement("div", "folder-feeds");
+  list.append(...folder.feeds.map(
+    (feed) => createFeedButton(feed, state, open)));
+  const toggle = createElement("button", "folder-toggle");
+  toggle.type = "button";
+  toggle.setAttribute("aria-label", `Show the feeds in ${folder.name}`);
+  const show = (isShown) => {
+    list.hidden = !isShown;
+    toggle.textContent = isShown ? "▾" : "▸";
+    toggle.setAttribute("aria-expanded", String(isShown));
+  };
+  show(isOpen);
+  toggle.addEventListener("click", () => {
+    show(list.hidden);
+    saveFolderState(folder.name, !list.hidden);
+  });
+  const heading = createElement("div", "folder-heading");
+  heading.append(toggle, createNavigationButton(folder.name, folder.unread,
+    state.folder === folder.name,
+    () => open({ view: "all", folder: folder.name })));
+  const element = createElement("div", "folder");
+  element.append(heading, list);
+  return element;
+}
+
+function renderFeedList(feeds, state, open) {
+  const { folders, loose } = groupByFolder(feeds);
+  const closed = readClosedFolders();
+  byId("feeds").replaceChildren(
+    ...folders.map((folder) =>
+      createFolder(folder, !closed.has(folder.name), state, open)),
+    ...loose.map((feed) => createFeedButton(feed, state, open)),
+  );
+  byId("folder-names").replaceChildren(
+    ...folders.map((folder) => new Option(folder.name)));
+}
+
+/** Fill the sidebar; `open({ view, feedId, folder })` shows another list. */
 export function renderSidebar(overview, state, open) {
   const counts = { unread: overview.unread, starred: overview.starred };
   byId("views").replaceChildren(...VIEWS.map(([view, label]) => {
-    const isCurrent = state.feedId === null && state.view === view;
+    const isCurrent = state.view === view
+      && state.feedId === null && state.folder === null;
     return createNavigationButton(label, counts[view], isCurrent,
-      () => open({ view, feedId: null }));
+      () => open({ view }));
   }));
-  byId("feeds").replaceChildren(...overview.feeds.map((feed) => {
-    const button = createNavigationButton(feed.title, feed.unread,
-      state.feedId === feed.id, () => open({ view: "all", feedId: feed.id }));
-    button.title = `${feed.url}\n${describeFeed(feed, getNow())}`;
-    button.classList.toggle("failed", Boolean(feed.error));
-    return button;
-  }));
+  renderFeedList(overview.feeds, state, open);
   document.title = overview.unread > 0 ? `(${overview.unread}) Feeds`
     : "Feeds";
 }

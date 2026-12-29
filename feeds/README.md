@@ -33,8 +33,10 @@ the list, edit `feeds/public/suggestions.js`.
 - Each feed is checked every 30 minutes; change this with `--interval N`.
 - A feed that fails is marked with ⚠ and keeps its articles. Open it to see
   the reason.
-- **Mark all read** covers the open feed, or all feeds, but not articles that
+- **Mark all read** covers the open feed or folder, or all feeds, but not articles that
   arrived after you loaded the list.
+- To put a feed in a folder, open the feed and press **Folder**. Open a folder
+  to see the articles of all its feeds. A folder without feeds disappears.
 - **Muted words** hides articles by their title. It matches whole words, so
   "ai" does not hide "maintain". The articles come back when you remove the
   word.
