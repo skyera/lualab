@@ -1269,7 +1269,7 @@ function Notebook:delete_forever(tokens)
         if self.fs:directory_exists(base .. '.attachments') then
             self:remove_folder(base .. '.attachments')
         end
-        if self.fs:file_exists(base .. '.md') then
+        if self.fs:read(base .. '.md') then
             self.fs:remove(base .. '.md')
         end
     end
