@@ -159,14 +159,20 @@ function Notebook:index_page(page)
     end
 end
 
---- Rescan the notebook. Unreadable pages are left out of the index and listed
---- in `self.problems`; index failures roll back and raise.
+--- Rescan the notebook. Unreadable pages and folders are left out of the index
+--- and listed in `self.problems`; index failures roll back and raise.
 function Notebook:sync(progress)
     local seen, page_tags, problems = {}, {}, {}
     self.db:query('BEGIN;')
     local ok, err = pcall(function()
-        local paths = self.fs:list()
-        if progress then progress('Indexing ' .. #paths .. ' pages') end
+        local paths = self.fs:list('', 0, false, problems)
+        if progress then
+            for _, problem in ipairs(problems) do
+                progress('Skipped unreadable folder: ' .. problem.file
+                    .. ' (' .. problem.error .. ')')
+            end
+            progress('Indexing ' .. #paths .. ' pages')
+        end
         for index, path in ipairs(paths) do
             if progress and (index == 1 or index % 25 == 0) then
                 progress('Indexing ' .. index .. '/' .. #paths .. ': ' .. path)

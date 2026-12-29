@@ -608,10 +608,10 @@ test("unreadable pages are listed in a warning that clears", async () => {
   const bad = { file: "Bad.md", error: "Not UTF-8" };
   let warning = await refreshWith([bad]);
   assert.equal(warning.hidden, false);
-  assert.match(warning.textContent, /1 page could not/);
+  assert.match(warning.textContent, /1 item could not/);
   assert.match(warning.textContent, /Bad\.md: Not UTF-8/);
   warning = await refreshWith([bad, { file: "Two.md", error: "Too big" }]);
-  assert.match(warning.textContent, /2 pages could not/);
+  assert.match(warning.textContent, /2 items could not/);
   warning = await refreshWith([]);
   assert.equal(warning.hidden, true);
   assert.equal(warning.textContent, "");

@@ -818,7 +818,8 @@ Pages are limited to 1 MiB, names to 240 UTF-8 bytes, nesting to 16 components,
 and notebook indexing to 2,000 pages. Names cannot contain control characters,
 backslashes, wiki syntax delimiters, hidden components, or `.attachments`
 components. Notebook symlinks are not followed. Pages that are oversized or
-not valid UTF-8 are skipped and named in a warning at startup and in the browser;
+not valid UTF-8, and folders that cannot be read, are skipped and named in a
+warning at startup and in the browser;
 their files are left unchanged. Until they are fixed externally, renames, folder
 moves, and whole-notebook export stop with an error naming the file, because their
 links or content would be missed. On Windows, junctions

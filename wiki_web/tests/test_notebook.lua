@@ -1231,6 +1231,37 @@ test('a notebook opens with an unreadable page and reports it', function()
     end)
 end)
 
+-- Remove access to a folder while `run` executes, then restore it.
+local function without_access(folder, run)
+    assert(os.execute("chmod 000 '" .. folder .. "'") == 0)
+    local ok, err = pcall(run)
+    assert(os.execute("chmod 700 '" .. folder .. "'") == 0)
+    assert(ok, err)
+end
+
+-- Windows has no chmod, and root can read every folder.
+local can_block_access = ffi.os ~= 'Windows'
+    and os.execute('test "$(id -u)" -ne 0') == 0
+
+if can_block_access then
+    test('unreadable folders are named instead of vanishing', function()
+        fixture(function(n, directory)
+            local good = n:save('Good', '[[Sub/A]]', '')
+            n:save('Sub/A', 'text', '')
+            without_access(directory .. '/Sub', function()
+                local state = n:state('', true)
+                assert(#state.pages == 1 and #state.problems == 1)
+                assert(state.problems[1].file == 'Sub/')
+                assert(state.problems[1].error:find('denied', 1, true))
+                expect_error('denied', n.page, n, 'Sub/A')
+                expect_error('Sub/', n.rename, n, 'Good', 'New', good.revision)
+            end)
+            local state = n:state('', true)
+            assert(#state.pages == 2 and #state.problems == 0)
+        end)
+    end)
+end
+
 test('fixing an unreadable page clears the problem', function()
     fixture(function(n, directory)
         local page = n:save('Page', 'first', '')

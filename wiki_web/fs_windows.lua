@@ -402,7 +402,24 @@ function Fs:directory_exists(path)
     return false
 end
 
-function Fs:list(prefix, depth, attachments)
+-- List a child folder's pages. With a `problems` table, a folder that cannot be
+-- listed is recorded there as `{ file, error }` instead of raising.
+local function list_child_pages(fs, path, depth, problems)
+    if not problems then
+        return fs:list(path, depth)
+    end
+    local ok, result = pcall(fs.list, fs, path, depth, false, problems)
+    if ok then
+        return result
+    end
+    local reason = tostring(result):gsub('^.-:%d+: ', '')
+    problems[#problems + 1] = { file = path .. '/', error = reason }
+    return {}
+end
+
+--- List files below `prefix`: pages by default, images when `attachments` is
+--- true, or every file when it is 'backup'.
+function Fs:list(prefix, depth, attachments, problems)
     local backup = attachments == 'backup'
     attachments = attachments == true
     prefix, depth = prefix or '', depth or 0
@@ -480,7 +497,10 @@ function Fs:list(prefix, depth, attachments)
         elseif not attachments
             and entry.directory
             and not entry.name:match('%.attachments$') then
-            for _, child in ipairs(self:list(path, depth + 1)) do
+            local children = list_child_pages(
+                self, path, depth + 1, problems
+            )
+            for _, child in ipairs(children) do
                 pages[#pages + 1] = child
             end
         elseif not attachments

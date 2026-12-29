@@ -2939,10 +2939,10 @@ function renderProblems(problems) {
   $("page-problems").textContent = count
     ? "⚠ " +
       (count === 1
-        ? "1 page could not be read and is not shown:"
-        : count + " pages could not be read and are not shown:") +
+        ? "1 item could not be read and is not shown:"
+        : count + " items could not be read and are not shown:") +
       problems.map((row) => "\n" + row.file + ": " + row.error).join("") +
-      "\nFix the file outside Leaf Wiki, then reload this page."
+      "\nFix this outside Leaf Wiki, then reload this page."
     : "";
 }
 async function refresh(fresh = false) {

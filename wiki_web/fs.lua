@@ -49,6 +49,7 @@ leaf_directory *fdopendir(int);
 struct leaf_dirent *readdir(leaf_directory *);
 int closedir(leaf_directory *);
 char *realpath(const char *, char *);
+char *strerror(int);
 ]]
 
 local C = ffi.C
@@ -61,6 +62,7 @@ local close_dir = ffi.cast('int (*)(leaf_directory *)', C.closedir)
 -- O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC
 local DIRECTORY = 65536 + 131072 + 524288
 local NOFOLLOW = 131072 + 524288 + 2048 -- O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK
+local ENOENT, ENOTDIR = 2, 20
 local serial = 0
 
 local Fs = {}
@@ -69,6 +71,16 @@ Fs.__index = Fs
 --------------------------------------------------------------------------------
 -- Path Resolution & Confinement Helpers
 --------------------------------------------------------------------------------
+local function describe_error(code)
+    return ffi.string(C.strerror(code))
+end
+
+local function is_missing_folder(message)
+    return tostring(message):find(
+        'Missing or unsafe page directory', 1, true
+    ) ~= nil
+end
+
 function Fs.resolve(path)
     assert(
         type(path) == 'string' and path ~= '' and not path:find('%z'),
@@ -139,9 +151,15 @@ function Fs:parent(path, create)
             error('Cannot create page directory')
         end
         local next_fd = C.openat(fd, parts[index], DIRECTORY)
+        local open_error = ffi.errno()
         C.close(fd)
         if next_fd < 0 then
-            error('Missing or unsafe page directory')
+            -- ENOTDIR covers both a plain file and a symlink in the path.
+            if open_error == ENOENT or open_error == ENOTDIR then
+                error('Missing or unsafe page directory')
+            end
+            error('Cannot open folder: ' .. parts[index] .. ' ('
+                .. describe_error(open_error) .. ')')
         end
         fd = next_fd
     end
@@ -153,7 +171,12 @@ end
 --------------------------------------------------------------------------------
 function Fs:read(path, maximum)
     local ok, parent, name = pcall(self.parent, self, path, false)
-    if not ok then return nil end
+    if not ok then
+        if is_missing_folder(parent) then
+            return nil
+        end
+        error(parent, 0)
+    end
     local fd = C.openat(parent, name, NOFOLLOW)
     C.close(parent)
     if fd < 0 then
@@ -264,7 +287,12 @@ end
 
 function Fs:directory_exists(path)
     local ok, parent, name = pcall(self.parent, self, path)
-    if not ok then return false end
+    if not ok then
+        if is_missing_folder(parent) then
+            return false
+        end
+        error(parent, 0)
+    end
     local fd = C.openat(parent, name, DIRECTORY)
     local err = ffi.errno()
     C.close(parent)
@@ -279,7 +307,24 @@ end
 --------------------------------------------------------------------------------
 -- Directory Listing & Traversal
 --------------------------------------------------------------------------------
-function Fs:list(prefix, depth, attachments)
+-- List a child folder's pages. With a `problems` table, a folder that cannot be
+-- listed is recorded there as `{ file, error }` instead of raising.
+local function list_child_pages(fs, path, depth, problems)
+    if not problems then
+        return fs:list(path, depth)
+    end
+    local ok, result = pcall(fs.list, fs, path, depth, false, problems)
+    if ok then
+        return result
+    end
+    local reason = tostring(result):gsub('^.-:%d+: ', '')
+    problems[#problems + 1] = { file = path .. '/', error = reason }
+    return {}
+end
+
+--- List files below `prefix`: pages by default, images when `attachments` is
+--- true, or every file when it is 'backup'.
+function Fs:list(prefix, depth, attachments, problems)
     local backup = attachments == 'backup'
     attachments = attachments == true
     prefix, depth = prefix or '', depth or 0
@@ -287,17 +332,20 @@ function Fs:list(prefix, depth, attachments)
         depth <= (backup and 32 or 16),
         'Notebook nesting exceeds the listing limit'
     )
-    local fd
+    local fd, open_error
     if prefix == '' then
         fd = C.openat(self.fd, '.', DIRECTORY)
+        open_error = ffi.errno()
     else
         local parent, name = self:parent(prefix)
         fd = C.openat(parent, name, DIRECTORY)
+        open_error = ffi.errno()
         C.close(parent)
     end
     if fd < 0 then
-        assert(not backup and (not attachments or ffi.errno() == 2),
-            'Cannot list directory: ' .. prefix)
+        local is_missing = open_error == ENOENT
+        assert(not backup and is_missing, 'Cannot open folder: ' .. prefix
+            .. ' (' .. describe_error(open_error) .. ')')
         return {}
     end
     local stream = fd_open_dir(fd)
@@ -366,7 +414,10 @@ function Fs:list(prefix, depth, attachments)
         elseif not attachments
             and entry.kind == 4
             and not entry.name:match('%.attachments$') then
-            for _, child in ipairs(self:list(path, depth + 1)) do
+            local children = list_child_pages(
+                self, path, depth + 1, problems
+            )
+            for _, child in ipairs(children) do
                 pages[#pages + 1] = child
             end
         elseif not attachments
