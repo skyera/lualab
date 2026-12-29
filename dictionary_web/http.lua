@@ -116,6 +116,7 @@ local reasons = {
     [413] = 'Payload Too Large',
     [415] = 'Unsupported Media Type',
     [500] = 'Internal Server Error',
+    [503] = 'Service Unavailable',
 }
 
 local function readable(fd, milliseconds)
