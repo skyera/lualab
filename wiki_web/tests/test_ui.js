@@ -802,6 +802,41 @@ test("a save conflict is never retried", async () => {
   assert.equal(state.blocked, true);
   assert.equal(timers.size, 0);
 });
+test("Back and Forward follow visits and keep unsaved drafts", async () => {
+  const { context, state, get, events } = harness();
+  context.renderTree = context.renderOutline = () => {};
+  let offline = false;
+  context.api = async (route) => {
+    if (offline) throw new Error("Offline");
+    const id = decodeURIComponent(route.split("=")[1]);
+    return { id, title: id, content: id, revision: "r", backlinks: [] };
+  };
+  const goTo = async (id) => {
+    context.location.hash = "#page=" + id;
+    await events.popstate();
+  };
+  await context.openPage("Home");
+  assert.equal(context.history.visits, 0);
+  await context.openPage("Other");
+  assert.equal(context.history.visits, 1);
+  assert.equal(context.location.hash, "#page=Other");
+  await context.openPage("Other");
+  assert.equal(context.history.visits, 1);
+  await goTo("Home");
+  assert.equal(state.page.id, "Home");
+  assert.equal(context.history.visits, 1);
+  await goTo("Gone");
+  assert.equal(state.page.id, "Home");
+  assert.match(get("message").textContent, /"Gone" no longer exists/);
+  assert.equal(context.location.hash, "#page=Home");
+  offline = true;
+  state.dirty = true;
+  get("editor").value = "Draft";
+  await goTo("Other");
+  assert.equal(state.page.id, "Home");
+  assert.equal(get("editor").value, "Draft");
+  assert.equal(context.location.hash, "#page=Home");
+});
 test("nested task checkboxes report their own source line", () => {
   const { markdown } = harness();
   const toggled = [];
@@ -1338,7 +1373,16 @@ function harness() {
       setItem: (key, value) => stored.set(key, value),
       removeItem: (key) => stored.delete(key),
     },
-    history: { replaceState() {} },
+    history: {
+      visits: 0,
+      replaceState(_, __, address) {
+        context.location.hash = address.startsWith("#") ? address : "";
+      },
+      pushState(_, __, address) {
+        this.visits++;
+        context.location.hash = address;
+      },
+    },
     location: { hash: "", pathname: "/" },
     navigator: { clipboard: { writeText: async () => {} } },
     confirm: () => true,

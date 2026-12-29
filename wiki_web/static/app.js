@@ -3093,6 +3093,27 @@ function ask(kind, value = "") {
   $("prompt-dialog").showModal();
   $("prompt-value").focus();
 }
+function pageFromLocation() {
+  return new URLSearchParams(location.hash.slice(1)).get("page");
+}
+// Add a browser history entry, unless the address already names this page.
+function recordPageVisit(id) {
+  const address = "#page=" + encodeURIComponent(id);
+  if (!pageFromLocation() || pageFromLocation() === id)
+    history.replaceState(null, "", address);
+  else history.pushState(null, "", address);
+}
+// Follow Back and Forward. When the page cannot be opened, for example because
+// a draft is unsaved, put the current page back in the address bar.
+async function followBrowserHistory() {
+  const id = pageFromLocation();
+  if (!id || id === state.page?.id) return;
+  const exists = state.pages.some((page) => page.id === id);
+  if (exists && !anyDialogOpen() && (await openPage(id))) return;
+  if (!exists) message('Page "' + id + '" no longer exists.');
+  if (state.page)
+    history.pushState(null, "", "#page=" + encodeURIComponent(state.page.id));
+}
 async function openPage(id, anchor) {
   if (!(await ensureSaved())) return false;
   if (state.uploading) return false;
@@ -3148,7 +3169,7 @@ async function openPage(id, anchor) {
     preview();
     renderOutline();
     backlinks(page.backlinks || []);
-    history.replaceState(null, "", "#page=" + encodeURIComponent(page.id));
+    recordPageVisit(page.id);
     document.querySelector(".workspace").classList.remove("menu-open");
     $("menu").setAttribute("aria-expanded", "false");
     if (anchor) {
@@ -4558,6 +4579,7 @@ window.addEventListener("beforeunload", (event) => {
     event.returnValue = "";
   }
 });
+window.addEventListener("popstate", followBrowserHistory);
 window.addEventListener("resize", () => {
   if (innerWidth <= 950 && state.mode === "split") setMode("edit");
 });
@@ -4616,7 +4638,7 @@ async function start() {
   setMode("split");
   try {
     await refresh();
-    const id = new URLSearchParams(location.hash.slice(1)).get("page");
+    const id = pageFromLocation();
     if (id) await openPage(id);
     else if (state.pages.length)
       await openPage(
