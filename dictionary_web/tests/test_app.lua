@@ -316,6 +316,22 @@ test('Review grades set SM-2 intervals and due boundaries', function()
     db:close()
 end)
 
+test('Accented capitals reuse the saved spelling of a word', function()
+    local db = DB.open(':memory:', schema)
+    local asked = {}
+    local function provider(_, word)
+        asked[#asked + 1] = word
+        return entry(word)
+    end
+    for _, word in ipairs({ 'école', 'École', 'ÉCOLE', 'Éire' }) do
+        assert(service.search(db, { word = word, source = 'iciba' }, provider))
+    end
+    assert(#db:words() == 2 and db:get('école', 'iciba').lookup_count == 3)
+    -- A new word keeps its capitals: a dictionary may list only "Éire".
+    assert(asked[#asked] == 'Éire')
+    db:close()
+end)
+
 test('Words reviewed before SM-2 keep their interval', function()
     local db = DB.open(':memory:', schema)
     local row = db:save('word', 'dict.cn', entry('word'), 100)

@@ -4,6 +4,7 @@
 --------------------------------------------------------------------------------
 
 local ffi = require('ffi')
+local fold = require('fold')
 local SM2 = require('ffi_dict').SM2
 local json = require('json')
 
@@ -331,6 +332,24 @@ function DB:save(word, source, entry, stamp)
             stamp
         })
     return self:get(word, source)
+end
+
+--- Return the saved spelling that differs from `word` only in letter case,
+--- or `word` itself. SQLite folds ASCII letters only, so "École" and "école"
+--- would otherwise be saved as two words.
+function DB:saved_spelling(word)
+    if not word:find('[\128-\255]') or self:query(
+        'SELECT id FROM words WHERE word=?', { word }
+    )[1] then
+        return word
+    end
+    local folded = fold.lower(word)
+    for _, row in ipairs(self:query('SELECT DISTINCT word FROM words')) do
+        if fold.lower(row.word) == folded then
+            return row.word
+        end
+    end
+    return word
 end
 
 local LIST_COLUMNS = 'w.id,w.word,w.source,w.lookup_count,w.first_seen,'

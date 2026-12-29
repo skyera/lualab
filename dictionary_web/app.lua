@@ -224,6 +224,7 @@ local function main()
             local word = type(payload) == 'table'
                 and service.normalize(payload.word)
                 or nil
+            word = word and db:saved_spelling(word)
             local version = word and (db.word_versions[word] or 0) or 0
             local background = request.background and {
                 run = request.background,

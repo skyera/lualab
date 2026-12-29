@@ -54,6 +54,7 @@ function M.search(db, payload, provider, stamp, guard)
     if not word then
         return nil, 'Enter a word or short phrase (1–100 characters).'
     end
+    word = db:saved_spelling(word)
     local source = payload.source or 'dict.cn'
     if source == 'all' then
         local results = {}

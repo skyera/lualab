@@ -431,7 +431,7 @@ without FTS5 still starts and searches.
 
 On 2,000 pages of 32 KB (64 MB), SQLite's `LIKE` scan takes 32–39 ms. The slow part
 was building snippets in Lua, which FTS5 would not change. Faster case folding
-(`wiki_web/fold.lua`) cut a search that matches every page from 1.1 s to 0.16 s.
+(`fold.lua`) cut a search that matches every page from 1.1 s to 0.16 s.
 FTS5 would add a second index and a second search path to save about 30 ms.
 
 ## 8. Portable page-name mismatch on Linux

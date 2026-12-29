@@ -200,6 +200,10 @@ function Store:proverbs(query)
     return self.web:proverbs(query)
 end
 
+function Store:saved_spelling(word)
+    return self.web:saved_spelling(word)
+end
+
 function Store:delete_proverb(id)
     return self.web:delete_proverb(id)
 end
