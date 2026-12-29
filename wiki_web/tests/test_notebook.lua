@@ -1519,6 +1519,53 @@ test('broken links are grouped by missing page', function()
     end)
 end)
 
+test('trashed pages can be deleted forever', function()
+    fixture(function(n, directory)
+        local image = '\137PNG\r\n\26\n' .. ('x'):rep(40)
+        for _, id in ipairs({ 'Sub/A', 'B' }) do
+            n:save(id, 'text ' .. id, '')
+            n:image(id, image)
+            n:trash(id, n:page(id).revision)
+        end
+        local first, second = n:trash_list()[1], n:trash_list()[2]
+        local folder = '.leaf/trash/' .. first.token .. '.attachments'
+        write_raw(directory, folder .. '/.hidden', 'x')
+        n.fs:create_directory(folder .. '/nested')
+        write_raw(directory, folder .. '/nested/notes.txt', 'x')
+        local _, _, status = n:delete_forever({ first.token, 'abc' })
+        assert(status == 404 and #n:trash_list() == 2)
+        expect_error('Invalid trash token', function()
+            n:delete_forever({ '../../B' })
+        end)
+        assert(n:delete_forever({ first.token }).deleted == 1)
+        assert(#n:trash_list() == 1)
+        assert(not n.fs:directory_exists(folder))
+        assert(not n.fs:file_exists('.leaf/trash/' .. first.token .. '.md'))
+        assert(n:restore(second.token).content == 'text B')
+        assert(#n:attachments(true).attachments == 1)
+        assert(#n.history:list('Sub/A') == 1)
+    end)
+end)
+
+test('an interrupted permanent deletion can be repeated', function()
+    fixture(function(n)
+        n:save('A', 'text', '')
+        n:trash('A', n:page('A').revision)
+        local token = n:trash_list()[1].token
+        local write = n.fs.write
+        n.fs.write = function()
+            error('Disk full')
+        end
+        expect_error('Disk full', function()
+            n:delete_forever({ token })
+        end)
+        n.fs.write = write
+        assert(#n:trash_list() == 1)
+        assert(n:delete_forever({ token }).deleted == 1)
+        assert(#n:trash_list() == 0)
+    end)
+end)
+
 test('fixing an unreadable page clears the problem', function()
     fixture(function(n, directory)
         local page = n:save('Page', 'first', '')

@@ -483,6 +483,8 @@ function M.run(root)
                 value, err, status = notebook:trash(
                     payload.id, payload.revision
                 )
+            elseif path == '/api/trash/delete' then
+                value, err, status = notebook:delete_forever(payload.tokens)
             elseif path == '/api/restore' then
                 value, err, status = notebook:restore(payload.token)
             else return reply({ error = 'Not found.' }, 404) end

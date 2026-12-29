@@ -40,6 +40,7 @@ int __stdcall WriteFile(
 int __stdcall FlushFileBuffers(void *);
 int __stdcall MoveFileExW(const uint16_t *, const uint16_t *, unsigned long);
 int __stdcall DeleteFileW(const uint16_t *);
+int __stdcall RemoveDirectoryW(const uint16_t *);
 void * __stdcall FindFirstFileW(const uint16_t *, leaf_find_data *);
 int __stdcall FindNextFileW(void *, leaf_find_data *);
 int __stdcall FindClose(void *);
@@ -366,6 +367,14 @@ function Fs:remove(path)
     local ok = C.DeleteFileW(native(full)) ~= 0
     release()
     assert(ok, 'Cannot remove file')
+end
+
+--- Remove an empty directory.
+function Fs:remove_directory(path)
+    local full, release = self:parent(path)
+    local ok = C.RemoveDirectoryW(native(full)) ~= 0
+    release()
+    assert(ok, 'Cannot remove folder: ' .. path)
 end
 
 function Fs:move(source, target)

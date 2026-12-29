@@ -3917,38 +3917,67 @@ $("delete").addEventListener("click", async () => {
     message(error.message);
   }
 });
+async function restoreTrashed(entry) {
+  if (!(await ensureSaved())) return;
+  try {
+    const page = await api("/api/restore", { token: entry.token });
+    $("trash-dialog").close();
+    await refresh();
+    await openPage(page.id);
+  } catch (error) {
+    $("trash-error").textContent = error.message;
+  }
+}
+// Permanently delete trash entries after the user confirms.
+async function deleteTrashed(entries) {
+  const name =
+    entries.length === 1
+      ? '"' + entries[0].id + '"'
+      : entries.length + " pages";
+  const question =
+    "Delete " +
+    name +
+    " and any images forever? This cannot be undone. " +
+    "Earlier versions stay in the notebook's history.";
+  if (!entries.length || !confirm(question)) return;
+  $("trash-error").textContent = "";
+  try {
+    const tokens = entries.map((entry) => entry.token);
+    await api("/api/trash/delete", { tokens });
+    await refresh();
+  } catch (error) {
+    $("trash-error").textContent = error.message;
+  }
+  renderTrash();
+}
+function trashRow(entry) {
+  const row = document.createElement("div");
+  row.className = "trash-row";
+  const label = document.createElement("span");
+  label.textContent = entry.id;
+  row.append(
+    label,
+    button("Restore", () => restoreTrashed(entry)),
+    button("Delete forever", () => deleteTrashed([entry])),
+  );
+  return row;
+}
+function renderTrash() {
+  $("trashed-pages").replaceChildren(...state.trash.map(trashRow));
+  if (!state.trash.length) $("trashed-pages").textContent = "Trash is empty.";
+  $("trash-empty").hidden = !state.trash.length;
+}
 $("trash-list").addEventListener("click", async () => {
   try {
     await refresh();
-    $("trashed-pages").replaceChildren(
-      ...state.trash.map((entry) => {
-        const row = document.createElement("div");
-        row.className = "trash-row";
-        const label = document.createElement("span");
-        label.textContent = entry.id;
-        row.append(
-          label,
-          button("Restore", async () => {
-            if (!(await ensureSaved())) return;
-            try {
-              const page = await api("/api/restore", { token: entry.token });
-              $("trash-dialog").close();
-              await refresh();
-              await openPage(page.id);
-            } catch (error) {
-              message(error.message);
-            }
-          }),
-        );
-        return row;
-      }),
-    );
-    if (!state.trash.length) $("trashed-pages").textContent = "Trash is empty.";
+    $("trash-error").textContent = "";
+    renderTrash();
     $("trash-dialog").showModal();
   } catch (error) {
     message(error.message);
   }
 });
+$("trash-empty").addEventListener("click", () => deleteTrashed(state.trash));
 $("trash-close").addEventListener("click", () => $("trash-dialog").close());
 $("copy-draft").addEventListener("click", async () => {
   try {

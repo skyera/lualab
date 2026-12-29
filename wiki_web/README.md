@@ -750,6 +750,10 @@ collision is rejected.
 pages remain. Open **Trash** to restore it. Restoration rejects occupied page
 paths or attachment directories.
 
+**Delete forever** and **Empty trash** ask first, then permanently delete the
+selected pages and their images. Earlier versions of the text stay in the notebook's
+history.
+
 Multi-file maintenance uses a recovery journal in `.leaf/transaction.json`.
 An interrupted operation is rolled back when the notebook next starts. Recovery
 stops if a participating Markdown file has been edited externally; preserve the

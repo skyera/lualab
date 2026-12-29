@@ -1196,6 +1196,63 @@ function Notebook:restore(token)
     return nil, 'Trashed page not found.', 404
 end
 
+-- Remove a folder in the notebook with everything in it.
+function Notebook:remove_folder(folder)
+    local children, seen = {}, {}
+    for _, path in ipairs(self.fs:list(folder, 0, 'backup')) do
+        self.fs:remove(path)
+        local parent = path:match('^(.*)/')
+        while #parent > #folder and not seen[parent] do
+            seen[parent] = true
+            children[#children + 1] = parent
+            parent = parent:match('^(.*)/')
+        end
+    end
+    -- Longer paths first, so each folder is empty when it is removed.
+    table.sort(children, function(a, b)
+        return #a > #b
+    end)
+    for _, path in ipairs(children) do
+        self.fs:remove_directory(path)
+    end
+    self.fs:remove_directory(folder)
+end
+
+--- Permanently delete trashed pages and their images; history is kept. Files go
+--- before their entry, so an interrupted deletion stays listed and can be
+--- repeated.
+function Notebook:delete_forever(tokens)
+    assert(type(tokens) == 'table', 'Trash tokens are required')
+    local selected, kept, requested, deleted = {}, {}, 0, 0
+    for _, token in ipairs(tokens) do
+        assert(type(token) == 'string' and token:match('^%x+$'),
+            'Invalid trash token')
+        requested = requested + (selected[token] and 0 or 1)
+        selected[token] = true
+    end
+    for _, entry in ipairs(self:trash_list()) do
+        if selected[entry.token] then
+            deleted = deleted + 1
+        else
+            kept[#kept + 1] = entry
+        end
+    end
+    if deleted ~= requested then
+        return nil, 'Trashed page not found. Reopen the trash.', 404
+    end
+    for _, token in ipairs(tokens) do
+        local base = '.leaf/trash/' .. token
+        if self.fs:directory_exists(base .. '.attachments') then
+            self:remove_folder(base .. '.attachments')
+        end
+        if self.fs:file_exists(base .. '.md') then
+            self.fs:remove(base .. '.md')
+        end
+    end
+    self.fs:write('.leaf/trash.json', json.encode(kept))
+    return { deleted = deleted }
+end
+
 --------------------------------------------------------------------------------
 -- Notebook Closure
 --------------------------------------------------------------------------------

@@ -3433,6 +3433,49 @@ test("actual paste event uploads a clipboard file and saves the inserted image M
   assert.equal(state.uploading, false);
 });
 
+test("trash entries are deleted forever only after confirmation", async () => {
+  const { context, state, get } = harness();
+  state.trash = [
+    { id: "One", token: "a1" },
+    { id: "Two", token: "b2" },
+    { id: "Three", token: "c3" },
+  ];
+  const calls = [];
+  let failure;
+  context.api = async (route, body) => {
+    if (failure) throw failure;
+    calls.push([route, [...body.tokens]]);
+    state.trash = state.trash.filter((e) => !body.tokens.includes(e.token));
+    return { deleted: body.tokens.length };
+  };
+  let answer = false;
+  let question = "";
+  context.confirm = (text) => {
+    question = text;
+    return answer;
+  };
+  const rows = get("trashed-pages");
+  await get("trash-list").handlers.click();
+  await rows.children[0].children[2].handlers.click();
+  assert.match(question, /One.*cannot be undone/s);
+  assert.equal(calls.length, 0);
+  answer = true;
+  await rows.children[0].children[2].handlers.click();
+  assert.deepEqual(calls, [["/api/trash/delete", ["a1"]]]);
+  assert.equal(rows.children.length, 2);
+  failure = new Error("Read-only disk");
+  await get("trash-empty").handlers.click();
+  assert.match(get("trash-error").textContent, /Read-only disk/);
+  assert.equal(rows.children.length, 2);
+  failure = null;
+  await get("trash-empty").handlers.click();
+  assert.match(question, /2 pages/);
+  assert.deepEqual(calls[1], ["/api/trash/delete", ["b2", "c3"]]);
+  assert.equal(rows.textContent, "Trash is empty.");
+  assert.equal(get("trash-empty").hidden, true);
+  assert.equal(get("trash-error").textContent, "");
+});
+
 test("trash dialogs, missing-page prompts and long tree names render through actual handlers", async () => {
   const { context, state, get, events } = harness();
   state.trash = [];

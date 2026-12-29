@@ -64,6 +64,7 @@ local close_dir = ffi.cast('int (*)(leaf_directory *)', C.closedir)
 local DIRECTORY = 65536 + 131072 + 524288
 local NOFOLLOW = 131072 + 524288 + 2048 -- O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK
 local ENOENT, ENOTDIR = 2, 20
+local REMOVE_DIRECTORY = 512 -- AT_REMOVEDIR
 local serial = 0
 
 local Fs = {}
@@ -291,6 +292,14 @@ function Fs:remove(path)
     local ok = C.unlinkat(parent, name, 0) == 0
     C.close(parent)
     assert(ok, 'Cannot remove file')
+end
+
+--- Remove an empty directory.
+function Fs:remove_directory(path)
+    local parent, name = self:parent(path)
+    local ok = C.unlinkat(parent, name, REMOVE_DIRECTORY) == 0
+    C.close(parent)
+    assert(ok, 'Cannot remove folder: ' .. path)
 end
 
 function Fs:move(source, target)
