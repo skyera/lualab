@@ -690,7 +690,8 @@ async function deleteWord(word, trigger) {
     word.collection === "tui"
       ? "This removes the word, notes, review history, and matching web history from both the web app and TUI. " +
         "Imported dictionary definitions remain."
-      : "This removes this saved entry, its notes, and review progress.";
+      : "This removes the word from every dictionary, with its notes and " +
+        "review progress.";
   if (!window.confirm(`Delete “${word.word}”?\n\n${scope}`)) {
     return;
   }
@@ -698,10 +699,8 @@ async function deleteWord(word, trigger) {
   $("app-message").textContent = "";
   try {
     await api("/api/delete", { id: word.id, collection: word.collection });
-    state.queue = state.queue.filter((item) =>
-      word.collection === "tui"
-        ? item.word.toLocaleLowerCase() !== word.word.toLocaleLowerCase()
-        : !(item.id === word.id && item.collection === word.collection),
+    state.queue = state.queue.filter(
+      (item) => item.word.toLowerCase() !== word.word.toLowerCase(),
     );
     state.total = state.reviewed + state.queue.length;
     $("result").replaceChildren();
@@ -1090,8 +1089,12 @@ function wordMatchesFilter(word, filter) {
     ["Meaning", word.study_meaning],
     ["Note", word.note],
     ["Example", word.study_example],
-    ...(word.entry?.definitions || []).map((def) => ["Definition", def]),
-    ...(word.entry?.examples || []).map((ex) => ["Example", ex]),
+    ...[word.entry, ...(word.other_entries || []).map(({ entry }) => entry)]
+      .filter(Boolean)
+      .flatMap((entry) => [
+        ...(entry.definitions || []).map((text) => ["Definition", text]),
+        ...(entry.examples || []).map((text) => ["Example", text]),
+      ]),
   ];
   for (const [label, text] of fields) {
     if (typeof text === "string" && text.toLocaleLowerCase().includes(filter)) {
@@ -1161,7 +1164,15 @@ function wordKey(word) {
   return [word.collection || "web", word.id, word.word].join(":");
 }
 
-// Describe a word's dictionary, lookups and next review in one line.
+function sourceLabel(source) {
+  return sourceNames[source] || source;
+}
+
+function sourceLabels(word) {
+  return (word.sources || [word.source]).map(sourceLabel).join(", ");
+}
+
+// Describe a word's dictionaries, lookups and next review in one line.
 function describeWord(word, nowSec) {
   const history =
     word.collection === "tui"
@@ -1172,7 +1183,7 @@ function describeWord(word, nowSec) {
       ? "Ready for review"
       : "Next review " + formatTime(word.due_at);
   return [
-    sourceNames[word.source],
+    sourceLabels(word),
     history,
     "Last seen " + formatTime(word.last_seen),
     nextReview,
@@ -1397,6 +1408,19 @@ function checkQuizAnswer(typed, expected) {
   };
 }
 
+// Show the definitions of every dictionary, labelled when there are several.
+function renderEntries(word, target) {
+  const others = word.other_entries || [];
+  if (others.length) {
+    target.append(element("p", sourceLabel(word.entry_source), "eyebrow"));
+  }
+  definitions(word.entry, target);
+  for (const { source, entry } of others) {
+    target.append(element("p", sourceLabel(source), "eyebrow"));
+    definitions(entry, target);
+  }
+}
+
 async function gradeWord(word, remembered, gradeValue) {
   if (
     state.grading ||
@@ -1487,7 +1511,7 @@ function renderReview() {
 
   if (!state.revealed && mode !== "flashcard") {
     target.append(
-      element("p", sourceNames[word.source], "eyebrow"),
+      element("p", sourceLabels(word), "eyebrow"),
       element(
         "h2",
         mode === "cloze"
@@ -1545,7 +1569,7 @@ function renderReview() {
   }
 
   target.append(
-    element("p", sourceNames[word.source], "eyebrow"),
+    element("p", sourceLabels(word), "eyebrow"),
     element("h2", word.word),
   );
 
@@ -1596,7 +1620,7 @@ function renderReview() {
   if (word.note) {
     target.append(element("p", word.note, "study-answer"));
   }
-  definitions(word.entry, target);
+  renderEntries(word, target);
 
   if (!word.study_meaning && !word.note && !word.entry) {
     target.append(

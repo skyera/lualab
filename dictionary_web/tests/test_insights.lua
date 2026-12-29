@@ -257,20 +257,18 @@ test(
 end)
 
 test(
-    'deletion removes personal meaning on the last source and lookup guards prevent re-adding',
+    'deletion removes personal meaning and lookup guards prevent re-adding',
     function()
     fixture(function(store)
-        local first, second = save(store, 'hello'),
-            save(store, 'hello', 'iciba')
+        local first = save(store, 'hello')
+        save(store, 'hello', 'iciba')
         store:meaning(first.id, 'web', 'Personal')
         store:review(first.id, false, 100, 'web')
         assert(store:delete(first.id, 'web'))
-        assert(store:study_meaning('hello') == 'Personal')
         assert(
             store.web:query('SELECT count(*) AS total FROM review_log')[1].total
                 == 0
         )
-        assert(store:delete(second.id, 'web'))
         assert(store:study_meaning('hello') == '')
         local result = assert(
             service.search(
@@ -331,7 +329,7 @@ test(
             store:session({ mode = 'all' }).words[1].study_example == example
         )
         store:delete(another.id, 'web')
-        assert(store:study_example('hello') == example)
+        assert(store:study_example('hello') == '')
         local id = assert(native:deck_add({
             word = 'hello',
             definition = 'TUI meaning',

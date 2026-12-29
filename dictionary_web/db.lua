@@ -385,6 +385,7 @@ function DB:note(id, note)
     return { saved = true }
 end
 
+--- Delete the word of row `id`, with its rows from every dictionary.
 function DB:delete(id, preserve_meaning)
     self:query('BEGIN IMMEDIATE;')
     local ok, result = pcall(function()
@@ -392,12 +393,11 @@ function DB:delete(id, preserve_meaning)
         if not row then
             return nil
         end
-        self:query('DELETE FROM review_log WHERE word_id=?', { id })
-        self:query('DELETE FROM words WHERE id=?', { id })
-        if not preserve_meaning
-            and not self:query(
-                'SELECT id FROM words WHERE lower(word)=lower(?)', { row.word }
-            )[1] then
+        self:query('DELETE FROM review_log WHERE word_id IN '
+            .. '(SELECT id FROM words WHERE lower(word)=lower(?))',
+            { row.word })
+        self:query('DELETE FROM words WHERE lower(word)=lower(?)', { row.word })
+        if not preserve_meaning then
             self:query(
                 'DELETE FROM study_meanings WHERE word=lower(?)', { row.word }
             )

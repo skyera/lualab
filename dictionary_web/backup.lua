@@ -528,7 +528,7 @@ function M.csv(store)
         'word,source,origin,collection,tags,note,definition,review_count,due_at,'
             .. 'lookup_count,study_meaning,study_example',
     }
-    for _, row in ipairs(store:words()) do
+    for _, row in ipairs(store:source_rows()) do
         local fields = {
             row.word,
             row.source,

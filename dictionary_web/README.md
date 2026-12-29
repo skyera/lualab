@@ -221,7 +221,9 @@ with separately labeled cards updated as each source finishes.
 Unknown words and connection failures appear
 on the affected source's card; successful results remain available. You can
 still select a single source. The API also accepts `source: "all"` and returns
-a `results` array. Local requests are issued first, and online sources run in background workers.
+a `results` array. A word saved from several dictionaries is one card in My words and
+Review: it shows every source's definitions and keeps the schedule of the most-reviewed
+entry. Deleting it removes all of them. CSV export still lists each source. Local requests are issued first, and online sources run in background workers.
 The browser keeps Iciba first regardless of completion order.
 
 - **Local dictionary** reads imported definitions and

@@ -626,17 +626,19 @@ test(
 end)
 
 test(
-    'delete removes only the selected web entry and handles missing IDs',
+    'delete removes a word from every source and handles missing IDs',
     function()
     local db = DB.open(':memory:', schema)
     local first = db:save('hello', 'dict.cn', entry('hello'), 100)
-    local second = db:save('hello', 'youdao', nil, 100)
+    db:save('hello', 'youdao', nil, 100)
+    local second = db:save('other', 'youdao', nil, 100)
     db:note(first.id, 'To delete')
     db:review(first.id, true, 100)
     assert(db:delete(first.id).deleted)
     assert(
         not db:get('hello', 'dict.cn')
-            and db:get('hello', 'youdao').id == second.id
+            and not db:get('hello', 'youdao')
+            and db:get('other', 'youdao').id == second.id
     )
     assert(not db:delete(first.id))
     local _, invalid = service.route(db, 'POST', '/api/delete', {}, { id = -1 })

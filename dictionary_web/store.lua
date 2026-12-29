@@ -8,6 +8,7 @@ local dictionary = require('ffi_dict')
 local content = require('content')
 local net = require('net')
 local learning = require('learning')
+local cards = require('cards')
 local backup = require('backup')
 local statistics = require('statistics')
 
@@ -296,74 +297,116 @@ function Store:save(word, source, entry, stamp)
     return saved
 end
 
-function Store:words(query, due, stamp)
-    stamp = stamp or os.time()
-    local rows, shared_words = {}, {}
+-- Total lookups and latest lookup time of each word, by lowercase word.
+local function lookup_history(web)
     local history = {}
-    for _, row in ipairs(self.web:query([[SELECT lower(word) AS word,SUM(lookup_count) AS lookups,
-        MAX(last_seen) AS last_seen FROM words GROUP BY lower(word)]])) do
+    for _, row in ipairs(web:query([[SELECT lower(word) AS word,
+        SUM(lookup_count) AS lookups, MAX(last_seen) AS last_seen
+        FROM words GROUP BY lower(word)]])) do
         history[row.word] = row
     end
+    return history
+end
+
+function Store:deck_cards(query)
+    if not self.shared then
+        return {}
+    end
+    local escaped = (query or ''):gsub('\\', '\\\\'):gsub('%%', '\\%%')
+        :gsub('_', '\\_')
+    local rows = checked(self.shared:query([[SELECT w.*,s.due_at,
+        s.interval_days,
+        (SELECT count(*) FROM reviews r WHERE r.word_id=w.id) AS review_count
+        FROM words w LEFT JOIN srs s ON s.word_id=w.id
+        WHERE w.word LIKE ? ESCAPE '\' ORDER BY w.added_at DESC,w.id DESC]],
+        { '%' .. escaped .. '%' }))
+    local history = lookup_history(self.web)
+    for index, row in ipairs(rows) do
+        local item = deck_row(row)
+        local lookups = history[row.word:lower()]
+        if lookups then
+            item.lookup_count = lookups.lookups
+            item.last_seen = math.max(item.last_seen, lookups.last_seen)
+        end
+        rows[index] = item
+    end
+    return rows
+end
+
+--- Return the web journal's rows, one per word and dictionary, without words
+--- that belong to the shared deck.
+function Store:journal_rows(query)
+    local deck_words = {}
     if self.shared then
-        local escaped = (query or ''):gsub('\\', '\\\\'):gsub('%%', '\\%%')
-            :gsub('_', '\\_')
-        local sql = [[SELECT w.*,s.due_at,s.interval_days,
-            (SELECT count(*) FROM reviews r WHERE r.word_id=w.id) AS review_count
-            FROM words w LEFT JOIN srs s ON s.word_id=w.id WHERE w.word LIKE ? ESCAPE '\']]
-        local params = { '%' .. escaped .. '%' }
-        if due then
-            sql = sql .. ' AND s.due_at<=?'
-            params[2] = stamp
-        end
-        for _, row in ipairs(
-            checked(
-                self.shared:query(
-                    sql .. ' ORDER BY w.added_at DESC,w.id DESC', params
-                )
-            )
-        ) do
-            local item = deck_row(row)
-            local lookups = history[row.word:lower()]
-            if lookups then
-                item.lookup_count = lookups.lookups
-                item.last_seen = math.max(item.last_seen, lookups.last_seen)
-            end
-            rows[#rows + 1] = item
-        end
-        -- Exclude web duplicates even if their shared deck row is not due yet.
         for _, row in ipairs(
             checked(self.shared:query('SELECT word FROM words'))
         ) do
-            shared_words[row.word:lower()] = true
+            deck_words[row.word:lower()] = true
         end
     end
-    for _, row in ipairs(self.web:words(query, due, stamp)) do
-        if not shared_words[row.word:lower()] then
+    local rows = {}
+    for _, row in ipairs(self.web:words(query)) do
+        if not deck_words[row.word:lower()] then
             row.collection = 'web'
             rows[#rows + 1] = row
         end
     end
+    return rows
+end
+
+local function sort_by_last_seen(rows)
     table.sort(rows, function(a, b)
         if a.last_seen ~= b.last_seen then
             return a.last_seen > b.last_seen
         end
-        return a.word < b.word
+        if a.word ~= b.word then
+            return a.word < b.word
+        end
+        return a.id < b.id
     end)
-    local meanings = {}
-    for _, row in ipairs(self.web:query('SELECT * FROM study_meanings')) do
+    return rows
+end
+
+-- Add the user's own meanings, examples, collections and tags.
+local function add_study_fields(store, rows)
+    local meanings, examples = {}, {}
+    for _, row in ipairs(store.web:query('SELECT * FROM study_meanings')) do
         meanings[row.word] = row.meaning
     end
-    for _, row in ipairs(rows) do
-        row.study_meaning = meanings[row.word:lower()] or ''
-    end
-    local examples = {}
-    for _, row in ipairs(self.web:query('SELECT * FROM study_examples')) do
+    for _, row in ipairs(store.web:query('SELECT * FROM study_examples')) do
         examples[row.word] = row.example
     end
     for _, row in ipairs(rows) do
+        row.study_meaning = meanings[row.word:lower()] or ''
         row.study_example = examples[row.word:lower()] or ''
     end
-    return learning.decorate(self, rows)
+    return learning.decorate(store, rows)
+end
+
+--- Return one card per word whose spelling contains `query`, latest first.
+--- With `due`, return only the cards due at `stamp`.
+function Store:words(query, due, stamp)
+    stamp = stamp or os.time()
+    local all = self:deck_cards(query)
+    for _, card in ipairs(cards.combine_sources(self:journal_rows(query))) do
+        all[#all + 1] = card
+    end
+    local rows = {}
+    for _, card in ipairs(all) do
+        if not due or card.due_at <= stamp then
+            rows[#rows + 1] = card
+        end
+    end
+    return add_study_fields(self, sort_by_last_seen(rows))
+end
+
+--- Return deck cards and every journal row, one per word and dictionary.
+function Store:source_rows()
+    local rows = self:deck_cards()
+    for _, row in ipairs(self:journal_rows()) do
+        rows[#rows + 1] = row
+    end
+    return add_study_fields(self, sort_by_last_seen(rows))
 end
 
 function Store:suggest(prefix, limit)

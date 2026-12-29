@@ -374,4 +374,55 @@ test(
     end)
 end)
 
+--------------------------------------------------------------------------------
+-- One Card per Word
+--------------------------------------------------------------------------------
+
+test('a word saved from several dictionaries is one card', function()
+    fixture(false, function(store)
+        save(store, 'apple', 'dict.cn', 100)
+        local reviewed = save(store, 'apple', 'iciba', 200)
+        store:save('apple', 'youdao', nil, 300)
+        save(store, 'banana', 'iciba', 100)
+        store:note(reviewed.id, 'my note', 'web')
+        store:review(reviewed.id, true, 1000, 'web')
+
+        local words = store:words('apple')
+        assert(#words == 1)
+        local card = words[1]
+        assert(card.id == reviewed.id and card.review_count == 1)
+        assert(card.lookup_count == 3 and card.last_seen == 300)
+        assert(card.note == 'my note' and card.entry_source == 'iciba')
+        assert(table.concat(card.sources, ',') == 'iciba,dict.cn,youdao')
+        assert(#card.other_entries == 1)
+        assert(card.other_entries[1].source == 'dict.cn')
+
+        -- Unreviewed copies must not make the reviewed word due again.
+        assert(#store:words('apple', true, 1000) == 0)
+        assert(#store:session({ mode = 'due' }, 1000).words == 1)
+        assert(store:statistics(1000).due_cards == 1)
+    end)
+end)
+
+test('deleting a card removes the word from every dictionary', function()
+    fixture(false, function(store)
+        save(store, 'apple', 'dict.cn')
+        local other = save(store, 'Apple', 'iciba')
+        save(store, 'banana')
+        store:review(other.id, true, 1000, 'web')
+        assert(store:delete(store:words('apple')[1].id, 'web').deleted)
+        assert(#store:words() == 1 and store:words()[1].word == 'banana')
+        assert(#store.web:query('SELECT * FROM review_log') == 0)
+    end)
+end)
+
+test('CSV export keeps one row for each dictionary', function()
+    fixture(false, function(store)
+        save(store, 'apple', 'dict.cn')
+        save(store, 'apple', 'iciba')
+        local _, rows = store:export_csv():gsub('\r\n', '')
+        assert(rows == 3)
+    end)
+end)
+
 print('Passed ' .. count .. ' learning/backup tests.')

@@ -769,6 +769,31 @@ test("refreshing My words keeps open and edited editors", async () => {
   assert.equal(rowOf("word-1").querySelectorAll("textarea").length, 0);
 });
 
+test("a card shows and searches the definitions of every source", () => {
+  const { context, state, get } = harness();
+  const word = {
+    ...card(1),
+    source: "iciba",
+    entry_source: "iciba",
+    sources: ["iciba", "dict.cn"],
+    other_entries: [
+      { source: "dict.cn", entry: { definitions: ["Second source"] } },
+    ],
+  };
+  assert.equal(context.wordMatchesFilter(word, "second").matched, true);
+  assert.match(context.describeWord(word, 0), /Iciba.*, dict\.cn/);
+  state.view = "review";
+  state.queue = [word, { ...card(2), word: "WORD-1" }, card(3)];
+  state.total = 3;
+  state.revealed = true;
+  context.renderReview();
+  const text = get("review-card")
+    .querySelectorAll("li,.eyebrow")
+    .map((node) => node.textContent);
+  assert.ok(text.indexOf("Meaning 1") < text.indexOf("Second source"));
+  assert.ok(text.includes(context.sourceLabel("dict.cn")));
+});
+
 test("review options generate the filtered session URL and lock during loading", async () => {
   const { context, state, get } = harness();
   for (const [id, value] of [
