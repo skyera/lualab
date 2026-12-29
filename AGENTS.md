@@ -9,6 +9,8 @@ For any issue, feature request, review, or modification task, the agent MUST fol
 5.  **Verify**: Validate the changes through testing, manual verification, or relevant shell commands to ensure the solution is correct and does not introduce regressions.
 6.  **Ship Directly**: Once verification passes, commit and push as described in "Commit Workflow".
 
+**Skills do not override this file**: When a skill's advice conflicts with these instructions (tests, plans, formatting, reporting), follow this file.
+
 ## Change Completion Policy
 
 Any non-trivial code change must include verification.
