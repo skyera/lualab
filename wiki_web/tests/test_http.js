@@ -999,6 +999,71 @@ test("default binding is loopback; LAN access requires an explicit host each lau
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+async function hostStatus(server, name, origin) {
+  const host = `${name}:${new URL(server.url).port}`;
+  return getWithHeaders(server.url, {
+    Host: host,
+    Origin: origin || `http://${host}`,
+  });
+}
+async function checkHosts(flags, expected) {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-host-"));
+  let server;
+  try {
+    server = await start(directory, [
+      "--data-dir",
+      path.join(directory, "notebook"),
+      ...flags,
+    ]);
+    for (const [name, status] of Object.entries(expected))
+      assert.equal(await hostStatus(server, name), status, name);
+    assert.equal(
+      await hostStatus(server, "localhost", "https://attacker.example"),
+      403,
+    );
+  } finally {
+    if (server) await stop(server);
+    fs.rmSync(directory, { recursive: true, force: true });
+  }
+}
+test("localhost mode rejects every non-loopback host name", () =>
+  checkHosts([], {
+    "127.0.0.1": 200,
+    localhost: 200,
+    "192.168.1.50": 403,
+    "wiki-pc.local": 403,
+    "evil.example": 403,
+  }));
+test("LAN mode accepts local names and rejects public ones", () =>
+  checkHosts(["--host", "0.0.0.0"], {
+    localhost: 200,
+    "192.168.1.50": 200,
+    "wiki-pc.local": 200,
+    "wiki-pc": 200,
+    "999.1.1.1": 403,
+    "evil.example": 403,
+  }));
+test("--allow-host accepts each named host", () =>
+  checkHosts(["--allow-host", "wiki.example.com", "--allow-host", "B.test"], {
+    "wiki.example.com": 200,
+    "b.test": 200,
+    "evil.example": 403,
+  }));
+test("--allow-host rejects missing names and names with a port", () => {
+  for (const flags of [
+    ["--allow-host"],
+    ["--allow-host", "--save-config"],
+    ["--allow-host", "wiki.example.com:8115"],
+  ]) {
+    const result = spawnSync(
+      "luajit",
+      [path.join(root, "wiki_web.lua"), ...flags],
+      { encoding: "utf8", timeout: 5000 },
+    );
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /--allow-host needs a host name/);
+  }
+});
 test("default notebook folder has no spaces in its name", async () => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "leaf-default-"));
   let server;
@@ -1132,42 +1197,6 @@ test("configured folder, autosave conflicts, images, links, maintenance and clea
       headers: { Host: "evil.invalid", Origin: "https://evil.invalid" },
     });
     assert.equal(response.status, 403);
-    const lanHost = `192.168.1.50:${new URL(server.url).port}`;
-    assert.equal(
-      await getWithHeaders(server.url, {
-        Host: lanHost,
-        Origin: `http://${lanHost}`,
-      }),
-      200,
-    );
-    const namedHost = `wiki-pc.local:${new URL(server.url).port}`;
-    assert.equal(
-      await getWithHeaders(server.url, {
-        Host: namedHost,
-        Origin: `http://${namedHost}`,
-      }),
-      200,
-    );
-    assert.equal(
-      await getWithHeaders(server.url, {
-        Host: namedHost,
-        Origin: "https://attacker.example",
-      }),
-      403,
-    );
-    assert.equal(
-      await getWithHeaders(server.url, {
-        Host: lanHost,
-        Origin: "https://attacker.example",
-      }),
-      403,
-    );
-    assert.equal(
-      await getWithHeaders(server.url, {
-        Host: `999.1.1.1:${new URL(server.url).port}`,
-      }),
-      403,
-    );
     assert.equal(
       (
         await post(server, "/api/page", {

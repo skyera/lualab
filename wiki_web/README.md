@@ -64,6 +64,16 @@ index on both platforms; SIGTERM also does so on Linux. Windows process terminat
 (for example, Node's `child.kill()`) is a forced exit; transaction recovery runs
 on the next launch. An absolute launcher path works from any working directory.
 
+To stop other websites from reaching your notes, requests are accepted only for
+known host names. The default mode accepts `127.0.0.1` and `localhost`. LAN mode
+also accepts IPv4 addresses, single-word names, and `.local` names. Allow any
+other name, such as one used by a reverse proxy, by repeating `--allow-host` for
+each one. Like `--host`, it applies to the current launch only:
+
+```sh
+luajit wiki_web.lua --host 0.0.0.0 --allow-host wiki.example.com
+```
+
 Choose another notebook folder:
 
 ```sh

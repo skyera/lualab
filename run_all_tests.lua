@@ -317,6 +317,10 @@ local test_suites = {
         description = "Progress bar"
     },
     {
+        file = "wiki_web/tests/test_host_check.lua",
+        description = "Leaf Wiki host header check"
+    },
+    {
         file = "wiki_web/tests/test_notebook.lua",
         description = "Leaf Wiki notebook storage and backup"
     },

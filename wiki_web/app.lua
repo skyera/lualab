@@ -33,6 +33,7 @@ local http = require('http')
 local dictionary = require('dictionary')
 local sqlite_loader = require('sqlite')
 local backup = require('backup')
+local host_check = require('host_check')
 local is_windows = package.config:sub(1, 1) == '\\'
 local function quote(value)
     return "'" .. value:gsub("'", is_windows and "''" or "'\\''") .. "'"
@@ -81,32 +82,6 @@ local function save_config(config_path, expected)
     startup.report('Configuration saved and verified: ' .. saved_path)
 end
 
-local function is_allowed_host(host, port)
-    if host == '127.0.0.1:' .. port or host == 'localhost:' .. port then
-        return true
-    end
-    local first, second, third, fourth, supplied_port = host:match(
-        '^(%d+)%.(%d+)%.(%d+)%.(%d+):(%d+)$')
-    if first then
-        if tonumber(supplied_port) ~= port then return false end
-        for _, octet in ipairs({ first, second, third, fourth }) do
-            local value = tonumber(octet)
-            if value < 0 or value > 255 then return false end
-        end
-        return true
-    end
-    local name, name_port = host:match('^([%a%d%.%-]+):(%d+)$')
-    if not name or tonumber(name_port) ~= port or #name > 253
-        or name:sub(1, 1) == '.' or name:sub(-1) == '.'
-        or name:match('^[%d%.%-]+$') then return false end
-    for label in name:gmatch('[^.]+') do
-        if #label > 63 or label:sub(1, 1) == '-' or label:sub(-1) == '-' then
-            return false
-        end
-    end
-    return not name:find('%.%.')
-end
-
 --------------------------------------------------------------------------------
 -- Main Server Lifecycle & CLI Dispatcher
 --------------------------------------------------------------------------------
@@ -121,7 +96,7 @@ function M.run(root)
         or home .. '/.cache'
     local config_path = config_base .. '/leaf-wiki/config.json'
     local cache = cache_base .. '/leaf-wiki'
-    local options = { port = 8115, host = '127.0.0.1' }
+    local options = { port = 8115, host = '127.0.0.1', allowed = {} }
     local index = 1
     while index <= #arg do
         local flag = arg[index]
@@ -129,7 +104,9 @@ function M.run(root)
             print('Usage: luajit wiki_web.lua [--data-dir PATH] [--cache-dir PATH] '
                 .. '[--config FILE] [--save-config] [--dict-db PATH|none] '
                 .. '[--import-zim PATH] '
-                .. '[--sqlite-dll PATH] [--sqlite-list] [--sqlite-select] [--host 127.0.0.1|0.0.0.0] [--port 8115]')
+                .. '[--sqlite-dll PATH] [--sqlite-list] [--sqlite-select] '
+                .. '[--host 127.0.0.1|0.0.0.0] '
+                .. '[--allow-host NAME]... [--port 8115]')
             return
         elseif flag == '--save-config' then
             options.save_config = true
@@ -145,6 +122,14 @@ function M.run(root)
                 'Missing value for --import-zim'
             )
             options.import_zim = arg[index]
+        elseif flag == '--allow-host' then
+            index = index + 1
+            local name = arg[index]
+            assert(
+                name and name:match('^%w[%w%.%-]*$'),
+                '--allow-host needs a host name without a port'
+            )
+            options.allowed[name:lower()] = true
         elseif flag == '--data-dir'
             or flag == '--cache-dir'
             or flag == '--config'
@@ -351,8 +336,14 @@ function M.run(root)
 
     local function route(request, actual_port)
         local host = request.headers.host
-        if not is_allowed_host(host, actual_port) then
-            return reply({ error = 'Invalid Host header.' }, 403)
+        if not host_check.is_allowed(host, actual_port, {
+            lan = options.host == '0.0.0.0',
+            allowed = options.allowed,
+        }) then
+            return reply({
+                error = 'Host not allowed. To use this name, '
+                    .. 'restart with --allow-host NAME.',
+            }, 403)
         end
         if request.headers.origin
             and request.headers.origin ~= 'http://' .. host then
