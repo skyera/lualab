@@ -190,3 +190,11 @@ test("all palettes define complete tokens and readable text in cards, controls a
   assert.match(html, /<script src="\/theme.js"><\/script>/);
   assert.doesNotMatch(html, /(?:color|background|border-color):#[a-f\d]+/i);
 });
+
+test("the page has no inline styles, which its security policy blocks", () => {
+  const html = fs.readFileSync(
+    path.join(__dirname, "..", "static", "index.html"),
+    "utf8",
+  );
+  assert.doesNotMatch(html, /\sstyle=|<style/);
+});
