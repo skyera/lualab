@@ -23,6 +23,7 @@ the list, edit `feeds/public/suggestions.js`.
 |---|---|
 | `j` / `k` | Next / previous article |
 | `s` | Star or unstar the article |
+| `f` | Load the full article, or switch back to the feed's version |
 | `o` | Open the original page |
 | `/` | Search |
 | `r` | Refresh all feeds |
@@ -45,7 +46,11 @@ the list, edit `feeds/public/suggestions.js`.
   word.
 - Unsubscribing deletes the articles of that feed, including starred ones.
   Nothing else is deleted automatically.
-- Many feeds contain only a summary. **Open original** shows the full page.
+- Many feeds contain only a summary. **Full article** loads the page and shows
+  its text here. It is kept for reading offline, but search covers only the
+  feed's text. The reader guesses which part of the page is the article, so
+  some pages come out badly; pages that need JavaScript or a subscription do
+  not work. **Open original** always shows the real page.
 - Scripts, frames, forms and videos are removed from articles. Images load
   from the site that hosts them, so that site can see your IP address.
 - Encodings other than UTF-8, UTF-16 and Western European (ISO-8859-1,

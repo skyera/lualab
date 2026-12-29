@@ -44,6 +44,7 @@ CREATE INDEX IF NOT EXISTS articles_by_date ON articles (published, id);
 -- Columns that databases made by earlier versions do not have.
 local ADDED_COLUMNS = {
     { "articles", "is_muted", "INTEGER NOT NULL DEFAULT 0" },
+    { "articles", "full_html", "TEXT" },
     { "feeds", "folder", "TEXT" },
 }
 
@@ -319,10 +320,17 @@ end
 
 function Store:find_article(id)
     return self.db:query([[
-        SELECT a.id, a.title, a.link, a.author, a.html, a.published,
+        SELECT a.id, a.title, a.link, a.author, a.html, a.full_html,
+            a.published,
             a.is_read, a.is_starred, f.title AS feed_title, f.url AS feed_url
         FROM articles a JOIN feeds f ON f.id = a.feed_id WHERE a.id = ?
     ]], { id })[1]
+end
+
+--- Keep the full article that was taken from its web page.
+function Store:save_full_html(id, html)
+    self.db:query("UPDATE articles SET full_html = ? WHERE id = ?",
+        { html, id })
 end
 
 --- Set the marks that are not nil.

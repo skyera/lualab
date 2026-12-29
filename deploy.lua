@@ -199,7 +199,9 @@ local APPS = {
         module_dirs = { "", "dictionary_web/", "wiki_web/" },
         deps = {
             "feeds/public/app.js",
+            "feeds/public/extract.js",
             "feeds/public/format.js",
+            "feeds/public/fulltext.js",
             "feeds/public/index.html",
             "feeds/public/keys.js",
             "feeds/public/render.js",

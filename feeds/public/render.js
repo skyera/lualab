@@ -214,9 +214,23 @@ export function renderArticle(article) {
     byId("original").href = article.link;
   }
   renderStar(article.is_starred === 1);
+  renderContent(article, Boolean(article.full_html));
+}
+
+/** Show the text of an article: what the feed has, or the full version. */
+export function renderContent(article, isFull) {
+  const html = isFull ? article.full_html : article.html;
   byId("article-content").replaceChildren(
-    sanitizeHtml(article.html, article.link ?? article.feed_url));
+    sanitizeHtml(html, article.link ?? article.feed_url));
+  byId("full").hidden = !article.link;
+  byId("full").disabled = false;
+  byId("full").textContent = isFull ? "Show feed version" : "Full article";
   byId("reader").scrollTop = 0;
+}
+
+export function renderFullArticleLoading() {
+  byId("full").disabled = true;
+  byId("full").textContent = "Loading...";
 }
 
 /** Show the result of an action above the list, or hide it. */

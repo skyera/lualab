@@ -62,6 +62,8 @@ local STATIC_ROUTES = {
     ["/"] = { file = "index.html", mime = "text/html; charset=utf-8" },
     ["/app.js"] = { file = "app.js", mime = SCRIPT_MIME },
     ["/format.js"] = { file = "format.js", mime = SCRIPT_MIME },
+    ["/extract.js"] = { file = "extract.js", mime = SCRIPT_MIME },
+    ["/fulltext.js"] = { file = "fulltext.js", mime = SCRIPT_MIME },
     ["/keys.js"] = { file = "keys.js", mime = SCRIPT_MIME },
     ["/render.js"] = { file = "render.js", mime = SCRIPT_MIME },
     ["/requests.js"] = { file = "requests.js", mime = SCRIPT_MIME },

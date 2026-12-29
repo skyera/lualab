@@ -51,18 +51,21 @@
   <main id="reader" tabindex="-1">
     <p id="reader-empty">Choose an article.
       <kbd>j</kbd> and <kbd>k</kbd> move, <kbd>s</kbd> stars,
-      <kbd>o</kbd> opens the original, <kbd>/</kbd> searches,
+      <kbd>f</kbd> loads the full article, <kbd>o</kbd> opens the original,
+      <kbd>/</kbd> searches,
       <kbd>r</kbd> refreshes.</p>
     <article id="article" hidden>
       <div class="toolbar">
         <button id="back" type="button">Back</button>
         <button id="star" type="button"></button>
         <button id="keep-unread" type="button">Keep unread</button>
+        <button id="full" type="button">Full article</button>
         <a id="original" target="_blank" rel="noopener noreferrer">
           Open original</a>
       </div>
       <h2 id="article-title"></h2>
       <p id="article-source"></p>
+      <div id="article-error" class="notice" role="alert" hidden></div>
       <div id="article-content"></div>
     </article>
   </main>

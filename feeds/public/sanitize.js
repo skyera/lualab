@@ -101,11 +101,16 @@ function copyChildren(source, target, base) {
   }
 }
 
+/** Build safe content from an element of a document that is not shown. */
+export function sanitizeElement(element, base) {
+  const content = document.createDocumentFragment();
+  copyChildren(element, content, base);
+  return content;
+}
+
 /** Build safe content from `html`; `base` completes relative addresses. */
 export function sanitizeHtml(html, base) {
   // Scripts do not run and images do not load in a parsed document.
   const parsed = new DOMParser().parseFromString(html, "text/html");
-  const content = document.createDocumentFragment();
-  copyChildren(parsed.body, content, base);
-  return content;
+  return sanitizeElement(parsed.body, base);
 }

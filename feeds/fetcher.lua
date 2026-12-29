@@ -11,12 +11,12 @@ local MAX_BYTES = 8 * 1024 * 1024
 local MAX_ERROR_BYTES = 4096
 local USER_AGENT = "lualab-feeds/1.0"
 local HTTP_NOT_MODIFIED = 304
-local ACCEPT = "application/atom+xml, application/rss+xml, "
+local ACCEPT_FEED = "application/atom+xml, application/rss+xml, "
     .. "application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5"
 
 local M = {}
 
-local function build_arguments(url, validators)
+local function build_arguments(url, options)
     local arguments = {
         "-q", -- ignore the user's curlrc; must come first
         "--silent", "--show-error", "--include", "--location",
@@ -27,17 +27,17 @@ local function build_arguments(url, validators)
         "--max-time", "30",
         "--max-filesize", tostring(MAX_BYTES),
         "--user-agent", USER_AGENT,
-        "--header", "Accept: " .. ACCEPT,
+        "--header", "Accept: " .. (options.accept or ACCEPT_FEED),
         "--write-out", "%{stderr}%{url_effective}",
     }
-    if validators.etag then
+    if options.etag then
         arguments[#arguments + 1] = "--header"
-        arguments[#arguments + 1] = "If-None-Match: " .. validators.etag
+        arguments[#arguments + 1] = "If-None-Match: " .. options.etag
     end
-    if validators.last_modified then
+    if options.last_modified then
         arguments[#arguments + 1] = "--header"
         arguments[#arguments + 1] =
-            "If-Modified-Since: " .. validators.last_modified
+            "If-Modified-Since: " .. options.last_modified
     end
     arguments[#arguments + 1] = "--url"
     arguments[#arguments + 1] = url
@@ -83,6 +83,7 @@ local function read_response(output, url)
         is_not_modified = is_not_modified,
         body = body,
         url = url,
+        content_type = find_header(head, "content-type"),
         etag = find_header(head, "etag"),
         last_modified = find_header(head, "last-modified"),
     }
@@ -168,12 +169,13 @@ local function start_curl(arguments, on_done)
 end
 
 --- Download `url` and call `callback(response)` or `callback(nil, err)` once.
---- `validators` may have the etag and last_modified of an earlier response;
---- when nothing changed since, response.is_not_modified is true. The response
---- also has body, url (after redirects), etag and last_modified.
-function M.fetch(url, validators, callback)
+--- `options` may have accept, the media types to ask for, and the etag and
+--- last_modified of an earlier response; when nothing changed since,
+--- response.is_not_modified is true. The response also has body, url (after
+--- redirects), content_type, etag and last_modified.
+function M.fetch(url, options, callback)
     local started, err = start_curl(
-        build_arguments(url, validators),
+        build_arguments(url, options),
         function(download)
             finish_download(download, callback)
         end

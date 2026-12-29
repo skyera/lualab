@@ -17,6 +17,13 @@ local MAX_FOLDER_BYTES = 100
 local MAX_TITLE_BYTES = 500
 local MAX_IMPORTED_FEEDS = 1000
 local MAX_IMPORT_BYTES = 1024 * 1024
+local MAX_FULL_ARTICLE_BYTES = 2 * 1024 * 1024
+local MAX_MIME_BYTES = 200
+local ACCEPT_PAGE = "text/html, application/xhtml+xml, */*;q=0.1"
+local PAGE_MIME_TYPES = {
+    ["text/html"] = true,
+    ["application/xhtml+xml"] = true,
+}
 local VIEWS = { all = true, unread = true, starred = true }
 
 local M = {}
@@ -264,6 +271,78 @@ local function add_feed(context, body, reply)
     end)
 end
 
+-- =============================================================================
+-- Full Articles
+-- =============================================================================
+
+--- Make text from another server fit for a header of our own.
+local function clean_header(value)
+    return (value:gsub("[^\32-\126]", function(character)
+        return string.format("%%%02X", character:byte())
+    end))
+end
+
+--- Answer with the bytes of a page. The browser reads it, because it knows
+--- HTML and every text encoding, but never shows it as it is.
+local function send_page(response, reply)
+    local content_type = response.content_type or "text/html"
+    local mime = content_type:match("^[^;%s]*"):lower()
+    if not PAGE_MIME_TYPES[mime] then
+        reply(422, "The original is not a web page but "
+            .. clean_header(mime:sub(1, MAX_MIME_BYTES)))
+        return
+    end
+    reply(200, {
+        content = response.body,
+        mime = "application/octet-stream",
+        headers = {
+            ["X-Page-Url"] = clean_header(response.url),
+            ["X-Page-Type"] =
+                clean_header(content_type:sub(1, MAX_MIME_BYTES)),
+        },
+    })
+end
+
+--- Download the page that an article links to.
+local function load_page(context, body, reply)
+    local id = to_id(body.id)
+    local article = id and context.store:find_article(id)
+    if not article then
+        reply(404, "This article no longer exists")
+        return
+    end
+    if not article.link then
+        reply(422, "This article has no link to a web page")
+        return
+    end
+    local options = { accept = ACCEPT_PAGE }
+    context.fetch(article.link, options, function(response, err)
+        if response then
+            send_page(response, reply)
+        else
+            reply(422, "Cannot load " .. article.link .. ": " .. err)
+        end
+    end)
+end
+
+local function save_full_article(context, body, reply)
+    local id = to_id(body.id)
+    if type(body.html) ~= "string" or body.html == "" then
+        reply(400, "Send the article as HTML")
+        return
+    end
+    if not id or not context.store:find_article(id) then
+        reply(404, "This article no longer exists")
+        return
+    end
+    context.store:save_full_html(id, body.html)
+    reply(200, { saved = true })
+end
+
+-- =============================================================================
+-- Lists of Feeds
+-- =============================================================================
+
 --- Subscribe to one feed of an imported list. Returns "added", "known" or
 --- "invalid", and the id if it was added.
 local function import_feed(store, feed)
@@ -316,6 +395,7 @@ end
 -- How large a request may be, for routes that need more than the default.
 M.BODY_LIMITS = {
     ["/api/opml"] = MAX_IMPORT_BYTES,
+    ["/api/article/full"] = MAX_FULL_ARTICLE_BYTES,
 }
 
 M.ROUTES = {
@@ -327,6 +407,8 @@ M.ROUTES = {
     ["GET /api/muted-words"] = show_muted_words,
     ["POST /api/muted-words"] = save_muted_words,
     ["POST /api/article"] = mark_article,
+    ["POST /api/article/page"] = load_page,
+    ["POST /api/article/full"] = save_full_article,
     ["POST /api/mark-all-read"] = mark_all_read,
     ["POST /api/refresh"] = refresh_feeds,
     ["POST /api/feeds"] = add_feed,

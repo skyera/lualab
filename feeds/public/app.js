@@ -1,11 +1,13 @@
 // Page logic: what is shown, and what happens on clicks and key presses.
 
 import { describeEmptyList } from "./format.js";
+import { loadFullArticle } from "./fulltext.js";
 import { findKeyAction } from "./keys.js";
 import {
   appendArticles, byId, clearArticle, findArticleRow, renderArticle,
-  renderFeedBar, renderSidebar, renderStar, renderSuggestions, showMessage,
-  showSuggestions, updateArticleRow,
+  renderContent, renderFeedBar, renderFullArticleLoading, renderSidebar,
+  renderStar, renderSuggestions, showMessage, showSuggestions,
+  updateArticleRow,
 } from "./render.js";
 import { post, request } from "./requests.js";
 import { connectTools } from "./tools.js";
@@ -22,6 +24,8 @@ const state = {
   search: "",
   articles: [],
   current: null, // the open article, one of `articles`
+  content: null, // the same article with its text
+  isFullShown: false,
   shownLatestId: 0, // newest article that existed when the list was loaded
   overview: {
     feeds: [], unread: 0, starred: 0, muted: 0, latest_id: 0,
@@ -41,6 +45,12 @@ function showError(error) {
   showMessage(null); // it was about an earlier action
   byId("error").hidden = !error;
   byId("error").textContent = error?.message ?? "";
+}
+
+/** Show a failure next to the open article. */
+function showArticleError(error) {
+  byId("article-error").hidden = !error;
+  byId("article-error").textContent = error?.message ?? "";
 }
 
 /** Run an action and show its failure; superseded requests are not one. */
@@ -139,6 +149,7 @@ function reloadList() {
 function closeArticle() {
   articleRequest?.abort();
   state.current = null;
+  state.content = null;
   document.body.classList.remove("reading");
   clearArticle();
 }
@@ -225,6 +236,9 @@ function openArticle(article) {
     const row = findArticleRow(article.id);
     row?.setAttribute("aria-current", "true");
     row?.scrollIntoView({ block: "nearest" });
+    state.content = content;
+    state.isFullShown = Boolean(content.full_html);
+    showArticleError(null);
     renderArticle(content);
     byId("keep-unread").disabled = false;
     document.body.classList.add("reading");
@@ -232,6 +246,47 @@ function openArticle(article) {
       await markArticle(article, { is_read: true });
     }
   });
+}
+
+function showContent(isFull) {
+  state.isFullShown = isFull;
+  renderContent(state.content, isFull);
+}
+
+/**
+ * Load the full article and keep it, also when another article is opened
+ * in the meantime; it is then shown the next time.
+ */
+async function openFullArticle(content) {
+  const isOpen = () => state.content === content;
+  renderFullArticleLoading();
+  try {
+    content.full_html = await loadFullArticle(content.id);
+    if (isOpen()) {
+      showContent(true);
+    }
+    await post("/api/article/full",
+      { id: content.id, html: content.full_html });
+  } catch (error) {
+    if (!isOpen()) {
+      showError(error);
+      return;
+    }
+    showContent(Boolean(content.full_html));
+    showArticleError(error);
+  }
+}
+
+function toggleFullArticle() {
+  if (!state.current || byId("full").hidden || byId("full").disabled) {
+    return;
+  }
+  showArticleError(null);
+  if (state.content.full_html) {
+    showContent(!state.isFullShown);
+  } else {
+    openFullArticle(state.content);
+  }
 }
 
 function toggleStar() {
@@ -375,6 +430,7 @@ const ACTIONS = {
   openNext: () => moveBy(1),
   openPrevious: () => moveBy(-1),
   toggleStar,
+  toggleFullArticle,
   openOriginal,
   refresh: refreshFeeds,
   focusSearch: () => byId("search").focus(),
@@ -409,6 +465,7 @@ function connectEvents() {
     () => attempt(() => loadArticles(true)));
   byId("back").addEventListener("click", closeArticle);
   byId("star").addEventListener("click", toggleStar);
+  byId("full").addEventListener("click", toggleFullArticle);
   byId("keep-unread").addEventListener("click", keepUnread);
   byId("unsubscribe").addEventListener("click", askToUnsubscribe);
   byId("confirm").addEventListener("close", unsubscribe);

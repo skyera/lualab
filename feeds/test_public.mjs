@@ -6,11 +6,39 @@ import {
   describeEmptyList, describeFeed, describeImport, describeMuted, formatAge,
   groupByFolder,
 } from "./public/format.js";
+import { extractContent, findCharset } from "./public/extract.js";
 import { findKeyAction } from "./public/keys.js";
 import { classifyTag, toSafeUrl } from "./public/sanitize.js";
 import { groupSuggestions, SUGGESTIONS } from "./public/suggestions.js";
 
 const BASE = "https://example.com/blog/post";
+
+/** Build a stand-in for an HTML element; strings become text. */
+function el(tag, attributes = {}, ...children) {
+  const node = {
+    nodeType: 1,
+    localName: tag,
+    attributes,
+    getAttribute: (name) => attributes[name] ?? null,
+    setAttribute: (name, value) => { attributes[name] = value; },
+    remove: () => {
+      node.parent.childNodes = node.parent.childNodes.filter(
+        (child) => child !== node);
+    },
+  };
+  node.childNodes = children.map((child) =>
+    typeof child === "string" ? { nodeType: 3, data: child } : child);
+  for (const child of node.childNodes) {
+    child.parent = node;
+  }
+  return node;
+}
+
+function readText(node) {
+  return node.data ?? node.childNodes.map(readText).join("");
+}
+
+const LONG = "All of this belongs to the story. ".repeat(20);
 
 test("ages use the largest unit that fits", () => {
   assert.equal(formatAge(1000, 1059), "now");
@@ -70,6 +98,73 @@ test("keys act only when they are not typed text or shortcuts", () => {
   assert.equal(findKeyAction({ key: "x" }), null);
   assert.equal(findKeyAction({ key: "toString" }), null);
   assert.equal(findKeyAction({ key: "o" }, true), null);
+});
+
+test("the article is found among the rest of a page", () => {
+  const story = el("div", { class: "post-body" },
+    el("h1", {}, "Title"), el("p", {}, LONG), el("p", {}, `${LONG}End.`),
+    el("div", { class: "social-share" }, "Tell your friends"),
+    el("pre", {}, el("div", { class: "comment" }, "-- code")));
+  const body = el("body", { class: "has-sidebar" },
+    el("nav", {}, "Home About"),
+    el("div", { id: "page", class: "with sidebar" },
+      el("ul", {}, el("li", {}, el("a", {}, LONG + LONG + LONG))),
+      story, el("div", { id: "comments" }, "First! ", LONG)),
+    el("footer", {}, "Copyright"));
+  assert.equal(extractContent(body), story);
+  assert.equal(readText(story), `${LONG}${LONG}End.-- code`);
+});
+
+test("an article in several parts is kept whole", () => {
+  const article = el("article", {},
+    el("section", {}, el("p", {}, LONG)),
+    el("section", {}, el("p", {}, LONG)));
+  const body = el("body", {}, el("div", {}, article), el("p", {}, "Bye"));
+  assert.equal(extractContent(body), article);
+});
+
+test("long discussions are not taken for the article", () => {
+  const story = el("div", { class: "ArticleText" }, el("p", {}, LONG));
+  const comments = [1, 2, 3, 4].map(() =>
+    el("details", { class: "CommentBox" }, el("p", {}, LONG + LONG)));
+  const body = el("body", {}, el("main", {}, story, ...comments));
+  assert.equal(extractContent(body), story);
+});
+
+test("a wrapper around the whole page is not removed", () => {
+  for (const tag of ["form", "noscript"]) {
+    const story = el("div", {}, el("p", {}, LONG));
+    const body = el("body", {}, el("script", {}, LONG.repeat(9)),
+      el(tag, {}, story, el("form", {}, "Log in")));
+    assert.equal(extractContent(body), story, tag);
+  }
+});
+
+test("lazy images get their address", () => {
+  const image = el("img", { src: "blank.gif", "data-src": "real.png" });
+  extractContent(el("body", {}, el("p", {}, LONG), image));
+  assert.equal(image.getAttribute("src"), "real.png");
+});
+
+test("a page without an article gives nothing", () => {
+  assert.equal(extractContent(el("body", {})), null);
+  assert.equal(
+    extractContent(el("body", {}, el("p", {}, "Enable JavaScript"))), null);
+  assert.equal(extractContent(el("body", {}, el("a", {}, LONG))), null);
+});
+
+test("the encoding of a page comes from its bytes, server or text", () => {
+  const encode = (text) => new TextEncoder().encode(text);
+  assert.equal(findCharset("text/html; charset=GBK", encode("")), "GBK");
+  assert.equal(findCharset('text/html;charset="utf-8"', encode("")), "utf-8");
+  assert.equal(
+    findCharset("text/html", encode('<meta charset="shift_jis">')),
+    "shift_jis");
+  assert.equal(findCharset("", encode(
+    '<META http-equiv=x content="text/html; charset=big5">')), "big5");
+  assert.equal(findCharset("text/html", encode("<p>charset=x")), "utf-8");
+  assert.equal(findCharset("text/html; charset=GBK",
+    new Uint8Array([0xef, 0xbb, 0xbf])), "utf-8");
 });
 
 test("only web addresses are kept", () => {

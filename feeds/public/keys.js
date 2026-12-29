@@ -4,6 +4,7 @@ const KEY_ACTIONS = new Map([
   ["j", "openNext"],
   ["k", "openPrevious"],
   ["s", "toggleStar"],
+  ["f", "toggleFullArticle"],
   ["o", "openOriginal"],
   ["r", "refresh"],
   ["/", "focusSearch"],

@@ -87,7 +87,7 @@ footer { margin: 0 0.5rem 0; color: var(--muted); font-size: 0.8rem; }
   padding: 0.5rem 0.75rem;
   overflow-wrap: anywhere;
 }
-#error { border-color: var(--bad); }
+#error, #article-error { border-color: var(--bad); }
 #feed-bar {
   display: flex;
   align-items: center;
@@ -146,7 +146,8 @@ footer { margin: 0 0.5rem 0; color: var(--muted); font-size: 0.8rem; }
 
 #reader-empty { margin-top: 30vh; text-align: center; color: var(--muted); }
 #article { max-width: 44rem; margin: 0 auto; }
-#article .toolbar { padding: 0.75rem 0; }
+#article .toolbar { flex-wrap: wrap; padding: 0.75rem 0; }
+#article-error { margin: 0 0 0.75rem; }
 #back { display: none; }
 #original { margin-left: auto; }
 a[href] { color: var(--accent); }

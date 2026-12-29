@@ -53,6 +53,11 @@ class Website(BaseHTTPRequestHandler):
             self.answer(200, PAGE.encode())
         elif self.path == "/plain-page":
             self.answer(200, b"<!doctype html><html></html>")
+        elif self.path == "/one":
+            self.answer(200, b"<p>\xc4\xe3</p>",
+                        {"Content-Type": "text/html; charset=gbk"})
+        elif self.path == "/paper":
+            self.answer(200, b"%PDF", {"Content-Type": "application/pdf"})
         elif self.path == "/huge":
             self.answer(200, b"x" * (EIGHT_MB + 1), send_length=False)
         else:
@@ -63,7 +68,7 @@ class Website(BaseHTTPRequestHandler):
             self.send_response(304)
             self.end_headers()
             return
-        self.answer(200, FEED.encode(), {"ETag": '"v1"'})
+        self.answer(200, self.server.feed.encode(), {"ETag": '"v1"'})
 
     def answer(self, status, body, headers=None, send_length=True):
         self.send_response(status)
@@ -167,6 +172,7 @@ class FeedsTest(unittest.TestCase):
     def start_website(self):
         website = ThreadingHTTPServer(("127.0.0.1", 0), Website)
         website.broken = False
+        website.feed = FEED
         website.seen = []
         threading.Thread(target=website.serve_forever, daemon=True).start()
         self.addCleanup(website.server_close)
@@ -264,6 +270,60 @@ class FeedsTest(unittest.TestCase):
             self.assertEqual(result[0], status, result[1])
             self.assertIn(reason, result[1])
         self.assertEqual(app.get("/api/feeds")["feeds"], [])
+
+    def add_article(self, app, link):
+        """Follow a feed whose only article has `link`; return its id."""
+        website, site = self.start_website()
+        website.feed = FEED.replace("/one", link)
+        app.post("/api/feeds", {"url": site + "/feed.xml"})
+        found = app.get("/api/articles?search=First")["articles"]
+        return site, found[0]["id"]
+
+    def request_page(self, app, article_id):
+        """Return the raw answer, because a page can have any encoding."""
+        connection = http.client.HTTPConnection("127.0.0.1", app.port,
+                                                timeout=30)
+        self.addCleanup(connection.close)
+        connection.request("POST", "/api/article/page",
+                           json.dumps({"id": article_id}),
+                           {"Content-Type": "application/json"})
+        response = connection.getresponse()
+        return response.status, response.headers, response.read()
+
+    def test_full_article(self):
+        app = self.start_app()
+        site, article_id = self.add_article(app, "/one")
+        status, headers, body = self.request_page(app, article_id)
+        self.assertEqual((status, body), (200, b"<p>\xc4\xe3</p>"))
+        self.assertEqual(headers["Content-Type"], "application/octet-stream")
+        self.assertEqual(headers["X-Page-Type"], "text/html; charset=gbk")
+        self.assertEqual(headers["X-Page-Url"], site + "/one")
+
+        full = {"id": article_id, "html": "<p>" + "\u4f60" * 50000}
+        self.assertEqual(app.post("/api/article/full", full)[0], 200)
+        app.post("/api/refresh", {})
+        self.wait_until_idle(app)
+        article = app.get(f"/api/article?id={article_id}")
+        self.assertEqual(article["full_html"], full["html"])
+        self.assertIn("Caf\u00e9", article["html"])
+
+        for body, status in (({"id": 99, "html": "x"}, 404),
+                             ({"id": article_id}, 400),
+                             ({"id": article_id, "html": ""}, 400)):
+            self.assertEqual(app.post("/api/article/full", body)[0], status)
+
+    def test_full_articles_that_cannot_be_loaded(self):
+        for link, status, reason in (
+                ("/paper", 422, b"application/pdf"),
+                ("/missing", 422, b"HTTP status 404"),
+                ("", 422, b"no link")):
+            app = App(tempfile.mkdtemp(dir=self.directory))
+            self.addCleanup(app.stop)
+            _, article_id = self.add_article(app, link)
+            result = self.request_page(app, article_id)
+            self.assertEqual(result[0], status, result[2])
+            self.assertIn(reason, result[2])
+        self.assertEqual(self.request_page(app, 99)[0], 404)
 
     def test_folders(self):
         app = self.start_app()
