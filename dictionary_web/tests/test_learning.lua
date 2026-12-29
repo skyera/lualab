@@ -433,6 +433,34 @@ test('deleting a word removes its collection and tags', function()
     end)
 end)
 
+test('suggestions search the dictionary index by prefix', function()
+    fixture(true, function(store, native)
+        for _, word in ipairs({
+            'apple', 'Apply', 'apt', 'a_b', 'a%', 'b', 'ap学',
+        }) do
+            assert(native:run(
+                'INSERT INTO dict(word,pos,definition) VALUES(?,?,?)',
+                { word, 'n.', 'x' }
+            ))
+        end
+        local function suggest(prefix)
+            local words = {}
+            for _, item in ipairs(store:suggest(prefix, 6)) do
+                words[#words + 1] = item.word
+            end
+            return table.concat(words, ' ')
+        end
+        assert(suggest('AP') == 'apt ap学 Apply apple')
+        assert(suggest('ap学') == 'ap学')
+        assert(suggest('a_') == 'a_b' and suggest('a%') == 'a%')
+        assert(suggest('zz') == '')
+        local plan = native:query(
+            'EXPLAIN QUERY PLAN ' .. Store.SUGGEST_SQL, { 'a', 'b', 6 }
+        )
+        assert(plan[1].detail:find('SEARCH dict USING INDEX', 1, true))
+    end)
+end)
+
 test('CSV export keeps one row for each dictionary', function()
     fixture(false, function(store)
         save(store, 'apple', 'dict.cn')

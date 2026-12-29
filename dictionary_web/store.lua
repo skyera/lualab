@@ -443,6 +443,14 @@ function Store:counts(stamp)
     }
 end
 
+-- U+10FFFF sorts after every character that can follow a prefix.
+local LAST_CHARACTER = '\244\143\191\191'
+
+-- A range, unlike LIKE, lets SQLite search the index on lower(word).
+Store.SUGGEST_SQL = [[SELECT word, pos, definition FROM dict
+    WHERE lower(word) >= ? AND lower(word) < ?
+    GROUP BY lower(word) ORDER BY length(word) ASC, word ASC LIMIT ?]]
+
 function Store:suggest(prefix, limit)
     limit = limit or 6
     if not prefix or #prefix == 0 then
@@ -450,16 +458,12 @@ function Store:suggest(prefix, limit)
     end
     local results = {}
     local seen = {}
-    local escaped = (prefix or ''):gsub('\\', '\\\\'):gsub('%%', '\\%%')
-        :gsub('_', '\\_')
-    local pattern = escaped:lower() .. '%'
 
     if self.shared then
-        local sql = [[SELECT word, pos, definition FROM dict
-            WHERE lower(word) LIKE ? ESCAPE '\'
-            GROUP BY lower(word)
-            ORDER BY length(word) ASC, word ASC LIMIT ?]]
-        local rows = self.shared:query(sql, { pattern, limit })
+        local first = prefix:lower()
+        local rows = self.shared:query(
+            Store.SUGGEST_SQL, { first, first .. LAST_CHARACTER, limit }
+        )
         if rows then
             for _, r in ipairs(rows) do
                 local w_lower = r.word:lower()
