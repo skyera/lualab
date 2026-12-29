@@ -1210,6 +1210,55 @@ test('links and tasks in deeply indented list items are tracked', function()
 end)
 
 --------------------------------------------------------------------------------
+-- Search
+--------------------------------------------------------------------------------
+local function search_ids(n, query)
+    local ids = {}
+    for _, page in ipairs(n:state(query, true).pages) do
+        ids[#ids + 1] = page.id
+    end
+    return table.concat(ids, ' ')
+end
+
+test('search ignores case beyond ASCII and shows the match', function()
+    fixture(function(n)
+        n:save('A', ('x '):rep(100) .. 'École Ünter #Été', '')
+        n:save('B', 'МОСКВА и ΑΘΗΝΑ 学习', '')
+        n:save('Été/C', 'plain', '')
+        assert(search_ids(n, 'école') == 'A')
+        assert(search_ids(n, 'ÉCOLE ünter') == 'A')
+        assert(search_ids(n, 'москва αθηνα 学习') == 'B')
+        assert(search_ids(n, 'path:été') == 'Été/C')
+        assert(search_ids(n, 'path:ét') == '')
+        assert(search_ids(n, 'tag:été') == 'A')
+        assert(search_ids(n, 'école missing') == '')
+        local row = n:state('école', true).pages[1]
+        assert(row.snippet:find('École', 1, true))
+    end)
+end)
+
+test('unknown quoted prefixes are searched as text', function()
+    fixture(function(n)
+        n:save('Log', 'saw error:"disk full" today', '')
+        n:save('Other', 'nothing', '')
+        assert(search_ids(n, 'error:"disk full"') == 'Log')
+        assert(search_ids(n, 'error:"disk') == 'Log')
+        assert(search_ids(n, 'error:"missing"') == '')
+        assert(search_ids(n, 'tag:""') == '')
+    end)
+end)
+
+test('snippets start and end at word boundaries', function()
+    fixture(function(n)
+        n:save('P', ('abcdefg '):rep(20) .. 'needle %s '
+            .. ('hijklmn '):rep(20), '')
+        local snippet = n:state('needle', true).pages[1].snippet
+        assert(snippet:match('^… abcdefg '), snippet)
+        assert(snippet:match(' hijklmn …$'), snippet)
+    end)
+end)
+
+--------------------------------------------------------------------------------
 -- Unreadable Pages
 --------------------------------------------------------------------------------
 local LATIN1 = 'caf\233 [[Good]]'

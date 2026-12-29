@@ -197,7 +197,8 @@ or replaced as part of recovery advice.
   and insert it directly into the editor as a formatted blockquote quotation.
 - Search matches page paths, titles, and content. Search supports filters such
   as `tag:work` (or `#work`) and `path:Projects` (or `path:"My Projects"`),
-  alongside free-text terms. Search results display contextual snippets centered
+  alongside free-text terms. Search ignores case, including accented Latin, Greek,
+  and Cyrillic letters. Search results display contextual snippets centered
   around matching terms with highlighted search keywords in titles, paths, and snippets.
   **Ctrl K** (or Cmd K) focuses search; **Ctrl S** (or Cmd S) saves immediately.
   Press **?** (or click **?** in the header) to open the keyboard shortcuts reference.

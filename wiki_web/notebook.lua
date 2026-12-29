@@ -268,6 +268,40 @@ function Notebook:sync_if_stale(interval)
     end
 end
 
+local function escape_like(text)
+    return (text:gsub('[\\%%_]', '\\%0'))
+end
+
+-- Return the pages that may match a parsed query. SQLite handles the ASCII
+-- terms and paths; the second result is true when others remain to be checked,
+-- because LIKE compares them case-sensitively.
+function Notebook:search_candidates(parsed)
+    local sql = 'SELECT id,title,revision,content FROM pages WHERE 1=1'
+    local params, is_partial = {}, false
+    for _, term in ipairs(parsed.terms) do
+        if term:find('[\128-\255]') then
+            is_partial = true
+        else
+            local escaped = escape_like(term)
+            sql = sql
+                .. [[ AND (id LIKE ? ESCAPE '\' OR content LIKE ? ESCAPE '\')]]
+            params[#params + 1] = '%' .. escaped .. '%'
+            params[#params + 1] = '%' .. escaped .. '%'
+        end
+    end
+    for _, path in ipairs(parsed.paths) do
+        if path:find('[\128-\255]') then
+            is_partial = true
+        else
+            local escaped = escape_like(path)
+            sql = sql .. [[ AND (id LIKE ? ESCAPE '\' OR id LIKE ? ESCAPE '\')]]
+            params[#params + 1] = escaped
+            params[#params + 1] = escaped .. '/%'
+        end
+    end
+    return self.db:query(sql .. ' ORDER BY id', params), is_partial
+end
+
 function Notebook:state(query, fresh)
     self:sync_if_stale(fresh and 0 or nil)
     local parsed = search.parse(query or '')
@@ -277,29 +311,13 @@ function Notebook:state(query, fresh)
             'SELECT id,title,revision,substr(content,1,160) AS snippet,'
             .. 'length(CAST(content AS BLOB)) AS size FROM pages ORDER BY id')
     else
-        local sql = 'SELECT id,title,revision,content FROM pages WHERE 1=1'
-        local params = {}
-        for _, term in ipairs(parsed.terms) do
-            local escaped = term:gsub('\\', '\\\\'):gsub('%%', '\\%%')
-                :gsub('_', '\\_')
-            sql = sql
-                .. [[ AND (id LIKE ? ESCAPE '\' OR content LIKE ? ESCAPE '\')]]
-            params[#params + 1] = '%' .. escaped .. '%'
-            params[#params + 1] = '%' .. escaped .. '%'
-        end
-        for _, p in ipairs(parsed.paths) do
-            local escaped = p:gsub('\\', '\\\\'):gsub('%%', '\\%%')
-                :gsub('_', '\\_')
-            sql = sql .. [[ AND (id LIKE ? ESCAPE '\' OR id LIKE ? ESCAPE '\')]]
-            params[#params + 1] = escaped
-            params[#params + 1] = escaped .. '/%'
-        end
-        sql = sql .. ' ORDER BY id'
-        local candidates = self.db:query(sql, params)
+        local candidates, is_partial = self:search_candidates(parsed)
         rows = {}
         for _, row in ipairs(candidates) do
             row.tags = self.page_tags[row.id] or {}
-            if search.matches_tags(row.tags, parsed.tags) then
+            if search.matches_tags(row.tags, parsed.tags)
+                and (not is_partial
+                    or search.matches_text(row, parsed)) then
                 row.snippet = search.snippet(row.content, parsed.terms)
                 row.size = #row.content
                 row.content = nil

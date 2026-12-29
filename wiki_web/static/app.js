@@ -2419,7 +2419,7 @@ function highlightTerms(text, terms) {
     span.textContent = text;
     return span;
   }
-  const regex = new RegExp("(" + escaped.join("|") + ")", "gi");
+  const regex = new RegExp("(" + escaped.join("|") + ")", "giu");
   let last = 0,
     match;
   while ((match = regex.exec(text)) !== null) {
