@@ -24,6 +24,7 @@ class Node {
     this.children = [];
     this.dataset = {};
     this.handlers = {};
+    this.attributes = {};
     const classes = new Set();
     this.classList = {
       toggle: (name, enabled) =>
@@ -57,8 +58,14 @@ class Node {
     this.handlers[name] = handler;
   }
 
-  setAttribute() {}
-  removeAttribute() {}
+  setAttribute(name, value) {
+    this.attributes[name] = String(value);
+  }
+
+  removeAttribute(name) {
+    delete this.attributes[name];
+  }
+
   scrollIntoView() {}
 
   querySelectorAll(selector) {
@@ -869,6 +876,27 @@ test("every word offers the four review grades", async () => {
   ]);
   const failing = { ...card(6), review_count: 9, interval_days: 0 };
   assert.equal(context.wordMatchesStatus(failing, "mastered"), false);
+});
+
+test("suggestions tell assistive technology which item is active", () => {
+  const { context, get, key } = harness();
+  const input = get("query").attributes;
+  const options = () =>
+    get("search-suggest").querySelectorAll(".suggest-item");
+  context.renderSuggestions([{ word: "apple" }, { word: "apply" }]);
+  assert.equal(input["aria-expanded"], "true");
+  for (const option of options()) {
+    assert.equal(option.attributes.role, "option");
+    assert.equal(option.attributes["aria-selected"], "false");
+  }
+  key("ArrowDown", true);
+  key("ArrowDown", true);
+  assert.equal(input["aria-activedescendant"], options()[1].id);
+  assert.equal(options()[0].attributes["aria-selected"], "false");
+  assert.equal(options()[1].attributes["aria-selected"], "true");
+  key("Escape", true);
+  assert.equal(input["aria-expanded"], "false");
+  assert.equal("aria-activedescendant" in input, false);
 });
 
 test("My words shows a page of rows at a time", () => {

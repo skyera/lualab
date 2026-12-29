@@ -1820,6 +1820,8 @@ function hideSuggestions() {
     box.hidden = true;
     box.replaceChildren();
   }
+  $("query").setAttribute("aria-expanded", "false");
+  $("query").removeAttribute("aria-activedescendant");
   state.suggestIndex = -1;
   state.suggestions = [];
 }
@@ -1831,8 +1833,11 @@ function updateSuggestHighlight() {
   }
   const items = box.querySelectorAll(".suggest-item");
   items.forEach((item, index) => {
-    item.classList.toggle("active", index === state.suggestIndex);
-    if (index === state.suggestIndex) {
+    const isActive = index === state.suggestIndex;
+    item.classList.toggle("active", isActive);
+    item.setAttribute("aria-selected", String(isActive));
+    if (isActive) {
+      $("query").setAttribute("aria-activedescendant", item.id);
       item.scrollIntoView({ block: "nearest" });
     }
   });
@@ -1852,7 +1857,10 @@ function renderSuggestions(list) {
   const fragment = document.createDocumentFragment();
   list.forEach((item, index) => {
     const row = element("div", undefined, "suggest-item");
+    row.id = "suggestion-" + index;
     row.dataset.index = String(index);
+    row.setAttribute("role", "option");
+    row.setAttribute("aria-selected", "false");
     row.append(element("span", item.word, "suggest-word"));
     if (item.snippet) {
       row.append(element("span", item.snippet, "suggest-snippet"));
@@ -1865,6 +1873,8 @@ function renderSuggestions(list) {
   });
   box.replaceChildren(fragment);
   box.hidden = false;
+  $("query").setAttribute("aria-expanded", "true");
+  $("query").removeAttribute("aria-activedescendant");
 }
 
 async function fetchSuggestions(query) {
