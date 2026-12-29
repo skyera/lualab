@@ -134,8 +134,66 @@ const WikiMarkdown = (() => {
       line.slice(space.length)
     );
   }
+  // Underscores inside names such as snake_case are not emphasis.
+  function outsideWords(part) {
+    return {
+      source: `(?<![\\p{L}\\p{N}_])${part.source}(?![\\p{L}\\p{N}_])`,
+    };
+  }
+  /*
+   * Inline Markdown, tried in this order at each position. Strong and
+   * emphasized text exclude their own marker so matching stays linear.
+   */
+  const INLINE_SOURCE = [
+    /\\(?<escaped>[!-\/:-@\[-`\{-~])/,
+    /(?<ticks>`+)(?<code>[\s\S]*?)\k<ticks>/,
+    /!\[(?<alt>[^\]]*)\]\((?<source>[^)\s]+)\)/,
+    /\[\[(?<wiki>[^\]]+)\]\]/,
+    /\[(?<label>[^\[\]]+)\]\((?<href>(?:[^()\s]|\([^()\s]*\))+)\)/,
+    /(?<![\p{L}\p{N}])(?<url>https?:\/\/[^\s<>]+)/,
+    /~~(?=\S)(?<deleted>(?:[^~]|~(?!~))+)(?<=\S)~~/,
+    /\*\*(?=\S)(?<strong>(?:[^*]|\*(?!\*)|\*(?=\*\*(?!\*)))+)(?<=\S)\*\*/,
+    outsideWords(/__(?=\S)(?<strong2>(?:[^_]|_(?!_))+)(?<=\S)__/u),
+    /\*(?=[^\s*])(?<em>(?:[^*]|\*\*[^*]+\*\*)+)(?<=\S)\*/,
+    outsideWords(/_(?=[^\s_])(?<em2>(?:[^_]|(?<=\w)_(?=\w))+)(?<=\S)_/u),
+  ]
+    .map((part) => part.source)
+    .join("|");
   function inlinePattern() {
-    return /(`+)([\s\S]*?)\1|!\[([^\]]*)\]\(([^)\s]+)\)|\[\[([^\]]+)\]\]|\[([^\]]+)\]\(([^)\s]+)\)|~~([^~]+)~~|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
+    return new RegExp(INLINE_SOURCE, "gu");
+  }
+  // Return the tag and text of a formatted span, or null for other matches.
+  function formattedSpan({ deleted, strong, strong2, em, em2 }) {
+    if (deleted !== undefined) return { tag: "del", text: deleted };
+    if (strong ?? strong2) return { tag: "strong", text: strong ?? strong2 };
+    if (em ?? em2) return { tag: "em", text: em ?? em2 };
+    return null;
+  }
+  // Drop punctuation that ends a sentence rather than the address.
+  function trimUrl(url) {
+    for (;;) {
+      const last = url.at(-1);
+      const isExtraBracket =
+        last === ")" && url.split(")").length > url.split("(").length;
+      if (!isExtraBracket && !/[.,:;!?'"*_~]/.test(last)) return url;
+      url = url.slice(0, -1);
+    }
+  }
+  // Resolve a Markdown link to another page's file, such as "../Notes.md#Part".
+  function resolveFile(source, href) {
+    const [file, ...rest] = href.split("#");
+    if (!file && rest.length) return resolve(source, href);
+    let name;
+    try {
+      name = decodeURIComponent(file);
+    } catch (_) {
+      return null;
+    }
+    if (!name.endsWith(".md") || name.includes(":")) return null;
+    name = name.slice(0, -3);
+    name = name.startsWith("/") ? name.slice(1) : "./" + name;
+    const resolved = resolve(source, name);
+    return resolved && { id: resolved.id, anchor: rest.join("#") };
   }
   function imageFile(page, target) {
     const folder = page.split("/").at(-1) + ".attachments/";
@@ -164,28 +222,38 @@ const WikiMarkdown = (() => {
       return { length: 0, width: "full", caption: "", error: error.message };
     }
   }
+  // Add the images in `text`, which begins at `start` in the page, to `items`.
+  function collectImages(text, start, page, items) {
+    const pattern = inlinePattern();
+    let match;
+    while ((match = pattern.exec(text))) {
+      const { alt, source } = match.groups;
+      const span = formattedSpan(match.groups);
+      if (span) {
+        const margin = (match[0].length - span.text.length) / 2;
+        collectImages(span.text, start + match.index + margin, page, items);
+      }
+      if (alt === undefined || !imageFile(page, source)) continue;
+      const options = imageOptions(text.slice(pattern.lastIndex));
+      items.push({
+        start: start + match.index,
+        end: start + pattern.lastIndex + options.length,
+        base: match[0],
+        alt,
+        target: source,
+        file: imageFile(page, source),
+        options,
+      });
+      pattern.lastIndex += options.length;
+    }
+  }
   function images(text, page) {
     const items = [];
     let offset = 0,
       chunk = "",
       chunkStart = 0;
     function flush() {
-      const pattern = inlinePattern();
-      let match;
-      while ((match = pattern.exec(chunk))) {
-        if (match[3] === undefined || !imageFile(page, match[4])) continue;
-        const options = imageOptions(chunk.slice(pattern.lastIndex));
-        items.push({
-          start: chunkStart + match.index,
-          end: chunkStart + pattern.lastIndex + options.length,
-          base: match[0],
-          alt: match[3],
-          target: match[4],
-          file: imageFile(page, match[4]),
-          options,
-        });
-        pattern.lastIndex += options.length;
-      }
+      collectImages(chunk, chunkStart, page, items);
       chunk = "";
     }
     const lines = text.split("\n");
@@ -205,73 +273,120 @@ const WikiMarkdown = (() => {
     flush();
     return items;
   }
-  function inline(text, target, page, pages, navigate) {
+  function pageLink(resolved, label, { pages, navigate }) {
+    const node = element("a", label);
+    const anchor = resolved.anchor && headingId(resolved.anchor);
+    node.href = "#page=" + encodeURIComponent(resolved.id);
+    node.dataset.wikiPage = resolved.id;
+    node.dataset.wikiAnchor = anchor;
+    if (!pages.has(resolved.id)) {
+      node.className = "missing";
+      node.title = "Create this page";
+    }
+    node.addEventListener("click", (event) => {
+      event.preventDefault();
+      navigate(resolved.id, anchor);
+    });
+    return node;
+  }
+  function wikiLink(body, context) {
+    const separator = body.indexOf("|");
+    const address = separator < 0 ? body : body.slice(0, separator);
+    const label = separator < 0 ? address : body.slice(separator + 1);
+    const resolved = resolve(context.page, address);
+    return resolved
+      ? pageLink(resolved, label, context)
+      : element("span", "[[" + body + "]]");
+  }
+  function webLink(address) {
+    const node = element("a");
+    node.href = address;
+    node.target = "_blank";
+    node.rel = "noopener noreferrer";
+    return node;
+  }
+  function markdownLink(label, href, context) {
+    let node;
+    if (/^(https?:\/\/|mailto:)/i.test(href)) node = webLink(href);
+    else {
+      const resolved = resolveFile(context.page, href);
+      node = resolved
+        ? pageLink(resolved, undefined, context)
+        : element("span");
+    }
+    inline(label, node, { ...context, isInLink: true });
+    return node;
+  }
+  // Create the node for an image and any options that follow it.
+  function imageNode(alt, source, following, page) {
+    const file = imageFile(page, source);
+    if (!file)
+      return {
+        node: element("span", "[Unsupported image path: " + source + "]"),
+        length: 0,
+      };
+    const image = element("img");
+    image.alt = alt;
+    image.loading = "lazy";
+    image.src = "/api/attachment?" + new URLSearchParams({ page, file });
+    const options = imageOptions(following);
+    if (options.error) image.title = "Invalid image options: " + options.error;
+    if (!options.length) return { node: image, length: 0 };
+    const node = element("span");
+    node.className = "wiki-image image-" + options.width;
+    node.setAttribute("role", "figure");
+    node.append(image);
+    if (options.caption) {
+      const caption = element("span", options.caption);
+      caption.className = "image-caption";
+      node.append(caption);
+      node.setAttribute("aria-label", options.caption);
+    }
+    return { node, length: options.length };
+  }
+  /*
+   * Create the node for one inline match. `length` is how much of the text it
+   * covers when that differs from the match.
+   */
+  function inlineNode(match, text, context) {
+    const { escaped, code, alt, source, wiki, label, href, url } = match.groups;
+    if (escaped) return { node: document.createTextNode(escaped) };
+    if (code !== undefined) return { node: element("code", code) };
+    if (alt !== undefined) {
+      const following = text.slice(match.index + match[0].length);
+      const image = imageNode(alt, source, following, context.page);
+      return { node: image.node, length: match[0].length + image.length };
+    }
+    if (wiki) return { node: wikiLink(wiki, context) };
+    if (label) return { node: markdownLink(label, href, context) };
+    if (url) {
+      const address = trimUrl(url);
+      const node = context.isInLink ? element("span") : webLink(address);
+      node.textContent = address;
+      return { node, length: address.length };
+    }
+    const span = formattedSpan(match.groups);
+    const node = element(span.tag);
+    inline(span.text, node, context);
+    return { node };
+  }
+  // Append `text` to `target`, rendering inline Markdown.
+  function inline(text, target, context) {
     const pattern = inlinePattern();
     let start = 0,
       match;
+    const appendText = (end) => {
+      if (end > start)
+        target.append(document.createTextNode(text.slice(start, end)));
+    };
     while ((match = pattern.exec(text))) {
-      target.append(document.createTextNode(text.slice(start, match.index)));
-      let node;
-      if (match[1]) node = element("code", match[2]);
-      else if (match[3] !== undefined) {
-        const file = imageFile(page, match[4]);
-        if (file) {
-          node = element("img");
-          node.alt = match[3];
-          node.loading = "lazy";
-          node.src = "/api/attachment?" + new URLSearchParams({ page, file });
-          const options = imageOptions(text.slice(pattern.lastIndex));
-          if (options.length) {
-            const wrapper = element("span");
-            wrapper.className = "wiki-image image-" + options.width;
-            wrapper.setAttribute("role", "figure");
-            wrapper.append(node);
-            if (options.caption) {
-              const caption = element("span", options.caption);
-              caption.className = "image-caption";
-              wrapper.append(caption);
-              wrapper.setAttribute("aria-label", options.caption);
-            }
-            node = wrapper;
-            pattern.lastIndex += options.length;
-          } else if (options.error)
-            node.title = "Invalid image options: " + options.error;
-        } else
-          node = element("span", "[Unsupported image path: " + match[4] + "]");
-      } else if (match[5]) {
-        const separator = match[5].indexOf("|");
-        const address = separator < 0 ? match[5] : match[5].slice(0, separator);
-        const label = separator < 0 ? address : match[5].slice(separator + 1);
-        const resolved = resolve(page, address);
-        if (resolved) {
-          node = element("a", label);
-          node.href = "#page=" + encodeURIComponent(resolved.id);
-          node.dataset.wikiPage = resolved.id;
-          const anchor = resolved.anchor && headingId(resolved.anchor);
-          node.dataset.wikiAnchor = anchor;
-          if (!pages.has(resolved.id)) {
-            node.className = "missing";
-            node.title = "Create this page";
-          }
-          node.addEventListener("click", (event) => {
-            event.preventDefault();
-            navigate(resolved.id, anchor);
-          });
-        } else node = element("span", match[0]);
-      } else if (match[6] !== undefined) {
-        node = element("a", match[6]);
-        if (/^(https?:\/\/|mailto:)/i.test(match[7])) {
-          node.href = match[7];
-          node.target = "_blank";
-          node.rel = "noopener noreferrer";
-        } else node = element("span", match[6]);
-      } else if (match[8] !== undefined) {
-        node = element("del", match[8]);
-      } else node = element(match[9] ? "strong" : "em", match[9] || match[10]);
+      const { node, length } = inlineNode(match, text, context);
+      appendText(match.index);
       target.append(node);
-      start = pattern.lastIndex;
+      start = match.index + (length ?? match[0].length);
+      pattern.lastIndex = start;
     }
-    target.append(document.createTextNode(text.slice(start)));
+    appendText(text.length);
   }
   // Keep pipes in escapes, code spans, and wiki-link labels inside their cell.
   function table_row(line) {
@@ -599,7 +714,8 @@ const WikiMarkdown = (() => {
         onTaskToggle,
         headingIds: new Set(),
         text: (index) => dedent(lines[index], entries[index].base),
-        inline: (value, target) => inline(value, target, page, pages, navigate),
+        inline: (value, target) =>
+          inline(value, target, { page, pages, navigate }),
       },
       0,
       lines.length,

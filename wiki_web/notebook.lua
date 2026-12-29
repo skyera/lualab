@@ -27,7 +27,7 @@ CREATE INDEX IF NOT EXISTS links_target ON links(target);
 
 -- Increase this whenever the stored rows change meaning, for example when more
 -- links are recognized. Unchanged pages are otherwise never indexed again.
-local INDEX_VERSION = 1
+local INDEX_VERSION = 2
 
 -- seconds; full rescans are coalesced for read endpoints
 local SYNC_INTERVAL = 1

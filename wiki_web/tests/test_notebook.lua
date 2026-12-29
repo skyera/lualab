@@ -1209,6 +1209,34 @@ test('links and tasks in deeply indented list items are tracked', function()
     end)
 end)
 
+test('Markdown links to page files are tracked and follow moves', function()
+    fixture(function(n)
+        local text = '[a](Plan.md) [b](../Home.md#Top) [c](/Home.md) '
+            .. '[d](My%20Page.md) [e](https://x.org/Plan.md) `[f](Plan.md)` '
+            .. '[g](notes.txt) \\[[Home]]'
+        local home = n:save('Home', '[p](Work/Plan.md)', '')
+        local plan = n:save('Work/Plan', '[h](../Home.md)', '')
+        n:save('Work/Index', text, '')
+        n:save('Work/My Page', '', '')
+        assert(#n:backlinks('Home') == 2 and #n:backlinks('Work/Plan') == 2)
+        assert(#n:backlinks('Work/My Page') == 1)
+        n:rename('Work/Plan', 'Archive/Old Plan', plan.revision)
+        assert(n:page('Home').content == '[p](Archive/Old%20Plan.md)')
+        assert(n:page('Archive/Old Plan').content == '[h](../Home.md)')
+        assert(n:page('Work/Index').content == (text:gsub(
+            '%(Plan%.md%) %[b%]', '(../Archive/Old%%20Plan.md) [b]'
+        )))
+        assert(n:page('Home').revision ~= home.revision)
+        local source = n:page('Work/Index')
+        source = n:rename('Work/Index', 'Index', source.revision)
+        assert(source.content:find('[a](Archive/Old%20Plan.md)', 1, true))
+        assert(source.content:find('[b](Home.md#Top)', 1, true))
+        assert(source.content:find('[d](Work/My%20Page.md)', 1, true))
+        assert(source.content:find('`[f](Plan.md)`', 1, true))
+        assert(source.content:find('\\[[Home]]', 1, true))
+    end)
+end)
+
 test('an index built by an older version is rebuilt on open', function()
     fixture(function(n, directory, cache)
         n:save('A', '- x\n    - [[B]]', '')

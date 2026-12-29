@@ -157,53 +157,132 @@ end
 --------------------------------------------------------------------------------
 -- Target Discovery & Link Rewriting
 --------------------------------------------------------------------------------
+-- Replace each wiki link's inner text with `transform(inner)`, which returns
+-- nil to keep it. A link escaped as \[[...]] is plain text.
+local function map_wiki_links(piece, transform)
+    return (piece:gsub('(\\?)%[%[([^%[%]]+)%]%]', function(escape, inner)
+        local result = escape == '' and transform(inner)
+        return result and '[[' .. result .. ']]' or nil
+    end))
+end
+
+-- Replace the address of each Markdown link to a page file, such as
+-- [text](../Notes.md#part), with `transform(address)`; nil keeps it.
+local function map_file_links(piece, transform)
+    return (piece:gsub('(%[[^%[%]]*%]%()([^%s()]+)(%))',
+        function(first, address, last)
+            local file = address:match('^[^#]*')
+            local is_page = file:match('%.md$') and not file:find(':', 1, true)
+            local result = is_page and transform(address)
+            return result and first .. result .. last or nil
+        end))
+end
+
+-- Resolve a page file address, returning the page id and "#anchor" or "".
+local function resolve_file(source, address)
+    local file, anchor = address:match('^([^#]*)%.md(.*)$')
+    file = file:gsub('%%(%x%x)', function(hex)
+        return string.char(tonumber(hex, 16))
+    end)
+    if file:sub(1, 1) ~= '/' then
+        file = './' .. file
+    end
+    if file:find(':', 1, true) then
+        return nil
+    end
+    return M.resolve(source, file), anchor
+end
+
+local function split_path(path)
+    local parts = {}
+    for part in path:gmatch('[^/]+') do
+        parts[#parts + 1] = part
+    end
+    return parts
+end
+
+-- Return the relative file address of page `target` from page `source`.
+local function build_file_address(source, target)
+    local from, to = split_path(source), split_path(target)
+    local common = 0
+    while common < #from - 1 and common < #to - 1
+        and from[common + 1] == to[common + 1] do
+        common = common + 1
+    end
+    local parts = {}
+    for _ = common + 1, #from - 1 do
+        parts[#parts + 1] = '..'
+    end
+    for index = common + 1, #to do
+        parts[#parts + 1] = to[index]:gsub('[ %%()?]', function(char)
+            return string.format('%%%02X', char:byte())
+        end)
+    end
+    return table.concat(parts, '/') .. '.md'
+end
+
+--- Return the set of page ids that `text` on page `source` links to.
 function M.targets(source, text)
     local found = {}
     M.prose(text, function(piece)
-        for inner in piece:gmatch('%[%[([^%[%]]+)%]%]') do
+        map_wiki_links(piece, function(inner)
             local target = M.resolve(source, inner:match('^([^|]+)') or inner)
-            if target then found[target] = true end
-        end
+            if target then
+                found[target] = true
+            end
+        end)
+        map_file_links(piece, function(address)
+            local target = resolve_file(source, address)
+            if target then
+                found[target] = true
+            end
+        end)
         return piece
     end)
     return found
 end
 
-function M.rename(text, source, old, new)
+-- Return a wiki link's new inner text, or nil when it stays the same.
+local function relocate_wiki_link(inner, source, mapping)
+    local address, label = inner:match('^([^|]+)(|.*)$')
+    address = address or inner
+    local target, anchor = M.resolve(source, address)
+    if not target or (not mapping[source] and not mapping[target]) then
+        return nil
+    end
+    target = mapping[target] or target
+    return target:gsub('/', ':') .. (anchor ~= '' and '#' .. anchor or '')
+        .. (label or '')
+end
+
+-- Return a page file link's new address, or nil when it stays the same.
+local function relocate_file_link(address, source, mapping)
+    local target, anchor = resolve_file(source, address)
+    if not target or (not mapping[source] and not mapping[target]) then
+        return nil
+    end
+    return build_file_address(
+        mapping[source] or source, mapping[target] or target
+    ) .. anchor
+end
+
+--- Rewrite the links in `text` for pages that move. `mapping` gives each old
+--- page id its new id. Links resolve against the original `source`, and every
+--- destination is applied in one pass.
+function M.relocate(text, source, mapping)
     return M.prose(text, function(piece)
-        return (piece:gsub('%[%[([^%[%]]+)%]%]', function(inner)
-            local address, label = inner:match('^([^|]+)(|.*)$')
-            address = address or inner
-            local target, anchor = M.resolve(source, address)
-            if not target then return '[[' .. inner .. ']]' end
-            if target == old then
-                target = new
-            elseif source ~= old then
-                return '[[' .. inner .. ']]'
-            end
-            return '[[' .. target:gsub('/', ':')
-                .. (anchor ~= '' and '#' .. anchor or '') .. (label or '')
-                .. ']]'
-        end))
+        piece = map_wiki_links(piece, function(inner)
+            return relocate_wiki_link(inner, source, mapping)
+        end)
+        return map_file_links(piece, function(address)
+            return relocate_file_link(address, source, mapping)
+        end)
     end)
 end
 
--- Resolve against the original source and apply every destination in one pass.
-function M.relocate(text, source, mapping)
-    return M.prose(text, function(piece)
-        return (piece:gsub('%[%[([^%[%]]+)%]%]', function(inner)
-            local address, label = inner:match('^([^|]+)(|.*)$')
-            address = address or inner
-            local target, anchor = M.resolve(source, address)
-            if not target or (not mapping[source] and not mapping[target]) then
-                return '[[' .. inner .. ']]'
-            end
-            target = mapping[target] or target
-            return '[[' .. target:gsub('/', ':')
-                .. (anchor ~= '' and '#' .. anchor or '') .. (label or '')
-                .. ']]'
-        end))
-    end)
+--- Rewrite the links in `text` after page `old` is renamed to `new`.
+function M.rename(text, source, old, new)
+    return M.relocate(text, source, { [old] = new })
 end
 
 return M

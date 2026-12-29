@@ -837,6 +837,60 @@ test("Back and Forward follow visits and keep unsaved drafts", async () => {
   assert.equal(get("editor").value, "Draft");
   assert.equal(context.location.hash, "#page=Home");
 });
+test("inline formatting nests and handles escapes, URLs and files", () => {
+  const { markdown } = harness();
+  const describe = (node) => {
+    const inner =
+      (node.textContent || "") + node.children.map(describe).join("");
+    const tag = node.tagName.toLowerCase();
+    if (tag === "#text" || tag === "fragment") return inner;
+    const target = node.dataset.wikiPage || node.href;
+    return "<" + tag + (target ? " " + target : "") + ">" + inner + "</>";
+  };
+  const render = (text) =>
+    describe(markdown.render(text, "A/Home", new Set(["A/Home"]), () => {}));
+  for (const [text, expected] of [
+    ["**see [[B]]**", "<strong>see <a B>B</></>"],
+    ["**a `b` *c* d**", "<strong>a <code>b</> <em>c</> d</>"],
+    ["***both***", "<strong><em>both</></>"],
+    ["*a **b** c*", "<em>a <strong>b</> c</>"],
+    ["_a_ __b__ snake_case_name", "<em>a</> <strong>b</> snake_case_name"],
+    ["2 * 3 * 4 and a ** b", "2 * 3 * 4 and a ** b"],
+    [String.raw`\*a\* \[[B]] \\`, "*a* [[B]] \\"],
+    [
+      "see https://a.org/x_(y). ok",
+      "see <a https://a.org/x_(y)>https://a.org/x_(y)</>. ok",
+    ],
+    ["(https://a.org/x)", "(<a https://a.org/x>https://a.org/x</>)"],
+    ["[w](https://a.org/L_(l))", "<a https://a.org/L_(l)>w</>"],
+    [
+      "[https://a.org](https://a.org)",
+      "<a https://a.org><span>https://a.org</></>",
+    ],
+    ["[x](B.md) [y](../C.md#t)", "<a A/B>x</> <a C>y</>"],
+    ["[z](/D%20E.md)", "<a D E>z</>"],
+    ["[n](x.txt) [j](javascript:a.md)", "<span>n</> <span>j</>"],
+    ["~~a **b**~~", "<del>a <strong>b</></>"],
+    ["`**x** https://a.org`", "<code>**x** https://a.org</>"],
+  ])
+    assert.equal(render(text), "<p>" + expected + "</>", text);
+});
+test("images inside formatting are found where they are rendered", () => {
+  const { markdown } = harness();
+  const text =
+    "x **a ![i](Home.attachments/a.png)** \\![n](Home.attachments/b.png)";
+  const found = markdown.images(text, "A/Home");
+  assert.equal(found.length, 1);
+  assert.equal(text.slice(found[0].start, found[0].end), found[0].base);
+});
+test("unclosed inline markers in long text stay fast", () => {
+  const { markdown } = harness();
+  for (const marker of "* ** _ __ ~~ [ [[ `a ![ (".split(" ")) {
+    const started = Date.now();
+    markdown.render((marker + "x ").repeat(4000), "A", new Set(), () => {});
+    assert.ok(Date.now() - started < 2000, marker);
+  }
+});
 test("nested task checkboxes report their own source line", () => {
   const { markdown } = harness();
   const toggled = [];
@@ -2848,7 +2902,7 @@ test("Markdown tables render alignment, inline formatting, links, and safe Unico
   );
   assert.ok(headers.every((node) => node.scope === "col"));
   assert.equal(frame.querySelectorAll("td").length, 6);
-  assert.equal(frame.querySelectorAll("strong")[0].textContent, "学习");
+  assert.equal(texts(frame.querySelectorAll("strong")[0]), "学习");
   frame.querySelectorAll("a")[0].handlers.click({ preventDefault() {} });
   assert.equal(navigation[0][0], "Other");
   assert.equal(frame.querySelectorAll("script").length, 0);
@@ -3859,7 +3913,7 @@ test("strikethrough renders del elements and format-callout wraps selected lines
   const frame = markdown.render(source, "Home", new Set(), () => {});
   const delNodes = frame.querySelectorAll("del");
   assert.equal(delNodes.length, 1);
-  assert.equal(delNodes[0].textContent, "strikethrough text");
+  assert.equal(texts(delNodes[0]), "strikethrough text");
 
   // format-callout toolbar button
   get("editor").value = "First line\nSecond line";

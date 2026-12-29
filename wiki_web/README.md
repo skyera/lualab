@@ -182,6 +182,12 @@ or replaced as part of recovery advice.
   Lists nest when indented by two or more columns, and an item can hold several
   paragraphs, code blocks, and quotes. Links and tasks inside nested items are
   tracked. This is a deliberately limited renderer, not full CommonMark.
+- Bold, italic (`*text*` or `_text_`), and strikethrough can contain links, code,
+  and each other. A backslash before punctuation, as in `\*`, shows it literally.
+  Web addresses become links on their own.
+- `[text](../Notes.md#part)` links to another page's file, relative to the current
+  page's folder, or to the notebook root when it starts with `/`. Write spaces as
+  `%20`. These links count as backlinks and follow renames and folder moves.
 - Use `[[Home]]`, `[[Projects:Wiki:Tasks|Tasks]]`, or
   `[[Projects/Wiki/Tasks#next-steps]]` for notebook links. Unprefixed links address
   the notebook root. The part after `#` is the heading's text, such as
