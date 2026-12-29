@@ -233,6 +233,18 @@ local test_suites = {
         description = "sysmon_live fastfetch-style system facts",
     },
     {
+        file = "feeds/test_text.lua",
+        description = "feeds dates, encodings and URLs",
+    },
+    {
+        file = "feeds/test_parser.lua",
+        description = "feeds RSS and Atom parser",
+    },
+    {
+        file = "feeds/test_store.lua",
+        description = "feeds article store and refresh queue",
+    },
+    {
         file = "gitglance/test_status.lua",
         description = "gitglance git status and log parser",
     },

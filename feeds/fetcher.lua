@@ -1,0 +1,201 @@
+-- =============================================================================
+-- feeds - Downloads with curl
+--
+-- Runs curl instead of using Luvit's HTTP client: it checks certificates,
+-- follows redirects, unpacks content and honors the usual proxy variables.
+-- =============================================================================
+
+local uv = require("uv")
+
+local MAX_BYTES = 8 * 1024 * 1024
+local MAX_ERROR_BYTES = 4096
+local USER_AGENT = "lualab-feeds/1.0"
+local HTTP_NOT_MODIFIED = 304
+local ACCEPT = "application/atom+xml, application/rss+xml, "
+    .. "application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5"
+
+local M = {}
+
+local function build_arguments(url, validators)
+    local arguments = {
+        "-q", -- ignore the user's curlrc; must come first
+        "--silent", "--show-error", "--include", "--location",
+        "--suppress-connect-headers", "--globoff", "--compressed",
+        "--proto", "=http,https", "--proto-redir", "=http,https",
+        "--max-redirs", "5",
+        "--connect-timeout", "10",
+        "--max-time", "30",
+        "--max-filesize", tostring(MAX_BYTES),
+        "--user-agent", USER_AGENT,
+        "--header", "Accept: " .. ACCEPT,
+        "--write-out", "%{stderr}%{url_effective}",
+    }
+    if validators.etag then
+        arguments[#arguments + 1] = "--header"
+        arguments[#arguments + 1] = "If-None-Match: " .. validators.etag
+    end
+    if validators.last_modified then
+        arguments[#arguments + 1] = "--header"
+        arguments[#arguments + 1] =
+            "If-Modified-Since: " .. validators.last_modified
+    end
+    arguments[#arguments + 1] = "--url"
+    arguments[#arguments + 1] = url
+    return arguments
+end
+
+local function find_header(head, name)
+    for line in head:gmatch("[^\r\n]+") do
+        local key, value = line:match("^([^:]+):%s*(.-)%s*$")
+        if key and key:lower() == name and value ~= "" then
+            return value
+        end
+    end
+end
+
+--- Split curl's output into the last response's headers and body. Redirects
+--- leave the headers of earlier responses in front.
+local function split_response(output)
+    local head
+    local position = 1
+    while output:find("^HTTP/", position) do
+        local _, last = output:find("\r\n\r\n", position, true)
+        if not last then
+            return nil
+        end
+        head = output:sub(position, last)
+        position = last + 1
+    end
+    return head, output:sub(position)
+end
+
+local function read_response(output, url)
+    local head, body = split_response(output)
+    local status = head and tonumber(head:match("^HTTP/%S+ (%d+)"))
+    if not status then
+        return nil, "the server sent no valid HTTP response"
+    end
+    local is_not_modified = status == HTTP_NOT_MODIFIED
+    if not is_not_modified and (status < 200 or status > 299) then
+        return nil, "the server answered with HTTP status " .. status
+    end
+    return {
+        is_not_modified = is_not_modified,
+        body = body,
+        url = url,
+        etag = find_header(head, "etag"),
+        last_modified = find_header(head, "last-modified"),
+    }
+end
+
+local function describe_failure(download)
+    if download.is_too_large then
+        return "the download is larger than 8 MB"
+    end
+    local message = download.errors:match("curl: %(%d+%) ([^\r\n]+)")
+    return message or "curl failed with exit code " .. download.exit_code
+end
+
+--- Collect what a pipe delivers and call `on_end` when it closes.
+local function read_pipe(pipe, on_data, on_end)
+    pipe:read_start(function(err, data)
+        if data then
+            on_data(data)
+            return
+        end
+        if not pipe:is_closing() then
+            pipe:close()
+            on_end(err)
+        end
+    end)
+end
+
+local function finish_download(download, callback)
+    download.errors = table.concat(download.error_chunks)
+    if download.exit_code ~= 0 or download.is_too_large then
+        callback(nil, describe_failure(download))
+        return
+    end
+    callback(read_response(table.concat(download.chunks), download.errors))
+end
+
+--- Start curl. `on_done(download)` runs once it has exited and both of its
+--- outputs have ended. Returns true, or nil, err.
+local function start_curl(arguments, on_done)
+    local stdout, stderr = uv.new_pipe(false), uv.new_pipe(false)
+    local download = { chunks = {}, size = 0, error_chunks = {} }
+    local error_size, pending = 0, 3
+    local function complete_one()
+        pending = pending - 1
+        if pending == 0 then
+            on_done(download)
+        end
+    end
+
+    local process, spawn_err
+    process, spawn_err = uv.spawn("curl", {
+        args = arguments,
+        stdio = { nil, stdout, stderr },
+        hide = true,
+    }, function(code)
+        process:close()
+        download.exit_code = code
+        complete_one()
+    end)
+    if not process then
+        stdout:close()
+        stderr:close()
+        return nil, "start curl: " .. tostring(spawn_err)
+            .. "; is curl installed and on PATH?"
+    end
+
+    read_pipe(stdout, function(data)
+        download.size = download.size + #data
+        if download.size <= MAX_BYTES then
+            download.chunks[#download.chunks + 1] = data
+        elseif not download.is_too_large then
+            download.is_too_large = true
+            process:kill("sigkill")
+        end
+    end, complete_one)
+    read_pipe(stderr, function(data)
+        error_size = error_size + #data
+        if error_size <= MAX_ERROR_BYTES then
+            download.error_chunks[#download.error_chunks + 1] = data
+        end
+    end, complete_one)
+    return true
+end
+
+--- Download `url` and call `callback(response)` or `callback(nil, err)` once.
+--- `validators` may have the etag and last_modified of an earlier response;
+--- when nothing changed since, response.is_not_modified is true. The response
+--- also has body, url (after redirects), etag and last_modified.
+function M.fetch(url, validators, callback)
+    local started, err = start_curl(
+        build_arguments(url, validators),
+        function(download)
+            finish_download(download, callback)
+        end
+    )
+    if not started then
+        callback(nil, err)
+    end
+end
+
+--- Call `callback(true)` if curl can be run, or `callback(nil, err)`.
+function M.check_curl(callback)
+    local started, err = start_curl({ "--version" }, function(download)
+        if download.exit_code == 0 then
+            callback(true)
+        else
+            callback(nil, "curl --version failed with exit code "
+                .. download.exit_code)
+        end
+    end)
+    if not started then
+        callback(nil, err)
+    end
+end
+
+return M

@@ -53,7 +53,7 @@ PY_SUITES = \
     tests/test_mdview_browser.py tests/test_luvit_web.py \
     tests/test_web_shell_safety.py tests/test_runtime_label.py \
     defectscope/test_server.py wiki_web/tests/test_linux_http.py \
-    apphub/test_server.py apphub/test_public.py
+    apphub/test_server.py apphub/test_public.py feeds/test_server.py
 
 SHELL_SUITES = tests/test_battery_cli.sh
 
@@ -67,7 +67,8 @@ LUVIT_SUITES = notes_app/test_net_util.lua notes_app/test_notes_store.lua \
 NODE_SUITES = \
     dictionary_web/tests/test_curl_windows.js \
     dictionary_web/tests/test_http.js dictionary_web/tests/test_theme.js \
-    dictionary_web/tests/test_ui.js notes_app/test_notes_util.mjs \
+    dictionary_web/tests/test_ui.js feeds/test_public.mjs \
+    notes_app/test_notes_util.mjs \
     sysmon_live/test_format.mjs sysmon_live/test_summary.mjs \
     sysmon_live/test_theme.mjs tests/test_lan_dashboard_ui.js \
     tests/test_landrop_web_ui.js wiki_web/tests/test_http.js \

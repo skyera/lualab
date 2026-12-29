@@ -103,6 +103,14 @@ return {
         arguments = { "quick_notes/server.lua" },
     },
     {
+        id = "feeds",
+        name = "Feed reader",
+        icon = "📰",
+        description = "Follow blogs and news sites",
+        port = 8120,
+        arguments = { "feeds/server.lua" },
+    },
+    {
         id = "dropnote",
         name = "Dropnote",
         icon = "💧",

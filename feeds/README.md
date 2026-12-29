@@ -1,0 +1,77 @@
+# Feed reader
+
+Follows blogs, news sites, YouTube channels and anything else with an RSS or
+Atom feed. Articles are stored on your computer, so you can read and search
+them offline.
+
+## Run
+
+You need [Luvit](https://luvit.io), SQLite and `curl` (included in Windows 10
+and later). From the repository root:
+
+```sh
+luvit feeds/server.lua          # then open http://127.0.0.1:8120
+```
+
+Type the address of a feed or a website and press **Add**. For a website, the
+reader looks for the feed that its page names.
+
+| Key | Action |
+|---|---|
+| `j` / `k` | Next / previous article |
+| `s` | Star or unstar the article |
+| `Esc` | Close the article |
+
+## Good to know
+
+- Each feed is checked every 30 minutes; change this with `--interval N`.
+- A feed that fails is marked with ⚠ and keeps its articles. Open it to see
+  the reason.
+- **Mark all read** covers the open feed, or all feeds, but not articles that
+  arrived after you loaded the list.
+- Unsubscribing deletes the articles of that feed, including starred ones.
+  Nothing else is deleted automatically.
+- Many feeds contain only a summary. **Open original** shows the full page.
+- Scripts, frames, forms and videos are removed from articles. Images load
+  from the site that hosts them, so that site can see your IP address.
+- Encodings other than UTF-8, UTF-16 and Western European (ISO-8859-1,
+  Windows-1252) are reported as unsupported.
+- To use a proxy, set the variables that curl reads, such as `HTTPS_PROXY`.
+
+The reader accepts connections from this computer only. To use it from another
+device, open it through the [App Hub](../README.md#app-hub) with `--public`,
+which asks for a password.
+
+## Files
+
+| | Windows | Linux |
+|---|---|---|
+| Articles | `%LOCALAPPDATA%\lualab-feeds\feeds.db` | `~/.local/share/lualab-feeds/feeds.db` |
+| Settings | `%APPDATA%\lualab-feeds\config.json` | `~/.config/lualab-feeds/config.json` |
+
+Use `--db FILE` and `--config FILE` for other places. Linux also honors
+`XDG_DATA_HOME` and `XDG_CONFIG_HOME`.
+
+## SQLite library
+
+On Windows the first start checks the `sqlite3.dll` files it finds, asks if
+there are several, and saves the choice. If the saved file disappears, the
+reader stops with an error instead of switching to another one.
+
+```sh
+luvit feeds/server.lua --sqlite-list      # show the candidates
+luvit feeds/server.lua --sqlite-select    # choose again and save
+```
+
+`--sqlite-dll FILE` comes first, then the `FEEDS_SQLITE3` variable, then the
+saved choice.
+
+## Tests
+
+```sh
+luajit feeds/test_text.lua
+luajit feeds/test_parser.lua
+luajit feeds/test_store.lua
+node --test feeds/test_public.mjs
+python3 feeds/test_server.py
+```

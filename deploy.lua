@@ -186,6 +186,30 @@ local APPS = {
             "uv",
         },
     },
+    feeds = {
+        id = "feeds",
+        name = "feeds",
+        script = "feeds/server.lua",
+        desc = "RSS & Atom Feed Reader Web Server",
+        env_var = "FEEDS_LUVIT",
+        runtime = "luvit",
+        folder = "feeds_app",
+        -- Loaded with loadfile; it uses plain Lua's require.
+        lua_scripts = { "feeds/sqlite_setup.lua" },
+        module_dirs = { "", "dictionary_web/", "wiki_web/" },
+        deps = {
+            "feeds/public/app.js",
+            "feeds/public/format.js",
+            "feeds/public/index.html",
+            "feeds/public/render.js",
+            "feeds/public/sanitize.js",
+            "feeds/public/style.css",
+        },
+        system_modules = {
+            "bit", "fs", "http", "json", "path", "querystring", "timer",
+            "url", "uv",
+        },
+    },
     luaweb = {
         id = "luaweb",
         name = "luaweb",
@@ -227,7 +251,7 @@ local APP_ORDER = {
     "pix", "lumina", "yt", "weblite", "luatop", "hwtui",
     "codefind", "codefind_web",
     "landrop", "ytweb", "pixweb", "logexplorer", "mdview", "binscope",
-    "luadbg", "gitglance", "luaweb",
+    "luadbg", "gitglance", "feeds", "luaweb",
 }
 
 --- Find an app by its id or one of its launcher aliases; nil when unknown.

@@ -1,0 +1,325 @@
+// Page logic: what is shown, and what happens on clicks and key presses.
+
+import { describeEmptyList } from "./format.js";
+import {
+  appendArticles, byId, clearArticle, findArticleRow, renderArticle,
+  renderFeedBar, renderSidebar, renderStar, updateArticleRow,
+} from "./render.js";
+
+const IDLE_POLL_MS = 60000;
+const BUSY_POLL_MS = 1000;
+const SEARCH_DELAY_MS = 250;
+
+const state = {
+  view: "unread",
+  feedId: null,
+  search: "",
+  articles: [],
+  current: null, // the open article, one of `articles`
+  shownLatestId: 0, // newest article that existed when the list was loaded
+  overview: { feeds: [], unread: 0, starred: 0, latest_id: 0 },
+};
+let listRequest = null;
+let articleRequest = null;
+let pollTimer = null;
+let searchTimer = null;
+
+// ---------------------------------------------------------------------------
+// Server
+// ---------------------------------------------------------------------------
+
+async function request(url, options) {
+  const response = await fetch(url, options);
+  if (!response.ok) {
+    throw new Error((await response.text()).trim());
+  }
+  return response.json();
+}
+
+function post(url, body) {
+  return request(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+function showError(error) {
+  byId("error").hidden = !error;
+  byId("error").textContent = error?.message ?? "";
+}
+
+/** Run an action and show its failure; superseded requests are not one. */
+async function attempt(action) {
+  try {
+    await action();
+  } catch (error) {
+    if (error.name !== "AbortError") {
+      showError(error);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Lists
+// ---------------------------------------------------------------------------
+
+const getOpenFeed = () =>
+  state.overview.feeds.find((feed) => feed.id === state.feedId);
+
+function renderOverview() {
+  const { overview } = state;
+  renderSidebar(overview, state, openList);
+  renderFeedBar(getOpenFeed());
+  byId("refresh").disabled = overview.busy_count > 0;
+  byId("refresh").textContent =
+    overview.busy_count > 0 ? "Refreshing..." : "Refresh";
+  byId("show-new").hidden = overview.latest_id <= state.shownLatestId;
+}
+
+async function loadOverview() {
+  state.overview = await request("/api/feeds");
+  renderOverview();
+}
+
+/** Update the sidebar now and then, and often during a refresh. */
+async function poll() {
+  clearTimeout(pollTimer);
+  await attempt(loadOverview);
+  const isBusy = state.overview.busy_count > 0;
+  pollTimer = setTimeout(poll, isBusy ? BUSY_POLL_MS : IDLE_POLL_MS);
+}
+
+function buildListUrl(isNextPage) {
+  const query = new URLSearchParams({ view: state.view });
+  if (state.feedId !== null) {
+    query.set("feed", state.feedId);
+  }
+  if (state.search !== "") {
+    query.set("search", state.search);
+  }
+  if (isNextPage) {
+    const last = state.articles.at(-1);
+    query.set("before", `${last.published}:${last.id}`);
+  }
+  return `/api/articles?${query}`;
+}
+
+async function loadArticles(isNextPage) {
+  listRequest?.abort();
+  listRequest = new AbortController();
+  const { articles, has_more: hasMore } = await request(
+    buildListUrl(isNextPage), { signal: listRequest.signal });
+  if (!isNextPage) {
+    state.articles = [];
+    byId("articles").replaceChildren();
+    byId("list-pane").scrollTop = 0;
+  }
+  state.articles.push(...articles);
+  appendArticles(articles, openArticle);
+  byId("more").hidden = !hasMore;
+  byId("empty").hidden = state.articles.length > 0;
+  byId("empty").textContent =
+    describeEmptyList(state, state.overview.feeds.length);
+}
+
+/** Load the list from the start, with everything the server has now. */
+function reloadList() {
+  return attempt(async () => {
+    showError(null);
+    await loadOverview();
+    const latestId = state.overview.latest_id;
+    await loadArticles(false);
+    state.shownLatestId = latestId;
+    renderOverview();
+  });
+}
+
+function closeArticle() {
+  articleRequest?.abort();
+  state.current = null;
+  document.body.classList.remove("reading");
+  clearArticle();
+}
+
+function openList({ view, feedId }) {
+  state.view = view;
+  state.feedId = feedId;
+  closeArticle();
+  return reloadList();
+}
+
+// ---------------------------------------------------------------------------
+// Articles
+// ---------------------------------------------------------------------------
+
+async function markArticle(article, marks) {
+  await post("/api/article", { id: article.id, ...marks });
+  for (const [name, value] of Object.entries(marks)) {
+    article[name] = Number(value);
+  }
+  const row = findArticleRow(article.id);
+  if (row) {
+    updateArticleRow(row, article);
+  }
+  await loadOverview();
+}
+
+function openArticle(article) {
+  return attempt(async () => {
+    articleRequest?.abort();
+    articleRequest = new AbortController();
+    const content = await request(`/api/article?id=${article.id}`,
+      { signal: articleRequest.signal });
+    if (state.current) {
+      findArticleRow(state.current.id)?.removeAttribute("aria-current");
+    }
+    state.current = article;
+    const row = findArticleRow(article.id);
+    row?.setAttribute("aria-current", "true");
+    row?.scrollIntoView({ block: "nearest" });
+    renderArticle(content);
+    byId("keep-unread").disabled = false;
+    document.body.classList.add("reading");
+    if (article.is_read === 0) {
+      await markArticle(article, { is_read: true });
+    }
+  });
+}
+
+function toggleStar() {
+  const article = state.current;
+  if (!article) {
+    return;
+  }
+  attempt(async () => {
+    await markArticle(article, { is_starred: article.is_starred === 0 });
+    if (state.current === article) {
+      renderStar(article.is_starred === 1);
+    }
+  });
+}
+
+function keepUnread() {
+  byId("keep-unread").disabled = true;
+  attempt(() => markArticle(state.current, { is_read: false }));
+}
+
+function moveBy(step) {
+  const index = state.articles.indexOf(state.current);
+  const next = state.articles[index + step];
+  if (next) {
+    openArticle(next);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Feeds
+// ---------------------------------------------------------------------------
+
+async function addFeed(event) {
+  event.preventDefault();
+  const button = byId("add-button");
+  button.disabled = true;
+  button.textContent = "Adding...";
+  await attempt(async () => {
+    showError(null);
+    const { id } = await post("/api/feeds", { url: byId("add-url").value });
+    byId("add-url").value = "";
+    clearSearch();
+    await openList({ view: "all", feedId: id });
+  });
+  button.disabled = false;
+  button.textContent = "Add";
+}
+
+function clearSearch() {
+  byId("search").value = "";
+  state.search = "";
+}
+
+function refreshFeeds() {
+  attempt(async () => {
+    showError(null);
+    await post("/api/refresh", {});
+    await poll();
+  });
+}
+
+function markAllRead() {
+  attempt(async () => {
+    if (state.shownLatestId > 0) {
+      await post("/api/mark-all-read", {
+        last_id: state.shownLatestId,
+        feed_id: state.feedId ?? undefined,
+      });
+    }
+    await reloadList();
+  });
+}
+
+function askToUnsubscribe() {
+  const feed = getOpenFeed();
+  byId("confirm-text").textContent = `Unsubscribe from "${feed.title}"? `
+    + "This deletes its articles, including starred ones.";
+  byId("confirm").returnValue = "";
+  byId("confirm").showModal();
+}
+
+function unsubscribe() {
+  if (byId("confirm").returnValue !== "unsubscribe") {
+    return;
+  }
+  attempt(async () => {
+    await post("/api/feeds/delete", { id: state.feedId });
+    await openList({ view: "unread", feedId: null });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Events
+// ---------------------------------------------------------------------------
+
+const KEY_ACTIONS = {
+  j: () => moveBy(1),
+  k: () => moveBy(-1),
+  s: toggleStar,
+  Escape: closeArticle,
+};
+
+function handleKey(event) {
+  const isTyping = event.target.matches("input");
+  const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
+  if (isTyping || hasModifier || byId("confirm").open) {
+    return;
+  }
+  KEY_ACTIONS[event.key]?.();
+}
+
+function searchSoon() {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    state.search = byId("search").value.trim();
+    reloadList();
+  }, SEARCH_DELAY_MS);
+}
+
+function connectEvents() {
+  byId("add-form").addEventListener("submit", addFeed);
+  byId("search").addEventListener("input", searchSoon);
+  byId("refresh").addEventListener("click", refreshFeeds);
+  byId("mark-all").addEventListener("click", markAllRead);
+  byId("show-new").addEventListener("click", reloadList);
+  byId("more").addEventListener("click",
+    () => attempt(() => loadArticles(true)));
+  byId("back").addEventListener("click", closeArticle);
+  byId("star").addEventListener("click", toggleStar);
+  byId("keep-unread").addEventListener("click", keepUnread);
+  byId("unsubscribe").addEventListener("click", askToUnsubscribe);
+  byId("confirm").addEventListener("close", unsubscribe);
+  document.addEventListener("keydown", handleKey);
+}
+
+connectEvents();
+await reloadList();
+poll();

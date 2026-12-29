@@ -61,7 +61,7 @@ luvit apphub/server.lua --public    # prints the address and a password
 - Nothing is encrypted, including what you type in the SSH terminal, so use it
   only on networks you trust.
 - With a firewall, [open](#network-access) port 8119 and those of the apps, for
-  example `sudo ufw allow 8100:8119/tcp`.
+  example `sudo ufw allow 8100:8120/tcp`.
 - If the address of the computer changes, restart the hub.
 
 ### All apps
@@ -94,13 +94,15 @@ These need Luvit:
 | 8114 | System monitor | `luvit sysmon_live/server.lua` |
 | 8117 | Git repo status | `luvit gitglance/server.lua ~/projects` |
 | 8118 | Wafer/die defect inspector | `luvit defectscope/server.lua` |
+| 8120 | RSS and Atom feed reader | `luvit feeds/server.lua` |
 
 ¹ Other devices on your network can reach this app by default. The rest accept
 connections from this computer only.
 
 Guides: [Leaf Wiki](wiki_web/README.md), [dictionary](dictionary_web/README.md),
 [LAN dashboard](docs/lan-dashboard.md), [cutline analyzer](cutline/README.md),
-[gitglance](gitglance/README.md), [defectscope](defectscope/README.md).
+[gitglance](gitglance/README.md), [defectscope](defectscope/README.md),
+[feed reader](feeds/README.md).
 
 ### Ports
 
@@ -111,7 +113,7 @@ LuaJIT and Luvit versions of an app together, give one another port.
 To see what is running on Linux:
 
 ```bash
-ss -ltnp | grep -E ':(4000|81[01][0-9])\b'
+ss -ltnp | grep -E ':(4000|81[01][0-9]|8120)\b'
 ```
 
 ### Network access
@@ -123,7 +125,7 @@ Only open an app to other devices on networks you trust; most have no login.
 | Keep landrop, pix or any `luvit_web.lua` app on this computer | `--host 127.0.0.1` |
 | Open the dictionary, wiki or SSH terminal | `--host 0.0.0.0` |
 | Open the YouTube player | `--lan` |
-| Open another Luvit app (except Chat) | `--public` |
+| Open another Luvit app (except Chat and the feed reader) | `--public` |
 | Open the App Hub and its apps, with a login | `--public` |
 
 The LuaJIT versions of code search and the LAN dashboard always listen on all
