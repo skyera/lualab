@@ -1212,6 +1212,57 @@ test("history lists empty and populated versions, previews safe text and restore
   assert.equal(get("history-dialog").open, false);
 });
 
+test("line comparison covers edits, empty text and large rewrites", () => {
+  const { context } = harness();
+  const { compare, collapse } = vm.runInContext("WikiDiff", context);
+  const show = (before, after) => {
+    const marks = { added: "+", removed: "-", same: " " };
+    return compare(before, after)
+      .rows.map((row) => marks[row.kind] + row.text)
+      .join("|");
+  };
+  assert.equal(show("a\nb\nc", "a\nB\nc"), " a|-b|+B| c");
+  assert.equal(show("a\nb\nc\nd", "b\nc\nx\nd"), "-a| b| c|+x| d");
+  assert.equal(show("", "学习 🌿"), "+学习 🌿");
+  assert.equal(show("a", ""), "-a");
+  assert.equal(show("", ""), "");
+  assert.equal(show("a\r\nb", "a\nb"), " a| b");
+  const long = "x".repeat(100000);
+  assert.equal(compare(long, long + "y").added, 1);
+  const lines = (prefix) =>
+    Array.from({ length: 20000 }, (_, i) => prefix + i).join("\n");
+  const rewrite = compare(lines("a"), lines("b"));
+  assert.equal(rewrite.isExact, false);
+  assert.equal(rewrite.added, 20000);
+  const one = compare(lines("a"), lines("a").replace("a500\n", "new\n"));
+  const collapsed = collapse(one.rows);
+  assert.equal(collapsed.length, 10);
+  assert.equal(collapsed[0].count, 497);
+  assert.equal(collapsed.at(-1).count, 20000 - 497 - 7);
+});
+test("history shows changes since a version or its full text", async () => {
+  const { context, get } = harness();
+  get("editor").value = "Title\nNew <b>\nEnd";
+  const versions = [{ revision: "old", saved_at: 1, bytes: 9 }];
+  context.api = async (route) =>
+    route.startsWith("/api/history?")
+      ? { current_revision: "r1", versions }
+      : { revision: "old", content: "Title\nOld\nEnd" };
+  get("history-changes").checked = true;
+  await get("page-history").handlers.click();
+  await get("history-list").children[0].handlers.click();
+  const preview = get("history-preview");
+  assert.deepEqual(
+    [...preview.children].map((node) => node.textContent),
+    ["  Title", "- Old", "+ New <b>", "  End"],
+  );
+  assert.match(get("history-summary").textContent, /\+1 added, −1 removed/);
+  get("history-changes").checked = false;
+  get("history-changes").handlers.change();
+  assert.equal(preview.textContent, "Title\nOld\nEnd");
+  assert.equal(get("history-summary").textContent, "");
+  get("history-close").handlers.click();
+});
 test("history ignores stale previews and closed-dialog responses; restore conflicts keep the current text", async () => {
   const { context, state, get } = harness();
   const first = deferred(),
@@ -1454,7 +1505,7 @@ function harness() {
     confirm: () => true,
   };
   vm.createContext(context);
-  for (const file of ["markdown.js", "app.js"]) {
+  for (const file of ["markdown.js", "diff.js", "app.js"]) {
     let source = fs.readFileSync(
       path.join(__dirname, "../static", file),
       "utf8",

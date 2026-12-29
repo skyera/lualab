@@ -1902,7 +1902,45 @@ const historyState = {
   request: 0,
   restoring: false,
   stale: false,
+  current: "",
 };
+
+const DIFF_PREFIXES = { added: "+ ", removed: "- ", same: "  " };
+function diffLine(row) {
+  const line = document.createElement("span");
+  line.className = "diff-line diff-" + row.kind;
+  line.textContent =
+    row.kind === "skipped"
+      ? "… unchanged lines: " + row.count.toLocaleString()
+      : DIFF_PREFIXES[row.kind] + row.text;
+  return line;
+}
+function describeDiff({ added, removed, isExact }) {
+  if (!added && !removed) return "Only line endings changed.";
+  return (
+    "Since this version: +" +
+    added.toLocaleString() +
+    " added, −" +
+    removed.toLocaleString() +
+    " removed." +
+    (isExact ? "" : " Too many changes to compare line by line.")
+  );
+}
+// Show the selected version as changes since then, or as its full text.
+function renderHistoryPreview() {
+  const { selected, current, revision } = historyState;
+  const preview = $("history-preview");
+  $("history-summary").textContent = "";
+  preview.textContent = "";
+  if (!selected) return;
+  if (!$("history-changes").checked || selected.revision === revision) {
+    preview.textContent = selected.content;
+    return;
+  }
+  const diff = WikiDiff.compare(selected.content, current);
+  $("history-summary").textContent = describeDiff(diff);
+  preview.replaceChildren(...WikiDiff.collapse(diff.rows).map(diffLine));
+}
 
 function closeHistory() {
   if (historyState.restoring) return;
@@ -1916,7 +1954,7 @@ async function selectHistoryVersion(entry) {
   const request = ++historyState.request;
   historyState.selected = null;
   $("history-restore").disabled = true;
-  $("history-preview").textContent = "";
+  renderHistoryPreview();
   $("history-status").textContent = "Loading version…";
   try {
     const version = await api(
@@ -1925,7 +1963,7 @@ async function selectHistoryVersion(entry) {
     );
     if (request !== historyState.request || !$("history-dialog").open) return;
     historyState.selected = version;
-    $("history-preview").textContent = version.content;
+    renderHistoryPreview();
     $("history-status").textContent = historyState.stale
       ? "The page changed. Close history and load the saved file first."
       : version.revision === historyState.revision
@@ -1945,9 +1983,10 @@ async function openHistory() {
   historyState.selected = null;
   historyState.revision = state.page.revision;
   historyState.stale = false;
+  historyState.current = $("editor").value;
   const request = ++historyState.request;
   $("history-list").replaceChildren();
-  $("history-preview").textContent = "";
+  renderHistoryPreview();
   $("history-restore").disabled = true;
   $("history-status").textContent = "Loading history…";
   $("history-dialog").showModal();
@@ -3795,6 +3834,7 @@ $("tag-filter").addEventListener("change", () => {
 });
 $("page-history").addEventListener("click", openHistory);
 $("history-close").addEventListener("click", closeHistory);
+$("history-changes").addEventListener("change", renderHistoryPreview);
 $("history-restore").addEventListener("click", restoreHistoryVersion);
 $("history-dialog").addEventListener("cancel", (event) => {
   event.preventDefault();

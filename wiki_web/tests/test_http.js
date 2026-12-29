@@ -1175,6 +1175,7 @@ test("configured folder, autosave conflicts, images, links, maintenance and clea
       "/theme.js",
       "/app.js",
       "/markdown.js",
+      "/diff.js",
       "/export.js",
       "/style.css",
     ])

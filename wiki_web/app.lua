@@ -49,6 +49,7 @@ local STATIC = {
     ['/theme.js'] = { 'theme.js', 'text/javascript; charset=utf-8' },
     ['/app.js'] = { 'app.js', 'text/javascript; charset=utf-8' },
     ['/markdown.js'] = { 'markdown.js', 'text/javascript; charset=utf-8' },
+    ['/diff.js'] = { 'diff.js', 'text/javascript; charset=utf-8' },
     ['/export.js'] = { 'export.js', 'text/javascript; charset=utf-8' },
     ['/style.css'] = { 'style.css', 'text/css; charset=utf-8' },
 }

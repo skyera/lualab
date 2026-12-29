@@ -211,6 +211,7 @@ local APPS = {
             "dictionary_web/static/style.css",
             "dictionary_web/static/theme.js",
             "wiki_web/static/app.js",
+            "wiki_web/static/diff.js",
             "wiki_web/static/export.js",
             "wiki_web/static/index.html",
             "wiki_web/static/markdown.js",

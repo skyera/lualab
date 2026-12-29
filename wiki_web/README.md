@@ -601,7 +601,9 @@ changes a file during the final atomic-save window can still race the save.
 ## Page revision history
 
 Open **History** on a page to browse earlier Markdown versions. Select a version
-to preview its text, then choose **Restore this version** and confirm. Unsaved
+to see what changed since then: removed lines start with `-`, added lines with `+`,
+and long unchanged parts are folded. Clear **Show changes since the selected
+version** to read its full text. Then choose **Restore this version** and confirm. Unsaved
 edits must save successfully before opening history. Restoring archives the
 current saved text first; an external edit causes a conflict instead of being
 overwritten. Versions matching the current text cannot be restored again.

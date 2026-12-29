@@ -7,6 +7,7 @@
   <script src="/theme.js"></script>
   <link rel="stylesheet" href="/style.css">
   <script src="/markdown.js" defer></script>
+  <script src="/diff.js" defer></script>
   <script src="/export.js" defer></script>
   <script src="/app.js" defer></script>
 </head>
@@ -166,7 +167,9 @@
   <dialog id="history-dialog" aria-labelledby="history-title">
     <div class="history-heading"><h2 id="history-title">Page history</h2><button id="history-close">Close</button></div>
     <p id="history-status" role="status" aria-live="polite"></p>
-    <div class="history-layout"><nav id="history-list" aria-label="Earlier page versions"></nav><pre id="history-preview" tabindex="0" aria-label="Version Markdown"></pre></div>
+    <label class="history-changes"><input id="history-changes" type="checkbox" checked> Show changes since the selected version</label>
+    <p id="history-summary" role="status"></p>
+    <div class="history-layout"><nav id="history-list" aria-label="Earlier page versions"></nav><pre id="history-preview" tabindex="0" aria-label="Selected version"></pre></div>
     <div class="dialog-actions"><button id="history-restore" class="primary" disabled>Restore this version</button></div>
   </dialog>
   <dialog id="tasks-dialog" aria-labelledby="tasks-title">

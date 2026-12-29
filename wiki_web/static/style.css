@@ -264,6 +264,13 @@ dialog{border:1px solid var(--line);border-radius:12px;background:var(--surface)
 #history-dialog{width:min(900px,calc(100vw - 32px));max-width:900px}
 .history-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .history-heading h2{margin:0}
+#history-summary{font-size:13px;margin:0 0 8px;min-height:1.3em}
+#history-dialog .history-changes{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+#history-changes{width:auto;margin:0}
+.diff-line{display:block;min-height:1.5em}
+.diff-added{background:color-mix(in srgb,var(--green) 18%,transparent)}
+.diff-removed{background:color-mix(in srgb,var(--error) 16%,transparent)}
+.diff-skipped{color:var(--muted);font-style:italic}
 #history-status{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .history-layout{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;min-width:0}
 #history-list{display:flex;flex-direction:column;gap:8px;max-height:55vh;overflow:auto}
