@@ -4,6 +4,7 @@ import test from "node:test";
 
 import { describeEmptyList, describeFeed, formatAge }
   from "./public/format.js";
+import { findKeyAction } from "./public/keys.js";
 import { classifyTag, toSafeUrl } from "./public/sanitize.js";
 import { groupSuggestions, SUGGESTIONS } from "./public/suggestions.js";
 
@@ -31,6 +32,16 @@ test("an empty list says why", () => {
   assert.match(describeEmptyList(state, 0), /Add the address/);
   assert.match(describeEmptyList(state, 1), /read everything/);
   assert.match(describeEmptyList({ ...state, search: "x" }, 1), /"x"/);
+});
+
+test("keys act only when they are not typed text or shortcuts", () => {
+  assert.equal(findKeyAction({ key: "o" }), "openOriginal");
+  assert.equal(findKeyAction({ key: "/" }), "focusSearch");
+  assert.equal(findKeyAction({ key: "r" }), "refresh");
+  assert.equal(findKeyAction({ key: "r", ctrlKey: true }), null);
+  assert.equal(findKeyAction({ key: "x" }), null);
+  assert.equal(findKeyAction({ key: "toString" }), null);
+  assert.equal(findKeyAction({ key: "o" }, true), null);
 });
 
 test("only web addresses are kept", () => {

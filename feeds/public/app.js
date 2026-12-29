@@ -1,6 +1,7 @@
 // Page logic: what is shown, and what happens on clicks and key presses.
 
 import { describeEmptyList } from "./format.js";
+import { findKeyAction } from "./keys.js";
 import {
   appendArticles, byId, clearArticle, findArticleRow, renderArticle,
   renderFeedBar, renderSidebar, renderStar, renderSuggestions,
@@ -295,6 +296,9 @@ function clearSearch() {
 }
 
 function refreshFeeds() {
+  if (byId("refresh").disabled) {
+    return; // the key works while the button does not
+  }
   attempt(async () => {
     showError(null);
     await post("/api/refresh", {});
@@ -336,20 +340,31 @@ function unsubscribe() {
 // Events
 // ---------------------------------------------------------------------------
 
-const KEY_ACTIONS = {
-  j: () => moveBy(1),
-  k: () => moveBy(-1),
-  s: toggleStar,
-  Escape: closeArticle,
+function openOriginal() {
+  const link = byId("original");
+  if (state.current && !link.hidden) {
+    link.click();
+  }
+}
+
+const ACTIONS = {
+  openNext: () => moveBy(1),
+  openPrevious: () => moveBy(-1),
+  toggleStar,
+  openOriginal,
+  refresh: refreshFeeds,
+  focusSearch: () => byId("search").focus(),
+  closeArticle,
 };
 
 function handleKey(event) {
-  const isTyping = event.target.matches("input");
-  const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
-  if (isTyping || hasModifier || byId("confirm").open) {
-    return;
+  const isBlocked = event.target.matches("input, textarea")
+    || document.querySelector("dialog[open]") !== null;
+  const action = findKeyAction(event, isBlocked);
+  if (action) {
+    event.preventDefault(); // otherwise "/" is typed into the search field
+    ACTIONS[action]();
   }
-  KEY_ACTIONS[event.key]?.();
 }
 
 function searchSoon() {

@@ -23,6 +23,9 @@ the list, edit `feeds/public/suggestions.js`.
 |---|---|
 | `j` / `k` | Next / previous article |
 | `s` | Star or unstar the article |
+| `o` | Open the original page |
+| `/` | Search |
+| `r` | Refresh all feeds |
 | `Esc` | Close the article |
 
 ## Good to know
