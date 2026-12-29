@@ -382,6 +382,41 @@ function Notebook:backlinks(id)
     )
 end
 
+-- Return whether a page is missing from the index only because its file or
+-- folder could not be read.
+function Notebook:is_unreadable(id)
+    local file = id .. '.md'
+    for _, problem in ipairs(self.problems) do
+        local folder = problem.file:match('^.*/$')
+        if problem.file == file
+            or (folder and file:sub(1, #folder) == folder) then
+            return true
+        end
+    end
+    return false
+end
+
+--- Return links to pages that do not exist, as `{ target, sources }` rows.
+function Notebook:broken_links(fresh)
+    self:sync_if_stale(fresh and 0 or nil)
+    local rows = {}
+    for _, link in ipairs(self.db:query([[
+        SELECT target, source FROM links
+        WHERE target NOT IN (SELECT id FROM pages) ORDER BY target, source
+    ]])) do
+        local row = rows[#rows]
+        if row and row.target == link.target then
+            row.sources[#row.sources + 1] = link.source
+        elseif not self:is_unreadable(link.target) then
+            rows[#rows + 1] = {
+                target = link.target,
+                sources = { link.source },
+            }
+        end
+    end
+    return { broken_links = rows }
+end
+
 function Notebook:graph(fresh)
     self:sync_if_stale(fresh and 0 or nil)
     local pages = self.db:query('SELECT id, title FROM pages ORDER BY id')

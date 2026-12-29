@@ -336,6 +336,54 @@ function renderDashboard() {
   }
   $("dashboard-error").textContent = dashboardState.errors.join("\n");
 }
+const BROKEN_LINKS_SHOWN = 10;
+function brokenLinkRow({ target, sources }) {
+  const row = document.createElement("div");
+  row.className = "broken-link";
+  const label = document.createElement("span");
+  label.textContent = "linked from";
+  row.append(
+    button(target, () => {
+      if (dashboardState.busy) return;
+      closeDashboard();
+      ask("create", target);
+    }),
+    label,
+    ...sources.map((id) => button(id, () => dashboardNavigate(id))),
+  );
+  return row;
+}
+function renderBrokenLinks(rows, limit = BROKEN_LINKS_SHOWN) {
+  $("dashboard-broken-count").textContent = rows.length.toLocaleString();
+  if (!rows.length) {
+    dashboardPlaceholder("dashboard-broken", "No broken links.");
+    return;
+  }
+  const nodes = rows.slice(0, limit).map(brokenLinkRow);
+  if (rows.length > limit)
+    nodes.push(
+      button("Show all " + rows.length, () =>
+        renderBrokenLinks(rows, Infinity),
+      ),
+    );
+  $("dashboard-broken").replaceChildren(...nodes);
+}
+async function loadBrokenLinks(request) {
+  $("dashboard-broken-count").textContent = "—";
+  dashboardPlaceholder("dashboard-broken", "Loading…");
+  try {
+    const { broken_links: rows } = await api("/api/broken-links");
+    if (request !== dashboardState.request) return;
+    if (!Array.isArray(rows)) throw new Error("Invalid response");
+    renderBrokenLinks(rows);
+  } catch (error) {
+    if (request !== dashboardState.request) return;
+    dashboardPlaceholder(
+      "dashboard-broken",
+      "Could not load broken links: " + error.message + ". Refresh to retry.",
+    );
+  }
+}
 async function loadDashboard() {
   if (dashboardState.busy || !$("dashboard-dialog").open) return;
   const request = ++dashboardState.request;
@@ -348,6 +396,7 @@ async function loadDashboard() {
   renderDashboard();
   $("dashboard-status").textContent =
     "Loading notebook pages, images, and tasks…";
+  const brokenLinks = loadBrokenLinks(request);
   const results = await Promise.allSettled([
     api("/api/state"),
     api("/api/attachments"),
@@ -431,6 +480,7 @@ async function loadDashboard() {
   $("dashboard-status").textContent = dashboardState.errors.length
     ? "Overview loaded with errors."
     : "Notebook overview ready.";
+  await brokenLinks;
 }
 $("dashboard-open").addEventListener("click", async () => {
   if (anyDialogOpen() || !(await ensureSaved()) || anyDialogOpen()) return;

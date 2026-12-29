@@ -371,6 +371,9 @@ function M.run(root)
             if path == '/api/tasks' then
                 return reply(notebook:tasks(params.fresh == '1'))
             end
+            if path == '/api/broken-links' then
+                return reply(notebook:broken_links(params.fresh == '1'))
+            end
             if path == '/api/graph' then
                 return reply(notebook:graph(params.fresh == '1'))
             end

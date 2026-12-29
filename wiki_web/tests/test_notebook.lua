@@ -1501,6 +1501,24 @@ if ffi.os ~= 'Windows' then
     end)
 end
 
+test('broken links are grouped by missing page', function()
+    fixture(function(n, directory)
+        n:save('A', '[[Gone]] [[B]] [[A]] [x](https://x.org/Y.md) `[[No]]`', '')
+        n:save('B', '[[Gone#part]] [[Later]] [[Bad]]\n```\n[[No]]\n```', '')
+        write_raw(directory, 'Bad.md', 'broken \255')
+        n:sync()
+        local rows = n:broken_links(true).broken_links
+        assert(#rows == 2)
+        assert(rows[1].target == 'Gone')
+        assert(table.concat(rows[1].sources, ',') == 'A,B')
+        assert(rows[2].target == 'Later')
+        assert(table.concat(rows[2].sources, ',') == 'B')
+        n:save('Later', '', '')
+        n:save('Gone', '', '')
+        assert(#n:broken_links(true).broken_links == 0)
+    end)
+end)
+
 test('fixing an unreadable page clears the problem', function()
     fixture(function(n, directory)
         local page = n:save('Page', 'first', '')

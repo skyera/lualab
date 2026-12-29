@@ -2693,6 +2693,46 @@ test("notebook dashboard renders counts, saved shortcuts, due tasks and popular 
   assert.equal(get("dashboard-dialog").open, false);
 });
 
+test("the dashboard lists broken links and can create pages", async () => {
+  const { context, state, get } = harness();
+  const broken = Array.from({ length: 12 }, (_, index) => ({
+    target: "Gone" + index,
+    sources: ["Home", "Other"],
+  }));
+  let failure;
+  context.api = async (route) => {
+    if (route === "/api/broken-links") {
+      if (failure) throw failure;
+      return { broken_links: broken };
+    }
+    return {
+      pages: state.pages,
+      tasks: [],
+      attachments: [],
+      data_dir: "/notebook",
+    };
+  };
+  const list = get("dashboard-broken");
+  await get("dashboard-open").handlers.click();
+  assert.equal(get("dashboard-broken-count").textContent, "12");
+  assert.equal(list.children.length, 11);
+  assert.match(texts(list.children[0]), /Gone0.*Home.*Other/);
+  list.children[10].handlers.click();
+  assert.equal(list.children.length, 12);
+  list.children[0].children[0].handlers.click();
+  assert.equal(get("dashboard-dialog").open, false);
+  assert.equal(get("prompt-value").value, "Gone0");
+  get("prompt-dialog").close();
+  failure = new Error("Disk error");
+  await get("dashboard-open").handlers.click();
+  assert.match(texts(list), /Disk error/);
+  assert.equal(get("dashboard-pages-count").textContent, "2");
+  failure = null;
+  broken.length = 0;
+  await get("dashboard-refresh").handlers.click();
+  assert.match(texts(list), /No broken links/);
+});
+
 test("notebook dashboard handles empty and partial failures and ignores responses after closing", async () => {
   const { context, get } = harness();
   context.api = async (route) => {

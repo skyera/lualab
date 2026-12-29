@@ -238,6 +238,10 @@ changes the text. If it changed, the dashboard reports the conflict; return to
 the editor to inspect it or refresh the task list. Clicking a popular tag clears
 the search and filters the sidebar while keeping the current editor page.
 
+**Broken links** lists pages that are linked to but do not exist, with the pages
+that link to them. Click a missing page to create it. Pages that exist but could
+not be read are not listed.
+
 Quick actions open **Today’s journal**, **Quick capture**, **+ Page**, **All
 tasks**, or **Graph view** using their existing safeguards. **Refresh** reloads the overview. Page,
 image, and task requests fail independently: an unavailable count is shown as

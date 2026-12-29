@@ -208,6 +208,8 @@
 .notebook-dashboard-grid nav{display:flex;flex-direction:column;gap:4px}
 .notebook-dashboard-grid button{display:block;text-align:left;max-width:100%;overflow-wrap:anywhere}
 .dashboard-help{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.broken-link{margin-bottom:10px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:13px}
+.broken-link button:first-child{color:var(--error)}
 .dashboard-due-task{margin-bottom:8px;width:100%}
 #dashboard-error{color:var(--error);white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
 @media(max-width:650px){.notebook-dashboard-grid{grid-template-columns:minmax(0,1fr)}}
