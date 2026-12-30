@@ -467,6 +467,7 @@ class FeedsTest(unittest.TestCase):
         headers = website.seen[-1][1]
         self.assertEqual(headers["If-None-Match"], '"v1"')
         self.assertEqual(headers["User-Agent"], "lualab-feeds/1.0")
+        self.assertIn("gzip", headers["Accept-Encoding"])
 
     def test_feeds_that_cannot_be_added(self):
         app = self.start_app()
@@ -511,6 +512,33 @@ class FeedsTest(unittest.TestCase):
         result = app.post("/api/feeds", {"url": site + "/feed.xml"})
         self.assertEqual(result, (200, {"id": 1}))
         self.assertIn("CRYPT_E_NO_REVOCATION_CHECK", app.read_log())
+
+    @unittest.skipIf(os.name == "nt", "the stand-in is a shell script")
+    def test_curl_without_compression(self):
+        self.replace_curl("""case "$*" in
+            --version) echo "curl 8.0"; echo "Features: IPv6 SSL"; exit;;
+            *--compressed*)
+                echo "curl: option --compressed: not supported" >&2
+                exit 2;;
+            esac
+            exec "$CURL" "$@\"""")
+        app = self.start_app()
+        website, site = self.start_website()
+        result = app.post("/api/feeds", {"url": site + "/feed.xml"})
+        self.assertEqual(result, (200, {"id": 1}))
+        self.assertNotIn("Accept-Encoding", website.seen[-1][1])
+
+    @unittest.skipIf(os.name == "nt", "the stand-in is a shell script")
+    def test_rejected_curl_option_is_reported(self):
+        self.replace_curl("""case "$*" in
+            --version) exec "$CURL" "$@";;
+            esac
+            echo "curl: option --globoff: is unknown" >&2
+            exit 2""")
+        app = self.start_app()
+        status, reason = app.post("/api/feeds", {"url": "http://a.test/"})
+        self.assertEqual(status, 422)
+        self.assertIn("option --globoff: is unknown", reason)
 
     def test_verified_downloads_do_not_warn(self):
         app = self.start_app()

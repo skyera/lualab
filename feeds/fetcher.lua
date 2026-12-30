@@ -27,11 +27,14 @@ local CERTIFICATE_EXIT_CODES = {
 
 local M = {}
 
+-- Windows' own curl may lack zlib and then rejects --compressed.
+local can_decompress = false
+
 local function build_arguments(url, options)
     local arguments = {
         "-q", -- ignore the user's curlrc; must come first
         "--silent", "--show-error", "--include", "--location",
-        "--suppress-connect-headers", "--globoff", "--compressed",
+        "--suppress-connect-headers", "--globoff",
         "--proto", "=http,https", "--proto-redir", "=http,https",
         "--max-redirs", "5",
         "--connect-timeout", "10",
@@ -49,6 +52,9 @@ local function build_arguments(url, options)
         arguments[#arguments + 1] = "--header"
         arguments[#arguments + 1] =
             "If-Modified-Since: " .. options.last_modified
+    end
+    if can_decompress then
+        arguments[#arguments + 1] = "--compressed"
     end
     if options.skip_certificate_check then
         arguments[#arguments + 1] = "--insecure"
@@ -109,6 +115,7 @@ local function describe_failure(download)
         return "the download is larger than 8 MB"
     end
     local message = download.errors:match("curl: %(%d+%) ([^\r\n]+)")
+        or download.errors:match("curl: ([^\r\n]+)")
     return message or "curl failed with exit code " .. download.exit_code
 end
 
@@ -142,6 +149,12 @@ local function write_pipe(pipe, input)
     end)
 end
 
+local function close_pipes(pipes)
+    for _, pipe in ipairs(pipes) do
+        pipe:close()
+    end
+end
+
 --- Start curl. `on_done(download)` runs once it has exited and both of its
 --- outputs have ended. `input`, if any, goes to its standard input. Returns
 --- true, or nil, err.
@@ -169,11 +182,7 @@ local function start_curl(arguments, on_done, input)
         complete_one()
     end)
     if not process then
-        stdout:close()
-        stderr:close()
-        if stdin then
-            stdin:close()
-        end
+        close_pipes({ stdout, stderr, stdin })
         return nil, "start curl: " .. tostring(spawn_err)
             .. "; is curl installed and on PATH?"
     end
@@ -276,10 +285,13 @@ function M.post_json(url, body, callback)
     end
 end
 
---- Call `callback(true)` if curl can be run, or `callback(nil, err)`.
+--- Call `callback(true)` if curl can be run, or `callback(nil, err)`. Also
+--- finds out if curl can unpack compressed downloads.
 function M.check_curl(callback)
     local started, err = start_curl({ "--version" }, function(download)
         if download.exit_code == 0 then
+            local description = table.concat(download.chunks)
+            can_decompress = description:find("libz", 1, true) ~= nil
             callback(true)
         else
             callback(nil, "curl --version failed with exit code "
