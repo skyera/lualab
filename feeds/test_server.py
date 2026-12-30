@@ -10,11 +10,13 @@ import os
 from pathlib import Path
 import shutil
 import socket
+import ssl
 import subprocess
 import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from urllib.parse import quote
 from xml.etree import ElementTree
 
@@ -161,7 +163,7 @@ class App:
 
 def make_environment():
     """Reach the local website directly, and ignore a saved SQLite choice."""
-    ignored = {"http_proxy", "all_proxy", "feeds_sqlite3"}
+    ignored = {"http_proxy", "https_proxy", "all_proxy", "feeds_sqlite3"}
     return {name: value for name, value in os.environ.items()
             if name.lower() not in ignored}
 
@@ -184,8 +186,10 @@ class FeedsTest(unittest.TestCase):
         self.addCleanup(app.stop)
         return app
 
-    def start_website(self):
+    def start_website(self, tls=None):
         website = ThreadingHTTPServer(("127.0.0.1", 0), Website)
+        if tls:
+            website.socket = tls.wrap_socket(website.socket, server_side=True)
         website.broken = False
         website.feed = FEED
         website.pages = {}
@@ -193,7 +197,34 @@ class FeedsTest(unittest.TestCase):
         threading.Thread(target=website.serve_forever, daemon=True).start()
         self.addCleanup(website.server_close)
         self.addCleanup(website.shutdown)
-        return website, f"http://127.0.0.1:{website.server_port}"
+        scheme = "https" if tls else "http"
+        return website, f"{scheme}://127.0.0.1:{website.server_port}"
+
+    def make_untrusted_tls(self):
+        """Return a TLS context with a certificate that nobody trusts."""
+        key, certificate = (f"{self.directory}/{name}.pem"
+                            for name in ("key", "certificate"))
+        subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+             "-subj", "/CN=office", "-keyout", key, "-out", certificate],
+            check=True, capture_output=True,
+        )
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.load_cert_chain(certificate, key)
+        return context
+
+    def replace_curl(self, script):
+        """Put a shell script in front of curl; $CURL is the real one."""
+        folder = Path(self.directory, "bin")
+        folder.mkdir()
+        stand_in = folder / "curl"
+        stand_in.write_text(f"#!/bin/sh\nCURL='{shutil.which('curl')}'\n"
+                            + script, encoding="utf-8")
+        stand_in.chmod(0o755)
+        path = f"{folder}{os.pathsep}{os.environ['PATH']}"
+        patch = mock.patch.dict(os.environ, PATH=path)
+        patch.start()
+        self.addCleanup(patch.stop)
 
     def refresh(self, app):
         self.assertEqual(app.post("/api/refresh", {})[0], 200)
@@ -452,6 +483,40 @@ class FeedsTest(unittest.TestCase):
                 self.assertEqual(result[0], status, result[1])
                 self.assertIn(reason, result[1])
         self.assertEqual(app.get("/api/feeds")["feeds"], [])
+
+    @unittest.skipUnless(shutil.which("openssl"), "needs openssl")
+    def test_untrusted_certificate_is_accepted_with_a_warning(self):
+        app = self.start_app()
+        _, site = self.start_website(self.make_untrusted_tls())
+        result = app.post("/api/feeds", {"url": site + "/feed.xml"})
+        self.assertEqual(result, (200, {"id": 1}))
+        self.assertNotIn("error", self.refresh(app)["feeds"][0])
+        warning = "certificate of 127.0.0.1 could not be checked"
+        self.assertEqual(app.read_log().count(warning), 1)
+
+        status, reason = app.post("/api/feeds", {"url": site + "/missing"})
+        self.assertEqual(status, 422)
+        self.assertIn("HTTP status 404", reason)
+
+    @unittest.skipIf(os.name == "nt", "the stand-in is a shell script")
+    def test_blocked_revocation_check_is_skipped(self):
+        self.replace_curl("""case "$*" in
+            *--version*|*--insecure*--ssl-no-revoke*) exec "$CURL" "$@";;
+            esac
+            echo "curl: (35) schannel: CRYPT_E_NO_REVOCATION_CHECK" >&2
+            exit 35""")
+        app = self.start_app()
+        _, site = self.start_website()
+        result = app.post("/api/feeds", {"url": site + "/feed.xml"})
+        self.assertEqual(result, (200, {"id": 1}))
+        self.assertIn("CRYPT_E_NO_REVOCATION_CHECK", app.read_log())
+
+    def test_verified_downloads_do_not_warn(self):
+        app = self.start_app()
+        _, site = self.start_website()
+        app.post("/api/feeds", {"url": site + "/feed.xml"})
+        app.post("/api/feeds", {"url": "http://127.0.0.1:1/"})
+        self.assertNotIn("certificate", app.read_log())
 
     def test_other_websites_are_refused(self):
         app = self.start_app()

@@ -480,11 +480,31 @@ local function start_listening(context, options)
     end)
 end
 
+--- Return a fetch function that warns, once for each website, when the
+--- certificate could not be checked.
+local function create_fetch(log)
+    local warned_hosts = {}
+    return function(address, options, callback)
+        fetcher.fetch(address, options, function(response, err)
+            local host = url.parse(address).hostname or "a website"
+            local problem = response and response.certificate_error
+            if problem and not warned_hosts[host] then
+                warned_hosts[host] = true
+                log:warn("the certificate of " .. host
+                    .. " could not be checked (" .. problem
+                    .. "); downloading anyway, so others on the network "
+                    .. "could read or change it")
+            end
+            callback(response, err)
+        end)
+    end
+end
+
 local function create_context(store, log, wiki_address)
     local context = {
         store = store,
         parser = parser,
-        fetch = fetcher.fetch,
+        fetch = create_fetch(log),
         now = os.time,
         log = log,
         create_wiki_page = function(page, content, callback)

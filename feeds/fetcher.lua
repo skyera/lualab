@@ -3,6 +3,10 @@
 --
 -- Runs curl instead of using Luvit's HTTP client: it checks certificates,
 -- follows redirects, unpacks content and honors the usual proxy variables.
+--
+-- Many offices inspect HTTPS and replace the certificates of websites, which
+-- curl then refuses. Such a download is repeated without the check, as yt.lua
+-- does, and says so in its response.
 -- =============================================================================
 
 local uv = require("uv")
@@ -13,6 +17,13 @@ local USER_AGENT = "lualab-feeds/1.0"
 local HTTP_NOT_MODIFIED = 304
 local ACCEPT_FEED = "application/atom+xml, application/rss+xml, "
     .. "application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5"
+-- What curl returns when it cannot check a certificate.
+local CERTIFICATE_EXIT_CODES = {
+    [35] = true, -- failed handshake; on Windows also a revocation check
+    [51] = true, -- wrong certificate, before curl 7.62
+    [60] = true, -- untrusted certificate
+    [77] = true, -- unreadable list of trusted certificates
+}
 
 local M = {}
 
@@ -38,6 +49,10 @@ local function build_arguments(url, options)
         arguments[#arguments + 1] = "--header"
         arguments[#arguments + 1] =
             "If-Modified-Since: " .. options.last_modified
+    end
+    if options.skip_certificate_check then
+        arguments[#arguments + 1] = "--insecure"
+        arguments[#arguments + 1] = "--ssl-no-revoke"
     end
     arguments[#arguments + 1] = "--url"
     arguments[#arguments + 1] = url
@@ -112,7 +127,6 @@ local function read_pipe(pipe, on_data, on_end)
 end
 
 local function finish_download(download, callback)
-    download.errors = table.concat(download.error_chunks)
     if download.exit_code ~= 0 or download.is_too_large then
         callback(nil, describe_failure(download))
         return
@@ -139,6 +153,7 @@ local function start_curl(arguments, on_done, input)
     local function complete_one()
         pending = pending - 1
         if pending == 0 then
+            download.errors = table.concat(download.error_chunks)
             on_done(download)
         end
     end
@@ -184,15 +199,47 @@ local function start_curl(arguments, on_done, input)
     return true
 end
 
+--- Repeat a download without checking the certificate. `reason` says why the
+--- check failed.
+local function fetch_unchecked(url, options, reason, callback)
+    local unchecked_options = {
+        accept = options.accept,
+        etag = options.etag,
+        last_modified = options.last_modified,
+        skip_certificate_check = true,
+    }
+    local function finish(response, err)
+        if response then
+            response.certificate_error = reason
+        end
+        callback(response, err)
+    end
+    local started, err = start_curl(
+        build_arguments(url, unchecked_options),
+        function(download)
+            finish_download(download, finish)
+        end
+    )
+    if not started then
+        callback(nil, err)
+    end
+end
+
 --- Download `url` and call `callback(response)` or `callback(nil, err)` once.
 --- `options` may have accept, the media types to ask for, and the etag and
 --- last_modified of an earlier response; when nothing changed since,
 --- response.is_not_modified is true. The response also has body, url (after
---- redirects), content_type, etag and last_modified.
+--- redirects), content_type, etag and last_modified, and certificate_error
+--- if the certificate could not be checked.
 function M.fetch(url, options, callback)
     local started, err = start_curl(
         build_arguments(url, options),
         function(download)
+            if CERTIFICATE_EXIT_CODES[download.exit_code] then
+                local reason = describe_failure(download)
+                fetch_unchecked(url, options, reason, callback)
+                return
+            end
             finish_download(download, callback)
         end
     )
@@ -215,7 +262,6 @@ function M.post_json(url, body, callback)
         "--write-out", "%{stderr}%{http_code}",
         "--url", url,
     }, function(download)
-        download.errors = table.concat(download.error_chunks)
         if download.exit_code ~= 0 or download.is_too_large then
             callback(nil, describe_failure(download))
             return
