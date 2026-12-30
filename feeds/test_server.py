@@ -395,7 +395,8 @@ class FeedsTest(unittest.TestCase):
         status, reason = app.post("/api/article/wiki",
                                   {"page": "x", "content": "y"})
         self.assertEqual(status, 502)
-        self.assertRegex(reason, "Cannot reach Leaf Wiki: .*connect.* port 1")
+        self.assertRegex(
+            reason, "Cannot reach Leaf Wiki: .*connect.*(port |:)1 ")
         self.assertIn("luvit luvit_web.lua wiki", reason)
 
     def test_folders(self):
