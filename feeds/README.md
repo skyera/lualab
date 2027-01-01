@@ -62,10 +62,11 @@ shows them all, to follow one again. To change the list, edit
   from the site that hosts them, so that site can see your IP address.
 - Encodings other than UTF-8, UTF-16 and Western European (ISO-8859-1,
   Windows-1252) are reported as unsupported.
-- Office networks often replace the certificates of websites, which `curl`
-  refuses. The reader then downloads without checking the certificate, as `yt`
-  does, and prints a warning once for each website. On such a connection,
-  others on the network could read or change what you download.
+- Office networks often replace the certificates of websites, or have a proxy
+  with a certificate of their own, which `curl` refuses. The reader then
+  downloads without checking the certificate, as `yt` does, and prints a
+  warning once for each website. On such a connection, others on the network
+  could read or change what you download.
 - To use a proxy, set the variables that curl reads, such as `HTTPS_PROXY`.
 
 The reader accepts connections from this computer only. To use it from another

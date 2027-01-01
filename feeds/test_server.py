@@ -17,7 +17,7 @@ import threading
 import time
 import unittest
 from unittest import mock
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from xml.etree import ElementTree
 
 SERVER = Path(__file__).resolve().parent / "server.lua"
@@ -101,6 +101,14 @@ class Website(BaseHTTPRequestHandler):
 
     def log_message(self, *_):
         pass
+
+
+class Proxy(Website):
+    """An office proxy: it is asked for whole addresses, not paths."""
+
+    def do_GET(self):
+        self.path = urlsplit(self.path).path
+        super().do_GET()
 
 
 class App:
@@ -514,6 +522,18 @@ class FeedsTest(unittest.TestCase):
                 self.assertEqual(result[0], status, result[1])
                 self.assertIn(reason, result[1])
         self.assertEqual(app.get("/api/feeds")["feeds"], [])
+
+    @unittest.skipUnless(shutil.which("openssl"), "needs openssl")
+    def test_untrusted_proxy_certificate_is_accepted(self):
+        proxy, proxy_url = self.start_website(self.make_untrusted_tls())
+        proxy.RequestHandlerClass = Proxy
+        self.replace_curl(f'exec "$CURL" "$@" --proxy {proxy_url}\n')
+        app = self.start_app()
+        result = app.post("/api/feeds", {"url": "http://site.test/feed.xml"})
+        self.assertEqual(result, (200, {"id": 1}))
+        self.assertEqual(app.get("/api/feeds")["unread"], 2)
+        self.assertIn("certificate of site.test could not be checked",
+                      app.read_log())
 
     @unittest.skipUnless(shutil.which("openssl"), "needs openssl")
     def test_untrusted_certificate_is_accepted_with_a_warning(self):

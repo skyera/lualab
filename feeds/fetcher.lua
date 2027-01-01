@@ -58,6 +58,8 @@ local function build_arguments(url, options)
     end
     if options.skip_certificate_check then
         arguments[#arguments + 1] = "--insecure"
+        -- --insecure does not cover the certificate of an HTTPS proxy.
+        arguments[#arguments + 1] = "--proxy-insecure"
         arguments[#arguments + 1] = "--ssl-no-revoke"
     end
     arguments[#arguments + 1] = "--url"
