@@ -588,6 +588,23 @@ class FeedsTest(unittest.TestCase):
         self.assertIn("HTTP status 404", answer)
         self.assertEqual((len(first.seen), other.seen), (1, []))
 
+    @unittest.skipIf(os.name == "nt", "the stand-in is a shell script")
+    def test_proxy_can_be_turned_off(self):
+        self.replace_curl("""export http_proxy=http://127.0.0.1:9
+            unset no_proxy NO_PROXY
+            exec "$CURL" "$@\"""")
+        _, site = self.start_website()
+        feed = {"url": site + "/feed.xml"}
+        app = self.start_app()
+        status, reason = app.post("/api/feeds", feed)
+        self.assertEqual(status, 422)
+        self.assertIn("127.0.0.1", reason)
+        app.stop()
+
+        app = self.start_app("--no-proxy")
+        self.assertEqual(app.post("/api/feeds", feed), (200, {"id": 1}))
+        self.assertIn("not using a proxy", app.read_log())
+
     def test_refusals_name_the_server(self):
         answer, _ = self.fetch_through_proxy(503, "http://a.test/")
         self.assertIn("HTTP status 503 (sent by BaseHTTP/", answer)

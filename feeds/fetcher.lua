@@ -70,7 +70,10 @@ local function build_arguments(url, options)
     if can_decompress then
         arguments[#arguments + 1] = "--compressed"
     end
-    if options.proxy then
+    if options.is_direct then
+        arguments[#arguments + 1] = "--noproxy"
+        arguments[#arguments + 1] = "*"
+    elseif options.proxy then
         add_proxy(arguments, options.proxy)
     end
     if options.skip_certificate_check then
@@ -313,11 +316,12 @@ local function fetch_once(url, options, callback)
 end
 
 --- Download `url` and call `callback(response)` or `callback(nil, err)` once.
---- `options` may have proxies, a list to try in order, accept, the media types
---- to ask for, and the etag and last_modified of an earlier response; when
---- nothing changed since, response.is_not_modified is true. The response also
---- has body, url (after redirects), content_type, etag and last_modified, and
---- certificate_error if the certificate could not be checked.
+--- `options` may have proxies, a list to try in order, is_direct to use none,
+--- not even one from a variable, accept, the media types to ask for, and the
+--- etag and last_modified of an earlier response; when nothing changed since,
+--- response.is_not_modified is true. The response also has body, url (after
+--- redirects), content_type, etag and last_modified, and certificate_error
+--- if the certificate could not be checked.
 function M.fetch(url, options, callback)
     local proxies = options.proxies or {}
     local function try(index)

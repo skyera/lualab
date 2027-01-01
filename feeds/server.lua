@@ -45,6 +45,7 @@ Reads RSS and Atom feeds in the browser. Needs curl and SQLite.
   --db FILE          database with your feeds and articles
   --config FILE      settings file
   --wiki ADDRESS     your Leaf Wiki (default http://127.0.0.1:8115)
+  --no-proxy         connect directly, whatever the proxy settings say
   --sqlite-list      list the SQLite libraries found, then exit
   --sqlite-select    choose a SQLite library, save it, then exit
   --sqlite-dll FILE  use this SQLite library for this run
@@ -127,6 +128,7 @@ local TEXT_FLAGS = {
 }
 
 local SWITCHES = {
+    ["--no-proxy"] = "no_proxy",
     ["--sqlite-list"] = "sqlite_list",
     ["--sqlite-select"] = "sqlite_select",
     ["-v"] = "verbose",
@@ -483,9 +485,13 @@ end
 
 --- Return a function that finds the proxies for an address, or nil to let curl
 --- decide, which it does on systems other than Windows.
-local function create_proxies_finder(setup, log)
+local function create_proxies_finder(setup, options, log)
     local function find_none()
         return nil
+    end
+    if options.no_proxy then
+        announce("not using a proxy, because of --no-proxy")
+        return find_none
     end
     if not setup.is_windows then
         return find_none
@@ -508,15 +514,16 @@ end
 
 --- Return a fetch function that uses the proxy of Windows and warns, once for
 --- each website, when the certificate could not be checked.
-local function create_fetch(setup, log)
+local function create_fetch(setup, server_options, log)
     local warned_hosts = {}
-    local find_proxies = create_proxies_finder(setup, log)
+    local find_proxies = create_proxies_finder(setup, server_options, log)
     return function(address, options, callback)
         local download_options = {
             accept = options.accept,
             etag = options.etag,
             last_modified = options.last_modified,
             proxies = find_proxies(address),
+            is_direct = server_options.no_proxy,
         }
         fetcher.fetch(address, download_options, function(response, err)
             local host = url.parse(address).hostname or "a website"
@@ -533,16 +540,16 @@ local function create_fetch(setup, log)
     end
 end
 
-local function create_context(setup, store, log, wiki_address)
+local function create_context(setup, store, log, options)
     local context = {
         store = store,
         parser = parser,
-        fetch = create_fetch(setup, log),
+        fetch = create_fetch(setup, options, log),
         now = os.time,
         log = log,
         create_wiki_page = function(page, content, callback)
             wiki.create_page(
-                fetcher.post_json, wiki_address, page, content, callback
+                fetcher.post_json, options.wiki, page, content, callback
             )
         end,
     }
@@ -582,9 +589,7 @@ local function main()
         os.exit(0)
     end
     local store = open_store(setup, database_path)
-    start_listening(
-        create_context(setup, store, log, options.wiki), options
-    )
+    start_listening(create_context(setup, store, log, options), options)
 end
 
 main()
