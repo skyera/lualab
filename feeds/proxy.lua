@@ -33,17 +33,40 @@ local function is_this_computer(host)
         or host == "[::1]"
 end
 
---- Return whether curl finds a proxy for `scheme` in its own variables.
-function Finder:has_variable(scheme)
+--- Return the proxies for `scheme` in a list such as "a:80;b:80" or
+--- "http=a:80;https=b:80", joined with ";". Like windows_proxy.lua's
+--- select_proxy, but a browser also tries the others when the first fails.
+local function select_proxies(list, scheme)
+    local special, general = {}, {}
+    for entry in (list or ""):gmatch("[^;%s]+") do
+        local name, address = entry:match("^(%a+)=(.+)$")
+        if not name then
+            general[#general + 1] = entry
+        elseif name:lower() == scheme then
+            special[#special + 1] = address
+        end
+    end
+    return table.concat(#special > 0 and special or general, ";")
+end
+
+local function split_list(list)
+    local entries = {}
+    for entry in list:gmatch("[^;]+") do
+        entries[#entries + 1] = entry
+    end
+    return entries
+end
+
+--- Return the variable in which curl finds a proxy for `scheme`, or nil.
+function Finder:find_variable(scheme)
     for _, name in ipairs({ scheme .. "_proxy", "all_proxy" }) do
         for _, spelling in ipairs({ name, name:upper() }) do
             local value = self.getenv(spelling)
             if value and value ~= "" then
-                return true
+                return spelling
             end
         end
     end
-    return false
 end
 
 --- Pass `message` to `show` unless that was done before.
@@ -54,14 +77,16 @@ function Finder:show_once(show, message)
     end
 end
 
---- Ask Windows for the proxy of `origin`. Returns "" for none. Raises an
---- error when the settings or the proxy script do not work.
+--- Ask Windows for the proxies of `origin`. Returns a list, which is empty
+--- for none. Raises an error when the settings or the script fail.
 function Finder:ask_windows(origin)
     local settings = self.resolver.settings()
     if self.now() < self.next_detection then
         settings.auto_detect = false
     end
-    local proxy, source, warning = self.resolver.resolve(origin, settings)
+    local proxies, source, warning = self.resolver.resolve(
+        origin, settings, select_proxies
+    )
     if settings.auto_detect and source ~= FROM_SCRIPT then
         -- The network announces no proxy script; do not look again soon.
         self.next_detection = self.now() + KEEP_SECONDS
@@ -69,42 +94,50 @@ function Finder:ask_windows(origin)
     if warning then
         self:show_once(self.warn, warning)
     end
-    return proxy
+    return split_list(proxies)
 end
 
 function Finder:look_up(origin)
-    local ok, proxy = pcall(self.ask_windows, self, origin)
+    local ok, proxies = pcall(self.ask_windows, self, origin)
     if not ok then
-        self:show_once(self.warn, "find the proxy: " .. tostring(proxy)
+        self:show_once(self.warn, "find the proxy: " .. tostring(proxies)
             .. "; continuing without one. Set HTTPS_PROXY if this network "
             .. "needs it")
         return nil
     end
-    if proxy == "" then
+    if #proxies == 0 then
         return nil
     end
-    self:show_once(self.report, "proxy from Windows settings: " .. proxy)
-    return proxy
+    self:show_once(self.report, "proxy from Windows settings: "
+        .. table.concat(proxies, ", then "))
+    return proxies
 end
 
---- Return the proxy for `url`, or nil to let curl decide.
+--- Return the proxies to try for `url`, or nil to let curl decide.
 function Finder:find(url)
     local scheme, host, origin = split_url(url)
-    if not scheme or is_this_computer(host) or self:has_variable(scheme) then
+    if not scheme or is_this_computer(host) then
+        return nil
+    end
+    local variable = self:find_variable(scheme)
+    if variable then
+        -- Its value can contain a password.
+        self:show_once(self.report, "proxy from the variable " .. variable
+            .. "; the Windows settings are not used")
         return nil
     end
     local known = self.known[origin]
     if not known or self.now() >= known.expires then
         known = {
-            proxy = self:look_up(origin),
+            proxies = self:look_up(origin),
             expires = self.now() + KEEP_SECONDS,
         }
         self.known[origin] = known
     end
-    return known.proxy
+    return known.proxies
 end
 
---- Return a function that finds the proxy for an address. `resolver` is
+--- Return a function that finds the proxies for an address. `resolver` is
 --- dictionary_web/windows_proxy.lua. `tools` has getenv(name), now() in
 --- seconds, report(message) and warn(message).
 function M.new(resolver, tools)

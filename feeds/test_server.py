@@ -34,7 +34,8 @@ PAGE = """<!doctype html><html><head><link rel="alternate"
 type="application/rss+xml" href="/feed.xml"></head></html>"""
 
 FETCH_SCRIPT = """local fetcher = require(args[2])
-fetcher.fetch(args[3], { proxy = args[4] }, function(response, err)
+local options = { proxies = { unpack(args, 4) } }
+fetcher.fetch(args[3], options, function(response, err)
     print(response and response.body or err)
 end)"""
 
@@ -539,19 +540,57 @@ class FeedsTest(unittest.TestCase):
                 self.assertIn(reason, result[1])
         self.assertEqual(app.get("/api/feeds")["feeds"], [])
 
-    def fetch_through_proxy(self, status, url):
-        """Download `url` with a proxy that answers `status` to everything."""
-        proxy, proxy_url = self.start_website()
-        proxy.status = status
-        proxy.RequestHandlerClass = RefusingProxy
+    def fetch_through_proxies(self, url, *proxies):
+        """Return what a download through these addresses prints."""
         script = Path(self.directory, "fetch.lua")
         script.write_text(FETCH_SCRIPT, encoding="utf-8")
         result = subprocess.run(
             ["luvit", str(script), str(SERVER.parent / "fetcher"), url,
-             proxy_url],
+             *proxies],
             capture_output=True, text=True, timeout=START_TIMEOUT_SECONDS,
             env=make_environment())
-        return result.stdout.strip(), proxy.seen
+        return result.stdout.strip()
+
+    def start_proxy(self, status):
+        """Start a proxy that answers `status` to everything."""
+        proxy, proxy_url = self.start_website()
+        proxy.status = status
+        proxy.RequestHandlerClass = RefusingProxy
+        return proxy, proxy_url
+
+    def fetch_through_proxy(self, status, url):
+        proxy, proxy_url = self.start_proxy(status)
+        return self.fetch_through_proxies(url, proxy_url), proxy.seen
+
+    def test_next_proxy_is_tried_when_one_fails(self):
+        with socket.socket() as reservation:
+            reservation.bind(("127.0.0.1", 0))
+            unused = f"http://127.0.0.1:{reservation.getsockname()[1]}"
+        _, busy = self.start_proxy(503)
+        _, working = self.start_proxy(200)
+        answer = self.fetch_through_proxies(
+            "http://a.test/", unused, busy, working)
+        self.assertEqual(answer, "proxied")
+
+    def test_next_proxy_is_tried_for_a_secure_site(self):
+        _, busy = self.start_proxy(503)
+        other, other_url = self.start_proxy(502)
+        answer = self.fetch_through_proxies("https://a.test/", busy,
+                                            other_url)
+        self.assertIn("refused this site (502)", answer)
+        self.assertEqual(other.seen[0][0], "a.test:443")
+
+    def test_website_refusals_are_not_repeated(self):
+        first, first_url = self.start_proxy(404)
+        other, other_url = self.start_proxy(200)
+        answer = self.fetch_through_proxies("http://a.test/", first_url,
+                                            other_url)
+        self.assertIn("HTTP status 404", answer)
+        self.assertEqual((len(first.seen), other.seen), (1, []))
+
+    def test_refusals_name_the_server(self):
+        answer, _ = self.fetch_through_proxy(503, "http://a.test/")
+        self.assertIn("HTTP status 503 (sent by BaseHTTP/", answer)
 
     def test_proxy_refusals_are_explained(self):
         for status, reason in ((503, "refused this site (503)"),

@@ -153,8 +153,11 @@ end
 -- PAC URL Resolution
 --------------------------------------------------------------------------------
 
-function M.resolve(url, settings)
+--- Find the proxy for `url`. `select_proxy(list, scheme)` picks from a proxy
+--- list and returns "" for none; the default takes the first that fits.
+function M.resolve(url, settings, select_proxy)
     settings = settings or M.settings()
+    select_proxy = select_proxy or M.select_proxy
     local scheme = assert(url:match('^(%a+)://'), 'Invalid proxy request URL')
     if settings.auto_url or settings.auto_detect then
         local session = winhttp.WinHttpOpen(
@@ -184,7 +187,7 @@ function M.resolve(url, settings)
                     or M.bypassed(url, utf8(result.bypass)) then
                     return ''
                 end
-                return M.select_proxy(utf8(result.proxy), scheme)
+                return select_proxy(utf8(result.proxy), scheme)
             end)
             release(result, { 'proxy', 'bypass' })
             assert(ok, proxy)
@@ -193,7 +196,7 @@ function M.resolve(url, settings)
         release(result, { 'proxy', 'bypass' })
         if settings.proxy then
             local proxy = M.bypassed(url, settings.bypass) and ''
-                or M.select_proxy(settings.proxy, scheme)
+                or select_proxy(settings.proxy, scheme)
             return proxy, 'Windows static proxy',
                 'PAC resolution failed (Windows error ' .. code
                     .. '); using static settings'
@@ -209,7 +212,7 @@ function M.resolve(url, settings)
     if M.bypassed(url, settings.bypass) then
         return '', 'Windows direct'
     end
-    return M.select_proxy(settings.proxy, scheme), settings.proxy
+    return select_proxy(settings.proxy, scheme), settings.proxy
         and 'Windows static proxy'
         or 'Windows direct'
 end

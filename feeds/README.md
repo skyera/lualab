@@ -68,8 +68,9 @@ shows them all, to follow one again. To change the list, edit
   warning once for each website. On such a connection, others on the network
   could read or change what you download.
 - On Windows, the reader uses the proxy in the Windows settings, as browsers
-  do, and your Windows login if that proxy asks for one. To use another proxy,
-  or on Linux, set the variables that curl reads, such as `HTTPS_PROXY`.
+  do, and your Windows login if that proxy asks for one. If there are several,
+  it tries them in order. To use another proxy, or on Linux, set the variables
+  that curl reads, such as `HTTPS_PROXY`. They replace the Windows settings.
 - If the proxy refuses a site that your browser cannot open either, your
   office blocks it, and the reader cannot load it.
 

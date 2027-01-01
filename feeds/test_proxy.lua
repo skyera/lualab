@@ -25,7 +25,7 @@ local function create_finder(parts)
         settings = function()
             return { auto_detect = parts.auto_detect }
         end,
-        resolve = function(origin, settings)
+        resolve = function(origin, settings, select_proxies)
             test.lookups[#test.lookups + 1] = {
                 origin = origin,
                 auto_detect = settings.auto_detect,
@@ -33,10 +33,11 @@ local function create_finder(parts)
             if parts.failure then
                 error(parts.failure, 0)
             end
-            return unpack(parts.answer)
+            local list, source, warning = unpack(parts.answer)
+            return select_proxies(list, "https"), source, warning
         end,
     }
-    test.find = proxy_mod.new(resolver, {
+    test.find_all = proxy_mod.new(resolver, {
         getenv = function(name)
             return (parts.variables or {})[name]
         end,
@@ -46,6 +47,9 @@ local function create_finder(parts)
         report = note,
         warn = note,
     })
+    test.find = function(url)
+        return (test.find_all(url) or {})[1]
+    end
     return test
 end
 
@@ -56,6 +60,16 @@ local function test_proxy_is_found_and_reported_once()
     assert_equal(test.lookups[1].origin, "https://news.example.com/")
     assert_equal(#test.messages, 1)
     assert_equal(test.messages[1], "proxy from Windows settings: proxy:80")
+end
+
+local function test_every_proxy_for_the_scheme_is_returned()
+    local test = create_finder({
+        answer = { "http=a:1;https=first:80; https=second:80", "Windows PAC" },
+    })
+    assert_equal(table.concat(test.find_all(SITE), " "),
+        "first:80 second:80")
+    assert_equal(test.messages[1],
+        "proxy from Windows settings: first:80, then second:80")
 end
 
 local function test_no_proxy_is_not_reported()
@@ -113,6 +127,8 @@ local function test_variables_come_first()
             variables = { [name] = "http://mine:1" },
         })
         assert_equal(test.find(SITE), nil) -- curl reads the variable
+        assert_equal(test.messages[1], "proxy from the variable " .. name
+            .. "; the Windows settings are not used")
     end
 end
 
@@ -130,6 +146,7 @@ end
 
 local TESTS = {
     test_proxy_is_found_and_reported_once,
+    test_every_proxy_for_the_scheme_is_returned,
     test_no_proxy_is_not_reported,
     test_this_computer_needs_no_proxy,
     test_answers_are_kept_for_a_while,

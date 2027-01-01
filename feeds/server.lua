@@ -481,9 +481,9 @@ local function start_listening(context, options)
     end)
 end
 
---- Return a function that finds the proxy for an address, or nil to let curl
+--- Return a function that finds the proxies for an address, or nil to let curl
 --- decide, which it does on systems other than Windows.
-local function create_proxy_finder(setup, log)
+local function create_proxies_finder(setup, log)
     local function find_none()
         return nil
     end
@@ -510,13 +510,13 @@ end
 --- each website, when the certificate could not be checked.
 local function create_fetch(setup, log)
     local warned_hosts = {}
-    local find_proxy = create_proxy_finder(setup, log)
+    local find_proxies = create_proxies_finder(setup, log)
     return function(address, options, callback)
         local download_options = {
             accept = options.accept,
             etag = options.etag,
             last_modified = options.last_modified,
-            proxy = find_proxy(address),
+            proxies = find_proxies(address),
         }
         fetcher.fetch(address, download_options, function(response, err)
             local host = url.parse(address).hostname or "a website"

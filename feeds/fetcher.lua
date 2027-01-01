@@ -18,6 +18,10 @@ local HTTP_NOT_MODIFIED = 304
 local HTTP_PROXY_LOGIN = 407
 local ACCEPT_FEED = "application/atom+xml, application/rss+xml, "
     .. "application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5"
+-- What curl returns when it cannot find or reach a proxy, or gets no answer.
+local PROXY_EXIT_CODES = { [5] = true, [7] = true, [28] = true }
+-- How a proxy that cannot reach a website answers.
+local GATEWAY_STATUSES = { [502] = true, [503] = true, [504] = true }
 -- What curl returns when it cannot check a certificate.
 local CERTIFICATE_EXIT_CODES = {
     [35] = true, -- failed handshake; on Windows also a revocation check
@@ -113,6 +117,13 @@ local function describe_proxy_refusal(status)
         .. "); if your browser cannot open it either, ask your IT department"
 end
 
+local function describe_refusal(status, head)
+    local sender = find_header(head, "server") or find_header(head, "via")
+    return "the server answered with HTTP status " .. status
+        .. (sender and " (sent by " .. sender .. ")" or "")
+end
+
+--- Return the response, or nil, err and whether another proxy may do better.
 local function read_response(output, url)
     local head, body = split_response(output)
     local status = head and tonumber(head:match("^HTTP/%S+ (%d+)"))
@@ -120,11 +131,12 @@ local function read_response(output, url)
         return nil, "the server sent no valid HTTP response"
     end
     if status == HTTP_PROXY_LOGIN then
-        return nil, describe_proxy_refusal(status)
+        return nil, describe_proxy_refusal(status), true
     end
     local is_not_modified = status == HTTP_NOT_MODIFIED
     if not is_not_modified and (status < 200 or status > 299) then
-        return nil, "the server answered with HTTP status " .. status
+        return nil, describe_refusal(status, head),
+            GATEWAY_STATUSES[status] == true
     end
     return {
         is_not_modified = is_not_modified,
@@ -136,15 +148,20 @@ local function read_response(output, url)
     }
 end
 
+--- Return the status with which a proxy refused to connect, or nil. The
+--- second wording is that of older versions of curl.
+local function find_proxy_refusal(download)
+    return tonumber(download.errors:match("CONNECT .- response (%d+)")
+        or download.errors:match("HTTP code (%d+) from proxy"))
+end
+
 local function describe_failure(download)
     if download.is_too_large then
         return "the download is larger than 8 MB"
     end
-    -- The second wording is that of older versions of curl.
-    local proxy_status = download.errors:match("CONNECT .- response (%d+)")
-        or download.errors:match("HTTP code (%d+) from proxy")
+    local proxy_status = find_proxy_refusal(download)
     if proxy_status then
-        return describe_proxy_refusal(tonumber(proxy_status))
+        return describe_proxy_refusal(proxy_status)
     end
     local message = download.errors:match("curl: %(%d+%) ([^\r\n]+)")
         or download.errors:match("curl: ([^\r\n]+)")
@@ -165,9 +182,13 @@ local function read_pipe(pipe, on_data, on_end)
     end)
 end
 
+--- Call `callback(response)`, or `callback(nil, err, may_retry)`, where
+--- may_retry tells if another proxy may do better.
 local function finish_download(download, callback)
     if download.exit_code ~= 0 or download.is_too_large then
-        callback(nil, describe_failure(download))
+        local may_retry = PROXY_EXIT_CODES[download.exit_code]
+            or find_proxy_refusal(download) ~= nil
+        callback(nil, describe_failure(download), may_retry)
         return
     end
     callback(read_response(table.concat(download.chunks), download.errors))
@@ -240,21 +261,27 @@ local function start_curl(arguments, on_done, input)
     return true
 end
 
+--- Return a copy of `options` with one of them changed.
+local function change_option(options, name, value)
+    local copy = {}
+    for k, v in pairs(options) do
+        copy[k] = v
+    end
+    copy[name] = value
+    return copy
+end
+
 --- Repeat a download without checking the certificate. `reason` says why the
 --- check failed.
 local function fetch_unchecked(url, options, reason, callback)
-    local unchecked_options = {
-        accept = options.accept,
-        etag = options.etag,
-        last_modified = options.last_modified,
-        proxy = options.proxy,
-        skip_certificate_check = true,
-    }
-    local function finish(response, err)
+    local unchecked_options = change_option(
+        options, "skip_certificate_check", true
+    )
+    local function finish(response, err, may_retry)
         if response then
             response.certificate_error = reason
         end
-        callback(response, err)
+        callback(response, err, may_retry)
     end
     local started, err = start_curl(
         build_arguments(url, unchecked_options),
@@ -267,13 +294,8 @@ local function fetch_unchecked(url, options, reason, callback)
     end
 end
 
---- Download `url` and call `callback(response)` or `callback(nil, err)` once.
---- `options` may have proxy, accept, the media types to ask for, and the etag
---- and last_modified of an earlier response; when nothing changed since,
---- response.is_not_modified is true. The response also has body, url (after
---- redirects), content_type, etag and last_modified, and certificate_error
---- if the certificate could not be checked.
-function M.fetch(url, options, callback)
+--- Download `url` through options.proxy, if there is one.
+local function fetch_once(url, options, callback)
     local started, err = start_curl(
         build_arguments(url, options),
         function(download)
@@ -288,6 +310,27 @@ function M.fetch(url, options, callback)
     if not started then
         callback(nil, err)
     end
+end
+
+--- Download `url` and call `callback(response)` or `callback(nil, err)` once.
+--- `options` may have proxies, a list to try in order, accept, the media types
+--- to ask for, and the etag and last_modified of an earlier response; when
+--- nothing changed since, response.is_not_modified is true. The response also
+--- has body, url (after redirects), content_type, etag and last_modified, and
+--- certificate_error if the certificate could not be checked.
+function M.fetch(url, options, callback)
+    local proxies = options.proxies or {}
+    local function try(index)
+        local attempt = change_option(options, "proxy", proxies[index])
+        fetch_once(url, attempt, function(response, err, may_retry)
+            if may_retry and proxies[index + 1] then
+                try(index + 1)
+                return
+            end
+            callback(response, err)
+        end)
+    end
+    try(1)
 end
 
 --- Send JSON text to a server in the local network, without a proxy. Calls
