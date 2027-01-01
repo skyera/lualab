@@ -67,7 +67,11 @@ shows them all, to follow one again. To change the list, edit
   downloads without checking the certificate, as `yt` does, and prints a
   warning once for each website. On such a connection, others on the network
   could read or change what you download.
-- To use a proxy, set the variables that curl reads, such as `HTTPS_PROXY`.
+- On Windows, the reader uses the proxy in the Windows settings, as browsers
+  do, and your Windows login if that proxy asks for one. To use another proxy,
+  or on Linux, set the variables that curl reads, such as `HTTPS_PROXY`.
+- If the proxy refuses a site that your browser cannot open either, your
+  office blocks it, and the reader cannot load it.
 
 The reader accepts connections from this computer only. To use it from another
 device, open it through the [App Hub](../README.md#app-hub) with `--public`,
@@ -104,6 +108,7 @@ luajit feeds/test_text.lua
 luajit feeds/test_parser.lua
 luajit feeds/test_opml.lua
 luajit feeds/test_store.lua
+luajit feeds/test_proxy.lua
 node --test feeds/test_public.mjs
 python3 feeds/test_server.py
 ```

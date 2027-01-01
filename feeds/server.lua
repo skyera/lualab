@@ -21,6 +21,7 @@ local api = require("./api")
 local config_mod = require("./config")
 local fetcher = require("./fetcher")
 local parser = require("./parser")
+local proxy_mod = require("./proxy")
 local refresher_mod = require("./refresher")
 local store_mod = require("./store")
 local wiki = require("./wiki")
@@ -480,12 +481,44 @@ local function start_listening(context, options)
     end)
 end
 
---- Return a fetch function that warns, once for each website, when the
---- certificate could not be checked.
-local function create_fetch(log)
+--- Return a function that finds the proxy for an address, or nil to let curl
+--- decide, which it does on systems other than Windows.
+local function create_proxy_finder(setup, log)
+    local function find_none()
+        return nil
+    end
+    if not setup.is_windows then
+        return find_none
+    end
+    local ok, resolver = pcall(setup.load_proxy_resolver)
+    if not ok then
+        log:warn("load WinHTTP: " .. tostring(resolver)
+            .. "; set HTTPS_PROXY if this network needs a proxy")
+        return find_none
+    end
+    return proxy_mod.new(resolver, {
+        getenv = setup.getenv,
+        now = os.time,
+        report = announce,
+        warn = function(message)
+            log:warn(message)
+        end,
+    })
+end
+
+--- Return a fetch function that uses the proxy of Windows and warns, once for
+--- each website, when the certificate could not be checked.
+local function create_fetch(setup, log)
     local warned_hosts = {}
+    local find_proxy = create_proxy_finder(setup, log)
     return function(address, options, callback)
-        fetcher.fetch(address, options, function(response, err)
+        local download_options = {
+            accept = options.accept,
+            etag = options.etag,
+            last_modified = options.last_modified,
+            proxy = find_proxy(address),
+        }
+        fetcher.fetch(address, download_options, function(response, err)
             local host = url.parse(address).hostname or "a website"
             local problem = response and response.certificate_error
             if problem and not warned_hosts[host] then
@@ -500,11 +533,11 @@ local function create_fetch(log)
     end
 end
 
-local function create_context(store, log, wiki_address)
+local function create_context(setup, store, log, wiki_address)
     local context = {
         store = store,
         parser = parser,
-        fetch = create_fetch(log),
+        fetch = create_fetch(setup, log),
         now = os.time,
         log = log,
         create_wiki_page = function(page, content, callback)
@@ -549,7 +582,9 @@ local function main()
         os.exit(0)
     end
     local store = open_store(setup, database_path)
-    start_listening(create_context(store, log, options.wiki), options)
+    start_listening(
+        create_context(setup, store, log, options.wiki), options
+    )
 end
 
 main()

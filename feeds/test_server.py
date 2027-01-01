@@ -33,6 +33,11 @@ FEED = """<rss><channel><title>Test feed</title>
 PAGE = """<!doctype html><html><head><link rel="alternate"
 type="application/rss+xml" href="/feed.xml"></head></html>"""
 
+FETCH_SCRIPT = """local fetcher = require(args[2])
+fetcher.fetch(args[3], { proxy = args[4] }, function(response, err)
+    print(response and response.body or err)
+end)"""
+
 
 class Website(BaseHTTPRequestHandler):
     """Serves test feeds. `broken` and `seen` belong to the server object."""
@@ -109,6 +114,17 @@ class Proxy(Website):
     def do_GET(self):
         self.path = urlsplit(self.path).path
         super().do_GET()
+
+
+class RefusingProxy(Website):
+    """A proxy that answers server.status to every request."""
+
+    def do_GET(self):
+        self.server.seen.append((self.path, dict(self.headers)))
+        self.answer(self.server.status, b"proxied",
+                    {"Proxy-Authenticate": "NTLM"})
+
+    do_CONNECT = do_GET
 
 
 class App:
@@ -522,6 +538,34 @@ class FeedsTest(unittest.TestCase):
                 self.assertEqual(result[0], status, result[1])
                 self.assertIn(reason, result[1])
         self.assertEqual(app.get("/api/feeds")["feeds"], [])
+
+    def fetch_through_proxy(self, status, url):
+        """Download `url` with a proxy that answers `status` to everything."""
+        proxy, proxy_url = self.start_website()
+        proxy.status = status
+        proxy.RequestHandlerClass = RefusingProxy
+        script = Path(self.directory, "fetch.lua")
+        script.write_text(FETCH_SCRIPT, encoding="utf-8")
+        result = subprocess.run(
+            ["luvit", str(script), str(SERVER.parent / "fetcher"), url,
+             proxy_url],
+            capture_output=True, text=True, timeout=START_TIMEOUT_SECONDS,
+            env=make_environment())
+        return result.stdout.strip(), proxy.seen
+
+    def test_proxy_refusals_are_explained(self):
+        for status, reason in ((503, "refused this site (503)"),
+                               (407, "did not accept the login (407)")):
+            answer, _ = self.fetch_through_proxy(status, "https://a.test/")
+            self.assertIn("proxy " + reason, answer)
+        answer, _ = self.fetch_through_proxy(407, "http://a.test/")
+        self.assertIn("proxy did not accept the login (407)", answer)
+
+    def test_proxy_gets_no_login_unless_it_asks(self):
+        answer, seen = self.fetch_through_proxy(200, "http://a.test/")
+        self.assertEqual(answer, "proxied")
+        self.assertEqual(seen[0][0], "http://a.test/")
+        self.assertNotIn("Proxy-Authorization", seen[0][1])
 
     @unittest.skipUnless(shutil.which("openssl"), "needs openssl")
     def test_untrusted_proxy_certificate_is_accepted(self):

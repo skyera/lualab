@@ -1,9 +1,10 @@
 -- =============================================================================
--- feeds - SQLite Setup
+-- feeds - Shared Modules for Plain LuaJIT
 --
--- Finds and checks the SQLite library with the code that Leaf Wiki uses. That
--- code is written for plain LuaJIT, so server.lua loads this file with
--- loadfile, after adding the folders of the modules below to package.path.
+-- Finds and checks the SQLite library with the code that Leaf Wiki uses, and
+-- the Windows proxy with that of the dictionary. This code is written for
+-- plain LuaJIT, so server.lua loads this file with loadfile, after adding the
+-- folders of the modules below to package.path.
 -- =============================================================================
 
 local ffi = require("ffi")
@@ -20,6 +21,12 @@ local M = {
     is_windows = ffi.os == "Windows",
     resolve_path = Fs.resolve,
 }
+
+--- Load the code that reads the proxy settings. Works only on Windows and
+--- raises an error when WinHTTP is missing.
+function M.load_proxy_resolver()
+    return require("windows_proxy")
+end
 
 --- Return the command line arguments as UTF-8. Luvit's own copy has "?" in
 --- place of characters outside the Windows code page.

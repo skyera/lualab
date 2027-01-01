@@ -15,6 +15,7 @@ local MAX_BYTES = 8 * 1024 * 1024
 local MAX_ERROR_BYTES = 4096
 local USER_AGENT = "lualab-feeds/1.0"
 local HTTP_NOT_MODIFIED = 304
+local HTTP_PROXY_LOGIN = 407
 local ACCEPT_FEED = "application/atom+xml, application/rss+xml, "
     .. "application/xml;q=0.9, text/xml;q=0.8, */*;q=0.5"
 -- What curl returns when it cannot check a certificate.
@@ -29,6 +30,15 @@ local M = {}
 
 -- Windows' own curl may lack zlib and then rejects --compressed.
 local can_decompress = false
+
+--- Use `proxy`, with the Windows login of the user if the proxy asks for one.
+local function add_proxy(arguments, proxy)
+    for _, argument in ipairs({
+        "--proxy", proxy, "--proxy-anyauth", "--proxy-user", ":",
+    }) do
+        arguments[#arguments + 1] = argument
+    end
+end
 
 local function build_arguments(url, options)
     local arguments = {
@@ -55,6 +65,9 @@ local function build_arguments(url, options)
     end
     if can_decompress then
         arguments[#arguments + 1] = "--compressed"
+    end
+    if options.proxy then
+        add_proxy(arguments, options.proxy)
     end
     if options.skip_certificate_check then
         arguments[#arguments + 1] = "--insecure"
@@ -92,11 +105,22 @@ local function split_response(output)
     return head, output:sub(position)
 end
 
+local function describe_proxy_refusal(status)
+    if status == HTTP_PROXY_LOGIN then
+        return "the proxy did not accept the login (407)"
+    end
+    return "the proxy refused this site (" .. status
+        .. "); if your browser cannot open it either, ask your IT department"
+end
+
 local function read_response(output, url)
     local head, body = split_response(output)
     local status = head and tonumber(head:match("^HTTP/%S+ (%d+)"))
     if not status then
         return nil, "the server sent no valid HTTP response"
+    end
+    if status == HTTP_PROXY_LOGIN then
+        return nil, describe_proxy_refusal(status)
     end
     local is_not_modified = status == HTTP_NOT_MODIFIED
     if not is_not_modified and (status < 200 or status > 299) then
@@ -115,6 +139,12 @@ end
 local function describe_failure(download)
     if download.is_too_large then
         return "the download is larger than 8 MB"
+    end
+    -- The second wording is that of older versions of curl.
+    local proxy_status = download.errors:match("CONNECT .- response (%d+)")
+        or download.errors:match("HTTP code (%d+) from proxy")
+    if proxy_status then
+        return describe_proxy_refusal(tonumber(proxy_status))
     end
     local message = download.errors:match("curl: %(%d+%) ([^\r\n]+)")
         or download.errors:match("curl: ([^\r\n]+)")
@@ -217,6 +247,7 @@ local function fetch_unchecked(url, options, reason, callback)
         accept = options.accept,
         etag = options.etag,
         last_modified = options.last_modified,
+        proxy = options.proxy,
         skip_certificate_check = true,
     }
     local function finish(response, err)
@@ -237,8 +268,8 @@ local function fetch_unchecked(url, options, reason, callback)
 end
 
 --- Download `url` and call `callback(response)` or `callback(nil, err)` once.
---- `options` may have accept, the media types to ask for, and the etag and
---- last_modified of an earlier response; when nothing changed since,
+--- `options` may have proxy, accept, the media types to ask for, and the etag
+--- and last_modified of an earlier response; when nothing changed since,
 --- response.is_not_modified is true. The response also has body, url (after
 --- redirects), content_type, etag and last_modified, and certificate_error
 --- if the certificate could not be checked.

@@ -249,6 +249,10 @@ local test_suites = {
         description = "feeds article store and refresh queue",
     },
     {
+        file = "feeds/test_proxy.lua",
+        description = "feeds proxy from Windows settings",
+    },
+    {
         file = "gitglance/test_status.lua",
         description = "gitglance git status and log parser",
     },
