@@ -11,6 +11,7 @@ import {
   showSuggestions, updateArticleRow,
 } from "./render.js";
 import { post, request } from "./requests.js";
+import { SUGGESTIONS } from "./suggestions.js";
 import { connectTools } from "./tools.js";
 
 const IDLE_POLL_MS = 60000;
@@ -359,6 +360,23 @@ async function addFeed(event) {
   button.textContent = "Add";
 }
 
+/** Follow the suggested sites that are new, then show the start page. */
+async function start() {
+  let failure = null;
+  try {
+    await post("/api/suggestions", {
+      sites: SUGGESTIONS.map(({ name, url }) => ({ name, url })),
+    });
+  } catch (error) {
+    failure = error;
+  }
+  await openStart();
+  if (failure) { // shown last, because opening a list hides older errors
+    showError(new Error(
+      `Cannot follow the suggested sites: ${failure.message}`));
+  }
+}
+
 /** Follow a suggested site and stay on the page to add more. */
 async function addSuggestion(site) {
   const render = () =>
@@ -506,5 +524,5 @@ connectTools({
   reload: reloadView,
   poll,
 });
-await openStart();
+await start();
 poll();

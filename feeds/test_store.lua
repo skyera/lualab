@@ -169,6 +169,26 @@ local function test_delete_removes_articles()
     store:close()
 end
 
+local function test_suggestions_are_followed_once()
+    local store = open_store()
+    store:add_feed(URL, make_feed(), {}, NOW)
+    local sites = {
+        { url = URL, title = "Known" },
+        { url = URL .. 2, title = "New" },
+    }
+    local ids = store:follow_suggestions(sites)
+    assert(#ids == 1 and store:find_feed(ids[1]).title == "New")
+
+    for _, feed in ipairs(store:list_feeds()) do
+        store:delete_feed(feed.id)
+    end
+    sites[3] = { url = URL .. 3, title = "Later" }
+    ids = store:follow_suggestions(sites)
+    assert(#ids == 1 and store:find_feed(ids[1]).title == "Later")
+    assert(#store:list_feeds() == 1, "removed feeds stay away")
+    store:close()
+end
+
 local function test_failed_save_changes_nothing()
     local store = open_store()
     local id = store:add_feed(URL, make_feed(make_item("a")), {}, NOW)
@@ -366,6 +386,7 @@ local TESTS = {
     test_mark_all_read_leaves_newer_articles,
     test_folders_group_feeds,
     test_delete_removes_articles,
+    test_suggestions_are_followed_once,
     test_failed_save_changes_nothing,
     test_muted_words_match_whole_words,
     test_muted_words_are_read_from_lines,

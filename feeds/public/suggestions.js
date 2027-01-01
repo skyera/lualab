@@ -1,5 +1,6 @@
-// Sites offered on the Suggested page. To change them, edit this list; sites
-// with the same topic are shown together.
+// Sites that the reader follows by itself, once each. The Suggested page shows
+// them too, to follow one again. To change them, edit this list; sites with
+// the same topic are shown together.
 
 export const SUGGESTIONS = [
   {

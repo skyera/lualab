@@ -304,6 +304,35 @@ class FeedsTest(unittest.TestCase):
             app.post("/api/opml", {"text": exported})[1],
             {"added": 0, "known": 2, "invalid": 0})
 
+    def test_suggestions_are_followed_once(self):
+        app = self.start_app()
+        _, site = self.start_website()
+        body = {"sites": [{"name": "Good", "url": site + "/feed.xml"},
+                          {"name": "Gone", "url": site + "/missing"}]}
+        self.assertEqual(app.post("/api/suggestions", body),
+                         (200, {"added": 2}))
+        gone, loaded = self.wait_until_idle(app)["feeds"]
+        self.assertEqual((loaded["title"], loaded["unread"]),
+                         ("Test feed", 2))
+        self.assertIn("404", gone["error"])
+
+        app.post("/api/feeds/delete", {"id": loaded["id"]})
+        app.stop()
+        app = self.start_app()
+        self.assertEqual(app.post("/api/suggestions", body),
+                         (200, {"added": 0}))
+        feeds = app.get("/api/feeds")["feeds"]
+        self.assertEqual([feed["title"] for feed in feeds], ["Gone"])
+
+    def test_invalid_suggestions_are_refused(self):
+        app = self.start_app()
+        good = {"name": "Good", "url": "https://a.test/"}
+        for sites in (None, "x", ["x"], [good, {"url": good["url"]}],
+                      [good, {"name": "Bad", "url": "file:///etc/passwd"}]):
+            result = app.post("/api/suggestions", {"sites": sites})
+            self.assertEqual(result[0], 400, result[1])
+        self.assertEqual(app.get("/api/feeds")["feeds"], [])
+
     def test_lists_that_cannot_be_imported(self):
         app = self.start_app()
         outline = '<outline xmlUrl="https://a.test/"/>'

@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS articles (
     UNIQUE (feed_id, guid)
 );
 CREATE TABLE IF NOT EXISTS muted_words (word TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS followed_suggestions (url TEXT PRIMARY KEY);
 CREATE INDEX IF NOT EXISTS articles_by_date ON articles (published, id);
 ]]
 
@@ -215,6 +216,31 @@ function Store:add_feed(url, feed, download, now)
     end)
     self:save_feed(id, feed, download, now)
     return id
+end
+
+--- Return whether the suggestion `url` is new, and remember it.
+function Store:remember_suggestion(url)
+    local is_known = self.db:query(
+        "SELECT 1 FROM followed_suggestions WHERE url = ?", { url }
+    )[1] ~= nil
+    if not is_known then
+        self.db:query("INSERT INTO followed_suggestions VALUES (?)", { url })
+    end
+    return not is_known
+end
+
+--- Subscribe to those of `sites`, each with url and title, that were never
+--- suggested before, so that a removed one stays away. Returns the new ids.
+function Store:follow_suggestions(sites)
+    local ids = {}
+    self:in_transaction(function()
+        for _, site in ipairs(sites) do
+            if self:remember_suggestion(site.url) then
+                ids[#ids + 1] = self:add_empty_feed(site.url, site.title)
+            end
+        end
+    end)
+    return ids
 end
 
 --- Note that a feed was checked and had no changes, or failed with `err`.

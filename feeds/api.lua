@@ -409,6 +409,37 @@ local function import_feeds(context, body, reply)
     reply(200, result)
 end
 
+--- Return the suggested sites of a request with url and title, or nil, err.
+local function read_suggestions(list)
+    if type(list) ~= "table" or #list > MAX_IMPORTED_FEEDS then
+        return nil, "Send a list of at most " .. MAX_IMPORTED_FEEDS
+            .. " sites"
+    end
+    local sites = {}
+    for index, site in ipairs(list) do
+        if type(site) ~= "table" or type(site.name) ~= "string" then
+            return nil, "Suggested site " .. index .. " has no name"
+        end
+        local url, err = normalize_url(site.url)
+        if not url then
+            return nil, site.name .. ": " .. err
+        end
+        sites[index] = { url = url, title = site.name }
+    end
+    return sites
+end
+
+local function follow_suggestions(context, body, reply)
+    local sites, err = read_suggestions(body.sites)
+    if not sites then
+        reply(400, err)
+        return
+    end
+    local ids = context.store:follow_suggestions(sites)
+    context.refresher:request(ids)
+    reply(200, { added = #ids })
+end
+
 -- How large a request may be, for routes that need more than the default.
 M.BODY_LIMITS = {
     ["/api/opml"] = MAX_IMPORT_BYTES,
@@ -432,6 +463,7 @@ M.ROUTES = {
     ["POST /api/refresh"] = refresh_feeds,
     ["POST /api/feeds"] = add_feed,
     ["POST /api/feeds/folder"] = move_feed,
+    ["POST /api/suggestions"] = follow_suggestions,
     ["POST /api/feeds/delete"] = delete_feed,
 }
 

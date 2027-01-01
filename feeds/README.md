@@ -16,8 +16,10 @@ luvit feeds/server.lua          # then open http://127.0.0.1:8120
 Type the address of a feed or a website and press **Add**. For a website, the
 reader looks for the feed that its page names.
 
-**Suggested** lists tech sites that you can follow with one click. To change
-the list, edit `feeds/public/suggestions.js`.
+The reader follows a list of tech sites by itself when you open it. Each is
+added only once, so one that you unsubscribe from stays away; **Suggested**
+shows them all, to follow one again. To change the list, edit
+`feeds/public/suggestions.js`.
 
 | Key | Action |
 |---|---|
