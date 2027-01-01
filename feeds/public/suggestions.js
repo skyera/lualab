@@ -74,6 +74,12 @@ export const SUGGESTIONS = [
     url: "https://www.ruanyifeng.com/blog/atom.xml",
     description: "Weekly tech roundup in Chinese",
   },
+  {
+    topic: "中文",
+    name: "V2EX",
+    url: "https://www.v2ex.com/index.xml",
+    description: "Chinese forum for developers",
+  },
 ];
 
 /** Reduce an address to what identifies the feed. */
